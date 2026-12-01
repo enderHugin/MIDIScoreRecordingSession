@@ -1,0 +1,10 @@
+# .gitignore
+build/
+build-*/
+out/
+.vs/
+.vscode/
+.idea/
+*.user
+CMakeUserPresets.json
+*.sesion.bak
