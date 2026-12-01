@@ -64,6 +64,10 @@ public:
 
     std::function<void()> onClose;
     void closeButtonPressed() override { if (onClose) onClose(); }
+
+    /** Las teclas pulsadas con la ventana activa se reenvían a la partitura. */
+    std::function<bool (const juce::KeyPress&)> onKey;
+    bool keyPressed (const juce::KeyPress& key) override { return onKey != nullptr && onKey (key); }
 };
 
 /** Ventana "Parámetros de entrada por pasos" (Step Entry Parameters de Midisoft). */

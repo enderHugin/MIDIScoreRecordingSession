@@ -239,6 +239,7 @@ void MainComponent::setPaletteFloating (bool shouldFloat)
         palette.setSize (Palette::preferredWidth, Palette::preferredHeight);
         paletteWindow = std::make_unique<ToolWindow> ("Paleta", palette);
         paletteWindow->onClose = [this] { juce::MessageManager::callAsync ([this] { setPaletteFloating (false); }); };
+        paletteWindow->onKey = [this] (const juce::KeyPress& k) { return keyPressed (k); };
 
         const auto origin = viewport.getScreenPosition();
         juce::Point<int> pos (props->getIntValue ("paletteX", origin.x + 8), props->getIntValue ("paletteY", origin.y + 8));
@@ -269,6 +270,7 @@ void MainComponent::updateFloatingWindows()
     if (wantStep && stepWindow == nullptr)
     {
         stepWindow = std::make_unique<ToolWindow> (txt ("Parámetros de entrada por pasos"), stepPanel);
+        stepWindow->onKey = [this] (const juce::KeyPress& k) { return keyPressed (k); };
         stepWindow->onClose = [this]
         {
             juce::MessageManager::callAsync ([this]
@@ -303,6 +305,7 @@ void MainComponent::updateFloatingWindows()
         midiListPanel->onPreview = [this] (int pitch) { engine.previewNote (pitch); };
         midiListWindow = std::make_unique<ToolWindow> ("Lista MIDI", *midiListPanel, true);
         midiListWindow->setResizeLimits (420, 200, 2000, 2000);
+        midiListWindow->onKey = [this] (const juce::KeyPress& k) { return keyPressed (k); };
         midiListWindow->onClose = [this] { juce::MessageManager::callAsync ([this] { showMidiList = false; updateFloatingWindows(); menuItemsChanged(); }); };
         const auto area = viewport.getScreenBounds();
         juce::Point<int> pos (props->getIntValue ("midiListX", area.getX() + 120), props->getIntValue ("midiListY", area.getY() + 80));
