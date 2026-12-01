@@ -84,6 +84,37 @@ jobs:
       - name: Volver a instalar (actualizar encima)
         shell: cmd
         run: call _site\dl\midi-score-recording-session-instalar.cmd
+      - name: Actualizar desde el programa (y volver atrás)
+        shell: pwsh
+        run: |
+          # Se publica en local una "versión 99.0.0" y el programa instalado se actualiza solo
+          python tools/make_site.py --exe exe/MIDIScoreRecordingSession.exe --base http://127.0.0.1:8765 --out _site99 --version 99.0.0
+          Copy-Item _site99\dl\* _site\dl\ -Force
+          $prog = Join-Path $env:LOCALAPPDATA 'Programs\MIDIScoreRecordingSession'
+          $exe = Join-Path $prog 'MIDIScoreRecordingSession.exe'
+          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\MIDIScoreRecordingSession'
+          $real = (Get-Content VERSION -Raw).Trim()
+          $p = Start-Process -FilePath $exe -ArgumentList '--actualizar-ahora' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "la actualización falló (código $($p.ExitCode))" }
+          if ((Get-Content (Join-Path $prog 'VERSION') -Raw).Trim() -ne '99.0.0') { throw 'VERSION no cambió' }
+          if ((Get-Content (Join-Path $prog 'install_info.json') -Raw | ConvertFrom-Json).version -ne '99.0.0') { throw 'install_info.json no cambió' }
+          if ((Get-ItemProperty $key).DisplayVersion -ne '99.0.0') { throw 'Aplicaciones instaladas no muestra la versión nueva' }
+          if (-not (Test-Path ($exe + '.old'))) { throw 'no apartó el .exe en uso' }
+          $backups = Join-Path $env:LOCALAPPDATA 'MIDIScoreRecordingSession\backups_programa'
+          if (@(Get-ChildItem $backups -Directory).Count -lt 1) { throw 'no guardó copia' }
+          'actualizado a 99.0.0 con copia en ' + $backups
+          $p = Start-Process -FilePath $exe -ArgumentList '--volver-atras' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "volver atrás falló (código $($p.ExitCode))" }
+          if ((Get-Content (Join-Path $prog 'VERSION') -Raw).Trim() -ne $real) { throw 'no volvió a la versión anterior' }
+          if ((Get-ItemProperty $key).DisplayVersion -ne $real) { throw 'Aplicaciones instaladas no volvió a la versión anterior' }
+          'vuelto a ' + $real
+          # Un paquete manipulado no se instala
+          $zip = Get-ChildItem _site\dl\*.zip | Select-Object -First 1
+          Add-Content -Path $zip.FullName -Value 'x'
+          $p = Start-Process -FilePath $exe -ArgumentList '--actualizar-ahora' -Wait -PassThru
+          if ($p.ExitCode -ne 1) { throw "aceptó un paquete manipulado (código $($p.ExitCode))" }
+          if ((Get-Content (Join-Path $prog 'VERSION') -Raw).Trim() -ne $real) { throw 'el paquete manipulado cambió algo' }
+          'paquete manipulado rechazado'
       - name: Desinstalar
         shell: pwsh
         run: |

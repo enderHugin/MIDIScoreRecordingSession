@@ -10,6 +10,7 @@
 #include "ScoreCanvas.h"
 #include "TrackPanels.h"
 #include "TransportBar.h"
+#include "../update/UpdateUI.h"
 #include <map>
 
 namespace ss
@@ -33,6 +34,8 @@ public:
     /** Coloca las ventanas flotantes como estaban la última vez. Llamar con la ventana ya visible. */
     void restoreFloatingWindows();
     void setPaletteFloating (bool shouldFloat);
+    /** Tras reiniciar por una actualización: vuelve a abrir el trabajo tal como estaba. */
+    void openRecovered (const juce::File& recovered, const juce::File& original, bool wasDirty);
 
     void resized() override;
     void paint (juce::Graphics&) override;
@@ -64,7 +67,7 @@ private:
         cmdInsertMeasure, cmdDeleteMeasure, cmdClef, cmdTimeSignature, cmdKeySignature, cmdTempo,
         cmdScaleVelocity, cmdTranspose, cmdQuantize,
         // Ayuda
-        cmdHelp, cmdReference, cmdKofi, cmdAbout
+        cmdHelp, cmdReference, cmdUpdates, cmdKofi, cmdAbout
     };
 
     struct ClassicLook : public juce::LookAndFeel_V4
@@ -174,6 +177,9 @@ private:
     juce::Component mixerContent;
     MasterStrip master;
     juce::Label status;
+    juce::String statusNotice;           // aviso temporal en la barra de estado (p. ej. actualizaciones)
+    juce::uint32 statusNoticeUntil = 0;
+    std::unique_ptr<UpdateController> updates;
     juce::TooltipWindow tooltips { this, 600 };
 
     juce::OwnedArray<MixerStrip> strips;

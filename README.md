@@ -58,6 +58,22 @@ Todos los atajos: [docs/ATAJOS.md](docs/ATAJOS.md) (o `F1` dentro del programa).
 Cada cambio en este repositorio se compila, se prueba instalándolo en un Windows de verdad y se
 publica en esa página automáticamente.
 
+### Actualizaciones dentro del programa
+
+Funcionan igual que en los programas en Python instalados con
+[py-installer](https://github.com/enderHugin/py-installer) (mismas opciones, misma ventana, mismo `actualizacion.json`):
+
+- Al abrir, mira si hay versión nueva y pregunta. Con «Actualizar automáticamente al abrir, sin preguntar» la instala sola.
+- **Ayuda ▸ Buscar actualizaciones…** abre la ventana de Actualizaciones, con las novedades y «Volver a la versión anterior».
+- Descarga solo de la página del programa, sin seguir redirecciones, y comprueba el tamaño y la huella sha256 antes de tocar nada.
+- Antes de actualizar guarda una copia de lo que cambia; se conservan las 5 últimas.
+- Al reiniciar se vuelve a abrir lo que tenías, aunque no estuviera guardado. Tu archivo no se toca.
+- No reinicia mientras reproduces o grabas, ni con un menú, un diálogo o un arrastre a medias.
+- Instalar sola se intenta una vez por versión publicada, así que no puede quedarse reiniciando. Al volver a abrir avisa de a qué versión se actualizó.
+- El atajo **Ctrl+Mayús+Alt+F12** abre Actualizaciones con la casilla oculta «Vigilar sola, sin avisos». Con ella activada mira cada 10 minutos, instala y reinicia sin decir nada.
+
+Las preferencias y las copias están en `%LOCALAPPDATA%\MIDIScoreRecordingSession` (`actualizacion.json` y `backups_programa`).
+
 ## Primeros pasos con Pianoteq / Philharmonik
 
 1. Instala el plugin normalmente (versión **VST3**; suele ir a `C:\Program Files\Common Files\VST3`).
@@ -92,6 +108,7 @@ Herramienta de prueba sin ventanas (dibuja una partitura en un PNG y comprueba g
 src/model   canción, teoría musical (nombres, armaduras, figuras), edición, archivos
 src/audio   motor de audio, plugins VST3, sintetizador interno
 src/ui      partitura, paleta, barra de transporte, pistas y mezclador, ventana principal
+src/update  actualizaciones dentro del programa (motor y ventana)
 tools       RenderTest (pruebas sin interfaz), make_site.py (página e instalador), make_icon.py
 installer   plantilla del instalador de Windows y de la página de descarga
 resources   fuente musical Bravura

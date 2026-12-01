@@ -1,6 +1,13 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.4.0 — 2026-12-01
+- **Actualizaciones dentro del programa**, como en los programas en Python:
+  - Al abrir avisa si hay versión nueva, o la instala sola si lo eliges.
+  - La ventana está en *Ayuda ▸ Buscar actualizaciones…* y permite volver a la versión anterior.
+  - Comprueba la huella sha256 y guarda copias de las últimas 5 versiones.
+  - Al reiniciar se vuelve a abrir lo que tenías, aunque no estuviera guardado.
+
 ## 0.3.0 — 2026-12-01
 - El programa se llama ahora **MIDI Score Recording Session**. Su página de descarga es https://enderhugin.github.io/MIDIScoreRecordingSession/
 - Los proyectos y los ajustes de las versiones con el nombre anterior (ScoreSession, Score Recording Session) se siguen abriendo, y el instalador quita esas versiones.

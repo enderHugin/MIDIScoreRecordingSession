@@ -196,6 +196,44 @@ MainComponent::MainComponent()
     setSize (1280, 820);
     projectChanged();
     startTimerHz (30);
+
+    // Actualizaciones, como en los programas en Python
+    UpdateController::Hooks hooks;
+    hooks.busy = [this] { return engine.isPlaying() || recording; };
+    hooks.notify = [this] (const juce::String& text)
+    {
+        statusNotice = text;
+        statusNoticeUntil = juce::Time::getMillisecondCounter() + 20000;
+        updateStatus();
+    };
+    hooks.prepareRestart = [this]
+    {
+        // Se guarda el trabajo tal cual (sin tocar el archivo del usuario) y se reabre al volver
+        stopPlayback();
+        juce::StringArray args { "--tras-actualizar" };
+        auto recovery = settings.getUserSettings()->getFile().getSiblingFile ("recuperado-al-actualizar" + projectExtension);
+        engine.storeInstrumentStates (project.song);
+        juce::String error;
+        if (io::saveProject (project.song, recovery, error))
+            args.addArray ({ "--recuperar", recovery.getFullPathName(),
+                             "--original", project.file.getFullPathName(),
+                             "--sucio", project.dirty ? "1" : "0" });
+        saveOptions();
+        settings.saveIfNeeded();
+        return args;
+    };
+    hooks.quit = [] { juce::JUCEApplication::quit(); };
+    updates = std::make_unique<UpdateController> (txt (JUCE_APPLICATION_NAME_STRING), std::move (hooks));
+}
+
+void MainComponent::openRecovered (const juce::File& recovered, const juce::File& original, bool wasDirty)
+{
+    openFile (recovered);
+    project.file = original.getFullPathName().isNotEmpty() ? original : juce::File();
+    project.dirty = wasDirty;
+    recovered.deleteFile();
+    project.notifyChanged (false);
+    updateTitle();
 }
 
 MainComponent::~MainComponent()
@@ -559,6 +597,13 @@ void MainComponent::updateStatus()
     text << "  |  " << (project.pianoMode ? txt ("Teclado: piano, octava ") + juce::String (project.pianoOctave)
                                           : txt ("Teclado: letras"))
          << txt ("  |  F1: atajos");
+    if (statusNotice.isNotEmpty())
+    {
+        if (juce::Time::getMillisecondCounter() < statusNoticeUntil)
+            text = statusNotice + "  |  " + text;
+        else
+            statusNotice.clear();
+    }
     status.setText (text, juce::dontSendNotification);
 }
 
@@ -569,6 +614,9 @@ TransportBar::State MainComponent::transportState() const
 
 void MainComponent::timerCallback()
 {
+    if (statusNotice.isNotEmpty() && juce::Time::getMillisecondCounter() >= statusNoticeUntil)
+        updateStatus();
+
     const bool playing = engine.isPlaying();
     if (playing)
     {
@@ -1459,7 +1507,7 @@ void MainComponent::newProject()
     {
         stopPlayback();
         editorWindows.clear();
-    insertWindows.clear();
+        insertWindows.clear();
         project.newSong();
         engine.syncTracks (project.song);
         canvas.scrollTick = 0;
@@ -1723,6 +1771,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdHelp, "Atajos de teclado", "F1");
             item (cmdReference, "Equivalencias con Midisoft");
             m.addSeparator();
+            item (cmdUpdates, "Buscar actualizaciones...");
+            m.addSeparator();
             item (cmdKofi, "Invítame a un café en Ko-fi");
             item (cmdAbout, "Acerca de MIDI Score Recording Session");
             break;
@@ -1817,6 +1867,9 @@ void MainComponent::invoke (int command)
         case cmdReference:
             juce::URL ("https://github.com/enderHugin/MIDIScoreRecordingSession/blob/main/docs/REFERENCIA_MIDISOFT.md").launchInDefaultBrowser();
             break;
+        case cmdUpdates:
+            updates->show();
+            break;
         case cmdKofi:
             juce::URL ("https://ko-fi.com/jaimeluisolguinmesina").launchInDefaultBrowser();
             break;
@@ -1849,6 +1902,12 @@ bool MainComponent::keyPressed (const juce::KeyPress& k)
     const auto mods = k.getModifiers();
     const int code = k.getKeyCode();
 
+    // Atajo secreto de las actualizaciones (el mismo en todos los programas)
+    if (code == juce::KeyPress::F12Key && mods.isCtrlDown() && mods.isShiftDown() && mods.isAltDown())
+    {
+        updates->secret();
+        return true;
+    }
     if (code == juce::KeyPress::F1Key && mods.isCtrlDown()) { engine.midiReset(); return true; } // Ctrl+F1: MIDI Reset
     if (code == juce::KeyPress::F1Key) { invoke (cmdHelp); return true; }
 
@@ -1860,7 +1919,7 @@ bool MainComponent::keyPressed (const juce::KeyPress& k)
     if (code == juce::KeyPress::F6Key) { toggleRecord(); return true; }
     if (code == juce::KeyPress::F7Key) { pausePlayback(); return true; }
     if (code == juce::KeyPress::F8Key) { toggleStep(); return true; }
-    if (code == juce::KeyPress::F12Key) { invoke (cmdKeyboardMode); return true; }
+    if (code == juce::KeyPress::F12Key && ! mods.isAnyModifierKeyDown()) { invoke (cmdKeyboardMode); return true; }
 
     // Alt+Retroceso: Deshacer (atajo original)
     if (mods.isAltDown() && code == juce::KeyPress::backspaceKey) { invoke (cmdUndo); return true; }

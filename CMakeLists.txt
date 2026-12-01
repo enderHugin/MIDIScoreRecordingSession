@@ -50,6 +50,7 @@ target_compile_options(MIDIScoreRecordingSession PRIVATE $<$<CXX_COMPILER_ID:MSV
 set(MIDISCORERECSESSION_LIBS
     MIDIScoreRecordingSessionData
     juce::juce_audio_utils
+    juce::juce_cryptography
     juce::juce_audio_processors
     juce::juce_dsp
     juce::juce_gui_extra

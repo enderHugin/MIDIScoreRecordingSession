@@ -1,4 +1,5 @@
 // Main.cpp
+#include <iostream>
 #include "ui/MainComponent.h"
 
 namespace ss
@@ -56,16 +57,80 @@ public:
 
     void initialise (const juce::String& commandLine) override
     {
+        juce::StringArray args;
+        args.addTokens (commandLine, true);
+        for (auto& a : args)
+            a = a.unquoted(); // los vacíos se conservan: "--original" "" es un valor
+
+        // Sin ventanas, para las pruebas del instalador: --actualizar-ahora / --volver-atras
+        if (args.contains ("--actualizar-ahora") || args.contains ("--volver-atras"))
+        {
+            setApplicationReturnValue (runUpdaterCommand (args.contains ("--volver-atras")));
+            quit();
+            return;
+        }
+
+        // Tras una actualización: el programa anterior está terminando de cerrarse
+        if (args.contains ("--tras-actualizar"))
+            juce::Thread::sleep (1500);
+
         window = std::make_unique<MainWindow>();
 
-        // Permite abrir un archivo arrastrándolo sobre el .exe o con "Abrir con..."
-        const auto path = commandLine.unquoted().trim();
-        if (path.isNotEmpty())
+        auto valueOf = [&args] (const char* flag)
         {
-            const juce::File file (path);
-            if (file.existsAsFile())
-                window->content->openFile (file);
+            const int i = args.indexOf (flag);
+            return i >= 0 && i + 1 < args.size() ? args[i + 1] : juce::String();
+        };
+        const juce::File recovered (juce::File::isAbsolutePath (valueOf ("--recuperar")) ? valueOf ("--recuperar") : juce::String());
+        if (recovered.existsAsFile())
+        {
+            const auto original = valueOf ("--original");
+            window->content->openRecovered (recovered,
+                                            juce::File::isAbsolutePath (original) ? juce::File (original) : juce::File(),
+                                            valueOf ("--sucio") == "1");
+            return;
         }
+
+        // Permite abrir un archivo arrastrándolo sobre el .exe o con "Abrir con..."
+        juce::File file;
+        const auto whole = commandLine.unquoted().trim();
+        if (juce::File::isAbsolutePath (whole) && juce::File (whole).existsAsFile())
+            file = juce::File (whole);
+        else
+            for (auto& a : args)
+                if (! a.startsWith ("--") && juce::File::isAbsolutePath (a) && juce::File (a).existsAsFile())
+                {
+                    file = juce::File (a);
+                    break;
+                }
+        if (file != juce::File())
+            window->content->openFile (file);
+    }
+
+    /** 0 = actualizado (o vuelto atrás), 2 = no hay versión nueva, 1 = error. */
+    static int runUpdaterCommand (bool rollback)
+    {
+        Updater updater;
+        if (rollback)
+        {
+            const auto r = updater.rollback();
+            std::cout << (r.ok ? "vuelto a la version anterior" : r.error.toStdString()) << std::endl;
+            return r.ok ? 0 : 1;
+        }
+        const auto c = updater.check();
+        if (! c.ok)
+        {
+            std::cout << "no se pudo comprobar: " << c.error << std::endl;
+            return 1;
+        }
+        if (c.state != "newer")
+        {
+            std::cout << "sin version nueva (" << c.state << ")" << std::endl;
+            return 2;
+        }
+        const auto r = updater.apply (c.info);
+        std::cout << (r.ok ? "actualizado a " + Updater::label (c.info) : r.error) << std::endl;
+        return r.ok ? 0 : 1;
     }
 
     void shutdown() override

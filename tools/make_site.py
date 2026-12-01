@@ -65,14 +65,22 @@ def sha256(path: Path) -> str:
     return h.hexdigest()
 
 
+def updater_version() -> str:
+    """Versión del actualizador integrado (src/update/Updater.h), como "updater" en los programas en Python."""
+    text = (ROOT / "src" / "update" / "Updater.h").read_text(encoding="utf-8")
+    m = re.search(r'kUpdaterVersion = "([^"]+)"', text)
+    return m.group(1) if m else "?"
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--exe", required=True, help="MIDIScoreRecordingSession.exe compilado para Windows")
     ap.add_argument("--base", required=True, help="dirección pública de la página (sin / al final)")
     ap.add_argument("--out", default="_site")
+    ap.add_argument("--version", help="publicar con otra versión (solo para probar el actualizador)")
     args = ap.parse_args()
 
-    version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+    version = args.version or (ROOT / "VERSION").read_text(encoding="utf-8").strip()
     base = args.base.rstrip("/")
     out = Path(args.out)
     dl = out / "dl"
@@ -87,7 +95,7 @@ def main() -> None:
         z.write(ROOT / "README.md", "README.md")
         z.write(ROOT / "LICENSE", "LICENSE.txt")
         z.write(ROOT / "NOVEDADES.md", "NOVEDADES.md")
-        z.write(ROOT / "VERSION", "VERSION")
+        z.writestr("VERSION", version + "\n")
         z.write(ROOT / "resources" / "fonts" / "OFL.txt", "LICENCIA-FUENTE-BRAVURA.txt")
     zip_sha = sha256(zip_path)
 
@@ -127,6 +135,7 @@ def main() -> None:
             INSTALLER_NAME: {"sha256": sha256(dl / INSTALLER_NAME), "size": (dl / INSTALLER_NAME).stat().st_size},
         },
         "notes": latest_notes(notes_md),
+        "updater": updater_version(),
         "installer": base + "/dl/" + INSTALLER_NAME,
     }
     (dl / "update.json").write_text(json.dumps(update, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
