@@ -112,6 +112,7 @@ MainComponent::MainComponent()
     o.leadIn = props->getBoolValue ("leadIn", o.leadIn);
     o.followNotes = props->getBoolValue ("followNotes", o.followNotes);
     o.showMeters = props->getBoolValue ("showMeters", o.showMeters);
+    o.modernClipboardKeys = props->getBoolValue ("modernClipboardKeys", o.modernClipboardKeys);
     showMixer = props->getBoolValue ("showMixer", true);
 
     actions.select = [this] (int i) { project.setCurrentTrack (i); focusScore(); };
@@ -289,6 +290,7 @@ void MainComponent::saveOptions()
     props->setValue ("leadIn", o.leadIn);
     props->setValue ("followNotes", o.followNotes);
     props->setValue ("showMeters", o.showMeters);
+    props->setValue ("modernClipboardKeys", o.modernClipboardKeys);
     props->setValue ("showMixer", showMixer);
 }
 
@@ -1670,6 +1672,7 @@ juce::StringArray MainComponent::getMenuBarNames()
 juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
 {
     juce::PopupMenu m;
+    const bool modern = project.options.modernClipboardKeys;
     auto item = [&m] (int id, const char* text, const char* shortcut = "", bool enabled = true, bool ticked = false)
     {
         juce::PopupMenu::Item it (txt (text));
@@ -1694,7 +1697,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdExportMidi, "Exportar MIDI...");
             item (cmdPrint, "Imprimir...");
             m.addSeparator();
-            item (cmdQuit, "Salir", "Ctrl+X");
+            item (cmdQuit, "Salir", modern ? "Alt+F4" : "Ctrl+X");
             break;
         case 1: // Edición
             item (cmdUndo, "Deshacer", "Ctrl+Z", project.canUndo());
@@ -1704,15 +1707,16 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdSelectMeasures, "Seleccionar compases...");
             item (cmdSelectTracks, "Seleccionar pistas...");
             m.addSeparator();
-            item (cmdCut, "Cortar", "Mayús+Supr", hasSelection);
-            item (cmdCopy, "Copiar", "Ctrl+Insert", hasSelection);
-            item (cmdPaste, "Pegar", "Mayús+Insert");
+            item (cmdCut, "Cortar", modern ? "Ctrl+X" : "Mayús+Supr", hasSelection);
+            item (cmdCopy, "Copiar", modern ? "Ctrl+C" : "Ctrl+Insert", hasSelection);
+            item (cmdPaste, "Pegar", modern ? "Ctrl+V" : "Mayús+Insert");
             item (cmdDelete, "Borrar", "Supr", hasSelection);
             break;
         case 2: // Opciones
             item (cmdPlayResume, "Reproducir: seguir desde donde se detuvo", "", true, o.playFrom == PlayFrom::Resume);
             item (cmdAutoRewind, "Reproducir: volver a donde empezó (rebobinado automático)", "Ctrl+W", true, o.playFrom == PlayFrom::LastStart);
             item (cmdPlaySongStart, "Reproducir: siempre desde el principio", "", true, o.playFrom == PlayFrom::SongStart);
+            item (cmdModernKeys, "Ctrl+X / C / V para cortar, copiar y pegar (si no, los atajos de Midisoft)", "", true, o.modernClipboardKeys);
             item (cmdPlayFollowsEdit, "Al escribir, llevar el cursor de reproducción a la nota", "", true, o.playFollowsEdit);
             m.addSeparator();
             item (cmdMetronome, "Activar metrónomo", "Ctrl+M", true, o.metronome);
@@ -1758,12 +1762,12 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdInsertMeasure, "Insertar compás...");
             item (cmdDeleteMeasure, "Borrar compás...");
             m.addSeparator();
-            item (cmdClef, "Clave...", "Ctrl+C");
+            item (cmdClef, "Clave...", modern ? "Ctrl+Mayús+C" : "Ctrl+C");
             item (cmdTimeSignature, "Compás...", "Ctrl+G");
             item (cmdKeySignature, "Armadura...", "Ctrl+K");
             item (cmdTempo, "Tempo...", "Ctrl+E");
             m.addSeparator();
-            item (cmdScaleVelocity, "Escalar velocidad...", "Ctrl+V");
+            item (cmdScaleVelocity, "Escalar velocidad...", modern ? "Ctrl+Mayús+V" : "Ctrl+V");
             item (cmdTranspose, "Transportar...", "Ctrl+T");
             item (cmdQuantize, "Cuantizar...", "Ctrl+Q");
             break;
@@ -1826,6 +1830,7 @@ void MainComponent::invoke (int command)
         case cmdPlayResume:   setPlayFrom (PlayFrom::Resume); break;
         case cmdPlaySongStart: setPlayFrom (PlayFrom::SongStart); break;
         case cmdPlayFollowsEdit: toggle (o.playFollowsEdit); break;
+        case cmdModernKeys: toggle (o.modernClipboardKeys); break;
         case cmdMetronome:    toggle (o.metronome); break;
         case cmdSplitInput:   toggle (o.splitAtMiddleC); break;
         case cmdShowStepEntry: toggle (o.showStepEntry); break;
@@ -1914,6 +1919,7 @@ bool MainComponent::keyPressed (const juce::KeyPress& k)
     // Teclas de función del transporte de Midisoft Recording Session
     if (code == juce::KeyPress::F2Key) { stopPlayback(); return true; }
     if (code == juce::KeyPress::F3Key) { if (mods.isShiftDown()) rewindToStart(); else moveByMeasures (-1); return true; }
+    if (code == juce::KeyPress::F4Key && mods.isAltDown()) { invoke (cmdQuit); return true; } // Alt+F4: salir
     if (code == juce::KeyPress::F4Key) { moveByMeasures (1); return true; }
     if (code == juce::KeyPress::F5Key) { if (! engine.isPlaying()) startPlayback(); return true; }
     if (code == juce::KeyPress::F6Key) { toggleRecord(); return true; }
@@ -1924,7 +1930,7 @@ bool MainComponent::keyPressed (const juce::KeyPress& k)
     // Alt+Retroceso: Deshacer (atajo original)
     if (mods.isAltDown() && code == juce::KeyPress::backspaceKey) { invoke (cmdUndo); return true; }
 
-    // Atajos originales de Midisoft para cortar/copiar/pegar
+    // Atajos originales de Midisoft para cortar/copiar/pegar (funcionan siempre)
     if (mods.isShiftDown() && code == juce::KeyPress::deleteKey) { invoke (cmdCut); return true; }
     if (mods.isCtrlDown() && code == juce::KeyPress::insertKey)  { invoke (cmdCopy); return true; }
     if (mods.isShiftDown() && code == juce::KeyPress::insertKey) { invoke (cmdPaste); return true; }
@@ -1932,6 +1938,17 @@ bool MainComponent::keyPressed (const juce::KeyPress& k)
     if (mods.isCommandDown())
     {
         const auto ch = juce::CharacterFunctions::toLowerCase ((juce::juce_wchar) code);
+        if (project.options.modernClipboardKeys)
+        {
+            // Como en Windows: Ctrl+X/C/V; Clave y Escalar velocidad pasan a Ctrl+Mayús+C / V
+            switch (ch)
+            {
+                case 'x': if (! mods.isShiftDown()) { invoke (cmdCut); return true; } break;
+                case 'c': invoke (mods.isShiftDown() ? cmdClef : cmdCopy); return true;
+                case 'v': invoke (mods.isShiftDown() ? cmdScaleVelocity : cmdPaste); return true;
+                default: break;
+            }
+        }
         switch (ch)
         {
             case 'n': invoke (cmdNew); return true;

@@ -49,18 +49,21 @@ MODO "PIANO" (F12 para cambiar)
   A ............................. silencio
 
 ATAJOS DE MENÚ (los mismos que en Midisoft)
-  Ctrl+N / O / S ...... nuevo / abrir / guardar        Ctrl+X ... salir
+  Ctrl+N / O / S ...... nuevo / abrir / guardar        Alt+F4 ... salir
   Ctrl+A .............. seleccionar todo
-  Mayús+Supr .......... cortar      Ctrl+Insert ... copiar      Mayús+Insert ... pegar
+  Ctrl+X / C / V ...... cortar / copiar / pegar
+  Mayús+Supr .......... cortar      Ctrl+Insert ... copiar      Mayús+Insert ... pegar (los de Midisoft)
+  (Opciones: desmarca "Ctrl+X / C / V..." para usar los atajos de Midisoft:
+   Ctrl+X salir, Ctrl+C clave, Ctrl+V escalar velocidad)
   Ctrl+Z / Alt+Retroceso ... deshacer      Ctrl+Y ... rehacer
   Ctrl+W .............. rebobinado automático (volver a donde empezó / seguir)
   Ctrl+M .............. metrónomo
   Ctrl+B .............. dividir la entrada en el Do central
   Ctrl+1 / 2 / 3 ...... ver partitura / mezclador / lista MIDI
   Ctrl+I / Ctrl+D ..... insertar pista / borrar pista
-  Ctrl+C .............. clave           Ctrl+G ... compás
+  Ctrl+Mayús+C ........ clave           Ctrl+G ... compás
   Ctrl+K .............. armadura        Ctrl+E ... tempo
-  Ctrl+V .............. escalar velocidad
+  Ctrl+Mayús+V ........ escalar velocidad
   Ctrl+T .............. transportar     Ctrl+Q ... cuantizar
   F1 .................. esta ayuda      Ctrl+F1 .. MIDI Reset (apagar notas colgadas)
   F12 ................. teclado del ordenador como piano

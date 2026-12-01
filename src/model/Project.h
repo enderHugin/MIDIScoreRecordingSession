@@ -31,6 +31,9 @@ struct Options
     bool leadIn = false;
     bool followNotes = true;
     bool showMeters = true;
+    /** Ctrl+X / Ctrl+C / Ctrl+V cortan, copian y pegan (como hoy en Windows). Desactivado: los atajos de
+        Midisoft (Ctrl+X salir, Ctrl+C clave, Ctrl+V escalar velocidad; Mayús+Supr, Ctrl+Insert, Mayús+Insert). */
+    bool modernClipboardKeys = true;
 };
 
 /** Parámetros de entrada por pasos (ventana "Step Entry Parameters"). */

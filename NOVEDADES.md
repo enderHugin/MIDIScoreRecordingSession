@@ -1,6 +1,12 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.4.1 — 2026-12-01
+- **Ctrl+X, Ctrl+C y Ctrl+V cortan, copian y pegan**, como en cualquier programa de Windows.
+  - Clave pasa a Ctrl+Mayús+C, Escalar velocidad a Ctrl+Mayús+V y Salir a Alt+F4.
+  - Los atajos de Midisoft (Mayús+Supr, Ctrl+Insert, Mayús+Insert) siguen funcionando.
+  - Quien prefiera el teclado de Midisoft completo puede desmarcar la opción en *Opciones*.
+
 ## 0.4.0 — 2026-12-01
 - **Actualizaciones dentro del programa**, como en los programas en Python:
   - Al abrir avisa si hay versión nueva, o la instala sola si lo eliges.
