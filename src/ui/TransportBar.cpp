@@ -1,205 +1,202 @@
 // TransportBar.cpp
 #include "TransportBar.h"
-#include "../model/Notation.h"
 
 namespace ss
 {
-class TransportBar::IconButton : public juce::Button
+namespace
+{
+enum Icon { iconNew, iconOpen, iconSave, iconPrint, iconStop, iconPause, iconRewind, iconPlay, iconForward, iconRecord, iconStep };
+
+void drawIcon (juce::Graphics& g, int icon, juce::Rectangle<float> r)
+{
+    const auto c = r.getCentre();
+    juce::Path p;
+    switch (icon)
+    {
+        case iconNew:
+        case iconOpen:
+        case iconSave:
+        case iconPrint:
+        {
+            // Hoja de papel (con carpeta, disquete o impresora)
+            g.setColour (juce::Colour (0xffffffcc));
+            g.fillRect (c.x - 6, c.y - 8, 12.0f, 15.0f);
+            g.setColour (juce::Colours::black);
+            g.drawRect (c.x - 6, c.y - 8, 12.0f, 15.0f, 1.0f);
+            if (icon == iconOpen)
+            {
+                g.setColour (juce::Colour (0xffe8c050));
+                g.fillRect (c.x - 9, c.y - 1, 12.0f, 9.0f);
+                g.setColour (juce::Colours::black);
+                g.drawRect (c.x - 9, c.y - 1, 12.0f, 9.0f, 1.0f);
+            }
+            if (icon == iconSave)
+            {
+                g.setColour (juce::Colour (0xff3050a0));
+                g.fillRect (c.x - 1, c.y, 10.0f, 9.0f);
+                g.setColour (juce::Colours::white);
+                g.fillRect (c.x + 1, c.y + 1, 6.0f, 3.0f);
+            }
+            if (icon == iconPrint)
+            {
+                g.setColour (juce::Colour (0xff909090));
+                g.fillRect (c.x - 9, c.y + 1, 18.0f, 7.0f);
+                g.setColour (juce::Colours::black);
+                g.drawRect (c.x - 9, c.y + 1, 18.0f, 7.0f, 1.0f);
+            }
+            return;
+        }
+        case iconStop:    p.addRectangle (c.x - 5, c.y - 5, 10, 10); g.setColour (juce::Colours::black); break;
+        case iconPause:   p.addRectangle (c.x - 5, c.y - 6, 3, 12); p.addRectangle (c.x + 2, c.y - 6, 3, 12); g.setColour (juce::Colours::black); break;
+        case iconRewind:  p.addTriangle (c.x, c.y - 6, c.x, c.y + 6, c.x - 7, c.y); p.addTriangle (c.x + 7, c.y - 6, c.x + 7, c.y + 6, c.x, c.y); g.setColour (juce::Colour (0xff2040c0)); break;
+        case iconPlay:    p.addTriangle (c.x - 5, c.y - 7, c.x - 5, c.y + 7, c.x + 7, c.y); g.setColour (juce::Colour (0xff109020)); break;
+        case iconForward: p.addTriangle (c.x - 7, c.y - 6, c.x - 7, c.y + 6, c.x, c.y); p.addTriangle (c.x, c.y - 6, c.x, c.y + 6, c.x + 7, c.y); g.setColour (juce::Colour (0xff2040c0)); break;
+        case iconRecord:  p.addEllipse (c.x - 5, c.y - 5, 10, 10); g.setColour (juce::Colour (0xffd01010)); break;
+        case iconStep:
+            p.addRectangle (c.x - 7, c.y + 2, 5, 5); p.addRectangle (c.x - 2, c.y - 2, 5, 9); p.addRectangle (c.x + 3, c.y - 6, 5, 13);
+            g.setColour (juce::Colour (0xffd01010));
+            break;
+        default: break;
+    }
+    g.fillPath (p);
+}
+} // namespace
+
+class TransportBar::ToolButton : public juce::Button
 {
 public:
-    enum class Icon { Rewind, Stop, Play };
-    IconButton (Icon i, const juce::String& tip) : juce::Button (tip), icon (i)
+    ToolButton (int i, const juce::String& caption) : juce::Button (caption), icon (i)
     {
-        setTooltip (tip);
         setWantsKeyboardFocus (false);
     }
 
-    bool active = false;
+    bool latched = false;
 
     void paintButton (juce::Graphics& g, bool over, bool down) override
     {
-        auto r = getLocalBounds().toFloat().reduced (1.0f);
-        g.setColour (active ? juce::Colour (0xffbfe7c4) : juce::Colour (over ? 0xfff4f1ea : 0xffe6e2d9));
-        g.fillRoundedRectangle (r, 3.0f);
-        g.setColour (juce::Colour (0xff8f8a80));
-        g.drawRoundedRectangle (r, 3.0f, down ? 2.0f : 1.0f);
-
-        const auto c = r.getCentre();
-        juce::Path p;
-        if (icon == Icon::Play)
+        auto r = getLocalBounds().toFloat();
+        const bool pressed = down || latched;
+        g.setColour (latched ? juce::Colour (0xffe8e4dc) : juce::Colour (0xffd4d0c8));
+        g.fillRect (r);
+        if (over || pressed)
         {
-            p.addTriangle (c.x - 6, c.y - 8, c.x - 6, c.y + 8, c.x + 8, c.y);
-            g.setColour (juce::Colour (0xff1f8a2e));
+            g.setColour (pressed ? juce::Colour (0xff808080) : juce::Colours::white);
+            g.fillRect (r.getX(), r.getY(), r.getWidth(), 1.0f);
+            g.fillRect (r.getX(), r.getY(), 1.0f, r.getHeight());
+            g.setColour (pressed ? juce::Colours::white : juce::Colour (0xff808080));
+            g.fillRect (r.getX(), r.getBottom() - 1.0f, r.getWidth(), 1.0f);
+            g.fillRect (r.getRight() - 1.0f, r.getY(), 1.0f, r.getHeight());
         }
-        else if (icon == Icon::Stop)
-        {
-            p.addRectangle (c.x - 6, c.y - 6, 12, 12);
-            g.setColour (juce::Colour (0xff222222));
-        }
-        else
-        {
-            p.addRectangle (c.x - 9, c.y - 7, 2.5f, 14);
-            p.addTriangle (c.x + 1, c.y - 7, c.x + 1, c.y + 7, c.x - 7, c.y);
-            p.addTriangle (c.x + 9, c.y - 7, c.x + 9, c.y + 7, c.x + 1, c.y);
-            g.setColour (juce::Colour (0xff222222));
-        }
-        g.fillPath (p);
+        auto iconArea = r.removeFromTop (r.getHeight() - 13).translated (pressed ? 1.0f : 0.0f, pressed ? 1.0f : 0.0f);
+        drawIcon (g, icon, iconArea);
+        g.setColour (juce::Colours::black);
+        g.setFont (juce::FontOptions (11.0f));
+        g.drawText (getName(), r, juce::Justification::centred);
     }
 
 private:
-    Icon icon;
+    int icon;
 };
 
 /** Contador estilo pantalla LCD: Compás : Tiempo : Tick. */
 class TransportBar::Counter : public juce::Component
 {
 public:
-    juce::String text { "001:1:000" };
+    juce::String text { "1:1:0" };
 
     void paint (juce::Graphics& g) override
     {
         auto r = getLocalBounds().toFloat();
-        g.setColour (juce::Colour (0xff101a12));
-        g.fillRoundedRectangle (r, 3.0f);
-        g.setColour (juce::Colour (0xff7dff8e));
-        g.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 20.0f, juce::Font::bold));
-        g.drawText (text, r.withTrimmedBottom (10), juce::Justification::centred);
-        g.setColour (juce::Colour (0xff7dff8e).withAlpha (0.6f));
-        g.setFont (juce::FontOptions (9.0f));
-        g.drawText (txt ("Compás   Tiempo   Tick"), r.removeFromBottom (11), juce::Justification::centred);
+        g.setColour (juce::Colours::black);
+        g.fillRect (r);
+        g.setColour (juce::Colour (0xff20ff40));
+        g.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 22.0f, juce::Font::bold));
+        g.drawText (text, r.withTrimmedBottom (13), juce::Justification::centred);
+        g.setFont (juce::FontOptions (10.0f));
+        g.setColour (juce::Colour (0xffc0c0c0));
+        auto labels = r.removeFromBottom (13);
+        const float w = labels.getWidth() / 3.0f;
+        g.drawText (txt ("Compás"), labels.removeFromLeft (w), juce::Justification::centred);
+        g.drawText ("Tiempo", labels.removeFromLeft (w), juce::Justification::centred);
+        g.drawText ("Tick", labels, juce::Justification::centred);
     }
 };
 
 TransportBar::TransportBar (Project& p) : project (p)
 {
-    for (auto* b : { &newButton, &openButton, &saveButton, &keyboardMode, &zoomIn, &zoomOut })
-    {
-        b->setWantsKeyboardFocus (false);
-        addAndMakeVisible (b);
-    }
-    newButton.onClick = [this] { if (onNew) onNew(); };
-    openButton.onClick = [this] { if (onOpen) onOpen(); };
-    saveButton.onClick = [this] { if (onSave) onSave(); };
-    zoomIn.setTooltip ("Acercar (Ctrl + rueda)");
-    zoomOut.setTooltip ("Alejar (Ctrl + rueda)");
-    zoomIn.onClick = [this] { if (onZoom) onZoom (1.25); };
-    zoomOut.onClick = [this] { if (onZoom) onZoom (0.8); };
-
-    rewindButton = std::make_unique<IconButton> (IconButton::Icon::Rewind, "Al principio (Inicio)");
-    stopButton = std::make_unique<IconButton> (IconButton::Icon::Stop, "Parar (Espacio)");
-    playButton = std::make_unique<IconButton> (IconButton::Icon::Play, txt ("Reproducir desde el cursor (Espacio)"));
-    rewindButton->onClick = [this] { if (onRewind) onRewind(); };
-    stopButton->onClick = [this] { if (onStop) onStop(); };
-    playButton->onClick = [this] { if (onPlay) onPlay(); };
-    addAndMakeVisible (*rewindButton);
-    addAndMakeVisible (*stopButton);
-    addAndMakeVisible (*playButton);
+    add (iconNew, "Nuevo", "Nuevo (Ctrl+N)", [this] { if (onNew) onNew(); });
+    add (iconOpen, "Abrir", "Abrir (Ctrl+O)", [this] { if (onOpen) onOpen(); });
+    add (iconSave, "Guardar", "Guardar (Ctrl+S)", [this] { if (onSave) onSave(); });
+    add (iconPrint, "Imprimir", txt ("Imprimir la partitura"), [this] { if (onPrint) onPrint(); });
+    separators.push_back (buttons.size());
+    stopButton = add (iconStop, "Parar", "Parar (Espacio)", [this] { if (onStop) onStop(); });
+    pauseButton = add (iconPause, "Pausa", "Pausa", [this] { if (onPause) onPause(); });
+    add (iconRewind, "Rebob.", txt ("Rebobinar un compás (Inicio = al principio)"), [this] { if (onRewind) onRewind(); });
+    playButton = add (iconPlay, "Reproducir", "Reproducir desde el cursor (Espacio)", [this] { if (onPlay) onPlay(); });
+    add (iconForward, "Avanzar", txt ("Avanzar un compás"), [this] { if (onForward) onForward(); });
+    recordButton = add (iconRecord, "Grabar", txt ("Grabar en tiempo real desde el teclado MIDI, en las pistas con Rec activado"),
+                        [this] { if (onRecord) onRecord(); });
+    stepButton = add (iconStep, "Paso", txt ("Entrada paso a paso: cada nota del teclado MIDI se escribe en el cursor"),
+                      [this] { if (onStep) onStep(); });
+    separators.push_back (buttons.size());
 
     counter = std::make_unique<Counter>();
     addAndMakeVisible (*counter);
 
-    tempoLabel.setText ("Tempo", juce::dontSendNotification);
-    timeSigLabel.setText (txt ("Compás"), juce::dontSendNotification);
-    keyLabel.setText ("Tonalidad", juce::dontSendNotification);
-    for (auto* l : { &tempoLabel, &timeSigLabel, &keyLabel })
+    tempoScale.setSliderStyle (juce::Slider::LinearHorizontal);
+    tempoScale.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    tempoScale.setRange (25.0, 200.0, 1.0);
+    tempoScale.setValue (100.0, juce::dontSendNotification);
+    tempoScale.setDoubleClickReturnValue (true, 100.0);
+    tempoScale.setWantsKeyboardFocus (false);
+    tempoScale.setTooltip (txt ("Velocidad de reproducción (doble clic = 100%). El tempo de la canción se cambia en Música > Tempo."));
+    tempoScale.onValueChange = [this]
     {
-        l->setFont (juce::FontOptions (12.0f));
-        l->setJustificationType (juce::Justification::centredRight);
+        if (onTempoScale) onTempoScale (tempoScale.getValue() / 100.0);
+        setTempoScale (tempoScale.getValue() / 100.0);
+    };
+    addAndMakeVisible (tempoScale);
+    for (auto* l : { &tempoPercent, &tempoValue })
+    {
+        l->setJustificationType (juce::Justification::centred);
+        l->setFont (juce::FontOptions (11.0f));
         addAndMakeVisible (l);
     }
-
-    tempo.setSliderStyle (juce::Slider::IncDecButtons);
-    tempo.setTextBoxStyle (juce::Slider::TextBoxLeft, false, 44, 24);
-    tempo.setRange (20.0, 300.0, 1.0);
-    tempo.setWantsKeyboardFocus (false);
-    tempo.onValueChange = [this]
-    {
-        if (std::abs (project.song.tempo - tempo.getValue()) > 0.01)
-        {
-            project.checkpoint();
-            project.song.tempo = tempo.getValue();
-            project.notifyChanged();
-        }
-    };
-    addAndMakeVisible (tempo);
-
-    for (auto ts : { std::pair<int, int> { 2, 4 }, { 3, 4 }, { 4, 4 }, { 5, 4 }, { 2, 2 }, { 3, 8 }, { 6, 8 }, { 9, 8 }, { 12, 8 } })
-        timeSigs.add (ts);
-    for (int i = 0; i < timeSigs.size(); ++i)
-        timeSig.addItem (juce::String (timeSigs[i].first) + "/" + juce::String (timeSigs[i].second), i + 1);
-    timeSig.setWantsKeyboardFocus (false);
-    timeSig.onChange = [this]
-    {
-        const int i = timeSig.getSelectedId() - 1;
-        if (i < 0) return;
-        const auto [num, den] = timeSigs[i];
-        if (num != project.song.timeSigNum || den != project.song.timeSigDen)
-        {
-            project.checkpoint();
-            project.song.timeSigNum = num;
-            project.song.timeSigDen = den;
-            project.notifyChanged();
-        }
-        if (onFocusScore) onFocusScore();
-    };
-    addAndMakeVisible (timeSig);
-
-    for (int f = -7; f <= 7; ++f)
-        key.addItem (notation::keyName (f), f + 8 + 100);
-    key.setWantsKeyboardFocus (false);
-    key.onChange = [this]
-    {
-        const int f = key.getSelectedId() - 108;
-        if (key.getSelectedId() > 0 && f != project.song.keyFifths)
-        {
-            project.checkpoint();
-            project.song.keyFifths = f;
-            project.notifyChanged();
-        }
-        if (onFocusScore) onFocusScore();
-    };
-    addAndMakeVisible (key);
-
-    keyboardMode.setClickingTogglesState (false);
-    keyboardMode.setTooltip (txt ("Letras: escribe las notas por su nombre (C D E F G A B).\n"
-                                  "Piano: el teclado QWERTY funciona como un piano (Z = Do, S = Do#...). F2 cambia de modo."));
-    keyboardMode.onClick = [this]
-    {
-        project.pianoMode = ! project.pianoMode;
-        project.notifyChanged (false);
-        if (onFocusScore) onFocusScore();
-    };
-
-    refresh (false);
+    setTempoScale (1.0);
 }
 
 TransportBar::~TransportBar() = default;
 
-void TransportBar::refresh (bool playing)
+TransportBar::ToolButton* TransportBar::add (int icon, const juce::String& caption, const juce::String& tip, std::function<void()> action)
 {
-    tempo.setValue (project.song.tempo, juce::dontSendNotification);
+    auto* b = buttons.add (new ToolButton (icon, caption));
+    b->setTooltip (tip);
+    b->onClick = std::move (action);
+    addAndMakeVisible (b);
+    return b;
+}
 
-    for (int i = 0; i < timeSigs.size(); ++i)
-        if (timeSigs[i].first == project.song.timeSigNum && timeSigs[i].second == project.song.timeSigDen)
-            timeSig.setSelectedId (i + 1, juce::dontSendNotification);
+void TransportBar::refresh (const State& s)
+{
+    playButton->latched = s.playing && ! s.recording;
+    pauseButton->latched = s.paused;
+    recordButton->latched = s.recording;
+    stepButton->latched = s.stepping;
+    stopButton->latched = false;
+    for (auto* b : buttons) b->repaint();
+    setTempoScale (tempoScale.getValue() / 100.0);
+}
 
-    key.setSelectedId (project.song.keyFifths + 108, juce::dontSendNotification);
-
-    keyboardMode.setButtonText (project.pianoMode
-                                    ? txt ("Teclado: piano (oct. ") + juce::String (project.pianoOctave) + ")"
-                                    : txt ("Teclado: letras"));
-
-    playButton->active = playing;
-    playButton->repaint();
+void TransportBar::setTempoScale (double scale)
+{
+    tempoScale.setValue (scale * 100.0, juce::dontSendNotification);
+    tempoPercent.setText (juce::String (juce::roundToInt (scale * 100.0)) + "%", juce::dontSendNotification);
+    tempoValue.setText ("Tempo " + juce::String (juce::roundToInt (project.song.tempo * scale)), juce::dontSendNotification);
 }
 
 void TransportBar::setPosition (double ticks)
 {
-    const int t = juce::jmax (0, (int) ticks);
-    const int tpm = project.song.ticksPerMeasure();
-    const int beat = project.song.ticksPerBeat();
-    const auto text = juce::String (t / tpm + 1).paddedLeft ('0', 3) + ":" + juce::String ((t % tpm) / beat + 1)
-                    + ":" + juce::String (t % beat).paddedLeft ('0', 3);
+    const auto text = project.song.formatPosition ((int) std::floor (ticks));
     if (text != counter->text)
     {
         counter->text = text;
@@ -209,31 +206,39 @@ void TransportBar::setPosition (double ticks)
 
 void TransportBar::paint (juce::Graphics& g)
 {
-    g.fillAll (juce::Colour (0xffd9d5cc));
-    g.setColour (juce::Colour (0xffb5b0a5));
+    g.fillAll (juce::Colour (0xffd4d0c8));
+    g.setColour (juce::Colour (0xff808080));
+    g.drawHorizontalLine (getHeight() - 2, 0.0f, (float) getWidth());
+    g.setColour (juce::Colours::white);
     g.drawHorizontalLine (getHeight() - 1, 0.0f, (float) getWidth());
+
+    for (int index : separators)
+        if (index > 0 && index <= buttons.size())
+        {
+            const int x = buttons[index - 1]->getRight() + 4;
+            g.setColour (juce::Colour (0xff808080));
+            g.drawVerticalLine (x, 4.0f, (float) getHeight() - 6);
+            g.setColour (juce::Colours::white);
+            g.drawVerticalLine (x + 1, 4.0f, (float) getHeight() - 6);
+        }
 }
 
 void TransportBar::resized()
 {
-    auto r = getLocalBounds().reduced (6, 6);
-    auto place = [&r] (juce::Component& c, int width, int gap = 4) { c.setBounds (r.removeFromLeft (width)); r.removeFromLeft (gap); };
-
-    place (newButton, 58);
-    place (openButton, 58);
-    place (saveButton, 64, 16);
-    place (*rewindButton, 36);
-    place (*stopButton, 36);
-    place (*playButton, 44, 12);
-    place (*counter, 128, 14);
-    place (tempoLabel, 50);
-    place (tempo, 96, 10);
-    place (timeSigLabel, 56);
-    place (timeSig, 66, 10);
-    place (keyLabel, 70);
-    place (key, 140, 14);
-    place (keyboardMode, 168, 14);
-    place (zoomOut, 28);
-    place (zoomIn, 28);
+    int x = 4;
+    for (int i = 0; i < buttons.size(); ++i)
+    {
+        if (std::find (separators.begin(), separators.end(), i) != separators.end())
+            x += 10;
+        const int w = buttons[i]->getName() == "Reproducir" ? 62 : 48;
+        buttons[i]->setBounds (x, 3, w, getHeight() - 7);
+        x += w + 1;
+    }
+    x += 12;
+    counter->setBounds (x, 4, 150, getHeight() - 9);
+    x += 162;
+    tempoPercent.setBounds (x, 2, 140, 14);
+    tempoScale.setBounds (x, 15, 140, 20);
+    tempoValue.setBounds (x, 33, 140, 14);
 }
 } // namespace ss

@@ -6,247 +6,224 @@ namespace ss
 {
 namespace
 {
-const juce::Colour panelColour { 0xffd9d5cc };
-const juce::Colour selectedColour { 0xffc9dcf0 };
+const juce::Colour face { 0xffd4d0c8 };
+const juce::Colour selectedFace { 0xffc8d8e8 };
 
-void drawMeter (juce::Graphics& g, juce::Rectangle<float> r, float level)
+void bevel (juce::Graphics& g, juce::Rectangle<float> r, bool sunken)
 {
-    g.setColour (juce::Colour (0xff202020));
-    g.fillRect (r);
-    const float db = juce::Decibels::gainToDecibels (level, -60.0f);
-    const float proportion = juce::jlimit (0.0f, 1.0f, (db + 60.0f) / 66.0f);
-    auto lit = r.reduced (1.0f).removeFromBottom ((r.getHeight() - 2.0f) * proportion);
-    juce::ColourGradient grad (juce::Colours::red, r.getX(), r.getY(), juce::Colour (0xff35c03e), r.getX(), r.getBottom(), false);
-    grad.addColour (0.25, juce::Colours::yellow);
-    g.setGradientFill (grad);
-    g.fillRect (lit);
+    g.setColour (sunken ? juce::Colour (0xff808080) : juce::Colours::white);
+    g.fillRect (r.getX(), r.getY(), r.getWidth(), 1.0f);
+    g.fillRect (r.getX(), r.getY(), 1.0f, r.getHeight());
+    g.setColour (sunken ? juce::Colours::white : juce::Colour (0xff808080));
+    g.fillRect (r.getX(), r.getBottom() - 1.0f, r.getWidth(), 1.0f);
+    g.fillRect (r.getRight() - 1.0f, r.getY(), 1.0f, r.getHeight());
 }
 
-void noFocus (std::initializer_list<juce::Component*> components)
+/** Medidor de LEDs vertical, como el de cada pista en Midisoft. */
+void drawLeds (juce::Graphics& g, juce::Rectangle<float> r, float level, bool enabled)
 {
-    for (auto* c : components)
-        c->setWantsKeyboardFocus (false);
+    const int segments = 8;
+    const float db = juce::Decibels::gainToDecibels (level, -60.0f);
+    const int lit = enabled ? juce::jlimit (0, segments, (int) std::ceil ((db + 54.0f) / 6.0f)) : 0;
+    const float h = r.getHeight() / segments;
+    for (int i = 0; i < segments; ++i)
+    {
+        const auto seg = juce::Rectangle<float> (r.getX(), r.getBottom() - (i + 1) * h + 1.0f, r.getWidth(), h - 2.0f);
+        const auto on = i >= segments - 1 ? juce::Colours::red : (i >= segments - 3 ? juce::Colours::yellow : juce::Colour (0xff30e040));
+        g.setColour (i < lit ? on : juce::Colour (0xff707070));
+        g.fillRect (seg);
+    }
 }
 } // namespace
 
 //==============================================================================
-TrackHeader::TrackHeader (Project& p, TrackActions& a, int i) : project (p), actions (a), index (i)
+Knob::Knob (const juce::String& l) : label (l)
 {
-    name.setEditable (false, true, false);
-    name.setFont (juce::FontOptions (14.0f, juce::Font::bold));
-    name.setTooltip ("Doble clic para cambiar el nombre");
-    name.onTextChange = [this]
-    {
-        if (auto* t = index < (int) project.song.tracks.size() ? &project.song.tracks[(size_t) index] : nullptr)
-        {
-            t->name = name.getText();
-            project.notifyChanged();
-        }
-    };
-    addAndMakeVisible (name);
-
-    clef.addItem ("Clave de sol", 1);
-    clef.addItem ("Clave de fa", 2);
-    clef.addItem ("Piano (sol + fa)", 3);
-    clef.onChange = [this]
-    {
-        if (index >= (int) project.song.tracks.size()) return;
-        auto& t = project.song.tracks[(size_t) index];
-        const auto newClef = (Clef) (clef.getSelectedId() - 1);
-        if (clef.getSelectedId() > 0 && newClef != t.clef)
-        {
-            t.clef = newClef;
-            project.dirty = true;
-            project.structureChanged();
-        }
-    };
-    addAndMakeVisible (clef);
-    noFocus ({ &clef });
-    refresh();
+    setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+    setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    setRotaryParameters (juce::MathConstants<float>::pi * 1.2f, juce::MathConstants<float>::pi * 2.8f, true);
+    setWantsKeyboardFocus (false);
 }
 
-void TrackHeader::refresh()
+void Knob::paint (juce::Graphics& g)
 {
-    if (index >= (int) project.song.tracks.size())
-        return;
-    const auto& t = project.song.tracks[(size_t) index];
-    if (! name.isBeingEdited())
-        name.setText (t.name, juce::dontSendNotification);
-    clef.setSelectedId ((int) t.clef + 1, juce::dontSendNotification);
-    repaint();
-}
+    auto r = getLocalBounds().toFloat();
+    auto knob = r.removeFromLeft (juce::jmin (r.getHeight(), 18.0f)).reduced (1.0f);
+    g.setColour (juce::Colour (0xffe8e8e8));
+    g.fillEllipse (knob);
+    g.setColour (juce::Colour (0xff404040));
+    g.drawEllipse (knob, 1.0f);
 
-void TrackHeader::paint (juce::Graphics& g)
-{
-    g.fillAll (index == project.currentTrack ? selectedColour : panelColour);
-    g.setColour (juce::Colour (0xffb5b0a5));
-    g.drawHorizontalLine (getHeight() - 1, 0.0f, (float) getWidth());
-    g.drawVerticalLine (getWidth() - 1, 0.0f, (float) getHeight());
+    const auto range = getRange();
+    const double proportion = (getValue() - range.getStart()) / juce::jmax (1.0e-9, range.getLength());
+    const auto params = getRotaryParameters();
+    const float angle = params.startAngleRadians + (float) proportion * (params.endAngleRadians - params.startAngleRadians);
+    const auto c = knob.getCentre();
+    const float radius = knob.getWidth() * 0.5f - 2.0f;
+    g.drawLine (c.x, c.y, c.x + radius * std::sin (angle), c.y - radius * std::cos (angle), 1.6f);
 
-    g.setColour (juce::Colours::black.withAlpha (0.55f));
-    g.setFont (juce::FontOptions (11.0f));
-    g.drawText ("Pista " + juce::String (index + 1), getLocalBounds().reduced (8, 6).removeFromBottom (14),
-                juce::Justification::bottomLeft);
-}
-
-void TrackHeader::resized()
-{
-    auto r = getLocalBounds().reduced (6, 8);
-    name.setBounds (r.removeFromTop (22));
-    r.removeFromTop (4);
-    clef.setBounds (r.removeFromTop (22));
-}
-
-void TrackHeader::mouseDown (const juce::MouseEvent&)
-{
-    if (actions.select) actions.select (index);
+    g.setColour (juce::Colours::black);
+    g.setFont (juce::FontOptions (10.0f));
+    g.drawText (label, r.withTrimmedLeft (2), juce::Justification::centredLeft);
 }
 
 //==============================================================================
+class MixerStrip::SquareButton : public juce::Button
+{
+public:
+    SquareButton (const juce::String& name, juce::Colour c) : juce::Button (name), colour (c)
+    {
+        setClickingTogglesState (true);
+        setWantsKeyboardFocus (false);
+    }
+
+    void paintButton (juce::Graphics& g, bool, bool down) override
+    {
+        auto r = getLocalBounds().toFloat();
+        auto box = r.removeFromLeft (12).withSizeKeepingCentre (10, 10);
+        g.setColour (getToggleState() ? colour : colour.withMultipliedBrightness (0.45f).withMultipliedSaturation (0.5f));
+        g.fillRect (box);
+        bevel (g, box, ! (getToggleState() || down));
+        g.setColour (juce::Colours::black);
+        g.setFont (juce::FontOptions (10.0f));
+        g.drawText (getName(), r.withTrimmedLeft (2), juce::Justification::centredLeft);
+    }
+
+private:
+    juce::Colour colour;
+};
+
 MixerStrip::MixerStrip (Project& p, TrackActions& a, int i) : project (p), actions (a), index (i)
 {
-    name.setJustificationType (juce::Justification::centred);
-    name.setFont (juce::FontOptions (12.0f, juce::Font::bold));
-    name.setInterceptsMouseClicks (false, false);
-    addAndMakeVisible (name);
+    mute = std::make_unique<SquareButton> ("Mute", juce::Colour (0xffffe000));
+    solo = std::make_unique<SquareButton> ("Solo", juce::Colour (0xff2060ff));
+    rec = std::make_unique<SquareButton> ("Rec", juce::Colour (0xffff2020));
+    mute->setTooltip ("Silenciar la pista");
+    solo->setTooltip ("Escuchar solo esta pista");
+    rec->setTooltip (txt ("Grabar en esta pista al pulsar Grabar"));
 
-    instrument.setTooltip ("Elegir instrumento (sintetizador interno o plugin VST3)");
-    instrument.onClick = [this] { if (actions.chooseInstrument) actions.chooseInstrument (index, instrument); };
-    addAndMakeVisible (instrument);
+    auto onTrack = [this] (std::function<void (Track&)> fn)
+    {
+        return [this, fn]
+        {
+            if (auto* t = track())
+            {
+                fn (*t);
+                project.notifyChanged();
+            }
+        };
+    };
 
-    editor.setTooltip ("Abrir la ventana del plugin (Ctrl+I)");
-    editor.onClick = [this] { if (actions.openEditor) actions.openEditor (index); };
-    addAndMakeVisible (editor);
-
-    pan.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
-    pan.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    chorus.setRange (0, 127, 1);
+    reverb.setRange (0, 127, 1);
     pan.setRange (-1.0, 1.0, 0.01);
     pan.setDoubleClickReturnValue (true, 0.0);
-    pan.setTooltip ("Panorama (doble clic = centro)");
-    pan.onValueChange = [this]
-    {
-        if (index < (int) project.song.tracks.size())
-        {
-            project.song.tracks[(size_t) index].pan = (float) pan.getValue();
-            project.notifyChanged();
-        }
-    };
-    addAndMakeVisible (pan);
-
-    for (auto* b : { &mute, &solo })
-    {
-        b->setClickingTogglesState (true);
-        addAndMakeVisible (b);
-    }
-    mute.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xffe0a020));
-    solo.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xff40b050));
-    mute.setTooltip ("Silenciar");
-    solo.setTooltip ("Solo");
-    mute.onClick = [this]
-    {
-        if (index < (int) project.song.tracks.size())
-        {
-            project.song.tracks[(size_t) index].mute = mute.getToggleState();
-            project.notifyChanged();
-        }
-    };
-    solo.onClick = [this]
-    {
-        if (index < (int) project.song.tracks.size())
-        {
-            project.song.tracks[(size_t) index].solo = solo.getToggleState();
-            project.notifyChanged();
-        }
-    };
-
-    for (int c = 1; c <= 16; ++c)
-        channel.addItem ("Canal " + juce::String (c), c);
-    channel.setTooltip (txt ("Canal MIDI (útil con instrumentos multitímbricos como Philharmonik)"));
-    channel.onChange = [this]
-    {
-        if (index < (int) project.song.tracks.size() && channel.getSelectedId() > 0)
-        {
-            project.song.tracks[(size_t) index].channel = channel.getSelectedId();
-            project.notifyChanged();
-        }
-    };
-    addAndMakeVisible (channel);
+    chorus.setTooltip ("Chorus (efecto de coro)");
+    reverb.setTooltip ("Reverb (efecto de sala)");
+    pan.setTooltip ("Panorama: izquierda / derecha (doble clic = centro)");
+    chorus.onValueChange = onTrack ([this] (Track& t) { t.chorus = (int) chorus.getValue(); });
+    reverb.onValueChange = onTrack ([this] (Track& t) { t.reverb = (int) reverb.getValue(); });
+    pan.onValueChange = onTrack ([this] (Track& t) { t.pan = (float) pan.getValue(); });
+    mute->onClick = onTrack ([this] (Track& t) { t.mute = mute->getToggleState(); });
+    solo->onClick = onTrack ([this] (Track& t) { t.solo = solo->getToggleState(); });
+    rec->onClick = onTrack ([this] (Track& t) { t.record = rec->getToggleState(); });
 
     volume.setSliderStyle (juce::Slider::LinearVertical);
     volume.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
     volume.setRange (0.0, 1.2, 0.01);
     volume.setDoubleClickReturnValue (true, 0.8);
     volume.setTooltip ("Volumen");
-    volume.onValueChange = [this]
-    {
-        if (index < (int) project.song.tracks.size())
-        {
-            project.song.tracks[(size_t) index].volume = (float) volume.getValue();
-            project.notifyChanged();
-        }
-    };
-    addAndMakeVisible (volume);
+    volume.setWantsKeyboardFocus (false);
+    volume.onValueChange = onTrack ([this] (Track& t) { t.volume = (float) volume.getValue(); });
 
-    noFocus ({ &instrument, &editor, &pan, &mute, &solo, &channel, &volume });
+    for (auto* c : std::initializer_list<juce::Component*> { &chorus, &reverb, &pan, mute.get(), solo.get(), rec.get(), &volume })
+        addAndMakeVisible (c);
+
+    setTooltip (txt ("Doble clic en el nombre: ajustes de la pista (instrumento, salida, canal)"));
     refresh();
+}
+
+MixerStrip::~MixerStrip() = default;
+
+Track* MixerStrip::track()
+{
+    return index < (int) project.song.tracks.size() ? &project.song.tracks[(size_t) index] : nullptr;
 }
 
 void MixerStrip::refresh()
 {
-    if (index >= (int) project.song.tracks.size())
+    auto* t = track();
+    if (t == nullptr)
         return;
-    const auto& t = project.song.tracks[(size_t) index];
-    name.setText (t.name, juce::dontSendNotification);
-    instrument.setButtonText (actions.instrumentName ? actions.instrumentName (index) : juce::String());
-    pan.setValue (t.pan, juce::dontSendNotification);
-    volume.setValue (t.volume, juce::dontSendNotification);
-    mute.setToggleState (t.mute, juce::dontSendNotification);
-    solo.setToggleState (t.solo, juce::dontSendNotification);
-    channel.setSelectedId (t.channel, juce::dontSendNotification);
+    chorus.setValue (t->chorus, juce::dontSendNotification);
+    reverb.setValue (t->reverb, juce::dontSendNotification);
+    pan.setValue (t->pan, juce::dontSendNotification);
+    volume.setValue (t->volume, juce::dontSendNotification);
+    mute->setToggleState (t->mute, juce::dontSendNotification);
+    solo->setToggleState (t->solo, juce::dontSendNotification);
+    rec->setToggleState (t->record, juce::dontSendNotification);
     repaint();
 }
 
 void MixerStrip::updateMeter()
 {
     const float l = actions.level ? actions.level (index) : 0.0f;
-    if (std::abs (l - meter) > 0.001f)
+    if (std::abs (l - meter) > 0.002f)
     {
         meter = l;
-        repaint (getLocalBounds().withTrimmedLeft (getWidth() - 22));
+        repaint (meterArea);
     }
 }
 
 void MixerStrip::paint (juce::Graphics& g)
 {
-    g.fillAll (index == project.currentTrack ? selectedColour : panelColour);
-    g.setColour (juce::Colour (0xffb5b0a5));
-    g.drawVerticalLine (getWidth() - 1, 0.0f, (float) getHeight());
-    drawMeter (g, juce::Rectangle<float> ((float) getWidth() - 18.0f, 150.0f, 8.0f, (float) getHeight() - 158.0f), meter);
+    g.fillAll (index == project.currentTrack ? selectedFace : face);
+    bevel (g, getLocalBounds().toFloat().reduced (1.0f), false);
 
-    g.setColour (juce::Colours::black.withAlpha (0.6f));
-    g.setFont (juce::FontOptions (10.0f));
-    g.drawText ("Pan", juce::Rectangle<int> (6, 98, 30, 12), juce::Justification::centredLeft);
+    drawLeds (g, meterArea.toFloat(), meter, ! actions.showMeters || actions.showMeters());
+
+    auto* t = track();
+    if (t == nullptr)
+        return;
+
+    // Instrumento y nombre (como "PianoGrd" y "1 Piano H" en Midisoft)
+    g.setFont (juce::FontOptions (11.0f));
+    g.setColour (juce::Colours::white);
+    g.fillRect (instrumentArea);
+    bevel (g, instrumentArea.toFloat(), true);
+    g.setColour (juce::Colours::black);
+    g.drawText (actions.instrumentName ? actions.instrumentName (index) : juce::String(),
+                instrumentArea.reduced (2, 0), juce::Justification::centredLeft, true);
+
+    g.setColour (index == project.currentTrack ? juce::Colour (0xff000080) : juce::Colours::white);
+    g.fillRect (nameArea);
+    bevel (g, nameArea.toFloat(), true);
+    g.setColour (index == project.currentTrack ? juce::Colours::white : juce::Colours::black);
+    g.drawText (juce::String (index + 1) + " " + t->name, nameArea.reduced (2, 0), juce::Justification::centredLeft, true);
 }
 
 void MixerStrip::resized()
 {
-    auto r = getLocalBounds().reduced (5);
-    name.setBounds (r.removeFromTop (18));
-    r.removeFromTop (2);
-    instrument.setBounds (r.removeFromTop (24));
-    r.removeFromTop (2);
-    editor.setBounds (r.removeFromTop (20));
-    r.removeFromTop (4);
-    channel.setBounds (r.removeFromTop (20));
-    r.removeFromTop (4);
-    auto row = r.removeFromTop (40);
-    pan.setBounds (row.removeFromLeft (40).withTrimmedTop (6));
-    row.removeFromLeft (4);
-    mute.setBounds (row.removeFromTop (19).removeFromLeft (26));
-    row.removeFromTop (2);
-    solo.setBounds (row.removeFromTop (19).removeFromLeft (26));
-    r.removeFromTop (4);
-    volume.setBounds (r.withTrimmedRight (20));
+    auto r = getLocalBounds().reduced (4);
+    nameArea = r.removeFromBottom (16);
+    r.removeFromBottom (1);
+    instrumentArea = r.removeFromBottom (16);
+    r.removeFromBottom (3);
+
+    auto top = r.removeFromTop (60);
+    meterArea = top.removeFromLeft (10).withTrimmedTop (2);
+    top.removeFromLeft (4);
+    chorus.setBounds (top.removeFromTop (20));
+    reverb.setBounds (top.removeFromTop (20));
+    pan.setBounds (top.removeFromTop (20));
+
+    auto bottom = r;
+    volume.setBounds (bottom.removeFromLeft (24));
+    bottom.removeFromLeft (4);
+    bottom = bottom.withSizeKeepingCentre (bottom.getWidth(), 60);
+    mute->setBounds (bottom.removeFromTop (20));
+    solo->setBounds (bottom.removeFromTop (20));
+    rec->setBounds (bottom.removeFromTop (20));
 }
 
 void MixerStrip::mouseDown (const juce::MouseEvent&)
@@ -254,15 +231,34 @@ void MixerStrip::mouseDown (const juce::MouseEvent&)
     if (actions.select) actions.select (index);
 }
 
+void MixerStrip::mouseDoubleClick (const juce::MouseEvent& e)
+{
+    if (instrumentArea.contains (e.getPosition()) && actions.openEditor)
+        actions.openEditor (index);
+    else if (actions.trackSettings)
+        actions.trackSettings (index);
+}
+
 //==============================================================================
 MasterStrip::MasterStrip()
 {
+    for (auto* k : { &reverb, &chorus })
+    {
+        k->setRange (0.0, 1.0, 0.01);
+        k->setValue (1.0, juce::dontSendNotification);
+        k->onValueChange = [this] { if (onEffects) onEffects ((float) reverb.getValue(), (float) chorus.getValue()); };
+        addAndMakeVisible (k);
+    }
+    reverb.setTooltip ("Reverb general");
+    chorus.setTooltip ("Chorus general");
+
     volume.setSliderStyle (juce::Slider::LinearVertical);
     volume.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
     volume.setRange (0.0, 1.2, 0.01);
     volume.setValue (1.0, juce::dontSendNotification);
     volume.setDoubleClickReturnValue (true, 1.0);
     volume.setWantsKeyboardFocus (false);
+    volume.setTooltip ("Volumen general (Master)");
     volume.onValueChange = [this] { if (onVolume) onVolume ((float) volume.getValue()); };
     addAndMakeVisible (volume);
 }
@@ -270,7 +266,7 @@ MasterStrip::MasterStrip()
 void MasterStrip::updateMeter()
 {
     const float l = level ? level() : 0.0f;
-    if (std::abs (l - meter) > 0.001f)
+    if (std::abs (l - meter) > 0.002f)
     {
         meter = l;
         repaint();
@@ -279,15 +275,33 @@ void MasterStrip::updateMeter()
 
 void MasterStrip::paint (juce::Graphics& g)
 {
-    g.fillAll (juce::Colour (0xffc8c3b8));
+    g.fillAll (face);
+    bevel (g, getLocalBounds().toFloat().reduced (1.0f), false);
+
+    auto r = getLocalBounds().reduced (6);
+    auto logo = r.removeFromRight (26);
     g.setColour (juce::Colours::black);
-    g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
-    g.drawText ("MASTER", getLocalBounds().removeFromTop (26), juce::Justification::centred);
-    drawMeter (g, juce::Rectangle<float> ((float) getWidth() - 22.0f, 34.0f, 12.0f, (float) getHeight() - 42.0f), meter);
+    g.setFont (juce::FontOptions (juce::Font::getDefaultSerifFontName(), 15.0f, juce::Font::bold));
+    const juce::String letters ("SCORE");
+    const float lh = (float) logo.getHeight() / (float) (letters.length() + 1);
+    for (int i = 0; i < letters.length(); ++i)
+        g.drawText (juce::String::charToString (letters[i]), logo.getX(), (int) (logo.getY() + i * lh), logo.getWidth(), (int) lh,
+                    juce::Justification::centred);
+    g.setColour (juce::Colour (0xff00b0c0));
+    g.fillEllipse ((float) logo.getCentreX() - 6.0f, logo.getY() + letters.length() * lh + 2.0f, 12.0f, 12.0f);
+
+    g.setColour (juce::Colours::black);
+    g.setFont (juce::FontOptions (11.0f));
+    g.drawText ("Master", juce::Rectangle<int> (r.getX() + 40, r.getBottom() - 14, 50, 14), juce::Justification::centred);
+    drawLeds (g, juce::Rectangle<float> ((float) r.getX() + 94, (float) r.getY() + 54, 10.0f, (float) r.getHeight() - 70), meter, true);
 }
 
 void MasterStrip::resized()
 {
-    volume.setBounds (getLocalBounds().withTrimmedTop (30).withTrimmedBottom (6).withTrimmedRight (26));
+    auto r = getLocalBounds().reduced (6);
+    r.removeFromRight (26);
+    reverb.setBounds (r.getX(), r.getY() + 2, 90, 22);
+    chorus.setBounds (r.getX(), r.getY() + 26, 90, 22);
+    volume.setBounds (r.getX() + 52, r.getY() + 52, 26, r.getHeight() - 68);
 }
 } // namespace ss

@@ -84,9 +84,14 @@ int midiFromStep (int step, int alter) noexcept
 
 int bottomLineStep (Clef clef, int staff) noexcept
 {
-    if (clef == Clef::Bass || (clef == Clef::Grand && staff == 1))
+    if (isBassLike (clef, staff))
         return 2 * 7 + 4; // Sol2
     return 4 * 7 + 2;     // Mi4
+}
+
+bool isBassLike (Clef clef, int staff) noexcept
+{
+    return clef == Clef::Bass || clef == Clef::Bass8va || (clef == Clef::Grand && staff == 1);
 }
 
 int ticksOf (Dur d) noexcept
@@ -99,6 +104,7 @@ int ticksOf (Dur d) noexcept
         case Dur::Eighth:       return kPPQ / 2;
         case Dur::Sixteenth:    return kPPQ / 4;
         case Dur::ThirtySecond: return kPPQ / 8;
+        case Dur::SixtyFourth:  return kPPQ / 16;
     }
     return kPPQ;
 }
@@ -127,7 +133,7 @@ Glyph glyphFor (int ticks) noexcept
 void splitIntoRests (int fromTick, int toTick, int measureStart, std::vector<std::pair<int, int>>& out)
 {
     int t = fromTick;
-    while (toTick - t >= ticksOf (Dur::ThirtySecond))
+    while (toTick - t >= ticksOf (Dur::SixtyFourth))
     {
         int chosen = 0;
         for (int i = 0; i < kNumDurations; ++i)
@@ -141,12 +147,73 @@ void splitIntoRests (int fromTick, int toTick, int measureStart, std::vector<std
         }
         if (chosen == 0)
         {
-            // Hueco desalineado (p. ej. tras un tresillo): se salta hasta la siguiente fusa sin dibujar nada.
-            const int step = ticksOf (Dur::ThirtySecond);
+            // Hueco desalineado (p. ej. tras un tresillo): se salta hasta la siguiente semifusa sin dibujar nada.
+            const int step = ticksOf (Dur::SixtyFourth);
             t = measureStart + ((t - measureStart) / step + 1) * step;
             continue;
         }
         out.emplace_back (t, chosen);
+        t += chosen;
+    }
+}
+
+bool isExactFigure (int ticks) noexcept
+{
+    for (int i = 0; i < kNumDurations; ++i)
+    {
+        const int d = ticksOf ((Dur) i);
+        if (ticks == d || ticks * 2 == d * 3 || ticks * 3 == d * 2)
+            return true;
+    }
+    return false;
+}
+
+void splitForDisplay (int start, int length, int tpm, std::vector<Segment>& out)
+{
+    out.clear();
+    const int end = start + juce::jmax (1, length);
+    const int smallest = ticksOf (Dur::SixtyFourth);
+
+    // Una figura exacta que no cruza la barra se dibuja tal cual (incluye tresillos y puntillos).
+    if (isExactFigure (length) && start / tpm == (end - 1) / tpm)
+    {
+        out.push_back ({ start, length, glyphFor (length) });
+        return;
+    }
+
+    int t = start;
+    while (end - t >= smallest || (out.empty() && t < end))
+    {
+        const int measureStart = (t / tpm) * tpm;
+        const int limit = juce::jmin (end, measureStart + tpm);
+        int chosen = 0;
+        Glyph glyph;
+
+        // La figura más larga (con o sin puntillo) que quepa y esté alineada.
+        for (int i = 0; i < kNumDurations && chosen == 0; ++i)
+        {
+            const int d = ticksOf ((Dur) i);
+            const int dotted = d + d / 2;
+            if (dotted <= limit - t && (t - measureStart) % (d / 2 > 0 ? d / 2 : 1) == 0 && i < kNumDurations - 1)
+            {
+                chosen = dotted;
+                glyph = { (Dur) i, true, false };
+            }
+            else if (d <= limit - t && (t - measureStart) % d == 0)
+            {
+                chosen = d;
+                glyph = { (Dur) i, false, false };
+            }
+        }
+
+        if (chosen == 0)
+        {
+            // Trozo irregular: se dibuja con la figura más parecida.
+            chosen = juce::jmax (1, limit - t);
+            glyph = glyphFor (chosen);
+        }
+
+        out.push_back ({ t, chosen, glyph });
         t += chosen;
     }
 }
@@ -163,7 +230,7 @@ juce::String noteName (int midi, int fifths, int preference)
 
 juce::String durationName (int ticks)
 {
-    static const char* names[kNumDurations] = { "redonda", "blanca", "negra", "corchea", "semicorchea", "fusa" };
+    static const char* names[kNumDurations] = { "redonda", "blanca", "negra", "corchea", "semicorchea", "fusa", "semifusa" };
     const auto g = glyphFor (ticks);
     juce::String text (names[(int) g.dur]);
     if (g.dotted)

@@ -3,6 +3,12 @@
 
 namespace ss
 {
+namespace
+{
+const juce::Colour activeColour { 0xff00e0e8 };   // cian, como el botón activo de Midisoft
+const juce::Colour buttonColour { 0xffd4d0c8 };
+}
+
 class Palette::PaletteButton : public juce::Button
 {
 public:
@@ -14,19 +20,28 @@ public:
 
     void paintButton (juce::Graphics& g, bool over, bool down) override
     {
-        auto r = getLocalBounds().toFloat().reduced (1.5f);
+        auto r = getLocalBounds().toFloat();
         const bool on = isOn && isOn();
-        g.setColour (on ? juce::Colour (0xff8fd3ff) : juce::Colour (0xffe9e6df));
-        g.fillRoundedRectangle (r, 3.0f);
-        if (over || down)
+        const bool pressed = on || down;
+
+        g.setColour (on ? activeColour : buttonColour);
+        g.fillRect (r);
+        if (over && ! on)
         {
-            g.setColour (juce::Colours::white.withAlpha (down ? 0.15f : 0.3f));
-            g.fillRoundedRectangle (r, 3.0f);
+            g.setColour (juce::Colours::white.withAlpha (0.25f));
+            g.fillRect (r);
         }
-        g.setColour (on ? juce::Colour (0xff1e6fd9) : juce::Colour (0xff9a958a));
-        g.drawRoundedRectangle (r, 3.0f, on ? 1.6f : 1.0f);
+
+        // Relieve al estilo Windows clásico
+        g.setColour (pressed ? juce::Colour (0xff404040) : juce::Colours::white);
+        g.fillRect (r.getX(), r.getY(), r.getWidth(), 1.0f);
+        g.fillRect (r.getX(), r.getY(), 1.0f, r.getHeight());
+        g.setColour (pressed ? juce::Colours::white : juce::Colour (0xff404040));
+        g.fillRect (r.getX(), r.getBottom() - 1.0f, r.getWidth(), 1.0f);
+        g.fillRect (r.getRight() - 1.0f, r.getY(), 1.0f, r.getHeight());
+
         g.setColour (juce::Colours::black);
-        drawer (g, r);
+        drawer (g, r.translated (pressed ? 1.0f : 0.0f, pressed ? 1.0f : 0.0f));
     }
 
     std::function<void (juce::Graphics&, juce::Rectangle<float>)> drawer;
@@ -39,92 +54,102 @@ Palette::Palette (Project& p, const MusicFont& f) : project (p), music (f)
     {
         return [this, symbol, size] (juce::Graphics& g, juce::Rectangle<float> r) { music.drawCentred (g, symbol, r, size); };
     };
-
     auto done = [this] { refresh(); if (onAction) onAction(); };
+    auto setTool = [this, done] (Tool t) { return [this, t, done] { project.tool = t; project.notifyChanged (false); done(); }; };
+    auto toolIs = [this] (Tool t) { return [this, t] { return project.tool == t; }; };
 
-    // Columna 1 (posiciones pares): herramientas, alteraciones y puntillo.
-    // Columna 2 (posiciones impares): figuras y tresillo.
-    auto figure = [this, glyphDrawer, done] (juce::juce_wchar symbol, int ticks, const char* name, const char* key)
-    {
-        add (glyphDrawer (symbol, 6.0f), txt (name) + " (" + key + ")",
-             [this, ticks, done] { project.setDuration (ticks); done(); },
-             [this, ticks] { return project.tool == Tool::Note && project.durationTicks == ticks; });
-    };
-
-    add ([] (juce::Graphics& g, juce::Rectangle<float> r)
+    // --- Columna 1: herramientas ---
+    add (0, 0, [] (juce::Graphics& g, juce::Rectangle<float> r)
          {
              juce::Path arrow;
              const auto c = r.getCentre();
-             arrow.startNewSubPath (c.x - 5, c.y - 9);
-             arrow.lineTo (c.x - 5, c.y + 7);
-             arrow.lineTo (c.x - 1, c.y + 3);
-             arrow.lineTo (c.x + 2, c.y + 9);
-             arrow.lineTo (c.x + 4, c.y + 8);
-             arrow.lineTo (c.x + 1, c.y + 2);
-             arrow.lineTo (c.x + 6, c.y + 2);
+             arrow.startNewSubPath (c.x - 4, c.y - 9);
+             arrow.lineTo (c.x - 4, c.y + 6);
+             arrow.lineTo (c.x, c.y + 2);
+             arrow.lineTo (c.x + 3, c.y + 8);
+             arrow.lineTo (c.x + 5, c.y + 7);
+             arrow.lineTo (c.x + 2, c.y + 1);
+             arrow.lineTo (c.x + 7, c.y + 1);
              arrow.closeSubPath();
              g.fillPath (arrow);
          },
-         txt ("Flecha: seleccionar y mover notas (V)"),
-         [this, done] { project.tool = Tool::Select; project.notifyChanged (false); done(); },
-         [this] { return project.tool == Tool::Select; });
-    figure (glyph::noteWhole, kPPQ * 4, "Redonda", "1");
+         txt ("Flecha: seleccionar y mover notas (V)"), setTool (Tool::Select), toolIs (Tool::Select));
 
-    add (glyphDrawer (glyph::noteQuarter, 6.0f), txt ("Lápiz: escribir notas con el ratón (N)"),
-         [this, done] { project.tool = Tool::Note; project.notifyChanged (false); done(); },
-         [this] { return project.tool == Tool::Note; });
-    figure (glyph::noteHalf, kPPQ * 2, "Blanca", "2");
+    add (0, 1, glyphDrawer (glyph::noteQuarter, 5.5f),
+         txt ("Nota: escribir notas con el ratón (N)"), setTool (Tool::Note), toolIs (Tool::Note));
 
-    add ([] (juce::Graphics& g, juce::Rectangle<float> r)
+    add (0, 2, [this] (juce::Graphics& g, juce::Rectangle<float> r)
+         {
+             // Nota tachada dentro de un círculo, como la goma de Midisoft
+             const auto c = r.getCentre();
+             music.drawCentred (g, glyph::noteQuarter, r, 4.0f);
+             g.drawEllipse (c.x - 10, c.y - 10, 20, 20, 1.5f);
+             g.drawLine (c.x - 7, c.y + 7, c.x + 7, c.y - 7, 1.5f);
+         },
+         txt ("Goma: borrar notas con un clic (X)"), setTool (Tool::Eraser), toolIs (Tool::Eraser));
+
+    add (0, 3, [] (juce::Graphics& g, juce::Rectangle<float> r)
          {
              const auto c = r.getCentre();
-             juce::Path eraser;
-             eraser.addRoundedRectangle (c.x - 9, c.y - 5, 18, 10, 2.0f);
-             eraser.applyTransform (juce::AffineTransform::rotation (-0.6f, c.x, c.y));
-             g.setColour (juce::Colour (0xffe07a8a));
-             g.fillPath (eraser);
-             g.setColour (juce::Colours::black);
-             g.strokePath (eraser, juce::PathStrokeType (1.0f));
+             g.drawEllipse (c.x - 9, c.y - 7, 6, 6, 1.5f);
+             g.drawEllipse (c.x - 9, c.y + 1, 6, 6, 1.5f);
+             g.drawLine (c.x - 4, c.y - 3, c.x + 9, c.y + 5, 1.6f);
+             g.drawLine (c.x - 4, c.y + 3, c.x + 9, c.y - 5, 1.6f);
          },
-         txt ("Goma: borrar notas con un clic (X)"),
-         [this, done] { project.tool = Tool::Eraser; project.notifyChanged (false); done(); },
-         [this] { return project.tool == Tool::Eraser; });
-    figure (glyph::noteQuarter, kPPQ, "Negra", "4");
+         txt ("Tijeras: arrastrar sobre compases para cortarlos (K)"), setTool (Tool::Scissors), toolIs (Tool::Scissors));
 
-    add (glyphDrawer (glyph::sharp, 7.0f), txt ("Sostenido: a la selección o a la próxima nota (+)"),
-         [this, done] { project.applyAccidentalToSelection (1); done(); },
-         [this] { return project.pendingAccidental == 1; });
-    figure (glyph::note8, kPPQ / 2, "Corchea", "8");
+    add (0, 4, [] (juce::Graphics& g, juce::Rectangle<float> r)
+         {
+             // Bote de pegamento
+             const auto c = r.getCentre();
+             juce::Path bottle;
+             bottle.addRoundedRectangle (c.x - 6, c.y - 3, 12, 11, 2.0f);
+             bottle.addTriangle (c.x - 3, c.y - 3, c.x + 3, c.y - 3, c.x, c.y - 10);
+             g.strokePath (bottle, juce::PathStrokeType (1.3f));
+             g.fillRect (c.x - 4, c.y + 1, 8.0f, 3.0f);
+         },
+         txt ("Pegamento: clic en un compás para pegar lo cortado o copiado (P)"), setTool (Tool::Glue), toolIs (Tool::Glue));
 
-    add (glyphDrawer (glyph::flat, 7.0f), txt ("Bemol: a la selección o a la próxima nota (-)"),
-         [this, done] { project.applyAccidentalToSelection (-1); done(); },
-         [this] { return project.pendingAccidental == -1; });
-    figure (glyph::note16, kPPQ / 4, "Semicorchea", "6");
+    // --- Columna 2: figuras ---
+    struct Figure { juce::juce_wchar symbol; int ticks; const char* name; const char* key; };
+    const Figure figures[] = {
+        { glyph::noteWhole, kPPQ * 4, "Redonda", "1" },   { glyph::noteHalf, kPPQ * 2, "Blanca", "2" },
+        { glyph::noteQuarter, kPPQ, "Negra", "4" },       { glyph::note8, kPPQ / 2, "Corchea", "8" },
+        { glyph::note16, kPPQ / 4, "Semicorchea", "6" },  { glyph::note32, kPPQ / 8, "Fusa", "3" },
+        { glyph::note64, kPPQ / 16, "Semifusa", "7" } };
 
-    add (glyphDrawer (glyph::natural, 7.0f), txt ("Becuadro: a la selección o a la próxima nota (=)"),
-         [this, done] { project.applyAccidentalToSelection (2); done(); },
-         [this] { return project.pendingAccidental == 2; });
-    figure (glyph::note32, kPPQ / 8, "Fusa", "3");
+    int row = 0;
+    for (auto fig : figures)
+    {
+        const int ticks = fig.ticks;
+        add (1, row++, glyphDrawer (fig.symbol, 5.5f), txt (fig.name) + " (" + fig.key + ")",
+             [this, ticks, done] { project.setDuration (ticks); done(); },
+             [this, ticks] { return project.durationTicks == ticks; });
+    }
 
-    add (glyphDrawer (glyph::dot, 10.0f), txt ("Puntillo (.)"),
-         [this, done] { project.toggleDot(); done(); },
-         [this] { return project.dotted; });
-
-    add (glyphDrawer (glyph::tuplet3, 9.0f), txt ("Tresillo (T)"),
-         [this, done] { project.toggleTriplet(); done(); },
-         [this] { return project.triplet; });
+    add (1, row++, glyphDrawer (glyph::sharp, 7.0f), txt ("Sostenido: clic en una nota, o para la próxima (+)"),
+         [this, done] { project.applyAccidentalToSelection (1); done(); }, [this] { return project.pendingAccidental == 1; });
+    add (1, row++, glyphDrawer (glyph::flat, 7.0f), txt ("Bemol: clic en una nota, o para la próxima (-)"),
+         [this, done] { project.applyAccidentalToSelection (-1); done(); }, [this] { return project.pendingAccidental == -1; });
+    add (1, row++, glyphDrawer (glyph::natural, 7.0f), txt ("Becuadro: clic en una nota, o para la próxima (=)"),
+         [this, done] { project.applyAccidentalToSelection (2); done(); }, [this] { return project.pendingAccidental == 2; });
+    add (1, row++, glyphDrawer (glyph::dot, 9.0f), txt ("Puntillo (.)"),
+         [this, done] { project.toggleDot(); done(); }, [this] { return project.dotted; });
+    add (1, row++, glyphDrawer (glyph::tuplet3, 8.0f), txt ("Tresillo (T)"),
+         [this, done] { project.toggleTriplet(); done(); }, [this] { return project.triplet; });
 }
 
-void Palette::add (std::function<void (juce::Graphics&, juce::Rectangle<float>)> drawer, const juce::String& tooltip,
-                   std::function<void()> action, std::function<bool()> isOn)
+Palette::~Palette() = default;
+
+void Palette::add (int column, int row, std::function<void (juce::Graphics&, juce::Rectangle<float>)> drawer,
+                   const juce::String& tooltip, std::function<void()> action, std::function<bool()> isOn)
 {
     auto* b = buttons.add (new PaletteButton (std::move (drawer), std::move (isOn)));
     b->setTooltip (tooltip);
     b->onClick = std::move (action);
+    cells.add ({ column, row });
     addAndMakeVisible (b);
 }
-
-Palette::~Palette() = default;
 
 void Palette::refresh()
 {
@@ -134,17 +159,158 @@ void Palette::refresh()
 
 void Palette::paint (juce::Graphics& g)
 {
-    g.fillAll (juce::Colour (0xffd9d5cc));
-    g.setColour (juce::Colour (0xffb5b0a5));
-    g.drawVerticalLine (getWidth() - 1, 0.0f, (float) getHeight());
+    g.fillAll (buttonColour);
 }
 
 void Palette::resized()
 {
     for (int i = 0; i < buttons.size(); ++i)
+        buttons[i]->setBounds (4 + cells[i].x * buttonSize, 4 + cells[i].y * buttonSize, buttonSize, buttonSize);
+}
+
+//==============================================================================
+StepEntryPanel::StepEntryPanel (Project& p) : project (p)
+{
+    auto noFocus = [] (juce::Component& c) { c.setWantsKeyboardFocus (false); };
+    auto done = [this] { refresh(); if (onAction) onAction(); };
+
+    tie.setButtonText (txt ("Ligar a la nota anterior"));
+    tie.onClick = [this, done] { project.stepEntry.tieToLast = tie.getToggleState(); done(); };
+    addAndMakeVisible (tie);
+
+    fill.setSliderStyle (juce::Slider::LinearVertical);
+    fill.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    fill.setRange (5, 100, 1);
+    fill.onValueChange = [this] { setFill ((int) fill.getValue()); };
+    addAndMakeVisible (fill);
+    fillValue.setJustificationType (juce::Justification::centred);
+    addAndMakeVisible (fillValue);
+
+    for (auto* b : { &staccato, &normal, &legato })
     {
-        const int column = i % 2, row = i / 2;
-        buttons[i]->setBounds (5 + column * buttonSize, 6 + row * buttonSize + (row >= 3 ? 8 : 0), buttonSize, buttonSize);
+        b->setRadioGroupId (1);
+        addAndMakeVisible (b);
     }
+    staccato.setButtonText ("Staccato");
+    normal.setButtonText ("Normal");
+    legato.setButtonText ("Legato");
+    staccato.onClick = [this, done] { if (staccato.getToggleState()) { setFill (50); done(); } };
+    normal.onClick = [this, done] { if (normal.getToggleState()) { setFill (90); done(); } };
+    legato.onClick = [this, done] { if (legato.getToggleState()) { setFill (100); done(); } };
+
+    for (auto* b : { &fromMidi, &overrideValue })
+    {
+        b->setRadioGroupId (2);
+        addAndMakeVisible (b);
+    }
+    fromMidi.setButtonText ("Desde MIDI");
+    overrideValue.setButtonText ("Valor fijo:");
+    fromMidi.onClick = [this, done] { project.stepEntry.velocityFromMidi = fromMidi.getToggleState(); done(); };
+    overrideValue.onClick = [this, done] { project.stepEntry.velocityFromMidi = ! overrideValue.getToggleState(); done(); };
+
+    onLabel.setText ("On", juce::dontSendNotification);
+    offLabel.setText ("Off", juce::dontSendNotification);
+    beatLabel.setText ("Pulso", juce::dontSendNotification);
+    tickLabel.setText ("Tick", juce::dontSendNotification);
+    for (auto* l : { &onLabel, &offLabel, &beatLabel, &tickLabel })
+    {
+        l->setJustificationType (juce::Justification::centred);
+        addAndMakeVisible (l);
+    }
+
+    for (auto* s : { &velocityOn, &velocityOff })
+    {
+        s->setSliderStyle (juce::Slider::IncDecButtons);
+        s->setTextBoxStyle (juce::Slider::TextBoxLeft, false, 34, 20);
+        s->setRange (1, 127, 1);
+        addAndMakeVisible (s);
+    }
+    velocityOn.onValueChange = [this] { project.stepEntry.velocityOn = (int) velocityOn.getValue(); };
+    velocityOff.onValueChange = [this] { project.stepEntry.velocityOff = (int) velocityOff.getValue(); };
+
+    for (auto* l : { &beatValue, &tickValue })
+    {
+        l->setJustificationType (juce::Justification::centred);
+        l->setColour (juce::Label::backgroundColourId, juce::Colours::white);
+        l->setColour (juce::Label::outlineColourId, juce::Colour (0xff808080));
+        addAndMakeVisible (l);
+    }
+
+    for (auto* c : std::initializer_list<juce::Component*> { &tie, &fill, &staccato, &normal, &legato, &fromMidi, &overrideValue })
+        noFocus (*c);
+
+    setSize (preferredWidth, preferredHeight);
+    refresh();
+}
+
+void StepEntryPanel::setFill (int percent)
+{
+    project.stepEntry.fill = juce::jlimit (5, 100, percent);
+    refresh();
+}
+
+void StepEntryPanel::refresh()
+{
+    const auto& se = project.stepEntry;
+    tie.setToggleState (se.tieToLast, juce::dontSendNotification);
+    fill.setValue (se.fill, juce::dontSendNotification);
+    fillValue.setText (juce::String (se.fill) + "%", juce::dontSendNotification);
+    staccato.setToggleState (se.fill == 50, juce::dontSendNotification);
+    normal.setToggleState (se.fill == 90, juce::dontSendNotification);
+    legato.setToggleState (se.fill == 100, juce::dontSendNotification);
+    fromMidi.setToggleState (se.velocityFromMidi, juce::dontSendNotification);
+    overrideValue.setToggleState (! se.velocityFromMidi, juce::dontSendNotification);
+    velocityOn.setValue (se.velocityOn, juce::dontSendNotification);
+    velocityOff.setValue (se.velocityOff, juce::dontSendNotification);
+
+    const int len = project.inputLength();
+    const int beat = project.song.ticksPerBeat();
+    beatValue.setText (juce::String (len / beat), juce::dontSendNotification);
+    tickValue.setText (juce::String (len % beat), juce::dontSendNotification);
+}
+
+void StepEntryPanel::paint (juce::Graphics& g)
+{
+    g.fillAll (juce::Colour (0xffd4d0c8));
+    g.setColour (juce::Colour (0xff808080));
+    g.setFont (juce::FontOptions (12.0f));
+    auto group = [&] (juce::Rectangle<int> r, const juce::String& title)
+    {
+        g.setColour (juce::Colour (0xff808080));
+        g.drawRect (r.withTrimmedTop (7), 1);
+        g.setColour (juce::Colour (0xffd4d0c8));
+        g.fillRect (r.getX() + 8, r.getY(), juce::GlyphArrangement::getStringWidthInt (g.getCurrentFont(), title) + 8, 14);
+        g.setColour (juce::Colours::black);
+        g.drawText (title, r.getX() + 12, r.getY(), 200, 14, juce::Justification::centredLeft);
+    };
+    group (fillBox, txt ("Duración que suena"));
+    group (velocityBox, "Velocidad de la nota");
+    group (durationBox, txt ("Duración de la figura"));
+}
+
+void StepEntryPanel::resized()
+{
+    tie.setBounds (8, 6, 180, 22);
+
+    fillBox = { 8, 32, 176, 156 };
+    fill.setBounds (fillBox.getX() + 8, fillBox.getY() + 20, 24, 126);
+    fillValue.setBounds (fillBox.getX() + 40, fillBox.getY() + 20, 120, 20);
+    staccato.setBounds (fillBox.getX() + 44, fillBox.getY() + 50, 120, 22);
+    normal.setBounds (fillBox.getX() + 44, fillBox.getY() + 76, 120, 22);
+    legato.setBounds (fillBox.getX() + 44, fillBox.getY() + 102, 120, 22);
+
+    velocityBox = { 194, 6, 198, 98 };
+    fromMidi.setBounds (velocityBox.getX() + 10, velocityBox.getY() + 18, 170, 20);
+    overrideValue.setBounds (velocityBox.getX() + 10, velocityBox.getY() + 40, 170, 20);
+    onLabel.setBounds (velocityBox.getX() + 4, velocityBox.getY() + 66, 26, 22);
+    velocityOn.setBounds (velocityBox.getX() + 28, velocityBox.getY() + 66, 70, 22);
+    offLabel.setBounds (velocityBox.getX() + 98, velocityBox.getY() + 66, 28, 22);
+    velocityOff.setBounds (velocityBox.getX() + 124, velocityBox.getY() + 66, 70, 22);
+
+    durationBox = { 194, 110, 198, 78 };
+    beatLabel.setBounds (durationBox.getX() + 20, durationBox.getY() + 18, 70, 18);
+    tickLabel.setBounds (durationBox.getX() + 108, durationBox.getY() + 18, 70, 18);
+    beatValue.setBounds (durationBox.getX() + 20, durationBox.getY() + 40, 70, 24);
+    tickValue.setBounds (durationBox.getX() + 108, durationBox.getY() + 40, 70, 24);
 }
 } // namespace ss

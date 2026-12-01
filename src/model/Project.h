@@ -6,7 +6,42 @@
 
 namespace ss
 {
-enum class Tool { Select, Note, Eraser };
+enum class Tool { Select, Note, Eraser, Scissors, Glue };
+
+/** Ámbito de las operaciones de Música (transportar, cuantizar, escalar velocidad). */
+enum class Scope { Selection, CurrentTrack, AllTracks };
+
+/** Opciones del menú Opciones (como en Midisoft). */
+struct Options
+{
+    bool autoRewind = true;
+    bool metronome = false;
+    bool splitAtMiddleC = false;
+    bool showStepEntry = true;
+    bool midiThru = true;
+    bool leadIn = false;
+    bool followNotes = true;
+    bool showMeters = true;
+};
+
+/** Parámetros de entrada por pasos (ventana "Step Entry Parameters"). */
+struct StepEntry
+{
+    bool tieToLast = false;
+    int fill = 90;              // % de duración que suena: staccato 50, normal 90, legato 100
+    bool velocityFromMidi = true;
+    int velocityOn = 64;
+    int velocityOff = 64;
+};
+
+/** Selección de compases (Edición > Seleccionar compases, o con las tijeras). */
+struct MeasureSelection
+{
+    int from = -1, to = -1;           // compases, empezando en 0, ambos incluidos
+    std::set<uint32_t> trackIds;      // vacío = todas las pistas
+    bool active() const noexcept { return from >= 0 && to >= from; }
+    bool includes (uint32_t trackId) const { return trackIds.empty() || trackIds.count (trackId) > 0; }
+};
 
 /** Documento abierto: canción + cursor + selección + historial + todas las operaciones de edición.
     La interfaz (ratón y teclado) solo llama a estas funciones. */
@@ -37,6 +72,10 @@ public:
     bool pianoMode = false;    // false: letras A-G; true: teclado QWERTY como un piano
     int pianoOctave = 4;
 
+    Options options;
+    StepEntry stepEntry;
+    MeasureSelection measures;
+
     juce::File file;
     bool dirty = false;
     int structureVersion = 0; // cambia al añadir/quitar pistas o cambiar claves
@@ -61,8 +100,8 @@ public:
     // --- Entrada de notas ---
     /** Escribe una nota por su letra (0 = Do ... 6 = Si). Devuelve la altura MIDI o -1. */
     int enterLetter (int letter, bool addToChord);
-    /** Escribe una nota por su altura MIDI. */
-    int enterPitch (int midi, bool addToChord);
+    /** Escribe una nota por su altura MIDI (velocity < 0 = usar los parámetros de entrada). */
+    int enterPitch (int midi, bool addToChord, int velocity = -1);
     void enterRest();
     void backspace();
 
@@ -86,9 +125,37 @@ public:
     void cutSelection();
     void paste();
 
-    // --- Pistas ---
+    // --- Selección de compases y pistas, tijeras y pegamento ---
+    void selectMeasures (int from, int to, bool addToSelection, const std::set<uint32_t>& trackIds = {});
+    void selectTracks (const std::set<int>& trackIndices);
+    void clearSelection();
+    void cutMeasures();
+    void copyMeasures();
+    /** Pega lo copiado/cortado empezando en el compás y la pista indicados. */
+    void pasteMeasuresAt (int measure, int trackIndex);
+
+    // --- Menú Música ---
+    void insertMeasures (int atMeasure, int count);
+    void deleteMeasures (int from, int to);
+    void setClef (int trackIndex, Clef clef);
+    void setTimeSignature (int num, int den);
+    void setKeySignature (int fifths);
+    void setTempo (double bpm);
+    std::vector<Note*> notesInScope (Scope scope);
+    void scaleVelocity (Scope scope, int percent, int add);
+    void transpose (Scope scope, int semitones);
+    void quantize (Scope scope, int grid, bool starts, bool durations);
+
+    // --- Menú Pista ---
     void addTrack();
+    void insertTrack (const juce::String& name, Clef clef, int position);
     void removeCurrentTrack();
+    void deleteTrack (int index);
+    void moveTrack (int from, int to);
+    void copyTrack (int index);
+    void combineTracks (int source, int destination);
+    void rechannelTrack (int index, int channel);
+    void splitByPitch (int index, int splitPitch);
     void setDuration (int ticks);
     void toggleDot();
     void toggleTriplet();
@@ -106,12 +173,7 @@ public:
     }
 
 private:
-    struct Snapshot
-    {
-        double tempo;
-        int num, den, fifths;
-        std::vector<std::pair<uint32_t, std::vector<Note>>> notes;
-    };
+    using Snapshot = Song;
 
     Snapshot makeSnapshot() const;
     void restore (const Snapshot& s);
@@ -119,5 +181,11 @@ private:
 
     std::vector<Snapshot> undoStack, redoStack;
     std::vector<Note> clipboard;
+
+    struct MeasureClip
+    {
+        int measures = 0;
+        std::vector<std::vector<Note>> tracks; // notas relativas al primer compás, por pista
+    } measureClip;
 };
 } // namespace ss

@@ -3,6 +3,7 @@
 #include "../audio/AudioEngine.h"
 #include "../audio/PluginManager.h"
 #include "../model/Project.h"
+#include "Dialogs.h"
 #include "MusicFont.h"
 #include "Palette.h"
 #include "PluginWindow.h"
@@ -29,8 +30,8 @@ public:
     /** Pregunta si hay que guardar y, si se puede continuar, llama a then(). */
     void maybeSave (std::function<void()> then);
     void focusScore();
-    /** Coloca la paleta como estaba la última vez (flotante o acoplada). Llamar con la ventana ya visible. */
-    void restorePalette();
+    /** Coloca las ventanas flotantes como estaban la última vez. Llamar con la ventana ya visible. */
+    void restoreFloatingWindows();
     void setPaletteFloating (bool shouldFloat);
 
     void resized() override;
@@ -45,14 +46,34 @@ public:
 private:
     enum Command
     {
-        cmdNew = 1, cmdOpen, cmdSave, cmdSaveAs, cmdImportMidi, cmdExportMidi, cmdQuit,
-        cmdUndo, cmdRedo, cmdCut, cmdCopy, cmdPaste, cmdDelete, cmdSelectAll,
-        cmdAddTrack, cmdRemoveTrack, cmdScanPlugins, cmdOpenEditor,
-        cmdAudioSettings, cmdToggleKeyboardMode, cmdToggleMixer, cmdTogglePalette,
-        cmdHelp, cmdAbout
+        // Archivo
+        cmdNew = 1, cmdOpen, cmdSave, cmdSaveAs, cmdImportMidi, cmdExportMidi, cmdPrint, cmdQuit,
+        // Edición
+        cmdUndo, cmdRedo, cmdSelectAll, cmdSelectMeasures, cmdSelectTracks, cmdCut, cmdCopy, cmdPaste, cmdDelete,
+        // Opciones
+        cmdAutoRewind, cmdMetronome, cmdSplitInput, cmdShowStepEntry, cmdMidiThru, cmdLeadIn, cmdMemory,
+        cmdFollowNotes, cmdShowMeters, cmdKeyboardMode, cmdFloatingPalette,
+        // Configuración
+        cmdAudioSettings, cmdScanPlugins,
+        // Ver
+        cmdViewScore, cmdViewMixer, cmdViewMidiList,
+        // Pista
+        cmdTrackInsert, cmdTrackDelete, cmdTrackMove, cmdTrackCopy, cmdTrackCombine, cmdTrackRechannel, cmdTrackSplit,
+        cmdTrackSettings, cmdOpenEditor,
+        // Música
+        cmdInsertMeasure, cmdDeleteMeasure, cmdClef, cmdTimeSignature, cmdKeySignature, cmdTempo,
+        cmdScaleVelocity, cmdTranspose, cmdQuantize,
+        // Ayuda
+        cmdHelp, cmdReference, cmdAbout
     };
 
-    /** Contenedor desplazable verticalmente: cabeceras de pista + partitura. */
+    struct ClassicLook : public juce::LookAndFeel_V4
+    {
+        ClassicLook();
+        void drawDocumentWindowTitleBar (juce::DocumentWindow&, juce::Graphics&, int w, int h,
+                                         int titleSpaceX, int titleSpaceW, const juce::Image* icon, bool drawTitleTextOnLeft) override;
+    };
+
     class TracksArea : public juce::Component
     {
     public:
@@ -70,15 +91,52 @@ private:
     void updateScrollBar();
     void updateTitle();
     void updateStatus();
+    void updateFloatingWindows();
     void layoutTracks();
+    void applyOptions();
+    void saveOptions();
 
+    // Transporte
     void togglePlay();
+    void startPlayback();
     void stopPlayback();
-    void chooseInstrument (int trackIndex, juce::Component& anchor);
+    void pausePlayback();
+    void moveByMeasures (int delta);
+    void toggleRecord();
+    void toggleStep();
+    void handleMidiInput (const juce::MidiMessage& message, double tick);
+    void finishRecording();
+    TransportBar::State transportState() const;
+
+    // Pistas e instrumentos
+    void showTrackSettings (int trackIndex);
+    juce::String instrumentLabel (int trackIndex) const;
     void openEditor (int trackIndex);
     void closeEditor (uint32_t trackId);
     void loadInstrumentsFromSong();
 
+    // Diálogos de menú
+    juce::StringArray trackNames() const;
+    void dialogSelectMeasures();
+    void dialogSelectTracks();
+    void dialogClef();
+    void dialogTimeSignature();
+    void dialogKeySignature();
+    void dialogTempo();
+    void dialogScaleVelocity();
+    void dialogTranspose();
+    void dialogQuantize();
+    void dialogInsertMeasure();
+    void dialogDeleteMeasure();
+    void dialogTrackInsert();
+    void dialogTrackDelete();
+    void dialogTrackMove();
+    void dialogTrackCopy();
+    void dialogTrackCombine();
+    void dialogTrackRechannel();
+    void dialogTrackSplit();
+
+    // Archivo
     void newProject();
     void openDialog();
     void save (std::function<void (bool)> done = {});
@@ -89,11 +147,6 @@ private:
     void invoke (int command);
     void showError (const juce::String& title, const juce::String& message);
 
-    /** Tema claro, con tonos beige parecidos a los programas de Windows de los 90. */
-    struct ClassicLook : public juce::LookAndFeel_V4
-    {
-        ClassicLook();
-    };
     ClassicLook look;
     juce::ApplicationProperties settings;
     PluginManager plugins;
@@ -104,7 +157,9 @@ private:
 
     TransportBar transport { project };
     Palette palette { project, music };
+    StepEntryPanel stepPanel { project };
     ScoreCanvas canvas { project, music };
+    Ruler ruler { project, canvas };
     TracksArea tracksArea { *this };
     juce::Viewport viewport;
     juce::ScrollBar hScroll { false };
@@ -114,16 +169,25 @@ private:
     juce::Label status;
     juce::TooltipWindow tooltips { this, 600 };
 
-    juce::OwnedArray<TrackHeader> headers;
     juce::OwnedArray<MixerStrip> strips;
     std::map<uint32_t, std::unique_ptr<PluginWindow>> editorWindows;
     std::unique_ptr<juce::FileChooser> chooser;
-    std::unique_ptr<PaletteWindow> paletteWindow;
+    std::unique_ptr<ToolWindow> paletteWindow, stepWindow, midiListWindow;
+    std::unique_ptr<MidiListPanel> midiListPanel;
 
-    bool showMixer = true;
+    bool showScore = true, showMixer = true, showMidiList = false;
+    juce::Rectangle<int> scoreTitle, mixerTitle;
     int knownStructure = -1;
     bool wasPlaying = false;
+
+    // Transporte y grabación
+    bool recording = false, stepMode = false, paused = false;
+    int playStartTick = 0;
+    double pausedAt = -1.0;
     double lastMidiNoteTime = 0.0;
+    struct PendingNote { double start; int velocity; int track; };
+    std::map<int, PendingNote> pendingNotes;
+    bool recordCheckpointed = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainComponent)
 };

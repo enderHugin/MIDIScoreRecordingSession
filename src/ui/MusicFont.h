@@ -7,20 +7,27 @@ namespace ss
 /** Símbolos musicales de la fuente Bravura (estándar SMuFL). */
 namespace glyph
 {
-    constexpr juce::juce_wchar gClef = 0xE050, fClef = 0xE062;
+    constexpr juce::juce_wchar gClef = 0xE050, fClef = 0xE062, gClef8va = 0xE053, fClef8va = 0xE065;
     constexpr juce::juce_wchar headWhole = 0xE0A2, headHalf = 0xE0A3, headBlack = 0xE0A4;
     constexpr juce::juce_wchar flag8Up = 0xE240, flag8Down = 0xE241;
     constexpr juce::juce_wchar flag16Up = 0xE242, flag16Down = 0xE243;
     constexpr juce::juce_wchar flag32Up = 0xE244, flag32Down = 0xE245;
+    constexpr juce::juce_wchar flag64Up = 0xE246, flag64Down = 0xE247;
     constexpr juce::juce_wchar restWhole = 0xE4E3, restHalf = 0xE4E4, restQuarter = 0xE4E5;
-    constexpr juce::juce_wchar rest8 = 0xE4E6, rest16 = 0xE4E7, rest32 = 0xE4E8;
+    constexpr juce::juce_wchar rest8 = 0xE4E6, rest16 = 0xE4E7, rest32 = 0xE4E8, rest64 = 0xE4E9;
     constexpr juce::juce_wchar flat = 0xE260, natural = 0xE261, sharp = 0xE262;
     constexpr juce::juce_wchar dot = 0xE1E7;
     constexpr juce::juce_wchar timeSig0 = 0xE080;
     constexpr juce::juce_wchar tuplet3 = 0xE883;
     // Figuras completas (para los botones de la paleta)
     constexpr juce::juce_wchar noteWhole = 0xE1D2, noteHalf = 0xE1D3, noteQuarter = 0xE1D5;
-    constexpr juce::juce_wchar note8 = 0xE1D7, note16 = 0xE1D9, note32 = 0xE1DB;
+    constexpr juce::juce_wchar note8 = 0xE1D7, note16 = 0xE1D9, note32 = 0xE1DB, note64 = 0xE1DD;
+
+    /** Figura completa, cabeza, silencio y corchetes para cada duración (índice = notation::Dur). */
+    constexpr juce::juce_wchar figures[] = { noteWhole, noteHalf, noteQuarter, note8, note16, note32, note64 };
+    constexpr juce::juce_wchar rests[]   = { restWhole, restHalf, restQuarter, rest8, rest16, rest32, rest64 };
+    constexpr juce::juce_wchar flagsUp[]   = { 0, 0, 0, flag8Up, flag16Up, flag32Up, flag64Up };
+    constexpr juce::juce_wchar flagsDown[] = { 0, 0, 0, flag8Down, flag16Down, flag32Down, flag64Down };
 } // namespace glyph
 
 class MusicFont

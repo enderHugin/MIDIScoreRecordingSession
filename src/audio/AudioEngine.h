@@ -3,14 +3,16 @@
 #include "../model/Song.h"
 #include "PluginManager.h"
 #include <juce_audio_devices/juce_audio_devices.h>
+#include <juce_dsp/juce_dsp.h>
 #include <atomic>
 #include <functional>
+#include <map>
 #include <memory>
 
 namespace ss
 {
-/** Motor de audio: un instrumento (plugin VST3 o sintetizador interno) por pista,
-    reproducción de la canción, nota de prueba y entrada desde teclado MIDI. */
+/** Motor de audio: un instrumento (plugin VST3 o sintetizador interno) o un puerto MIDI por pista,
+    reproducción, grabación, metrónomo, efectos de reverb/chorus y entrada desde teclado MIDI. */
 class AudioEngine : public juce::AudioIODeviceCallback,
                     public juce::MidiInputCallback
 {
@@ -31,24 +33,38 @@ public:
                      std::function<void (const juce::String& error)> done);
     juce::AudioProcessor* getProcessor (uint32_t trackId);
     juce::String instrumentName (uint32_t trackId) const;
+    bool hasPlugin (uint32_t trackId) const;
     /** Rellena pluginXml y pluginState de cada pista antes de guardar. */
     void storeInstrumentStates (Song& song);
+    static juce::Array<juce::MidiDeviceInfo> midiOutputs() { return juce::MidiOutput::getAvailableDevices(); }
 
     // --- Transporte ---
-    void play (int fromTick);
+    void play (int fromTick, int leadInTicks = 0);
     void stop();
     bool isPlaying() const noexcept { return playing.load(); }
     double positionTicks() const noexcept { return position.load(); }
+    void setTempoScale (double scale) noexcept { tempoScale.store (juce::jlimit (0.25, 4.0, scale)); }
+    double getTempoScale() const noexcept { return tempoScale.load(); }
+
+    // --- Opciones ---
+    void setMetronome (bool on) noexcept { metronome.store (on); }
+    void setMidiThru (bool on) noexcept { midiThru.store (on); }
+    void setMasterVolume (float v) noexcept { masterVolume.store (v); }
+    void setMasterEffects (float reverbLevel, float chorusLevel) noexcept
+    {
+        masterReverb.store (reverbLevel);
+        masterChorus.store (chorusLevel);
+    }
 
     // --- Teclado ---
     void setLiveTrack (uint32_t trackId, int channel);
     void previewNote (int pitch, int velocity = 90);
     float trackLevel (uint32_t trackId) const;
     float masterLevel() const noexcept { return masterPeak.load(); }
-    void setMasterVolume (float v) noexcept { masterVolume.store (v); }
 
-    /** Nota pulsada en un teclado MIDI (se llama en el hilo de mensajes). */
-    std::function<void (int pitch, int velocity)> onMidiNoteOn;
+    /** Mensajes de un teclado MIDI, con la posición de la canción en ese momento
+        (se llama en el hilo de mensajes). */
+    std::function<void (const juce::MidiMessage& message, double tick)> onMidiInput;
 
 private:
     struct Event
@@ -63,9 +79,15 @@ private:
         std::unique_ptr<juce::AudioProcessor> processor;
         juce::String name;
         juce::String descriptionXml; // vacío = sintetizador interno
+        juce::MidiOutput* output = nullptr; // si no es nulo, la pista suena por un puerto MIDI
         std::vector<Event> events;
+        std::vector<juce::MidiMessage> setup; // programa, volumen, pan, efectos
+        bool setupPending = true;
+        int channel = 1;
         float volume = 0.8f;
         float pan = 0.0f;
+        float reverbSend = 0.3f;
+        float chorusSend = 0.0f;
         bool audible = true;
         bool needsAllNotesOff = false;
         std::atomic<float> peak { 0.0f };
@@ -79,30 +101,46 @@ private:
     void handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMessage&) override;
 
     void prepare (juce::AudioProcessor& p);
+    void prepareEffects();
     void replaceProcessor (uint32_t trackId, std::unique_ptr<juce::AudioProcessor> p,
                            const juce::String& name, const juce::String& descXml);
     Slot* findSlot (uint32_t trackId) const;
+    juce::MidiOutput* openOutput (const juce::String& identifier);
+    void renderMetronome (float* const* outputs, int numOutputs, int numSamples, double startTick, double ticksPerSample);
 
     PluginManager& plugins;
     juce::CriticalSection lock;
     std::vector<std::unique_ptr<Slot>> slots;
+    std::map<juce::String, std::unique_ptr<juce::MidiOutput>> openOutputs;
 
     double sampleRate = 44100.0;
     int blockSize = 512;
     double tempo = 100.0;
     double endTick = 0.0;
     double playTick = 0.0;
+    int ticksPerBeat = kPPQ;
+    int ticksPerMeasure = kPPQ * 4;
 
     std::atomic<bool> playing { false };
     std::atomic<double> position { 0.0 };
+    std::atomic<double> tempoScale { 1.0 };
+    std::atomic<bool> metronome { false };
+    std::atomic<bool> midiThru { true };
     std::atomic<uint32_t> liveTrack { 0 };
     std::atomic<int> liveChannel { 1 };
     std::atomic<float> masterVolume { 1.0f };
+    std::atomic<float> masterReverb { 1.0f };
+    std::atomic<float> masterChorus { 1.0f };
     std::atomic<float> masterPeak { 0.0f };
+
+    // Metrónomo
+    double clickPhase = 0.0, clickFrequency = 1000.0, clickEnvelope = 0.0;
 
     juce::MidiMessageCollector collector;
     juce::MidiBuffer liveMidi, trackMidi;
-    juce::AudioBuffer<float> scratch;
+    juce::AudioBuffer<float> scratch, reverbBus, chorusBus;
+    juce::Reverb reverb;
+    juce::dsp::Chorus<float> chorus;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AudioEngine)
 };

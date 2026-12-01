@@ -1,5 +1,6 @@
 // AudioEngine.cpp
 #include "AudioEngine.h"
+#include "../model/SongIO.h"
 #include "BasicSynth.h"
 #include <algorithm>
 #include <cmath>
@@ -9,6 +10,18 @@ namespace ss
 AudioEngine::AudioEngine (PluginManager& p) : plugins (p)
 {
     collector.reset (sampleRate);
+    juce::Reverb::Parameters params;
+    params.roomSize = 0.7f;
+    params.damping = 0.4f;
+    params.wetLevel = 1.0f;
+    params.dryLevel = 0.0f;
+    params.width = 1.0f;
+    reverb.setParameters (params);
+    chorus.setRate (0.8f);
+    chorus.setDepth (0.35f);
+    chorus.setCentreDelay (9.0f);
+    chorus.setFeedback (0.0f);
+    chorus.setMix (1.0f);
 }
 
 AudioEngine::~AudioEngine()
@@ -41,6 +54,15 @@ void AudioEngine::shutdown()
         old.swap (slots);
     }
     old.clear();
+
+    for (auto& [id, out] : openOutputs)
+        if (out != nullptr)
+        {
+            for (int c = 1; c <= 16; ++c)
+                out->sendMessageNow (juce::MidiMessage::allNotesOff (c));
+            out->stopBackgroundThread();
+        }
+    openOutputs.clear();
 }
 
 //==============================================================================
@@ -48,6 +70,14 @@ void AudioEngine::prepare (juce::AudioProcessor& p)
 {
     p.setRateAndBufferSizeDetails (sampleRate, blockSize);
     p.prepareToPlay (sampleRate, blockSize);
+}
+
+void AudioEngine::prepareEffects()
+{
+    reverb.setSampleRate (sampleRate);
+    reverb.reset();
+    chorus.prepare ({ sampleRate, (juce::uint32) juce::jmax (blockSize, 4096), 2 });
+    chorus.reset();
 }
 
 AudioEngine::Slot* AudioEngine::findSlot (uint32_t trackId) const
@@ -58,9 +88,25 @@ AudioEngine::Slot* AudioEngine::findSlot (uint32_t trackId) const
     return nullptr;
 }
 
+juce::MidiOutput* AudioEngine::openOutput (const juce::String& identifier)
+{
+    if (identifier.isEmpty())
+        return nullptr;
+
+    auto it = openOutputs.find (identifier);
+    if (it != openOutputs.end())
+        return it->second.get();
+
+    auto out = juce::MidiOutput::openDevice (identifier);
+    if (out != nullptr)
+        out->startBackgroundThread();
+    auto* raw = out.get();
+    openOutputs[identifier] = std::move (out); // se guarda también si falla, para no reintentarlo sin parar
+    return raw;
+}
+
 void AudioEngine::syncTracks (const Song& song)
 {
-    // Crea los instrumentos que falten (fuera del bloqueo: puede tardar).
     std::vector<std::unique_ptr<Slot>> toAdd;
     for (auto& t : song.tracks)
     {
@@ -95,7 +141,7 @@ void AudioEngine::syncTracks (const Song& song)
             it = slots.erase (it);
         }
     }
-    removed.clear(); // se destruyen aquí, en el hilo de mensajes y sin el bloqueo
+    removed.clear();
 }
 
 void AudioEngine::updateSequence (const Song& song)
@@ -106,38 +152,78 @@ void AudioEngine::updateSequence (const Song& song)
     {
         uint32_t id;
         std::vector<Event> events;
-        float volume, pan;
+        std::vector<juce::MidiMessage> setup;
+        juce::MidiOutput* output;
+        int channel;
+        float volume, pan, reverbSend, chorusSend;
         bool audible;
     };
     std::vector<Prepared> prepared;
 
     for (auto& t : song.tracks)
     {
-        Prepared p { t.id, {}, t.volume, t.pan, ! t.mute && (! anySolo || t.solo) };
-        p.events.reserve (t.notes.size() * 2);
+        Prepared p { t.id, {}, {}, openOutput (t.midiOutput), t.channel, t.volume, t.pan,
+                     t.reverb / 127.0f, t.chorus / 127.0f, ! t.mute && (! anySolo || t.solo) };
+        const int ch = t.channel;
+
+        p.events.reserve (t.notes.size() * 2 + t.events.size());
+        for (auto& e : t.events)
+            p.events.push_back ({ (double) e.tick, io::toMidiMessage (e, ch) });
         for (auto& n : t.notes)
         {
-            p.events.push_back ({ (double) n.start, juce::MidiMessage::noteOn (t.channel, n.pitch, (juce::uint8) n.velocity) });
-            p.events.push_back ({ (double) n.end(), juce::MidiMessage::noteOff (t.channel, n.pitch) });
+            p.events.push_back ({ (double) n.start, juce::MidiMessage::noteOn (ch, n.pitch, (juce::uint8) juce::jlimit (1, 127, n.velocity)) });
+            p.events.push_back ({ (double) (n.start + n.soundingLength()), juce::MidiMessage::noteOff (ch, n.pitch, (juce::uint8) juce::jlimit (0, 127, n.velocityOff)) });
         }
-        // A igual tiempo, primero los note-off para no cortar notas repetidas.
         std::stable_sort (p.events.begin(), p.events.end(), [] (const Event& a, const Event& b)
         {
             if (! juce::exactlyEqual (a.tick, b.tick)) return a.tick < b.tick;
             return a.message.isNoteOff() && ! b.message.isNoteOff();
         });
+
+        // Mensajes de configuración (como al empezar a reproducir en Midisoft)
+        if (p.output != nullptr)
+        {
+            if (t.program >= 0)
+            {
+                if (t.gsBankSelect)
+                {
+                    p.setup.push_back (juce::MidiMessage::controllerEvent (ch, 0, t.bank & 127));
+                    p.setup.push_back (juce::MidiMessage::controllerEvent (ch, 32, 0));
+                }
+                p.setup.push_back (juce::MidiMessage::programChange (ch, t.program & 127));
+            }
+            p.setup.push_back (juce::MidiMessage::controllerEvent (ch, 7, juce::jlimit (0, 127, (int) (t.volume / 1.2f * 127.0f))));
+            p.setup.push_back (juce::MidiMessage::controllerEvent (ch, 10, juce::jlimit (0, 127, (int) ((t.pan + 1.0f) * 63.5f))));
+            p.setup.push_back (juce::MidiMessage::controllerEvent (ch, 91, t.reverb & 127));
+            p.setup.push_back (juce::MidiMessage::controllerEvent (ch, 93, t.chorus & 127));
+        }
         prepared.push_back (std::move (p));
     }
 
     const juce::ScopedLock sl (lock);
     tempo = song.tempo;
     endTick = song.endTick();
+    ticksPerBeat = song.ticksPerBeat();
+    ticksPerMeasure = song.ticksPerMeasure();
     for (auto& p : prepared)
         if (auto* s = findSlot (p.id))
         {
+            if (s->output != p.output && s->output != nullptr)
+                s->needsAllNotesOff = true;
+            const bool setupChanged = s->setup.size() != p.setup.size()
+                                   || ! std::equal (s->setup.begin(), s->setup.end(), p.setup.begin(),
+                                                    [] (const juce::MidiMessage& a, const juce::MidiMessage& b)
+                                                    { return a.getRawDataSize() == b.getRawDataSize()
+                                                          && std::memcmp (a.getRawData(), b.getRawData(), (size_t) a.getRawDataSize()) == 0; });
             s->events.swap (p.events);
+            s->setup.swap (p.setup);
+            s->setupPending = s->setupPending || setupChanged || s->output != p.output;
+            s->output = p.output;
+            s->channel = p.channel;
             s->volume = p.volume;
             s->pan = p.pan;
+            s->reverbSend = p.reverbSend;
+            s->chorusSend = p.chorusSend;
             s->audible = p.audible;
         }
 }
@@ -210,6 +296,14 @@ juce::String AudioEngine::instrumentName (uint32_t trackId) const
     return {};
 }
 
+bool AudioEngine::hasPlugin (uint32_t trackId) const
+{
+    const juce::ScopedLock sl (lock);
+    if (auto* s = findSlot (trackId))
+        return s->descriptionXml.isNotEmpty();
+    return false;
+}
+
 float AudioEngine::trackLevel (uint32_t trackId) const
 {
     const juce::ScopedLock sl (lock);
@@ -236,11 +330,13 @@ void AudioEngine::storeInstrumentStates (Song& song)
 }
 
 //==============================================================================
-void AudioEngine::play (int fromTick)
+void AudioEngine::play (int fromTick, int leadInTicks)
 {
     const juce::ScopedLock sl (lock);
-    playTick = fromTick;
+    playTick = fromTick - leadInTicks;
     position.store (playTick);
+    for (auto& s : slots)
+        s->setupPending = true;
     playing.store (true);
 }
 
@@ -273,15 +369,15 @@ void AudioEngine::previewNote (int pitch, int velocity)
 
 void AudioEngine::handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMessage& message)
 {
-    collector.addMessageToQueue (message);
+    if (midiThru.load())
+        collector.addMessageToQueue (message);
 
-    if (message.isNoteOn() && onMidiNoteOn)
+    if ((message.isNoteOnOrOff() || message.isController() || message.isPitchWheel()) && onMidiInput)
     {
-        const int pitch = message.getNoteNumber();
-        const int velocity = message.getVelocity();
-        juce::MessageManager::callAsync ([this, pitch, velocity]
+        const double tick = position.load();
+        juce::MessageManager::callAsync ([this, message, tick]
         {
-            if (onMidiNoteOn) onMidiNoteOn (pitch, velocity);
+            if (onMidiInput) onMidiInput (message, tick);
         });
     }
 }
@@ -295,7 +391,11 @@ void AudioEngine::audioDeviceAboutToStart (juce::AudioIODevice* device)
     collector.reset (sampleRate);
     liveMidi.ensureSize (2048);
     trackMidi.ensureSize (4096);
-    scratch.setSize (32, juce::jmax (blockSize, 4096));
+    const int maxBlock = juce::jmax (blockSize, 4096);
+    scratch.setSize (32, maxBlock);
+    reverbBus.setSize (2, maxBlock);
+    chorusBus.setSize (2, maxBlock);
+    prepareEffects();
 
     for (auto& s : slots)
         if (s->processor != nullptr)
@@ -308,6 +408,35 @@ void AudioEngine::audioDeviceStopped()
     for (auto& s : slots)
         if (s->processor != nullptr)
             s->processor->releaseResources();
+}
+
+void AudioEngine::renderMetronome (float* const* outputs, int numOutputs, int numSamples, double startTick, double ticksPerSample)
+{
+    for (int i = 0; i < numSamples; ++i)
+    {
+        const double t0 = startTick + i * ticksPerSample;
+        const double t1 = t0 + ticksPerSample;
+        const double nextBeat = std::ceil (t0 / ticksPerBeat) * ticksPerBeat;
+        if (nextBeat >= t0 && nextBeat < t1)
+        {
+            const long beatIndex = (long) std::llround (nextBeat / ticksPerBeat);
+            const long beatsPerMeasure = juce::jmax (1, ticksPerMeasure / ticksPerBeat);
+            const bool downbeat = ((beatIndex % beatsPerMeasure) + beatsPerMeasure) % beatsPerMeasure == 0;
+            clickFrequency = downbeat ? 1600.0 : 1000.0;
+            clickEnvelope = downbeat ? 0.5 : 0.35;
+            clickPhase = 0.0;
+        }
+
+        if (clickEnvelope > 0.0005)
+        {
+            const float s = (float) (std::sin (clickPhase) * clickEnvelope);
+            clickPhase += juce::MathConstants<double>::twoPi * clickFrequency / sampleRate;
+            clickEnvelope *= 0.9985;
+            for (int ch = 0; ch < juce::jmin (2, numOutputs); ++ch)
+                if (outputs[ch] != nullptr)
+                    outputs[ch][i] += s;
+        }
+    }
 }
 
 void AudioEngine::audioDeviceIOCallbackWithContext (const float* const*, int,
@@ -324,22 +453,23 @@ void AudioEngine::audioDeviceIOCallbackWithContext (const float* const*, int,
     const juce::ScopedLock sl (lock);
 
     if (numSamples > scratch.getNumSamples())
-        return; // bloque más grande de lo previsto: silencio antes que un fallo
+        return;
+
+    reverbBus.clear (0, numSamples);
+    chorusBus.clear (0, numSamples);
 
     const bool isPlaying = playing.load();
-    const double ticksPerSample = tempo * kPPQ / (60.0 * sampleRate);
+    const double ticksPerSample = tempo * tempoScale.load() * kPPQ / (60.0 * sampleRate);
     const double startTick = playTick;
     const double stopTick = startTick + numSamples * ticksPerSample;
     const uint32_t live = liveTrack.load();
     const int channel = liveChannel.load();
+    const double blockMs = 1000.0 * numSamples / sampleRate;
     float masterMax = 0.0f;
 
     for (auto& slotPtr : slots)
     {
         auto& slot = *slotPtr;
-        if (slot.processor == nullptr)
-            continue;
-
         trackMidi.clear();
 
         if (slot.needsAllNotesOff)
@@ -352,12 +482,22 @@ void AudioEngine::audioDeviceIOCallbackWithContext (const float* const*, int,
             slot.needsAllNotesOff = false;
         }
 
+        if (slot.setupPending)
+        {
+            for (auto& m : slot.setup)
+                trackMidi.addEvent (m, 0);
+            slot.setupPending = false;
+        }
+
         if (isPlaying && ! slot.events.empty())
         {
             auto it = std::lower_bound (slot.events.begin(), slot.events.end(), startTick,
                                         [] (const Event& e, double t) { return e.tick < t; });
             for (; it != slot.events.end() && it->tick < stopTick; ++it)
             {
+                // Pista silenciada: no se envían notas nuevas (sí los finales de nota)
+                if (! slot.audible && slot.output != nullptr && it->message.isNoteOn())
+                    continue;
                 const int offset = juce::jlimit (0, numSamples - 1, (int) ((it->tick - startTick) / ticksPerSample));
                 trackMidi.addEvent (it->message, offset);
             }
@@ -371,6 +511,18 @@ void AudioEngine::audioDeviceIOCallbackWithContext (const float* const*, int,
                     m.setChannel (channel);
                 trackMidi.addEvent (m, meta.samplePosition);
             }
+
+        // Pista que suena por un puerto MIDI (por ejemplo, el sintetizador GS de Windows)
+        if (slot.output != nullptr)
+        {
+            if (! trackMidi.isEmpty())
+                slot.output->sendBlockOfMessages (trackMidi, juce::Time::getMillisecondCounterHiRes() + blockMs, sampleRate);
+            slot.peak.store (0.0f);
+            continue;
+        }
+
+        if (slot.processor == nullptr)
+            continue;
 
         auto& proc = *slot.processor;
         const int numChannels = juce::jlimit (1, scratch.getNumChannels(),
@@ -388,18 +540,47 @@ void AudioEngine::audioDeviceIOCallbackWithContext (const float* const*, int,
         {
             if (outputs[ch] == nullptr) continue;
             const int src = juce::jmin (ch, numChannels - 1);
-            juce::FloatVectorOperations::addWithMultiply (outputs[ch], buffer.getReadPointer (src), gains[ch], numSamples);
+            const float* data = buffer.getReadPointer (src);
+            juce::FloatVectorOperations::addWithMultiply (outputs[ch], data, gains[ch], numSamples);
+            if (slot.reverbSend > 0.0f)
+                juce::FloatVectorOperations::addWithMultiply (reverbBus.getWritePointer (ch), data, gains[ch] * slot.reverbSend, numSamples);
+            if (slot.chorusSend > 0.0f)
+                juce::FloatVectorOperations::addWithMultiply (chorusBus.getWritePointer (ch), data, gains[ch] * slot.chorusSend, numSamples);
             peak = juce::jmax (peak, buffer.getMagnitude (src, 0, numSamples) * gains[ch]);
         }
         slot.peak.store (juce::jmax (peak, slot.peak.load() * 0.85f));
     }
+
+    // Efectos generales (reverb y chorus, como los mandos "Reverb" y "Chorus" del mezclador)
+    if (numOutputs >= 2 && outputs[0] != nullptr && outputs[1] != nullptr)
+    {
+        const float rv = masterReverb.load(), chv = masterChorus.load();
+        if (rv > 0.0f)
+        {
+            reverb.processStereo (reverbBus.getWritePointer (0), reverbBus.getWritePointer (1), numSamples);
+            juce::FloatVectorOperations::addWithMultiply (outputs[0], reverbBus.getReadPointer (0), rv * 0.6f, numSamples);
+            juce::FloatVectorOperations::addWithMultiply (outputs[1], reverbBus.getReadPointer (1), rv * 0.6f, numSamples);
+        }
+        if (chv > 0.0f)
+        {
+            juce::AudioBuffer<float> view (chorusBus.getArrayOfWritePointers(), 2, numSamples);
+            juce::dsp::AudioBlock<float> block (view);
+            chorus.process (juce::dsp::ProcessContextReplacing<float> (block));
+            juce::FloatVectorOperations::addWithMultiply (outputs[0], chorusBus.getReadPointer (0), chv * 0.7f, numSamples);
+            juce::FloatVectorOperations::addWithMultiply (outputs[1], chorusBus.getReadPointer (1), chv * 0.7f, numSamples);
+        }
+    }
+
+    if (isPlaying && metronome.load())
+        renderMetronome (outputs, numOutputs, numSamples, startTick, ticksPerSample);
 
     const float master = masterVolume.load();
     for (int ch = 0; ch < juce::jmin (2, numOutputs); ++ch)
         if (outputs[ch] != nullptr)
         {
             juce::FloatVectorOperations::multiply (outputs[ch], master, numSamples);
-            masterMax = juce::jmax (masterMax, juce::FloatVectorOperations::findMaximum (outputs[ch], numSamples));
+            const auto range = juce::FloatVectorOperations::findMinAndMax (outputs[ch], numSamples);
+            masterMax = juce::jmax (masterMax, std::abs (range.getStart()), std::abs (range.getEnd()));
         }
     masterPeak.store (juce::jmax (masterMax, masterPeak.load() * 0.85f));
 
@@ -407,12 +588,6 @@ void AudioEngine::audioDeviceIOCallbackWithContext (const float* const*, int,
     {
         playTick = stopTick;
         position.store (playTick);
-        if (playTick > endTick + kPPQ * 2)
-        {
-            playing.store (false);
-            for (auto& s : slots)
-                s->needsAllNotesOff = true;
-        }
     }
 }
 } // namespace ss

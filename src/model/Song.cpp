@@ -12,6 +12,11 @@ void Track::sortNotes()
     });
 }
 
+void Track::sortEvents()
+{
+    std::stable_sort (events.begin(), events.end(), [] (const MidiEvent& a, const MidiEvent& b) { return a.tick < b.tick; });
+}
+
 Note* Track::findNote (uint32_t noteId)
 {
     for (auto& n : notes)
@@ -29,8 +34,12 @@ int Song::endTick() const
 {
     int end = 0;
     for (auto& t : tracks)
+    {
         for (auto& n : t.notes)
             end = std::max (end, n.end());
+        for (auto& e : t.events)
+            end = std::max (end, e.tick);
+    }
     return end;
 }
 
@@ -56,7 +65,21 @@ Track& Song::addTrack (const juce::String& name, Clef clef)
     t.id = newId();
     t.name = name;
     t.clef = clef;
+    t.channel = juce::jlimit (1, 16, (int) tracks.size() + 1);
+    if (t.channel == 10) t.channel = 11; // el canal 10 es de percusión en General MIDI
     tracks.push_back (std::move (t));
     return tracks.back();
+}
+
+juce::String Song::formatPosition (int tick) const
+{
+    const int tpm = ticksPerMeasure();
+    const int beat = ticksPerBeat();
+    const bool negative = tick < 0;
+    const int t = std::abs (tick);
+    juce::String s;
+    if (negative) s << "-";
+    s << (t / tpm + 1) << ":" << ((t % tpm) / beat + 1) << ":" << (t % beat);
+    return s;
 }
 } // namespace ss

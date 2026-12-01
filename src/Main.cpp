@@ -21,7 +21,7 @@ public:
         {
             if (safe != nullptr && safe->content != nullptr)
             {
-                safe->content->restorePalette();
+                safe->content->restoreFloatingWindows();
                 safe->content->focusScore();
             }
         });

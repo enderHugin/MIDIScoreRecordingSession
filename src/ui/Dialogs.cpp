@@ -1,0 +1,810 @@
+// Dialogs.cpp
+#include "Dialogs.h"
+#include "../model/Notation.h"
+
+namespace ss
+{
+namespace
+{
+const juce::Colour dialogFace { 0xffd4d0c8 };
+
+void launch (juce::Component* content, const juce::String& title)
+{
+    juce::DialogWindow::LaunchOptions options;
+    options.content.setOwned (content);
+    options.dialogTitle = title;
+    options.dialogBackgroundColour = dialogFace;
+    options.escapeKeyTriggersCloseButton = true;
+    options.useNativeTitleBar = true;
+    options.resizable = false;
+    options.launchAsync();
+}
+
+void closeDialog (juce::Component* c)
+{
+    if (auto* dw = c->findParentComponentOfClass<juce::DialogWindow>())
+        dw->exitModalState (0);
+}
+} // namespace
+
+const char* gmInstrumentName (int program)
+{
+    static const char* names[128] = {
+        "Acoustic Grand Piano", "Bright Acoustic Piano", "Electric Grand Piano", "Honky-tonk Piano", "Electric Piano 1",
+        "Electric Piano 2", "Harpsichord", "Clavinet", "Celesta", "Glockenspiel", "Music Box", "Vibraphone", "Marimba",
+        "Xylophone", "Tubular Bells", "Dulcimer", "Drawbar Organ", "Percussive Organ", "Rock Organ", "Church Organ",
+        "Reed Organ", "Accordion", "Harmonica", "Tango Accordion", "Acoustic Guitar (nylon)", "Acoustic Guitar (steel)",
+        "Electric Guitar (jazz)", "Electric Guitar (clean)", "Electric Guitar (muted)", "Overdriven Guitar",
+        "Distortion Guitar", "Guitar Harmonics", "Acoustic Bass", "Electric Bass (finger)", "Electric Bass (pick)",
+        "Fretless Bass", "Slap Bass 1", "Slap Bass 2", "Synth Bass 1", "Synth Bass 2", "Violin", "Viola", "Cello",
+        "Contrabass", "Tremolo Strings", "Pizzicato Strings", "Orchestral Harp", "Timpani", "String Ensemble 1",
+        "String Ensemble 2", "Synth Strings 1", "Synth Strings 2", "Choir Aahs", "Voice Oohs", "Synth Voice",
+        "Orchestra Hit", "Trumpet", "Trombone", "Tuba", "Muted Trumpet", "French Horn", "Brass Section", "Synth Brass 1",
+        "Synth Brass 2", "Soprano Sax", "Alto Sax", "Tenor Sax", "Baritone Sax", "Oboe", "English Horn", "Bassoon",
+        "Clarinet", "Piccolo", "Flute", "Recorder", "Pan Flute", "Blown Bottle", "Shakuhachi", "Whistle", "Ocarina",
+        "Lead 1 (square)", "Lead 2 (sawtooth)", "Lead 3 (calliope)", "Lead 4 (chiff)", "Lead 5 (charang)",
+        "Lead 6 (voice)", "Lead 7 (fifths)", "Lead 8 (bass + lead)", "Pad 1 (new age)", "Pad 2 (warm)",
+        "Pad 3 (polysynth)", "Pad 4 (choir)", "Pad 5 (bowed)", "Pad 6 (metallic)", "Pad 7 (halo)", "Pad 8 (sweep)",
+        "FX 1 (rain)", "FX 2 (soundtrack)", "FX 3 (crystal)", "FX 4 (atmosphere)", "FX 5 (brightness)",
+        "FX 6 (goblins)", "FX 7 (echoes)", "FX 8 (sci-fi)", "Sitar", "Banjo", "Shamisen", "Koto", "Kalimba", "Bagpipe",
+        "Fiddle", "Shanai", "Tinkle Bell", "Agogo", "Steel Drums", "Woodblock", "Taiko Drum", "Melodic Tom",
+        "Synth Drum", "Reverse Cymbal", "Guitar Fret Noise", "Breath Noise", "Seashore", "Bird Tweet",
+        "Telephone Ring", "Helicopter", "Applause", "Gunshot" };
+    return names[juce::jlimit (0, 127, program)];
+}
+
+//==============================================================================
+class Form::ListModel : public juce::ListBoxModel
+{
+public:
+    explicit ListModel (juce::StringArray i) : items (std::move (i)) {}
+    int getNumRows() override { return items.size(); }
+    void paintListBoxItem (int row, juce::Graphics& g, int width, int height, bool selected) override
+    {
+        g.fillAll (selected ? juce::Colour (0xff000080) : juce::Colours::white);
+        g.setColour (selected ? juce::Colours::white : juce::Colours::black);
+        g.setFont (juce::FontOptions (13.0f));
+        g.drawText (items[row], 4, 0, width - 8, height, juce::Justification::centredLeft, true);
+    }
+    juce::StringArray items;
+};
+
+Form::Form()
+{
+    ok.onClick = [this]
+    {
+        if (onOk) onOk (*this);
+        closeDialog (this);
+    };
+    cancel.onClick = [this] { closeDialog (this); };
+    addAndMakeVisible (ok);
+    addAndMakeVisible (cancel);
+}
+
+Form::~Form() = default;
+
+Form::Row& Form::addRow (const juce::String& id, const juce::String& label, std::unique_ptr<juce::Component> editor, int height)
+{
+    auto row = std::make_unique<Row>();
+    row->id = id;
+    row->label = label;
+    row->height = height;
+    if (editor != nullptr)
+        addAndMakeVisible (*editor);
+    row->editor = std::move (editor);
+    rows.push_back (std::move (row));
+    setSize (440, totalHeight());
+    return *rows.back();
+}
+
+void Form::addCombo (const juce::String& id, const juce::String& label, const juce::StringArray& items, int selectedIndex)
+{
+    auto combo = std::make_unique<juce::ComboBox>();
+    combo->addItemList (items, 1);
+    combo->setSelectedItemIndex (juce::jlimit (0, juce::jmax (0, items.size() - 1), selectedIndex), juce::dontSendNotification);
+    addRow (id, label, std::move (combo), 28);
+}
+
+void Form::addNumber (const juce::String& id, const juce::String& label, double min, double max, double value, double step)
+{
+    auto s = std::make_unique<juce::Slider> (juce::Slider::IncDecButtons, juce::Slider::TextBoxLeft);
+    s->setRange (min, max, step);
+    s->setValue (value, juce::dontSendNotification);
+    s->setTextBoxStyle (juce::Slider::TextBoxLeft, false, 70, 22);
+    addRow (id, label, std::move (s), 28);
+}
+
+void Form::addText (const juce::String& id, const juce::String& label, const juce::String& value)
+{
+    auto t = std::make_unique<juce::TextEditor>();
+    t->setText (value, false);
+    addRow (id, label, std::move (t), 28);
+}
+
+void Form::addRadio (const juce::String& id, const juce::String& label, const juce::StringArray& options, int selected)
+{
+    auto holder = std::make_unique<juce::Component>();
+    auto& row = addRow (id, label, std::move (holder), 24 * options.size() + 4);
+    static int groupId = 1000;
+    ++groupId;
+    for (int i = 0; i < options.size(); ++i)
+    {
+        auto b = std::make_unique<juce::ToggleButton> (options[i]);
+        b->setRadioGroupId (groupId);
+        b->setToggleState (i == selected, juce::dontSendNotification);
+        row.editor->addAndMakeVisible (*b);
+        b->setBounds (0, i * 24, 260, 22);
+        row.radios.push_back (std::move (b));
+    }
+}
+
+void Form::addCheck (const juce::String& id, const juce::String& label, bool value)
+{
+    auto b = std::make_unique<juce::ToggleButton> (label);
+    b->setToggleState (value, juce::dontSendNotification);
+    addRow (id, {}, std::move (b), 26);
+}
+
+void Form::addList (const juce::String& id, const juce::String& label, const juce::StringArray& items,
+                    bool multipleSelection, const juce::Array<int>& selected, int height)
+{
+    listModels.push_back (std::make_unique<ListModel> (items));
+    auto list = std::make_unique<juce::ListBox> (id, listModels.back().get());
+    list->setMultipleSelectionEnabled (multipleSelection);
+    list->setClickingTogglesRowSelection (multipleSelection);
+    list->setOutlineThickness (1);
+    list->setRowHeight (20);
+    list->updateContent();
+    for (int s : selected)
+        list->selectRow (s, false, false);
+    addRow (id, label, std::move (list), height);
+}
+
+void Form::addNote (const juce::String& text)
+{
+    auto l = std::make_unique<juce::Label> (juce::String(), text);
+    l->setFont (juce::FontOptions (12.0f, juce::Font::italic));
+    l->setJustificationType (juce::Justification::topLeft);
+    addRow ({}, {}, std::move (l), 34);
+}
+
+const Form::Row* Form::find (const juce::String& id) const
+{
+    for (auto& r : rows)
+        if (r->id == id)
+            return r.get();
+    return nullptr;
+}
+
+int Form::getInt (const juce::String& id) const
+{
+    if (auto* r = find (id))
+    {
+        if (auto* c = dynamic_cast<juce::ComboBox*> (r->editor.get())) return c->getSelectedItemIndex();
+        if (auto* s = dynamic_cast<juce::Slider*> (r->editor.get())) return juce::roundToInt (s->getValue());
+        for (size_t i = 0; i < r->radios.size(); ++i)
+            if (r->radios[i]->getToggleState()) return (int) i;
+        if (auto* t = dynamic_cast<juce::TextEditor*> (r->editor.get())) return t->getText().getIntValue();
+    }
+    return 0;
+}
+
+double Form::getDouble (const juce::String& id) const
+{
+    if (auto* r = find (id))
+        if (auto* s = dynamic_cast<juce::Slider*> (r->editor.get()))
+            return s->getValue();
+    return getInt (id);
+}
+
+juce::String Form::getText (const juce::String& id) const
+{
+    if (auto* r = find (id))
+    {
+        if (auto* t = dynamic_cast<juce::TextEditor*> (r->editor.get())) return t->getText();
+        if (auto* c = dynamic_cast<juce::ComboBox*> (r->editor.get())) return c->getText();
+    }
+    return {};
+}
+
+bool Form::getBool (const juce::String& id) const
+{
+    if (auto* r = find (id))
+        if (auto* b = dynamic_cast<juce::ToggleButton*> (r->editor.get()))
+            return b->getToggleState();
+    return false;
+}
+
+juce::Array<int> Form::getSelected (const juce::String& id) const
+{
+    juce::Array<int> result;
+    if (auto* r = find (id))
+        if (auto* l = dynamic_cast<juce::ListBox*> (r->editor.get()))
+        {
+            const auto rowsSelected = l->getSelectedRows();
+            for (int i = 0; i < rowsSelected.size(); ++i)
+                result.add (rowsSelected[i]);
+        }
+    return result;
+}
+
+int Form::totalHeight() const
+{
+    int h = 14;
+    for (auto& r : rows) h += r->height + 6;
+    return h + 50;
+}
+
+void Form::paint (juce::Graphics& g)
+{
+    g.fillAll (dialogFace);
+    g.setColour (juce::Colours::black);
+    g.setFont (juce::FontOptions (13.0f));
+    int y = 14;
+    for (auto& r : rows)
+    {
+        if (r->label.isNotEmpty())
+            g.drawText (r->label, 14, y, 150, juce::jmin (r->height, 26), juce::Justification::centredLeft);
+        y += r->height + 6;
+    }
+}
+
+void Form::resized()
+{
+    int y = 14;
+    for (auto& r : rows)
+    {
+        if (r->editor != nullptr)
+        {
+            const bool full = r->label.isEmpty();
+            r->editor->setBounds (full ? 14 : 168, y, full ? getWidth() - 28 : getWidth() - 182, r->height);
+        }
+        y += r->height + 6;
+    }
+    ok.setBounds (getWidth() - 208, getHeight() - 40, 92, 28);
+    cancel.setBounds (getWidth() - 108, getHeight() - 40, 92, 28);
+}
+
+void Form::show (std::unique_ptr<Form> form, const juce::String& title, std::function<void (Form&)> onOk)
+{
+    form->onOk = std::move (onOk);
+    form->setSize (440, form->totalHeight());
+    launch (form.release(), title);
+}
+
+//==============================================================================
+TrackSettingsPanel::TrackSettingsPanel (const Track& track, const juce::String& currentInstrument,
+                                        const juce::StringArray& plugins, const juce::Array<juce::MidiDeviceInfo>& outs)
+    : pluginNames (plugins), outputs (outs), list ("Instrumentos", this)
+{
+    program = juce::jmax (0, track.program);
+
+    instrumentTitle.setText ("Instrumento", juce::dontSendNotification);
+    instrumentTitle.setFont (juce::FontOptions (13.0f, juce::Font::bold));
+    addAndMakeVisible (instrumentTitle);
+    currentLabel.setText ("Ahora: " + currentInstrument, juce::dontSendNotification);
+    currentLabel.setFont (juce::FontOptions (12.0f, juce::Font::italic));
+    addAndMakeVisible (currentLabel);
+
+    list.setRowHeight (18);
+    list.setOutlineThickness (1);
+    addAndMakeVisible (list);
+
+    outputLabel.setText ("Salida:", juce::dontSendNotification);
+    channelLabel.setText ("Canal MIDI:", juce::dontSendNotification);
+    bankLabel.setText (txt ("Número de banco:"), juce::dontSendNotification);
+    nameLabel.setText (txt ("Descripción:"), juce::dontSendNotification);
+    clefLabel.setText ("Clave:", juce::dontSendNotification);
+    for (auto* l : { &outputLabel, &channelLabel, &bankLabel, &nameLabel, &clefLabel })
+        addAndMakeVisible (l);
+
+    output.addItem ("Instrumento de la pista (plugin o interno)", 1);
+    for (int i = 0; i < outputs.size(); ++i)
+        output.addItem ("Puerto MIDI: " + outputs[i].name, i + 2);
+    int selectedOutput = 1;
+    for (int i = 0; i < outputs.size(); ++i)
+        if (outputs[i].identifier == track.midiOutput || (track.midiOutput.isNotEmpty() && outputs[i].name == track.midiOutputName))
+            selectedOutput = i + 2;
+    output.setSelectedId (selectedOutput, juce::dontSendNotification);
+    output.onChange = [this] { updateList(); };
+    addAndMakeVisible (output);
+
+    for (int c = 1; c <= 16; ++c)
+        channel.addItem (juce::String (c) + (c == 10 ? txt (" (percusión)") : juce::String()), c);
+    channel.setSelectedId (track.channel, juce::dontSendNotification);
+    addAndMakeVisible (channel);
+
+    bank.setSliderStyle (juce::Slider::IncDecButtons);
+    bank.setTextBoxStyle (juce::Slider::TextBoxLeft, false, 50, 22);
+    bank.setRange (0, 127, 1);
+    bank.setValue (track.bank, juce::dontSendNotification);
+    addAndMakeVisible (bank);
+
+    gsBank.setToggleState (track.gsBankSelect, juce::dontSendNotification);
+    gmNames.setToggleState (true, juce::dontSendNotification);
+    gmNames.onClick = [this] { list.repaint(); };
+    addAndMakeVisible (gsBank);
+    addAndMakeVisible (gmNames);
+
+    name.setText (track.name, false);
+    addAndMakeVisible (name);
+
+    clef.addItem ("Clave de sol", 1);
+    clef.addItem ("Clave de fa", 2);
+    clef.addItem ("Piano (sol + fa)", 3);
+    clef.addItem ("Clave de sol 8va", 4);
+    clef.addItem ("Clave de fa 8va", 5);
+    clef.setSelectedId ((int) track.clef + 1, juce::dontSendNotification);
+    addAndMakeVisible (clef);
+
+    scan.onClick = [this] { if (onScanPlugins) onScanPlugins(); };
+    addAndMakeVisible (scan);
+
+    ok.onClick = [this]
+    {
+        Result r;
+        r.name = name.getText().trim();
+        r.clef = (Clef) (clef.getSelectedId() - 1);
+        const int out = output.getSelectedId() - 2;
+        if (out >= 0 && out < outputs.size())
+        {
+            r.outputId = outputs[out].identifier;
+            r.outputName = outputs[out].name;
+        }
+        r.channel = channel.getSelectedId();
+        r.program = program;
+        r.bank = (int) bank.getValue();
+        r.gsBankSelect = gsBank.getToggleState();
+        r.pluginChoice = pluginChoice;
+        if (onOk) onOk (r);
+        closeDialog (this);
+    };
+    cancel.onClick = [this] { closeDialog (this); };
+    addAndMakeVisible (ok);
+    addAndMakeVisible (cancel);
+
+    setSize (640, 430);
+    updateList();
+}
+
+TrackSettingsPanel::~TrackSettingsPanel()
+{
+    list.setModel (nullptr);
+}
+
+bool TrackSettingsPanel::usingMidiPort() const
+{
+    return output.getSelectedId() > 1;
+}
+
+void TrackSettingsPanel::updateList()
+{
+    listShowsPlugins = ! usingMidiPort();
+    list.updateContent();
+    list.deselectAllRows();
+    if (! listShowsPlugins)
+        list.selectRow (program, true, true);
+    gsBank.setEnabled (! listShowsPlugins);
+    bank.setEnabled (! listShowsPlugins);
+    gmNames.setEnabled (! listShowsPlugins);
+    instrumentTitle.setText (listShowsPlugins ? "Instrumento (plugin)" : "Instrumento (General MIDI)", juce::dontSendNotification);
+    scan.setVisible (listShowsPlugins);
+    currentLabel.setVisible (listShowsPlugins);
+    repaint();
+}
+
+int TrackSettingsPanel::getNumRows()
+{
+    return listShowsPlugins ? pluginNames.size() + 1 : 128;
+}
+
+void TrackSettingsPanel::paintListBoxItem (int row, juce::Graphics& g, int width, int height, bool selected)
+{
+    g.fillAll (selected ? juce::Colour (0xff000080) : juce::Colours::white);
+    g.setColour (selected ? juce::Colours::white : juce::Colours::black);
+    g.setFont (juce::FontOptions (13.0f));
+    juce::String text;
+    if (listShowsPlugins)
+        text = row == 0 ? txt ("Sintetizador básico (interno)") : pluginNames[row - 1];
+    else
+        text = juce::String (row) + (gmNames.getToggleState() ? " - " + juce::String (gmInstrumentName (row)) : juce::String());
+    g.drawText (text, 4, 0, width - 8, height, juce::Justification::centredLeft, true);
+}
+
+void TrackSettingsPanel::selectedRowsChanged (int lastRowSelected)
+{
+    if (lastRowSelected < 0)
+        return;
+    if (listShowsPlugins)
+        pluginChoice = lastRowSelected;
+    else
+        program = lastRowSelected;
+}
+
+void TrackSettingsPanel::paint (juce::Graphics& g)
+{
+    g.fillAll (dialogFace);
+    g.setColour (juce::Colour (0xff808080));
+    g.drawRect (outputGroup, 1);
+    g.setColour (dialogFace);
+    g.fillRect (outputGroup.getX() + 8, outputGroup.getY() - 7, 136, 14);
+    g.setColour (juce::Colours::black);
+    g.setFont (juce::FontOptions (13.0f));
+    g.drawText (txt ("Asignación de salida"), outputGroup.getX() + 12, outputGroup.getY() - 8, 160, 16, juce::Justification::centredLeft);
+}
+
+void TrackSettingsPanel::resized()
+{
+    instrumentTitle.setBounds (12, 8, 260, 20);
+    list.setBounds (12, 30, 270, 330);
+    currentLabel.setBounds (12, 362, 270, 18);
+    scan.setBounds (12, 384, 150, 28);
+
+    outputGroup = { 300, 18, 328, 96 };
+    outputLabel.setBounds (310, 30, 60, 24);
+    output.setBounds (372, 30, 246, 24);
+    channelLabel.setBounds (310, 70, 90, 24);
+    channel.setBounds (402, 70, 120, 24);
+
+    bankLabel.setBounds (300, 128, 130, 24);
+    bank.setBounds (432, 128, 120, 24);
+    gsBank.setBounds (300, 160, 300, 24);
+    gmNames.setBounds (300, 186, 300, 24);
+    clefLabel.setBounds (300, 222, 80, 24);
+    clef.setBounds (382, 222, 200, 24);
+    nameLabel.setBounds (300, 262, 100, 20);
+    name.setBounds (300, 284, 328, 26);
+
+    ok.setBounds (430, 384, 96, 30);
+    cancel.setBounds (532, 384, 96, 30);
+}
+
+void TrackSettingsPanel::show (std::unique_ptr<TrackSettingsPanel> panel, const juce::String& title)
+{
+    launch (panel.release(), title);
+}
+
+//==============================================================================
+namespace
+{
+const char* eventTypeName (MidiEvent::Type t)
+{
+    switch (t)
+    {
+        case MidiEvent::Type::Controller:        return "Controlador";
+        case MidiEvent::Type::ProgramChange:     return "Cambio de programa";
+        case MidiEvent::Type::ChannelAftertouch: return "Aftertouch de canal";
+        case MidiEvent::Type::KeyAftertouch:     return "Aftertouch de nota";
+        case MidiEvent::Type::PitchBend:         return "Pitch bend";
+    }
+    return "";
+}
+
+enum Columns { colType = 1, colChannel, colStart, colDuration, colPitch, colVelOn, colVelOff };
+
+class InsertEventPanel : public juce::Component
+{
+public:
+    explicit InsertEventPanel (std::function<void (int)> chosen) : onChosen (std::move (chosen))
+    {
+        const char* labels[] = { "Nota", "Aftertouch de canal", "Controlador", "Cambio de programa", "Aftertouch de nota", "Pitch bend" };
+        for (int i = 0; i < 6; ++i)
+        {
+            auto* b = buttons.add (new juce::TextButton (txt (labels[i])));
+            b->onClick = [this, i] { auto fn = onChosen; closeDialog (this); if (fn) fn (i); };
+            addAndMakeVisible (b);
+        }
+        cancel.onClick = [this] { closeDialog (this); };
+        addAndMakeVisible (cancel);
+        setSize (520, 170);
+    }
+
+    void paint (juce::Graphics& g) override { g.fillAll (dialogFace); }
+    void resized() override
+    {
+        for (int i = 0; i < buttons.size(); ++i)
+            buttons[i]->setBounds (16 + (i % 3) * 166, 16 + (i / 3) * 48, 156, 36);
+        cancel.setBounds (getWidth() / 2 - 50, 122, 100, 30);
+    }
+
+private:
+    std::function<void (int)> onChosen;
+    juce::OwnedArray<juce::TextButton> buttons;
+    juce::TextButton cancel { "Cancelar" };
+};
+} // namespace
+
+MidiListPanel::MidiListPanel (Project& p) : project (p)
+{
+    trackSelector.onChange = [this]
+    {
+        const int i = trackSelector.getSelectedItemIndex();
+        if (i >= 0 && i != project.currentTrack)
+            project.setCurrentTrack (i);
+    };
+    addAndMakeVisible (trackSelector);
+
+    insert.onClick = [this] { insertEvent(); };
+    remove.onClick = [this] { deleteSelected(); };
+    addAndMakeVisible (insert);
+    addAndMakeVisible (remove);
+
+    auto& header = table.getHeader();
+    header.addColumn ("Tipo", colType, 130);
+    header.addColumn ("Canal", colChannel, 50);
+    header.addColumn ("Inicio", colStart, 90);
+    header.addColumn (txt ("Duración/Dato"), colDuration, 100);
+    header.addColumn ("Altura", colPitch, 70);
+    header.addColumn ("Vel. on", colVelOn, 60);
+    header.addColumn ("Vel. off", colVelOff, 60);
+    table.setModel (this);
+    table.setMultipleSelectionEnabled (true);
+    table.setRowHeight (20);
+    addAndMakeVisible (table);
+
+    project.addChangeListener (this);
+    setSize (600, 360);
+    refresh();
+}
+
+MidiListPanel::~MidiListPanel()
+{
+    project.removeChangeListener (this);
+    table.setModel (nullptr);
+}
+
+Track* MidiListPanel::track() const
+{
+    return project.track();
+}
+
+void MidiListPanel::changeListenerCallback (juce::ChangeBroadcaster*)
+{
+    refresh();
+}
+
+void MidiListPanel::refresh()
+{
+    trackSelector.clear (juce::dontSendNotification);
+    for (int i = 0; i < (int) project.song.tracks.size(); ++i)
+        trackSelector.addItem (juce::String (i + 1) + " - " + project.song.tracks[(size_t) i].name, i + 1);
+    trackSelector.setSelectedItemIndex (project.currentTrack, juce::dontSendNotification);
+
+    items.clear();
+    if (auto* t = track())
+    {
+        struct Sortable { int tick; Item item; };
+        std::vector<Sortable> all;
+        for (auto& n : t->notes) all.push_back ({ n.start, { true, n.id } });
+        for (auto& e : t->events) all.push_back ({ e.tick, { false, e.id } });
+        std::stable_sort (all.begin(), all.end(), [] (const Sortable& a, const Sortable& b) { return a.tick < b.tick; });
+        for (auto& s : all) items.push_back (s.item);
+    }
+    table.updateContent();
+    table.repaint();
+}
+
+int MidiListPanel::getNumRows()
+{
+    return (int) items.size();
+}
+
+void MidiListPanel::paintRowBackground (juce::Graphics& g, int, int, int, bool selected)
+{
+    g.fillAll (selected ? juce::Colour (0xffc8d8f0) : juce::Colours::white);
+}
+
+juce::String MidiListPanel::cellText (int row, int column) const
+{
+    auto* t = track();
+    if (t == nullptr || row < 0 || row >= (int) items.size())
+        return {};
+
+    const auto& item = items[(size_t) row];
+    if (item.isNote)
+    {
+        const auto* n = t->findNote (item.id);
+        if (n == nullptr) return {};
+        switch (column)
+        {
+            case colType:     return "Nota";
+            case colChannel:  return juce::String (t->channel);
+            case colStart:    return project.song.formatPosition (n->start);
+            case colDuration: return juce::String (n->length);
+            case colPitch:    return notation::noteName (n->pitch, project.song.keyFifths, n->spelling);
+            case colVelOn:    return juce::String (n->velocity);
+            case colVelOff:   return juce::String (n->velocityOff);
+            default: return {};
+        }
+    }
+
+    for (auto& e : t->events)
+        if (e.id == item.id)
+            switch (column)
+            {
+                case colType:     return txt (eventTypeName (e.type));
+                case colChannel:  return juce::String (t->channel);
+                case colStart:    return project.song.formatPosition (e.tick);
+                case colDuration: return juce::String (e.data1);
+                case colPitch:    return e.type == MidiEvent::Type::KeyAftertouch ? notation::noteName (e.data1, project.song.keyFifths, 0) : juce::String();
+                case colVelOn:    return e.type == MidiEvent::Type::Controller || e.type == MidiEvent::Type::KeyAftertouch ? juce::String (e.data2) : juce::String();
+                default: return {};
+            }
+    return {};
+}
+
+void MidiListPanel::setCellText (int row, int column, const juce::String& text)
+{
+    auto* t = track();
+    if (t == nullptr || row < 0 || row >= (int) items.size())
+        return;
+
+    auto parseTick = [this] (const juce::String& s)
+    {
+        auto parts = juce::StringArray::fromTokens (s, ":", "");
+        const int tpm = project.song.ticksPerMeasure(), beat = project.song.ticksPerBeat();
+        const int m = parts.size() > 0 ? parts[0].getIntValue() : 1;
+        const int b = parts.size() > 1 ? parts[1].getIntValue() : 1;
+        const int k = parts.size() > 2 ? parts[2].getIntValue() : 0;
+        return juce::jmax (0, (m - 1) * tpm + (b - 1) * beat + k);
+    };
+    auto parsePitch = [] (const juce::String& s)
+    {
+        if (s.containsOnly ("0123456789")) return juce::jlimit (0, 127, s.getIntValue());
+        static const char* names[] = { "do", "re", "mi", "fa", "sol", "la", "si" };
+        static const int pcs[] = { 0, 2, 4, 5, 7, 9, 11 };
+        const auto lower = s.toLowerCase().trim();
+        for (int i = 6; i >= 0; --i)
+            if (lower.startsWith (names[i]))
+            {
+                auto rest = lower.substring ((int) strlen (names[i]));
+                int alter = 0;
+                while (rest.startsWithChar ('#')) { ++alter; rest = rest.substring (1); }
+                while (rest.startsWithChar ('b')) { --alter; rest = rest.substring (1); }
+                return juce::jlimit (0, 127, (rest.getIntValue() + 1) * 12 + pcs[i] + alter);
+            }
+        return -1;
+    };
+
+    project.checkpoint();
+    const auto& item = items[(size_t) row];
+    if (item.isNote)
+    {
+        if (auto* n = t->findNote (item.id))
+        {
+            switch (column)
+            {
+                case colStart:    n->start = parseTick (text); break;
+                case colDuration: n->length = juce::jmax (1, text.getIntValue()); break;
+                case colPitch:    { const int p = parsePitch (text); if (p >= 0) { n->pitch = p; n->spelling = 0; if (onPreview) onPreview (p); } break; }
+                case colVelOn:    n->velocity = juce::jlimit (1, 127, text.getIntValue()); break;
+                case colVelOff:   n->velocityOff = juce::jlimit (0, 127, text.getIntValue()); break;
+                default: break;
+            }
+            t->sortNotes();
+        }
+    }
+    else
+    {
+        for (auto& e : t->events)
+            if (e.id == item.id)
+            {
+                switch (column)
+                {
+                    case colStart:    e.tick = parseTick (text); break;
+                    case colDuration: e.data1 = e.type == MidiEvent::Type::PitchBend ? juce::jlimit (0, 16383, text.getIntValue())
+                                                                                     : juce::jlimit (0, 127, text.getIntValue()); break;
+                    case colPitch:    { const int p = parsePitch (text); if (p >= 0) e.data1 = p; break; }
+                    case colVelOn:    e.data2 = juce::jlimit (0, 127, text.getIntValue()); break;
+                    default: break;
+                }
+            }
+        t->sortEvents();
+    }
+    project.notifyChanged();
+}
+
+void MidiListPanel::paintCell (juce::Graphics& g, int row, int column, int width, int height, bool)
+{
+    g.setColour (juce::Colours::black);
+    g.setFont (juce::FontOptions (13.0f));
+    g.drawText (cellText (row, column), 4, 0, width - 8, height, juce::Justification::centredLeft, true);
+}
+
+juce::Component* MidiListPanel::refreshComponentForCell (int row, int column, bool, juce::Component* existing)
+{
+    if (column == colType || column == colChannel)
+    {
+        delete existing;
+        return nullptr;
+    }
+
+    auto* label = dynamic_cast<juce::Label*> (existing);
+    if (label == nullptr)
+    {
+        delete existing;
+        label = new juce::Label();
+        label->setEditable (false, true, false);
+        label->setFont (juce::FontOptions (13.0f));
+        label->setColour (juce::Label::textColourId, juce::Colours::black);
+    }
+    label->setText (cellText (row, column), juce::dontSendNotification);
+    label->onTextChange = [this, row, column, label] { setCellText (row, column, label->getText()); };
+    label->setInterceptsMouseClicks (true, false);
+    return label;
+}
+
+void MidiListPanel::insertEvent()
+{
+    launch (new InsertEventPanel ([this] (int type)
+    {
+        auto* t = track();
+        if (t == nullptr)
+            return;
+        project.checkpoint();
+        const int tick = project.cursorTick;
+        if (type == 0)
+        {
+            const auto id = project.insertNote (project.currentTrack, tick, project.lastPitch, project.inputLength(), 0, false);
+            if (auto* n = t->findNote (id)) n->velocity = project.stepEntry.velocityOn;
+        }
+        else
+        {
+            static const MidiEvent::Type types[] = { MidiEvent::Type::ChannelAftertouch, MidiEvent::Type::ChannelAftertouch,
+                                                     MidiEvent::Type::Controller, MidiEvent::Type::ProgramChange,
+                                                     MidiEvent::Type::KeyAftertouch, MidiEvent::Type::PitchBend };
+            MidiEvent e;
+            e.id = project.song.newId();
+            e.tick = tick;
+            e.type = types[type];
+            e.data1 = e.type == MidiEvent::Type::PitchBend ? 8192 : (e.type == MidiEvent::Type::Controller ? 7 : 0);
+            e.data2 = e.type == MidiEvent::Type::Controller ? 100 : 0;
+            t->events.push_back (e);
+            t->sortEvents();
+        }
+        project.notifyChanged();
+    }), "Insertar evento MIDI");
+}
+
+void MidiListPanel::deleteSelected()
+{
+    auto* t = track();
+    if (t == nullptr)
+        return;
+    const auto rowsSelected = table.getSelectedRows();
+    if (rowsSelected.isEmpty())
+        return;
+
+    project.checkpoint();
+    std::set<uint32_t> noteIds, eventIds;
+    for (int i = 0; i < rowsSelected.size(); ++i)
+    {
+        const int r = rowsSelected[i];
+        if (r < 0 || r >= (int) items.size()) continue;
+        (items[(size_t) r].isNote ? noteIds : eventIds).insert (items[(size_t) r].id);
+    }
+    t->notes.erase (std::remove_if (t->notes.begin(), t->notes.end(), [&] (const Note& n) { return noteIds.count (n.id) > 0; }), t->notes.end());
+    t->events.erase (std::remove_if (t->events.begin(), t->events.end(), [&] (const MidiEvent& e) { return eventIds.count (e.id) > 0; }), t->events.end());
+    project.selection.clear();
+    table.deselectAllRows();
+    project.notifyChanged();
+}
+
+void MidiListPanel::paint (juce::Graphics& g)
+{
+    g.fillAll (dialogFace);
+}
+
+void MidiListPanel::resized()
+{
+    auto r = getLocalBounds().reduced (6);
+    auto top = r.removeFromTop (28);
+    trackSelector.setBounds (top.removeFromLeft (juce::jmin (300, top.getWidth() - 200)));
+    top.removeFromLeft (10);
+    insert.setBounds (top.removeFromLeft (90));
+    top.removeFromLeft (6);
+    remove.setBounds (top.removeFromLeft (90));
+    r.removeFromTop (6);
+    table.setBounds (r);
+}
+} // namespace ss

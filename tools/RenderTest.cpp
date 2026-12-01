@@ -96,6 +96,66 @@ int main (int argc, char** argv)
     std::cout << "deshacer: " << (project.song.tracks[0].notes.size() == before ? "ok" : "FALLO") << std::endl;
     project.selectNotesAt (0, kPPQ * 4, kPPQ * 4 + 1);
 
+    // Operaciones de los menús Pista y Música, con deshacer
+    {
+        auto check = [] (bool ok, const char* what) { std::cout << what << ": " << (ok ? "ok" : "FALLO") << std::endl; };
+        const auto tracks = project.song.tracks.size();
+        project.copyTrack (1);
+        check (project.song.tracks.size() == tracks + 1, "copiar pista");
+        project.moveTrack (2, 0);
+        project.combineTracks (0, 1);
+        check (project.song.tracks.size() == tracks, "combinar pistas");
+        project.undo(); project.undo(); project.undo();
+        check (project.song.tracks.size() == tracks && project.song.tracks[1].name == txt ("Melodía"), "deshacer pistas");
+
+        const int notesBefore = (int) project.song.tracks[0].notes.size();
+        const int end = project.song.endTick();
+        project.insertMeasures (0, 2);
+        check (project.song.endTick() == end + 2 * project.song.ticksPerMeasure(), "insertar compases");
+        project.deleteMeasures (0, 1);
+        check (project.song.endTick() == end && (int) project.song.tracks[0].notes.size() == notesBefore, "borrar compases");
+
+        project.selectMeasures (0, 0, false, { project.song.tracks[2].id });
+        project.cutMeasures();
+        project.pasteMeasuresAt (3, 2);
+        {
+            const int tpm = project.song.ticksPerMeasure();
+            bool inFirst = false, inFourth = false;
+            for (auto& n : project.song.tracks[2].notes)
+            {
+                inFirst |= n.start < tpm;
+                inFourth |= n.start >= 3 * tpm && n.start < 4 * tpm;
+            }
+            check (! inFirst && inFourth, "tijeras y pegamento");
+        }
+        project.undo(); project.undo();
+
+        project.splitByPitch (0, 60);
+        check (project.song.tracks.size() == tracks + 1, "dividir por altura");
+        project.undo();
+
+        project.transpose (Scope::CurrentTrack, 12);
+        project.quantize (Scope::AllTracks, kPPQ / 4, true, true);
+        project.scaleVelocity (Scope::AllTracks, 50, 0);
+        project.undo(); project.undo(); project.undo();
+        check (project.song.tracks.size() == tracks, "transportar/cuantizar/velocidad + deshacer");
+
+        project.stepEntry.tieToLast = true;
+        project.currentTrack = 2;
+        project.cursorTick = 20 * project.song.ticksPerMeasure();
+        project.setDuration (kPPQ);
+        project.enterPitch (50, false);
+        const auto countAfterFirst = project.song.tracks[2].notes.size();
+        project.enterPitch (50, false);
+        check (project.song.tracks[2].notes.size() == countAfterFirst
+               && project.song.tracks[2].notes.back().length == 2 * kPPQ, "ligar a la nota anterior");
+        project.undo(); project.undo();
+        project.stepEntry.tieToLast = false;
+        project.currentTrack = 0;
+        project.selection.clear();
+        project.selectNotesAt (0, kPPQ * 4, kPPQ * 4 + 1);
+    }
+
     MusicFont font;
     ScoreCanvas canvas (project, font);
     canvas.setSize (1400, canvas.totalHeight());

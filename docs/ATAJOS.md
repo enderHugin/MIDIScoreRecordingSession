@@ -12,12 +12,21 @@ ESCRIBIR NOTAS CON EL TECLADO (modo "letras")
   + / - / = ........... sostenido / bemol / becuadro
                         (a la nota seleccionada, o a la próxima que escribas)
   J ................... cambiar enarmonía (Do# <-> Reb)
+  L ................... "Ligar a la nota anterior" (activar / desactivar)
 
-FIGURAS
-  1 redonda   2 blanca   4 negra   8 corchea   6 semicorchea   3 fusa
+FIGURAS (como en la paleta)
+  1 redonda   2 blanca   4 negra   8 corchea   6 semicorchea   3 fusa   7 semifusa
   . puntillo    T tresillo
-  También F5...F10 y el teclado numérico (en cualquier modo).
+  También F5...F11 y el teclado numérico (en cualquier modo).
   Con notas seleccionadas (con el ratón o las flechas), la figura se les aplica.
+
+HERRAMIENTAS DE LA PALETA
+  V flecha ....... seleccionar, mover, arrastrar un recuadro
+  N nota ......... clic en el pentagrama = nota nueva; con #, b o becuadro
+                   activos, clic en una nota = alterarla
+  X goma ......... clic en una nota = borrarla
+  K tijeras ...... arrastrar sobre compases de una pista = cortarlos
+  P pegamento .... clic en un compás = pegar ahí lo cortado o copiado
 
 MOVERSE Y EDITAR
   Izquierda / Derecha .......... mover el cursor (selecciona la nota que encuentra)
@@ -33,35 +42,45 @@ MOVERSE Y EDITAR
   Retroceso .................... borrar la nota anterior
   Esc .......................... quitar la selección
 
-HERRAMIENTAS (como en la paleta)
-  V flecha (seleccionar, mover, arrastrar un recuadro)
-  N lápiz (clic en el pentagrama = nueva nota)
-  X goma (clic en una nota = borrarla)
-
 MODO "PIANO" (F2 para cambiar)
   Z S X D C V G B H N J M , ..... una octava (Z = Do, S = Do#, X = Re...)
   Q 2 W 3 E R 5 T 6 Y 7 U I ..... la octava siguiente
   RePág / AvPág ................. subir / bajar de octava
   A ............................. silencio
 
-REPRODUCCIÓN Y ARCHIVO
-  Espacio ......... reproducir desde el cursor / parar
-  Ctrl+Z / Ctrl+Y . deshacer / rehacer
-  Ctrl+C / X / V .. copiar / cortar / pegar (en el cursor)
-  Ctrl+A .......... seleccionar toda la pista
-  Ctrl+N / O / S .. nuevo / abrir / guardar
-  Ctrl+T .......... nueva pista
-  Ctrl+I .......... abrir la ventana del instrumento (plugin)
-  Ctrl + rueda .... zoom      Mayús + rueda ... desplazamiento horizontal
+ATAJOS DE MENÚ (los mismos que en Midisoft)
+  Ctrl+N / O / S ...... nuevo / abrir / guardar        Ctrl+X ... salir
+  Ctrl+A .............. seleccionar todo
+  Mayús+Supr .......... cortar      Ctrl+Insert ... copiar      Mayús+Insert ... pegar
+  Ctrl+Z / Ctrl+Y ..... deshacer / rehacer (novedad: Midisoft no tenía)
+  Ctrl+W .............. rebobinado automático
+  Ctrl+M .............. metrónomo
+  Ctrl+B .............. dividir la entrada en el Do central
+  Ctrl+1 / 2 / 3 ...... ver partitura / mezclador / lista MIDI
+  Ctrl+I / Ctrl+D ..... insertar pista / borrar pista
+  Ctrl+C .............. clave           Ctrl+G ... compás
+  Ctrl+K .............. armadura        Ctrl+E ... tempo
+  Ctrl+V .............. escalar velocidad
+  Ctrl+T .............. transportar     Ctrl+Q ... cuantizar
+  Espacio ............. reproducir desde el cursor / parar
+  F1 .................. esta ayuda      F2 ....... teclado como piano
 
 RATÓN
-  Clic en el pentagrama (lápiz) ... nota nueva con la figura elegida
+  Clic en el pentagrama (nota) .... nota nueva con la figura elegida
   Clic en una nota ................ seleccionarla y oírla
   Arrastrar una nota .............. moverla (arriba/abajo = altura, lados = tiempo)
   Mayús/Ctrl + clic ............... añadir o quitar de la selección
   Arrastrar en vacío .............. seleccionar con un recuadro
+  Clic en la regla de compases .... colocar el cursor
+  Doble clic en el nombre de la pista (partitura o mezclador) ... ajustes de la pista
+  Doble clic en el instrumento del mezclador ... ventana del plugin
   Clic derecho .................... menú con más opciones
+  Ctrl + rueda .... zoom      Mayús + rueda ... desplazamiento horizontal
 
-Con un teclado MIDI conectado: lo que tocas suena con el instrumento de la pista
-y, si no está reproduciendo, cada nota se escribe en el cursor (paso a paso).
+GRABAR CON UN TECLADO MIDI
+  Grabar ... graba en tiempo real en las pistas con "Rec" activado (o en la actual).
+             Con "Compás de entrada", suena un compás de metrónomo antes.
+             Después puedes ajustar las notas con Música > Cuantizar (Ctrl+Q).
+  Paso ..... entrada paso a paso: cada nota (o acorde) se escribe en el cursor
+             con la figura elegida.
 ```

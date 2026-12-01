@@ -7,6 +7,19 @@ namespace ss::io
 {
 static const char* kRootTag = "ScoreSession";
 
+juce::MidiMessage toMidiMessage (const MidiEvent& e, int channel)
+{
+    switch (e.type)
+    {
+        case MidiEvent::Type::Controller:        return juce::MidiMessage::controllerEvent (channel, e.data1 & 127, e.data2 & 127);
+        case MidiEvent::Type::ProgramChange:     return juce::MidiMessage::programChange (channel, e.data1 & 127);
+        case MidiEvent::Type::ChannelAftertouch: return juce::MidiMessage::channelPressureChange (channel, e.data1 & 127);
+        case MidiEvent::Type::KeyAftertouch:     return juce::MidiMessage::aftertouchChange (channel, e.data1 & 127, e.data2 & 127);
+        case MidiEvent::Type::PitchBend:         return juce::MidiMessage::pitchWheel (channel, juce::jlimit (0, 16383, e.data1));
+    }
+    return juce::MidiMessage::controllerEvent (channel, 0, 0);
+}
+
 bool saveProject (const Song& song, const juce::File& file, juce::String& error)
 {
     juce::XmlElement root (kRootTag);
@@ -28,6 +41,16 @@ bool saveProject (const Song& song, const juce::File& file, juce::String& error)
         xt->setAttribute ("pan", t.pan);
         xt->setAttribute ("mute", t.mute);
         xt->setAttribute ("solo", t.solo);
+        xt->setAttribute ("reverb", t.reverb);
+        xt->setAttribute ("chorus", t.chorus);
+        xt->setAttribute ("program", t.program);
+        xt->setAttribute ("bank", t.bank);
+        xt->setAttribute ("gsBank", t.gsBankSelect);
+        if (t.usesMidiOutput())
+        {
+            xt->setAttribute ("midiOutput", t.midiOutput);
+            xt->setAttribute ("midiOutputName", t.midiOutputName);
+        }
 
         if (t.pluginXml.isNotEmpty())
         {
@@ -46,6 +69,19 @@ bool saveProject (const Song& song, const juce::File& file, juce::String& error)
             xn->setAttribute ("v", n.velocity);
             if (n.spelling != 0)
                 xn->setAttribute ("sp", n.spelling);
+            if (n.fill != 100)
+                xn->setAttribute ("f", n.fill);
+            if (n.velocityOff != 64)
+                xn->setAttribute ("vo", n.velocityOff);
+        }
+
+        for (auto& e : t.events)
+        {
+            auto* xe = xt->createNewChildElement ("E");
+            xe->setAttribute ("t", e.tick);
+            xe->setAttribute ("type", (int) e.type);
+            xe->setAttribute ("a", e.data1);
+            xe->setAttribute ("b", e.data2);
         }
     }
 
@@ -90,6 +126,13 @@ bool loadProject (const juce::File& file, Song& song, juce::String& error)
         t.pan = (float) xt->getDoubleAttribute ("pan", 0.0);
         t.mute = xt->getBoolAttribute ("mute");
         t.solo = xt->getBoolAttribute ("solo");
+        t.reverb = xt->getIntAttribute ("reverb", 40);
+        t.chorus = xt->getIntAttribute ("chorus", 0);
+        t.program = xt->getIntAttribute ("program", 0);
+        t.bank = xt->getIntAttribute ("bank", 0);
+        t.gsBankSelect = xt->getBoolAttribute ("gsBank", true);
+        t.midiOutput = xt->getStringAttribute ("midiOutput");
+        t.midiOutputName = xt->getStringAttribute ("midiOutputName");
 
         if (auto* inst = xt->getChildByName ("Instrument"))
         {
@@ -108,9 +151,23 @@ bool loadProject (const juce::File& file, Song& song, juce::String& error)
             n.pitch = juce::jlimit (0, 127, xn->getIntAttribute ("p", 60));
             n.velocity = juce::jlimit (1, 127, xn->getIntAttribute ("v", 90));
             n.spelling = xn->getIntAttribute ("sp", 0);
+            n.fill = juce::jlimit (5, 100, xn->getIntAttribute ("f", 100));
+            n.velocityOff = xn->getIntAttribute ("vo", 64);
             t.notes.push_back (n);
         }
         t.sortNotes();
+
+        for (auto* xe : xt->getChildWithTagNameIterator ("E"))
+        {
+            MidiEvent e;
+            e.id = s.newId();
+            e.tick = juce::roundToInt (xe->getIntAttribute ("t") * scale);
+            e.type = (MidiEvent::Type) juce::jlimit (0, 4, xe->getIntAttribute ("type"));
+            e.data1 = xe->getIntAttribute ("a");
+            e.data2 = xe->getIntAttribute ("b");
+            t.events.push_back (e);
+        }
+        t.sortEvents();
         s.tracks.push_back (std::move (t));
     }
 
@@ -134,10 +191,18 @@ bool exportMidi (const Song& song, const juce::File& file, juce::String& error)
     {
         juce::MidiMessageSequence seq;
         seq.addEvent (juce::MidiMessage::textMetaEvent (3, t.name), 0);
+        if (t.program >= 0)
+            seq.addEvent (juce::MidiMessage::programChange (t.channel, t.program), 0);
+        seq.addEvent (juce::MidiMessage::controllerEvent (t.channel, 7, juce::jlimit (0, 127, (int) (t.volume * 127.0f / 1.2f))), 0);
+        seq.addEvent (juce::MidiMessage::controllerEvent (t.channel, 10, juce::jlimit (0, 127, (int) ((t.pan + 1.0f) * 63.5f))), 0);
+        seq.addEvent (juce::MidiMessage::controllerEvent (t.channel, 91, t.reverb), 0);
+        seq.addEvent (juce::MidiMessage::controllerEvent (t.channel, 93, t.chorus), 0);
+        for (auto& e : t.events)
+            seq.addEvent (toMidiMessage (e, t.channel), e.tick);
         for (auto& n : t.notes)
         {
             seq.addEvent (juce::MidiMessage::noteOn (t.channel, n.pitch, (juce::uint8) n.velocity), n.start);
-            seq.addEvent (juce::MidiMessage::noteOff (t.channel, n.pitch), n.end());
+            seq.addEvent (juce::MidiMessage::noteOff (t.channel, n.pitch, (juce::uint8) n.velocityOff), n.start + n.soundingLength());
         }
         seq.updateMatchedPairs();
         midi.addTrack (seq);
@@ -199,6 +264,7 @@ bool importMidi (const juce::File& file, Song& song, juce::String& error)
 
         juce::String name;
         std::map<int, std::vector<Note>> byChannel;
+        std::map<int, std::vector<MidiEvent>> eventsByChannel;
 
         for (int e = 0; e < seq.getNumEvents(); ++e)
         {
@@ -223,6 +289,18 @@ bool importMidi (const juce::File& file, Song& song, juce::String& error)
             else if (m.isTrackNameEvent() && name.isEmpty())
             {
                 name = m.getTextFromTextMetaEvent();
+            }
+            else if (m.isProgramChange() || m.isController() || m.isPitchWheel()
+                     || m.isChannelPressure() || m.isAftertouch())
+            {
+                MidiEvent ev;
+                ev.tick = juce::roundToInt (time * scale);
+                if (m.isProgramChange())      { ev.type = MidiEvent::Type::ProgramChange; ev.data1 = m.getProgramChangeNumber(); }
+                else if (m.isController())    { ev.type = MidiEvent::Type::Controller; ev.data1 = m.getControllerNumber(); ev.data2 = m.getControllerValue(); }
+                else if (m.isPitchWheel())    { ev.type = MidiEvent::Type::PitchBend; ev.data1 = m.getPitchWheelValue(); }
+                else if (m.isChannelPressure()) { ev.type = MidiEvent::Type::ChannelAftertouch; ev.data1 = m.getChannelPressureValue(); }
+                else                          { ev.type = MidiEvent::Type::KeyAftertouch; ev.data1 = m.getNoteNumber(); ev.data2 = m.getAfterTouchValue(); }
+                eventsByChannel[m.getChannel()].push_back (ev);
             }
             else if (m.isNoteOn())
             {
@@ -251,6 +329,23 @@ bool importMidi (const juce::File& file, Song& song, juce::String& error)
                 t.notes.push_back (n);
             }
             t.sortNotes();
+
+            // El primer cambio de programa y los controladores de volumen/pan/efectos al inicio
+            // pasan a los ajustes de la pista; el resto se conserva como eventos.
+            for (auto ev : eventsByChannel[channel])
+            {
+                if (ev.tick == 0 && ev.type == MidiEvent::Type::ProgramChange) { t.program = ev.data1; continue; }
+                if (ev.tick == 0 && ev.type == MidiEvent::Type::Controller)
+                {
+                    if (ev.data1 == 7)  { t.volume = ev.data2 / 127.0f * 1.2f * 0.8f; continue; }
+                    if (ev.data1 == 10) { t.pan = (ev.data2 - 64) / 64.0f; continue; }
+                    if (ev.data1 == 91) { t.reverb = ev.data2; continue; }
+                    if (ev.data1 == 93) { t.chorus = ev.data2; continue; }
+                }
+                ev.id = s.newId();
+                t.events.push_back (ev);
+            }
+            t.sortEvents();
         }
     }
 

@@ -6,7 +6,8 @@
 
 namespace ss
 {
-/** Paleta lateral al estilo de Midisoft: herramientas, figuras, alteraciones, puntillo y tresillo. */
+/** Paleta de Midisoft: columna de herramientas (flecha, nota, goma, tijeras, pegamento) y
+    columna de figuras (redonda ... semifusa), alteraciones, puntillo y tresillo. */
 class Palette : public juce::Component
 {
 public:
@@ -19,40 +20,42 @@ public:
 
     std::function<void()> onAction; // para devolver el foco a la partitura
 
-    static constexpr int buttonSize = 32;
-    static constexpr int preferredWidth = buttonSize * 2 + 12;
-    static constexpr int preferredHeight = 7 * buttonSize + 22;
+    static constexpr int buttonSize = 30;
+    static constexpr int rows = 12;
+    static constexpr int preferredWidth = buttonSize * 2 + 8;
+    static constexpr int preferredHeight = rows * buttonSize + 8;
 
 private:
     class PaletteButton;
 
-    void add (std::function<void (juce::Graphics&, juce::Rectangle<float>)> drawer, const juce::String& tooltip,
-              std::function<void()> action, std::function<bool()> isOn);
+    void add (int column, int row, std::function<void (juce::Graphics&, juce::Rectangle<float>)> drawer,
+              const juce::String& tooltip, std::function<void()> action, std::function<bool()> isOn);
 
     Project& project;
     const MusicFont& music;
     juce::OwnedArray<PaletteButton> buttons;
+    juce::Array<juce::Point<int>> cells;
 };
-/** Ventana flotante para la paleta, como las de Midisoft: pequeña, siempre encima de la
-    partitura y sin botón en la barra de tareas. Al cerrarla, la paleta vuelve a acoplarse. */
-class PaletteWindow : public juce::DocumentWindow
+
+/** Ventana flotante pequeña (paleta, parámetros de entrada, lista MIDI): siempre encima de la
+    ventana principal y sin botón en la barra de tareas. */
+class ToolWindow : public juce::DocumentWindow
 {
 public:
-    explicit PaletteWindow (Palette& palette)
-        : juce::DocumentWindow ("Paleta", juce::Colour (0xffd9d5cc), juce::DocumentWindow::closeButton, false)
+    ToolWindow (const juce::String& title, juce::Component& content, bool resizable = false)
+        : juce::DocumentWindow (title, juce::Colour (0xffd4d0c8), juce::DocumentWindow::closeButton, false)
     {
         setUsingNativeTitleBar (false);
         setTitleBarHeight (18);
-        setTitleBarTextCentred (false);
-        setResizable (false, false);
+        setTitleBarTextCentred (true);
+        setResizable (resizable, false);
         setWantsKeyboardFocus (false);
-        palette.setSize (Palette::preferredWidth, Palette::preferredHeight);
-        setContentNonOwned (&palette, true);
+        setContentNonOwned (&content, true);
         setAlwaysOnTop (true);
         addToDesktop (getDesktopWindowStyleFlags());
     }
 
-    ~PaletteWindow() override { clearContentComponent(); }
+    ~ToolWindow() override { clearContentComponent(); }
 
     int getDesktopWindowStyleFlags() const override
     {
@@ -61,5 +64,33 @@ public:
 
     std::function<void()> onClose;
     void closeButtonPressed() override { if (onClose) onClose(); }
+};
+
+/** Ventana "Parámetros de entrada por pasos" (Step Entry Parameters de Midisoft). */
+class StepEntryPanel : public juce::Component
+{
+public:
+    explicit StepEntryPanel (Project& project);
+    void refresh();
+    void resized() override;
+    void paint (juce::Graphics&) override;
+    std::function<void()> onAction;
+
+    static constexpr int preferredWidth = 400;
+    static constexpr int preferredHeight = 196;
+
+private:
+    void setFill (int percent);
+
+    Project& project;
+    juce::ToggleButton tie;
+    juce::Slider fill;
+    juce::Label fillValue;
+    juce::ToggleButton staccato, normal, legato;
+    juce::ToggleButton fromMidi, overrideValue;
+    juce::Label onLabel, offLabel, beatLabel, tickLabel;
+    juce::Slider velocityOn, velocityOff;
+    juce::Label beatValue, tickValue;
+    juce::Rectangle<int> fillBox, velocityBox, durationBox;
 };
 } // namespace ss

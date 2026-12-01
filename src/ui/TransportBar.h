@@ -6,33 +6,47 @@
 
 namespace ss
 {
-/** Barra superior: archivo, transporte, contador compás:tiempo:tick, tempo, compás, tonalidad y modo de teclado. */
+/** Barra de herramientas al estilo de Midisoft Studio 4:
+    Nuevo, Abrir, Guardar, Imprimir | Parar, Pausa, Rebobinar, Reproducir, Avanzar, Grabar, Paso |
+    contador Compás:Tiempo:Tick | tempo con porcentaje. */
 class TransportBar : public juce::Component
 {
 public:
     explicit TransportBar (Project& project);
     ~TransportBar() override;
 
-    std::function<void()> onNew, onOpen, onSave, onRewind, onStop, onPlay, onFocusScore;
-    std::function<void (double factor)> onZoom;
+    std::function<void()> onNew, onOpen, onSave, onPrint;
+    std::function<void()> onStop, onPause, onRewind, onPlay, onForward, onRecord, onStep;
+    std::function<void (double scale)> onTempoScale;
 
-    void refresh (bool playing);
+    struct State
+    {
+        bool playing = false, paused = false, recording = false, stepping = false;
+    };
+    void refresh (const State& state);
     void setPosition (double ticks);
+    void setTempoScale (double scale);
     void resized() override;
     void paint (juce::Graphics&) override;
 
+    static constexpr int preferredHeight = 50;
+
 private:
-    class IconButton;
+    class ToolButton;
     class Counter;
 
     Project& project;
-    juce::TextButton newButton { "Nuevo" }, openButton { "Abrir" }, saveButton { "Guardar" };
-    std::unique_ptr<IconButton> rewindButton, stopButton, playButton;
+    juce::OwnedArray<ToolButton> buttons;
+    ToolButton* stopButton = nullptr;
+    ToolButton* pauseButton = nullptr;
+    ToolButton* playButton = nullptr;
+    ToolButton* recordButton = nullptr;
+    ToolButton* stepButton = nullptr;
     std::unique_ptr<Counter> counter;
-    juce::Label tempoLabel, timeSigLabel, keyLabel;
-    juce::Slider tempo;
-    juce::ComboBox timeSig, key;
-    juce::TextButton keyboardMode, zoomIn { "+" }, zoomOut { "-" };
-    juce::Array<std::pair<int, int>> timeSigs;
+    juce::Slider tempoScale;
+    juce::Label tempoPercent, tempoValue;
+    std::vector<int> separators;
+
+    ToolButton* add (int icon, const juce::String& caption, const juce::String& tip, std::function<void()> action);
 };
 } // namespace ss

@@ -8,25 +8,36 @@ pista puede sonar con un **instrumento VST3** como Pianoteq o Philharmonik.
 > Proyecto independiente, sin relación con Midisoft Corporation. "Recording Session" y "Midisoft"
 > son marcas de sus propietarios; aquí solo se mencionan como referencia histórica.
 
-## Qué hace (versión 0.1)
+## Qué hace (versión 0.2)
 
-- **Partitura editable**: un pentagrama por pista (clave de sol, de fa o gran pentagrama de piano),
-  armadura, compás, silencios automáticos, puntillos, tresillos, alteraciones y acordes.
-- **Escritura con el teclado del ordenador** (lo principal):
-  - *Modo letras*: `C D E F G A B` escriben Do Re Mi Fa Sol La Si; `1 2 4 8 6 3` eligen la figura
-    (redonda, blanca, negra, corchea, semicorchea, fusa); `.` puntillo; `+ - =` alteraciones;
-    `Mayús + letra` añade al acorde; `0` silencio.
-  - *Modo piano* (`F2`): el teclado QWERTY funciona como un piano (`Z` = Do, `S` = Do#…).
-  - Flechas para moverse y transponer, `Supr`, `Retroceso`, copiar y pegar, y deshacer sin límite práctico.
-- **Ratón** como en Midisoft: paleta con flecha, lápiz y goma, figuras, ♯ ♭ ♮, puntillo y tresillo.
-  Clic en el pentagrama para escribir; arrastrar notas para cambiar la altura o moverlas en el tiempo; recuadro de selección.
-- **Mezclador** inferior: instrumento, canal MIDI, panorama, mute/solo y volumen por pista, con medidores.
-- **Plugins VST3** por pista (Pianoteq, Philharmonik, Kontakt…) con su propia ventana; el estado
-  del plugin (el sonido que elijas) se guarda con el proyecto.
-- **Sintetizador interno** para que suene sin plugins.
-- **Teclado MIDI**: lo que tocas suena por el instrumento de la pista y, con la reproducción
-  parada, cada nota se escribe en el cursor (entrada paso a paso).
-- **Archivos**: proyectos propios `.sesion` e importación/exportación de **MIDI estándar** (`.mid`).
+Reproduce el diseño de Midisoft Recording Session / Studio (ver [docs/REFERENCIA_MIDISOFT.md](docs/REFERENCIA_MIDISOFT.md)):
+
+- **Partitura** ("Score View"): un pentagrama por pista con su nombre encima, regla de compases,
+  claves de sol, fa, sol 8va, fa 8va y piano, armadura, compás, silencios automáticos, puntillos,
+  tresillos, ligaduras, acordes y notas que se iluminan al sonar.
+- **Paleta flotante** como la original: flecha, nota, goma, tijeras y pegamento; redonda a semifusa;
+  sostenido, bemol, becuadro, puntillo y tresillo.
+- **Parámetros de entrada por pasos**: ligar a la nota anterior, duración que suena
+  (staccato / normal / legato), velocidad (desde MIDI o valor fijo) y duración en pulsos y ticks.
+- **Escritura con el teclado del ordenador** (lo principal): `C D E F G A B` escriben las notas;
+  `1 2 4 8 6 3 7` eligen la figura; `.` puntillo; `+ - =` alteraciones; `Mayús + letra` acordes;
+  `0` silencio. Modo piano con `F2` (`Z` = Do, `S` = Do#…).
+- **Menús de Midisoft con sus atajos**: Archivo, Edición (seleccionar compases y pistas),
+  Opciones (rebobinado automático, metrónomo, dividir en Do central, MIDI Thru, compás de entrada,
+  seguir notas, vúmetros), Configuración, Ver (partitura, mezclador, lista MIDI), Pista (insertar,
+  borrar, mover, copiar, combinar, recanalizar, dividir por altura) y Música (insertar/borrar compás,
+  clave, compás, armadura, tempo, escalar velocidad, transportar, cuantizar).
+- **Mezclador**: por pista, vúmetro, chorus, reverb, pan, mute/solo/rec y volumen; reverb, chorus y
+  volumen generales.
+- **Barra de Studio 4**: Nuevo, Abrir, Guardar, Imprimir | Parar, Pausa, Rebobinar, Reproducir,
+  Avanzar, Grabar, Paso | contador compás:tiempo:tick | velocidad en %.
+- **Ajustes de pista** (doble clic en su nombre): instrumento **VST3** (Pianoteq, Philharmonik…) o
+  sintetizador interno, o salida a un **puerto MIDI** con la lista General MIDI (por ejemplo el
+  "Microsoft GS Wavetable Synth" de Windows, que suena como el Recording Session de entonces),
+  canal, banco, descripción y clave.
+- **Lista MIDI** editable con inserción de notas, controladores, cambios de programa, aftertouch y pitch bend.
+- **Grabación** en tiempo real desde un teclado MIDI (con metrónomo y compás de entrada) y entrada paso a paso.
+- **Archivos**: proyectos `.sesion` (guardan también el sonido elegido en cada plugin) y MIDI estándar.
 
 Todos los atajos: [docs/ATAJOS.md](docs/ATAJOS.md) (o `F1` dentro del programa).
 
@@ -40,9 +51,10 @@ pestaña **Actions** → la ejecución más reciente de "Windows" → *Artifacts
 
 1. Instala el plugin normalmente (versión **VST3**; suele ir a `C:\Program Files\Common Files\VST3`).
 2. En ScoreSession: **Instrumentos → Buscar plugins (VST3)…** → *Options* → *Scan for new or updated VST3 plug-ins*.
-3. En el mezclador, pulsa el botón del instrumento de la pista (pone "Sintetizador básico") y elige el plugin.
-   Se abre su ventana para escoger el sonido.
-4. **Opciones → Audio y MIDI…**: elige la salida de audio. Si notas retardo al tocar, prueba
+3. Haz doble clic en el nombre de la pista (en la partitura o abajo en el mezclador) y elige el plugin
+   en la lista "Instrumento". Se abre su ventana para escoger el sonido; luego se abre con doble clic
+   en el nombre del instrumento del mezclador.
+4. **Configuración → Dispositivos de audio y MIDI…**: elige la salida de audio. Si notas retardo al tocar, prueba
    *Windows Audio (Low Latency Mode)* y un tamaño de búfer menor.
 
 Philharmonik es multitímbrico: puedes poner el mismo plugin en una sola pista y repartir los

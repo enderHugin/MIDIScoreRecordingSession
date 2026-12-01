@@ -87,22 +87,25 @@ void Project::structureChanged()
 //==============================================================================
 Project::Snapshot Project::makeSnapshot() const
 {
-    Snapshot s { song.tempo, song.timeSigNum, song.timeSigDen, song.keyFifths, {} };
-    for (auto& t : song.tracks)
-        s.notes.emplace_back (t.id, t.notes);
-    return s;
+    Song copy = song;
+    for (auto& t : copy.tracks)
+        t.pluginState.reset(); // el estado de los plugins no forma parte del historial
+    return copy;
 }
 
 void Project::restore (const Snapshot& s)
 {
-    song.tempo = s.tempo;
-    song.timeSigNum = s.num;
-    song.timeSigDen = s.den;
-    song.keyFifths = s.fifths;
-    for (auto& [id, notes] : s.notes)
-        if (auto* t = song.findTrack (id))
-            t->notes = notes;
+    std::vector<std::pair<uint32_t, int>> before, after;
+    for (auto& t : song.tracks) before.emplace_back (t.id, (int) t.clef);
+    for (auto& t : s.tracks) after.emplace_back (t.id, (int) t.clef);
+
+    song = s;
     selection.clear();
+    measures = {};
+    currentTrack = juce::jlimit (0, juce::jmax (0, (int) song.tracks.size() - 1), currentTrack);
+
+    if (before != after)
+        ++structureVersion;
 }
 
 void Project::checkpoint()
@@ -238,26 +241,57 @@ int Project::enterLetter (int letter, bool addToChord)
     return enterPitch (best, addToChord);
 }
 
-int Project::enterPitch (int midi, bool addToChord)
+int Project::enterPitch (int midi, bool addToChord, int velocity)
 {
-    if (track() == nullptr)
+    auto* t = track();
+    if (t == nullptr)
         return -1;
 
     const int accidental = pendingAccidental;
     midi = juce::jlimit (0, 127, applyPendingAccidental (midi));
     const int spelling = accidental == 1 ? 1 : (accidental == -1 ? -1 : 0);
+    const int vel = (velocity > 0 && stepEntry.velocityFromMidi) ? velocity : stepEntry.velocityOn;
 
     checkpoint();
+    measures = {};
 
-    if (addToChord && lastChordTick >= 0)
+    auto applyStepParameters = [&] (uint32_t id)
+    {
+        if (auto* n = track()->findNote (id))
+        {
+            n->velocity = juce::jlimit (1, 127, vel);
+            n->velocityOff = stepEntry.velocityOff;
+            n->fill = juce::jlimit (5, 100, stepEntry.fill);
+        }
+    };
+
+    // "Ligar a la nota anterior": alarga la nota de la misma altura que termina en el cursor.
+    Note* tiedTo = nullptr;
+    if (stepEntry.tieToLast && ! addToChord)
+        for (auto& n : t->notes)
+            if (n.pitch == midi && n.end() == cursorTick)
+                tiedTo = &n;
+
+    if (tiedTo != nullptr)
+    {
+        const int len = inputLength();
+        tiedTo->length += len;
+        selection = { tiedTo->id };
+        lastChordTick = tiedTo->start;
+        lastChordLength = tiedTo->length;
+        cursorTick += len;
+    }
+    else if (addToChord && lastChordTick >= 0)
     {
         const auto id = insertNote (currentTrack, lastChordTick, midi, lastChordLength, spelling, false);
+        applyStepParameters (id);
         selection.insert (id);
     }
     else
     {
         const int len = inputLength();
         const auto id = insertNote (currentTrack, cursorTick, midi, len, spelling, true);
+        applyStepParameters (id);
         selection = { id };
         lastChordTick = cursorTick;
         lastChordLength = len;
@@ -504,6 +538,13 @@ void Project::selectAllInTrack()
 
 void Project::copySelection()
 {
+    if (measures.active())
+    {
+        copyMeasures();
+        clipboard.clear();
+        return;
+    }
+    measureClip = {};
     clipboard.clear();
     int first = INT_MAX;
     forEachSelected ([&] (Track&, Note& n)
@@ -517,12 +558,23 @@ void Project::copySelection()
 
 void Project::cutSelection()
 {
+    if (measures.active())
+    {
+        cutMeasures();
+        clipboard.clear();
+        return;
+    }
     copySelection();
     deleteSelection();
 }
 
 void Project::paste()
 {
+    if (measureClip.measures > 0)
+    {
+        pasteMeasuresAt (cursorTick / song.ticksPerMeasure(), currentTrack);
+        return;
+    }
     if (clipboard.empty() || track() == nullptr)
         return;
 
@@ -542,21 +594,380 @@ void Project::paste()
 }
 
 //==============================================================================
+void Project::clearSelection()
+{
+    selection.clear();
+    measures = {};
+}
+
+void Project::selectMeasures (int from, int to, bool addToSelection, const std::set<uint32_t>& trackIds)
+{
+    if (! addToSelection)
+        clearSelection();
+
+    if (measures.active() && addToSelection)
+    {
+        measures.from = std::min (measures.from, from);
+        measures.to = std::max (measures.to, to);
+        for (auto id : trackIds) measures.trackIds.insert (id);
+        if (trackIds.empty()) measures.trackIds.clear();
+    }
+    else
+    {
+        measures.from = std::max (0, from);
+        measures.to = std::max (measures.from, to);
+        measures.trackIds = trackIds;
+    }
+
+    const int tpm = song.ticksPerMeasure();
+    const int a = measures.from * tpm, b = (measures.to + 1) * tpm;
+    for (auto& t : song.tracks)
+        if (measures.includes (t.id))
+            for (auto& n : t.notes)
+                if (n.start >= a && n.start < b)
+                    selection.insert (n.id);
+    notifyChanged (false);
+}
+
+void Project::selectTracks (const std::set<int>& trackIndices)
+{
+    clearSelection();
+    std::set<uint32_t> ids;
+    for (int i : trackIndices)
+        if (i >= 0 && i < (int) song.tracks.size())
+            ids.insert (song.tracks[(size_t) i].id);
+    if (ids.empty())
+        return;
+    selectMeasures (0, song.numMeasures() - 1, false, ids);
+}
+
+void Project::copyMeasures()
+{
+    if (! measures.active())
+        return;
+
+    const int tpm = song.ticksPerMeasure();
+    const int a = measures.from * tpm, b = (measures.to + 1) * tpm;
+    measureClip = {};
+    measureClip.measures = measures.to - measures.from + 1;
+
+    for (auto& t : song.tracks)
+    {
+        if (! measures.includes (t.id))
+            continue;
+        std::vector<Note> notes;
+        for (auto n : t.notes)
+            if (n.start >= a && n.start < b)
+            {
+                n.start -= a;
+                notes.push_back (n);
+            }
+        measureClip.tracks.push_back (std::move (notes));
+    }
+}
+
+void Project::cutMeasures()
+{
+    if (! measures.active())
+        return;
+
+    copyMeasures();
+    checkpoint();
+    const int tpm = song.ticksPerMeasure();
+    const int a = measures.from * tpm, b = (measures.to + 1) * tpm;
+    for (auto& t : song.tracks)
+        if (measures.includes (t.id))
+            t.notes.erase (std::remove_if (t.notes.begin(), t.notes.end(),
+                                           [&] (const Note& n) { return n.start >= a && n.start < b; }),
+                           t.notes.end());
+    selection.clear();
+    notifyChanged();
+}
+
+void Project::pasteMeasuresAt (int measure, int trackIndex)
+{
+    if (measureClip.measures <= 0 || trackIndex < 0)
+        return;
+
+    checkpoint();
+    const int tpm = song.ticksPerMeasure();
+    const int a = measure * tpm, b = (measure + measureClip.measures) * tpm;
+    selection.clear();
+
+    for (size_t k = 0; k < measureClip.tracks.size(); ++k)
+    {
+        const int ti = trackIndex + (int) k;
+        if (ti >= (int) song.tracks.size())
+            break;
+        auto& t = song.tracks[(size_t) ti];
+        t.notes.erase (std::remove_if (t.notes.begin(), t.notes.end(),
+                                       [&] (const Note& n) { return n.start >= a && n.start < b; }),
+                       t.notes.end());
+        for (auto n : measureClip.tracks[k])
+        {
+            n.id = song.newId();
+            n.start += a;
+            t.notes.push_back (n);
+            selection.insert (n.id);
+        }
+        t.sortNotes();
+    }
+    measures = {};
+    cursorTick = b;
+    notifyChanged();
+}
+
+//==============================================================================
+void Project::insertMeasures (int atMeasure, int count)
+{
+    if (count <= 0)
+        return;
+    checkpoint();
+    const int tpm = song.ticksPerMeasure();
+    const int at = juce::jmax (0, atMeasure) * tpm;
+    for (auto& t : song.tracks)
+    {
+        for (auto& n : t.notes)
+            if (n.start >= at) n.start += count * tpm;
+        for (auto& e : t.events)
+            if (e.tick >= at) e.tick += count * tpm;
+    }
+    notifyChanged();
+}
+
+void Project::deleteMeasures (int from, int to)
+{
+    if (to < from || from < 0)
+        return;
+    checkpoint();
+    const int tpm = song.ticksPerMeasure();
+    const int a = from * tpm, b = (to + 1) * tpm;
+    for (auto& t : song.tracks)
+    {
+        t.notes.erase (std::remove_if (t.notes.begin(), t.notes.end(),
+                                       [&] (const Note& n) { return n.start >= a && n.start < b; }),
+                       t.notes.end());
+        for (auto& n : t.notes)
+            if (n.start >= b) n.start -= (b - a);
+        t.events.erase (std::remove_if (t.events.begin(), t.events.end(),
+                                        [&] (const MidiEvent& e) { return e.tick >= a && e.tick < b; }),
+                        t.events.end());
+        for (auto& e : t.events)
+            if (e.tick >= b) e.tick -= (b - a);
+    }
+    clearSelection();
+    notifyChanged();
+}
+
+void Project::setClef (int trackIndex, Clef clef)
+{
+    if (trackIndex < 0 || trackIndex >= (int) song.tracks.size())
+        return;
+    checkpoint();
+    song.tracks[(size_t) trackIndex].clef = clef;
+    dirty = true;
+    structureChanged();
+}
+
+void Project::setTimeSignature (int num, int den)
+{
+    checkpoint();
+    song.timeSigNum = juce::jlimit (1, 32, num);
+    song.timeSigDen = den;
+    notifyChanged();
+}
+
+void Project::setKeySignature (int fifths)
+{
+    checkpoint();
+    song.keyFifths = juce::jlimit (-7, 7, fifths);
+    notifyChanged();
+}
+
+void Project::setTempo (double bpm)
+{
+    checkpoint();
+    song.tempo = juce::jlimit (10.0, 400.0, bpm);
+    notifyChanged();
+}
+
+std::vector<Note*> Project::notesInScope (Scope scope)
+{
+    std::vector<Note*> result;
+    for (int i = 0; i < (int) song.tracks.size(); ++i)
+    {
+        auto& t = song.tracks[(size_t) i];
+        if (scope == Scope::CurrentTrack && i != currentTrack)
+            continue;
+        for (auto& n : t.notes)
+            if (scope != Scope::Selection || selection.count (n.id) > 0)
+                result.push_back (&n);
+    }
+    return result;
+}
+
+void Project::scaleVelocity (Scope scope, int percent, int add)
+{
+    checkpoint();
+    for (auto* n : notesInScope (scope))
+        n->velocity = juce::jlimit (1, 127, n->velocity * percent / 100 + add);
+    notifyChanged();
+}
+
+void Project::transpose (Scope scope, int semitones)
+{
+    checkpoint();
+    for (auto* n : notesInScope (scope))
+    {
+        n->pitch = juce::jlimit (0, 127, n->pitch + semitones);
+        n->spelling = 0;
+    }
+    for (auto& t : song.tracks) t.sortNotes();
+    notifyChanged();
+}
+
+void Project::quantize (Scope scope, int grid, bool starts, bool durations)
+{
+    if (grid <= 0)
+        return;
+    checkpoint();
+    for (auto* n : notesInScope (scope))
+    {
+        if (starts)
+            n->start = (int) std::lround ((double) n->start / grid) * grid;
+        if (durations)
+            n->length = juce::jmax (grid, (int) std::lround ((double) n->length / grid) * grid);
+    }
+    for (auto& t : song.tracks) t.sortNotes();
+    notifyChanged();
+}
+
+//==============================================================================
 void Project::addTrack()
 {
-    song.addTrack ("Pista " + juce::String ((int) song.tracks.size() + 1), Clef::Treble);
-    currentTrack = (int) song.tracks.size() - 1;
+    insertTrack ("Pista " + juce::String ((int) song.tracks.size() + 1), Clef::Treble, (int) song.tracks.size());
+}
+
+void Project::insertTrack (const juce::String& name, Clef clef, int position)
+{
+    checkpoint();
+    auto& added = song.addTrack (name, clef);
+    Track t = added;
+    song.tracks.pop_back();
+    position = juce::jlimit (0, (int) song.tracks.size(), position);
+    song.tracks.insert (song.tracks.begin() + position, std::move (t));
+    currentTrack = position;
     dirty = true;
     structureChanged();
 }
 
 void Project::removeCurrentTrack()
 {
-    if (song.tracks.size() <= 1 || track() == nullptr)
+    deleteTrack (currentTrack);
+}
+
+void Project::deleteTrack (int index)
+{
+    if (song.tracks.size() <= 1 || index < 0 || index >= (int) song.tracks.size())
         return;
-    song.tracks.erase (song.tracks.begin() + currentTrack);
+    checkpoint();
+    song.tracks.erase (song.tracks.begin() + index);
     currentTrack = juce::jlimit (0, (int) song.tracks.size() - 1, currentTrack);
-    selection.clear();
+    clearSelection();
+    dirty = true;
+    structureChanged();
+}
+
+void Project::moveTrack (int from, int to)
+{
+    const int n = (int) song.tracks.size();
+    if (from < 0 || from >= n || to < 0 || to >= n || from == to)
+        return;
+    checkpoint();
+    auto t = std::move (song.tracks[(size_t) from]);
+    song.tracks.erase (song.tracks.begin() + from);
+    song.tracks.insert (song.tracks.begin() + to, std::move (t));
+    currentTrack = to;
+    dirty = true;
+    structureChanged();
+}
+
+void Project::copyTrack (int index)
+{
+    if (index < 0 || index >= (int) song.tracks.size())
+        return;
+    checkpoint();
+    Track copy = song.tracks[(size_t) index];
+    copy.id = song.newId();
+    copy.name << txt (" (copia)");
+    copy.pluginXml.clear();
+    copy.pluginState.reset();
+    for (auto& n : copy.notes) n.id = song.newId();
+    for (auto& e : copy.events) e.id = song.newId();
+    song.tracks.insert (song.tracks.begin() + index + 1, std::move (copy));
+    currentTrack = index + 1;
+    dirty = true;
+    structureChanged();
+}
+
+void Project::combineTracks (int source, int destination)
+{
+    const int n = (int) song.tracks.size();
+    if (source < 0 || source >= n || destination < 0 || destination >= n || source == destination)
+        return;
+    checkpoint();
+    auto& dst = song.tracks[(size_t) destination];
+    auto& src = song.tracks[(size_t) source];
+    for (auto& note : src.notes) dst.notes.push_back (note);
+    for (auto& e : src.events) dst.events.push_back (e);
+    dst.sortNotes();
+    dst.sortEvents();
+    if (dst.clef != Clef::Grand)
+    {
+        int lo = 127, hi = 0;
+        for (auto& note : dst.notes) { lo = std::min (lo, note.pitch); hi = std::max (hi, note.pitch); }
+        if (lo < 55 && hi > 67) dst.clef = Clef::Grand;
+    }
+    song.tracks.erase (song.tracks.begin() + source);
+    currentTrack = destination > source ? destination - 1 : destination;
+    clearSelection();
+    dirty = true;
+    structureChanged();
+}
+
+void Project::rechannelTrack (int index, int channel)
+{
+    if (index < 0 || index >= (int) song.tracks.size())
+        return;
+    checkpoint();
+    song.tracks[(size_t) index].channel = juce::jlimit (1, 16, channel);
+    notifyChanged();
+}
+
+void Project::splitByPitch (int index, int splitPitch)
+{
+    if (index < 0 || index >= (int) song.tracks.size())
+        return;
+    checkpoint();
+    Track low = song.tracks[(size_t) index];
+    low.id = song.newId();
+    low.name << txt (" (graves)");
+    low.clef = Clef::Bass;
+    low.pluginXml.clear();
+    low.pluginState.reset();
+    low.events.clear();
+    low.notes.clear();
+
+    auto& high = song.tracks[(size_t) index];
+    for (auto it = high.notes.begin(); it != high.notes.end();)
+    {
+        if (it->pitch < splitPitch) { low.notes.push_back (*it); it = high.notes.erase (it); }
+        else ++it;
+    }
+    if (high.clef == Clef::Grand)
+        high.clef = Clef::Treble;
+    song.tracks.insert (song.tracks.begin() + index + 1, std::move (low));
+    clearSelection();
     dirty = true;
     structureChanged();
 }
