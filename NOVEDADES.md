@@ -1,6 +1,16 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.5.2 — 2026-12-01
+- **Teclas 1 a 5 = herramientas**, en el orden de la paleta: 1 Flecha, 2 Nota, 3 Goma, 4 Tijeras y 5 Pegamento.
+  - Las figuras se eligen con el teclado numérico, o con Mayús + número si no tienes teclado numérico (Mayús+4 negra, Mayús+8 corchea…).
+  - 8, 6 y 7 siguen eligiendo la figura también solos.
+- **Contador con números de LEDs** (siete segmentos, con los segmentos apagados en sombra y resplandor) en el aspecto con relieve.
+- **Paleta**:
+  - Botones más grandes que ocupan todo el ancho de la ventana, sin el hueco de la derecha.
+  - Los símbolos ya no se salen y quedan centrados de verdad.
+- El brillo de los botones queda igual en botones anchos y estrechos, y los botones de Actualizaciones van a la medida de su texto.
+
 ## 0.5.1 — 2026-12-01
 - **Relieve de goma**:
   - Los botones ya no tienen líneas de borde; ahora llevan sombra difuminada, volumen y un brillo suave arriba.

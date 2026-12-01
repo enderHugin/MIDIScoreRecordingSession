@@ -1200,6 +1200,15 @@ bool ScoreCanvas::keyPressed (const juce::KeyPress& k)
 
     const auto ch = juce::CharacterFunctions::toLowerCase (k.getTextCharacter());
 
+    // Mayús + número: figura (para teclados sin teclado numérico). No pisa # + = de algunos teclados.
+    if (shift && code >= '1' && code <= '8' && ! juce::String ("#+=").containsChar (ch))
+    {
+        const std::pair<int, int> byDigit[] = { { '1', kPPQ * 4 }, { '2', kPPQ * 2 }, { '4', kPPQ }, { '8', kPPQ / 2 },
+                                                { '6', kPPQ / 4 }, { '3', kPPQ / 8 }, { '7', kPPQ / 16 } };
+        for (auto& [digit, ticks] : byDigit)
+            if (code == digit) { project.setDuration (ticks); repaint(); return true; }
+    }
+
     static const juce::String letters ("cdefgab");
     const int letter = ch != 0 ? letters.indexOfChar (ch) : -1;
     if (letter >= 0)
@@ -1210,12 +1219,15 @@ bool ScoreCanvas::keyPressed (const juce::KeyPress& k)
 
     switch (ch)
     {
-        case '1': project.setDuration (kPPQ * 4); break;
-        case '2': project.setDuration (kPPQ * 2); break;
-        case '4': project.setDuration (kPPQ); break;
+        // 1...5: herramientas, en el orden de la paleta
+        case '1': project.tool = Tool::Select; project.notifyChanged (false); break;
+        case '2': project.tool = Tool::Note; project.notifyChanged (false); break;
+        case '3': project.tool = Tool::Eraser; project.notifyChanged (false); break;
+        case '4': project.tool = Tool::Scissors; project.notifyChanged (false); break;
+        case '5': project.tool = Tool::Glue; project.notifyChanged (false); break;
+        // Figuras que siguen en la fila de números (el resto, en el teclado numérico)
         case '8': project.setDuration (kPPQ / 2); break;
         case '6': project.setDuration (kPPQ / 4); break;
-        case '3': project.setDuration (kPPQ / 8); break;
         case '7': project.setDuration (kPPQ / 16); break;
         case '.': project.toggleDot(); break;
         case 't': project.toggleTriplet(); break;

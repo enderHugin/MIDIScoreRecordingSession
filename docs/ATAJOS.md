@@ -15,18 +15,18 @@ ESCRIBIR NOTAS CON EL TECLADO (modo "letras")
   L ................... "Ligar a la nota anterior" (activar / desactivar)
 
 FIGURAS (como en la paleta)
-  1 redonda   2 blanca   4 negra   8 corchea   6 semicorchea   3 fusa   7 semifusa
+  Teclado numérico: 1 redonda  2 blanca  4 negra  8 corchea  6 semicorchea  3 fusa  7 semifusa
+  Sin teclado numérico: Mayús + el mismo número (Mayús+4 negra...). 8, 6 y 7 también solos.
   . puntillo    T tresillo
-  También el teclado numérico (en cualquier modo).
   Con notas seleccionadas (con el ratón o las flechas), la figura se les aplica.
 
 HERRAMIENTAS DE LA PALETA
-  V flecha ....... seleccionar, mover, arrastrar un recuadro
-  N nota ......... clic en el pentagrama = nota nueva; con #, b o becuadro
+  1 o V flecha ... seleccionar, mover, arrastrar un recuadro
+  2 o N nota ..... clic en el pentagrama = nota nueva; con #, b o becuadro
                    activos, clic en una nota = alterarla
-  X goma ......... clic en una nota = borrarla
-  K tijeras ...... arrastrar sobre compases de una pista = cortarlos
-  P pegamento .... clic en un compás = pegar ahí lo cortado o copiado
+  3 o X goma ..... clic en una nota = borrarla
+  4 o K tijeras .. arrastrar sobre compases de una pista = cortarlos
+  5 o P pegamento  clic en un compás = pegar ahí lo cortado o copiado
 
 MOVERSE Y EDITAR
   Izquierda / Derecha .......... mover el cursor (selecciona la nota que encuentra)

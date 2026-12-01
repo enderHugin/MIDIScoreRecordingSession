@@ -60,7 +60,11 @@ Palette::Palette (Project& p, const MusicFont& f) : project (p), music (f)
 {
     auto glyphDrawer = [this] (juce::juce_wchar symbol, float size)
     {
-        return [this, symbol, size] (juce::Graphics& g, juce::Rectangle<float> r) { music.drawCentred (g, symbol, r, size); };
+        // Escala con el botón y nunca se sale de él
+        return [this, symbol, size] (juce::Graphics& g, juce::Rectangle<float> r)
+        {
+            music.drawFitted (g, symbol, r, size * r.getHeight() / 28.0f);
+        };
     };
     auto done = [this] { refresh(); if (onAction) onAction(); };
     auto setTool = [this, done] (Tool t) { return [this, t, done] { project.tool = t; project.notifyChanged (false); done(); }; };
@@ -81,10 +85,10 @@ Palette::Palette (Project& p, const MusicFont& f) : project (p), music (f)
              arrow.closeSubPath();
              g.fillPath (arrow);
          },
-         txt ("Flecha: seleccionar y mover notas (V)"), setTool (Tool::Select), toolIs (Tool::Select));
+         txt ("Flecha: seleccionar y mover notas (1 o V)"), setTool (Tool::Select), toolIs (Tool::Select));
 
     add (0, 1, glyphDrawer (glyph::noteQuarter, 5.5f),
-         txt ("Nota: escribir notas con el ratón (N)"), setTool (Tool::Note), toolIs (Tool::Note));
+         txt ("Nota: escribir notas con el ratón (2 o N)"), setTool (Tool::Note), toolIs (Tool::Note));
 
     add (0, 2, [this] (juce::Graphics& g, juce::Rectangle<float> r)
          {
@@ -94,7 +98,7 @@ Palette::Palette (Project& p, const MusicFont& f) : project (p), music (f)
              g.drawEllipse (c.x - 10, c.y - 10, 20, 20, 1.5f);
              g.drawLine (c.x - 7, c.y + 7, c.x + 7, c.y - 7, 1.5f);
          },
-         txt ("Goma: borrar notas con un clic (X)"), setTool (Tool::Eraser), toolIs (Tool::Eraser));
+         txt ("Goma: borrar notas con un clic (3 o X)"), setTool (Tool::Eraser), toolIs (Tool::Eraser));
 
     add (0, 3, [] (juce::Graphics& g, juce::Rectangle<float> r)
          {
@@ -104,7 +108,7 @@ Palette::Palette (Project& p, const MusicFont& f) : project (p), music (f)
              g.drawLine (c.x - 4, c.y - 3, c.x + 9, c.y + 5, 1.6f);
              g.drawLine (c.x - 4, c.y + 3, c.x + 9, c.y - 5, 1.6f);
          },
-         txt ("Tijeras: arrastrar sobre compases para cortarlos (K)"), setTool (Tool::Scissors), toolIs (Tool::Scissors));
+         txt ("Tijeras: arrastrar sobre compases para cortarlos (4 o K)"), setTool (Tool::Scissors), toolIs (Tool::Scissors));
 
     add (0, 4, [] (juce::Graphics& g, juce::Rectangle<float> r)
          {
@@ -116,7 +120,7 @@ Palette::Palette (Project& p, const MusicFont& f) : project (p), music (f)
              g.strokePath (bottle, juce::PathStrokeType (1.3f));
              g.fillRect (c.x - 4, c.y + 1, 8.0f, 3.0f);
          },
-         txt ("Pegamento: clic en un compás para pegar lo cortado o copiado (P)"), setTool (Tool::Glue), toolIs (Tool::Glue));
+         txt ("Pegamento: clic en un compás para pegar lo cortado o copiado (5 o P)"), setTool (Tool::Glue), toolIs (Tool::Glue));
 
     // --- Columna 2: figuras ---
     struct Figure { juce::juce_wchar symbol; int ticks; const char* name; const char* key; };
@@ -173,7 +177,12 @@ void Palette::paint (juce::Graphics& g)
 void Palette::resized()
 {
     for (int i = 0; i < buttons.size(); ++i)
-        buttons[i]->setBounds (4 + cells[i].x * buttonSize, 4 + cells[i].y * buttonSize, buttonSize, buttonSize);
+    {
+        // Las dos columnas ocupan todo el ancho de la ventana (Windows puede darle más ancho del pedido)
+        const int cellW = juce::jmax (buttonSize, (getWidth() - 8) / 2);
+        const int cellH = juce::jmax (buttonSize, (getHeight() - 8) / rows);
+        buttons[i]->setBounds (4 + cells[i].x * cellW, 4 + cells[i].y * cellH, cellW, cellH);
+    }
 }
 
 //==============================================================================

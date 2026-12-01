@@ -39,6 +39,9 @@ public:
     juce::Font font (float staffSpace) const;
     void draw (juce::Graphics& g, juce::juce_wchar symbol, float x, float baselineY, float staffSpace) const;
     void drawCentred (juce::Graphics& g, juce::juce_wchar symbol, juce::Rectangle<float> area, float staffSpace) const;
+    /** Como drawCentred, pero lo reduce si no cabe en el área (con un margen). */
+    void drawFitted (juce::Graphics& g, juce::juce_wchar symbol, juce::Rectangle<float> area, float staffSpace,
+                     float fill = 0.72f) const;
     float width (juce::juce_wchar symbol, float staffSpace) const;
 
 private:

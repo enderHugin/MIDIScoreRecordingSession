@@ -28,12 +28,32 @@ float MusicFont::width (juce::juce_wchar symbol, float staffSpace) const
     return ga.getBoundingBox (0, -1, true).getWidth();
 }
 
+/** Límites de la tinta del símbolo (no los de la fuente, que en Bravura son enormes). */
+static juce::Rectangle<float> inkBounds (const juce::GlyphArrangement& ga)
+{
+    juce::Path p;
+    ga.createPath (p);
+    return p.getBounds();
+}
+
 void MusicFont::drawCentred (juce::Graphics& g, juce::juce_wchar symbol, juce::Rectangle<float> area, float staffSpace) const
 {
     juce::GlyphArrangement ga;
     ga.addLineOfText (font (staffSpace), juce::String::charToString (symbol), 0.0f, 0.0f);
-    const auto box = ga.getBoundingBox (0, -1, true);
+    const auto box = inkBounds (ga);
     ga.moveRangeOfGlyphs (0, -1, area.getCentreX() - box.getCentreX(), area.getCentreY() - box.getCentreY());
     ga.draw (g);
+}
+
+void MusicFont::drawFitted (juce::Graphics& g, juce::juce_wchar symbol, juce::Rectangle<float> area, float staffSpace,
+                            float fill) const
+{
+    juce::GlyphArrangement ga;
+    ga.addLineOfText (font (staffSpace), juce::String::charToString (symbol), 0.0f, 0.0f);
+    const auto box = inkBounds (ga);
+    float scale = 1.0f;
+    if (box.getWidth() > 0.0f && box.getHeight() > 0.0f)
+        scale = juce::jmin (1.0f, area.getWidth() * fill / box.getWidth(), area.getHeight() * fill / box.getHeight());
+    drawCentred (g, symbol, area, staffSpace * scale);
 }
 } // namespace ss

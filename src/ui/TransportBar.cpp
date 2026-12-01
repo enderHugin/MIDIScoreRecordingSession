@@ -110,16 +110,17 @@ public:
     {
         auto r = getLocalBounds().toFloat();
         style::lcd (g, r);
-        g.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 22.0f, juce::Font::bold));
         if (style::relief())
         {
-            // Resplandor de los dígitos
-            g.setColour (juce::Colour (0xff20ff40).withAlpha (0.25f));
-            for (auto d : { juce::Point<float> (-1, 0), juce::Point<float> (1, 0), juce::Point<float> (0, -1), juce::Point<float> (0, 1) })
-                g.drawText (text, r.withTrimmedBottom (13).translated (d.x, d.y), juce::Justification::centred);
+            // Números de display de LEDs (segmentos), con resplandor
+            style::sevenSegment (g, text, r.withTrimmedBottom (14).reduced (8.0f, 5.0f), juce::Colour (0xff3dff6a));
         }
-        g.setColour (juce::Colour (0xff20ff40));
-        g.drawText (text, r.withTrimmedBottom (13), juce::Justification::centred);
+        else
+        {
+            g.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 22.0f, juce::Font::bold));
+            g.setColour (juce::Colour (0xff20ff40));
+            g.drawText (text, r.withTrimmedBottom (13), juce::Justification::centred);
+        }
         g.setFont (juce::FontOptions (10.0f));
         g.setColour (juce::Colour (0xffc0c0c0));
         auto labels = r.removeFromBottom (13);

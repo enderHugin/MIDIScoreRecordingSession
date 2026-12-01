@@ -143,13 +143,24 @@ private:
             status.setBounds (r.removeFromTop (40));
             footer.setBounds (r.removeFromBottom (16));
             r.removeFromBottom (4);
-            auto buttons = r.removeFromBottom (26);
-            closeButton.setBounds (buttons.removeFromRight (80));
-            buttons.removeFromRight (6);
-            goButton.setBounds (buttons.removeFromRight (170));
-            checkButton.setBounds (buttons.removeFromLeft (130));
-            buttons.removeFromLeft (6);
-            backButton.setBounds (buttons.removeFromLeft (200));
+            // Cuatro botones de la misma altura, repartidos a lo ancho, cada uno a la medida de su texto
+            auto buttons = r.removeFromBottom (30);
+            juce::Array<juce::TextButton*> row { &checkButton, &backButton, &goButton, &closeButton };
+            juce::Array<int> widths;
+            int total = 0;
+            for (auto* b : row)
+            {
+                const int w = juce::GlyphArrangement::getStringWidthInt (juce::Font (juce::FontOptions (15.0f)), b->getButtonText()) + 30;
+                widths.add (w);
+                total += w;
+            }
+            const int gap = juce::jmax (6, (buttons.getWidth() - total) / (row.size() - 1));
+            int x = buttons.getX();
+            for (int i = 0; i < row.size(); ++i)
+            {
+                row[i]->setBounds (x, buttons.getY(), widths[i], buttons.getHeight());
+                x += widths[i] + gap;
+            }
             r.removeFromBottom (8);
             if (showWatch)
             {

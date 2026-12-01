@@ -20,7 +20,7 @@ public:
 
     std::function<void()> onAction; // para devolver el foco a la partitura
 
-    static constexpr int buttonSize = 30;
+    static constexpr int buttonSize = 38;
     static constexpr int rows = 12;
     static constexpr int preferredWidth = buttonSize * 2 + 8;
     static constexpr int preferredHeight = rows * buttonSize + 8;

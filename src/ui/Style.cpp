@@ -65,7 +65,9 @@ juce::Rectangle<float> rubber (juce::Graphics& g, juce::Rectangle<float> r, juce
     {
         // Brillo de goma: franja suave en la mitad de arriba
         juce::Path sheen;
-        auto top = body.reduced (body.getWidth() * 0.08f, 1.0f).withHeight (body.getHeight() * 0.48f);
+        // Mismo margen en todos los botones, sean anchos o estrechos
+        const float inset = juce::jmin (3.0f, body.getWidth() * 0.1f);
+        auto top = body.reduced (inset, 1.0f).withHeight (body.getHeight() * 0.46f);
         sheen.addRoundedRectangle (top, juce::jmax (1.0f, radius - 1.5f));
         g.setGradientFill (vertical (top, juce::Colours::white.withAlpha (hover ? 0.62f : 0.50f), juce::Colours::white.withAlpha (0.0f)));
         g.fillPath (sheen);
@@ -260,6 +262,94 @@ juce::Rectangle<float> toolIconArea (juce::Rectangle<float> r, bool pressed)
     // El mismo cuerpo que dibuja rubber(): el icono queda centrado en el botón y baja con él al pulsar
     auto body = r.reduced (2.0f).withTrimmedBottom (1.0f);
     return pressed ? body.translated (0.0f, 1.0f) : body;
+}
+
+namespace
+{
+/** Segmentos a b c d e f g (a arriba, en el sentido de las agujas del reloj; g el del centro). */
+constexpr unsigned char kDigitSegments[10] = { 0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f };
+
+juce::Path segmentPath (int index, juce::Rectangle<float> cell, float t)
+{
+    // Segmento hexagonal (con puntas), como en los displays de verdad
+    const float x0 = cell.getX(), y0 = cell.getY(), w = cell.getWidth(), h = cell.getHeight();
+    const float hh = h * 0.5f, gap = t * 0.18f, half = t * 0.5f;
+    auto horizontal = [&] (float y)
+    {
+        juce::Path p;
+        const float l = x0 + gap + half, r = x0 + w - gap - half;
+        p.startNewSubPath (l - half, y);
+        p.lineTo (l, y - half); p.lineTo (r, y - half); p.lineTo (r + half, y);
+        p.lineTo (r, y + half); p.lineTo (l, y + half); p.closeSubPath();
+        return p;
+    };
+    auto vertical = [&] (float x, float top, float bottom)
+    {
+        juce::Path p;
+        const float t0 = top + gap + half, b0 = bottom - gap - half;
+        p.startNewSubPath (x, t0 - half);
+        p.lineTo (x + half, t0); p.lineTo (x + half, b0); p.lineTo (x, b0 + half);
+        p.lineTo (x - half, b0); p.lineTo (x - half, t0); p.closeSubPath();
+        return p;
+    };
+    switch (index)
+    {
+        case 0: return horizontal (y0 + half);
+        case 1: return vertical (x0 + w - half, y0 + half, y0 + hh);
+        case 2: return vertical (x0 + w - half, y0 + hh, y0 + h - half);
+        case 3: return horizontal (y0 + h - half);
+        case 4: return vertical (x0 + half, y0 + hh, y0 + h - half);
+        case 5: return vertical (x0 + half, y0 + half, y0 + hh);
+        default: return horizontal (y0 + hh);
+    }
+}
+} // namespace
+
+void sevenSegment (juce::Graphics& g, const juce::String& text, juce::Rectangle<float> area, juce::Colour colour)
+{
+    // Ancho: dígito = 1, dos puntos = 0.35, con separación
+    float units = 0.0f;
+    for (auto c : text)
+        units += (c == ':' ? 0.35f : 1.0f) + 0.22f;
+    units -= 0.22f;
+    const float digitH = area.getHeight();
+    const float digitW = juce::jmin (digitH * 0.56f, area.getWidth() / juce::jmax (1.0f, units));
+    const float t = juce::jmax (1.5f, digitW * 0.19f);
+    const float totalW = digitW * units;
+    float x = area.getCentreX() - totalW * 0.5f;
+
+    juce::Path lit, ghost;
+    for (auto c : text)
+    {
+        if (c == ':')
+        {
+            const float cw = digitW * 0.35f, cx = x + cw * 0.5f, d = t * 1.05f;
+            lit.addEllipse (cx - d / 2, area.getY() + digitH * 0.3f - d / 2, d, d);
+            lit.addEllipse (cx - d / 2, area.getY() + digitH * 0.72f - d / 2, d, d);
+            x += cw + digitW * 0.22f;
+            continue;
+        }
+        const auto cell = juce::Rectangle<float> (x, area.getY(), digitW, digitH);
+        const int mask = juce::CharacterFunctions::isDigit (c) ? kDigitSegments[c - '0'] : (c == '-' ? 0x40 : 0);
+        for (int sgm = 0; sgm < 7; ++sgm)
+            ((mask >> sgm) & 1 ? lit : ghost).addPath (segmentPath (sgm, cell, t));
+        x += digitW * 1.22f;
+    }
+    // Ligeramente inclinados, como los displays reales
+    const auto lean = juce::AffineTransform::shear (-0.08f, 0.0f).translated (area.getBottom() * 0.08f, 0.0f);
+    lit.applyTransform (lean);
+    ghost.applyTransform (lean);
+
+    g.setColour (colour.withAlpha (0.09f));
+    g.fillPath (ghost);
+    juce::DropShadow (colour.withAlpha (0.85f), juce::roundToInt (t * 2.2f), {}).drawForPath (g, lit);
+    g.setColour (colour);
+    g.fillPath (lit);
+    // Centro más claro, como si la luz saliera de dentro
+    g.setColour (colour.interpolatedWith (juce::Colours::white, 0.45f).withAlpha (0.55f));
+    juce::Path core (lit);
+    core.applyTransform (juce::AffineTransform::scale (1.0f, 0.985f, 0.0f, area.getCentreY()));
+    g.strokePath (core, juce::PathStrokeType (t * 0.12f));
 }
 
 void dropShadow (juce::Graphics& g, juce::Rectangle<float> r, float radius)
