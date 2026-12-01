@@ -32,6 +32,19 @@ juce::Array<juce::PluginDescription> PluginManager::instruments() const
     return result;
 }
 
+juce::Array<juce::PluginDescription> PluginManager::effects() const
+{
+    juce::Array<juce::PluginDescription> result;
+    for (auto& d : known.getTypes())
+        if (! d.isInstrument)
+            result.add (d);
+    std::sort (result.begin(), result.end(), [] (const auto& a, const auto& b)
+    {
+        return a.manufacturerName + a.name < b.manufacturerName + b.name;
+    });
+    return result;
+}
+
 void PluginManager::changeListenerCallback (juce::ChangeBroadcaster*)
 {
     if (auto xml = known.createXml())

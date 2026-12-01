@@ -50,6 +50,7 @@ void Project::newSong()
     redoStack.clear();
     currentTrack = 0;
     cursorTick = 0;
+    playTick = 0;
     lastChordTick = -1;
     dirty = false;
     structureChanged();
@@ -66,6 +67,7 @@ void Project::setSong (Song&& newSong, const juce::File& source)
     redoStack.clear();
     currentTrack = 0;
     cursorTick = 0;
+    playTick = 0;
     lastChordTick = -1;
     dirty = false;
     structureChanged();
@@ -89,7 +91,10 @@ Project::Snapshot Project::makeSnapshot() const
 {
     Song copy = song;
     for (auto& t : copy.tracks)
+    {
         t.pluginState.reset(); // el estado de los plugins no forma parte del historial
+        t.inserts.clear();
+    }
     return copy;
 }
 
@@ -902,6 +907,7 @@ void Project::copyTrack (int index)
     copy.name << txt (" (copia)");
     copy.pluginXml.clear();
     copy.pluginState.reset();
+    copy.inserts.clear();
     for (auto& n : copy.notes) n.id = song.newId();
     for (auto& e : copy.events) e.id = song.newId();
     song.tracks.insert (song.tracks.begin() + index + 1, std::move (copy));
@@ -955,6 +961,7 @@ void Project::splitByPitch (int index, int splitPitch)
     low.clef = Clef::Bass;
     low.pluginXml.clear();
     low.pluginState.reset();
+    low.inserts.clear();
     low.events.clear();
     low.notes.clear();
 

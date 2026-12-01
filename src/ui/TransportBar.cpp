@@ -71,6 +71,13 @@ public:
     }
 
     bool latched = false;
+    bool rightClick = false; // el último clic fue con el botón derecho
+
+    void clicked (const juce::ModifierKeys& mods) override
+    {
+        rightClick = mods.isPopupMenu();
+        juce::Button::clicked (mods);
+    }
 
     void paintButton (juce::Graphics& g, bool over, bool down) override
     {
@@ -131,8 +138,13 @@ TransportBar::TransportBar (Project& p) : project (p)
     separators.push_back (buttons.size());
     stopButton = add (iconStop, "Parar", "Parar (Espacio)", [this] { if (onStop) onStop(); });
     pauseButton = add (iconPause, "Pausa", "Pausa", [this] { if (onPause) onPause(); });
-    add (iconRewind, "Rebob.", txt ("Rebobinar un compás (Inicio = al principio)"), [this] { if (onRewind) onRewind(); });
-    playButton = add (iconPlay, "Reproducir", "Reproducir desde el cursor (Espacio)", [this] { if (onPlay) onPlay(); });
+    auto* rewind = add (iconRewind, "Rebob.", txt ("Rebobinar un compás (clic derecho o Inicio = al principio)"), {});
+    rewind->onClick = [this, rewind]
+    {
+        if (rewind->rightClick) { if (onRewindToStart) onRewindToStart(); }
+        else if (onRewind) onRewind();
+    };
+    playButton = add (iconPlay, "Reproducir", "Reproducir desde el triángulo rojo de la regla (Espacio, F5)", [this] { if (onPlay) onPlay(); });
     add (iconForward, "Avanzar", txt ("Avanzar un compás"), [this] { if (onForward) onForward(); });
     recordButton = add (iconRecord, "Grabar", txt ("Grabar en tiempo real desde el teclado MIDI, en las pistas con Rec activado"),
                         [this] { if (onRecord) onRecord(); });

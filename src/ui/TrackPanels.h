@@ -13,6 +13,9 @@ struct TrackActions
     std::function<void (int trackIndex)> trackSettings;
     std::function<void (int trackIndex)> openEditor;
     std::function<juce::String (int trackIndex)> instrumentName;
+    std::function<void (int trackIndex)> instrumentMenu;   // clic en el instrumento: elegir plugin
+    std::function<void (int trackIndex)> insertMenu;       // clic en FX: efectos de inserción
+    std::function<juce::String (int trackIndex)> insertSummary;
     std::function<float (int trackIndex)> level;
     std::function<bool()> showMeters;
 };
@@ -55,7 +58,7 @@ private:
     std::unique_ptr<SquareButton> mute, solo, rec;
     juce::Slider volume;
     float meter = 0.0f;
-    juce::Rectangle<int> meterArea, instrumentArea, nameArea;
+    juce::Rectangle<int> meterArea, fxArea, instrumentArea, nameArea;
 };
 
 /** Sección general: Reverb y Chorus generales, volumen Master y medidor. */

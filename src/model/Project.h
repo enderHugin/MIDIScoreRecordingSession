@@ -12,9 +12,18 @@ enum class Tool { Select, Note, Eraser, Scissors, Glue };
 enum class Scope { Selection, CurrentTrack, AllTracks };
 
 /** Opciones del menú Opciones (como en Midisoft). */
+/** Desde dónde empieza la reproducción al pulsar Reproducir. */
+enum class PlayFrom
+{
+    Resume,      // desde donde se detuvo la última vez (seguir)
+    LastStart,   // desde donde empezó la última reproducción ("Auto Rewind" de Midisoft)
+    SongStart    // siempre desde el principio de la partitura
+};
+
 struct Options
 {
-    bool autoRewind = true;
+    PlayFrom playFrom = PlayFrom::LastStart;
+    bool playFollowsEdit = false; // al escribir o hacer clic en la partitura, el cursor de reproducción va allí
     bool metronome = false;
     bool splitAtMiddleC = false;
     bool showStepEntry = true;
@@ -60,6 +69,8 @@ public:
     bool selectionIsFromInput() const { return ! selection.empty() && selection == inputSelection; }
     int currentTrack = 0;
     int cursorTick = 0;
+    /** Cursor de reproducción (triángulo rojo de la regla): donde empieza Reproducir. */
+    int playTick = 0;
     int lastPitch = 67;
     int lastChordTick = -1;
     int lastChordLength = kPPQ;

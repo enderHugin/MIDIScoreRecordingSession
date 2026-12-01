@@ -16,6 +16,7 @@ public:
     juce::KnownPluginList known;
 
     juce::Array<juce::PluginDescription> instruments() const;
+    juce::Array<juce::PluginDescription> effects() const;
     /** Abre la ventana para buscar y gestionar plugins. */
     void showScanner();
     juce::File deadMansPedalFile() const;

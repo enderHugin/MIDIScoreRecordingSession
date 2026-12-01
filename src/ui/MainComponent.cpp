@@ -12,19 +12,21 @@ namespace
 juce::PropertiesFile& initSettings (juce::ApplicationProperties& props)
 {
     juce::PropertiesFile::Options options;
-    options.applicationName = "ScoreRecordingSession";
+    options.applicationName = "MIDIScoreRecordingSession";
     options.filenameSuffix = ".settings";
-    options.folderName = "ScoreRecordingSession";
+    options.folderName = "MIDIScoreRecordingSession";
     options.osxLibrarySubFolder = "Application Support";
     props.setStorageParameters (options);
 
-    // Ajustes del nombre anterior (ScoreSession): se copian una vez al nuevo.
+    // Ajustes de los nombres anteriores (ScoreRecordingSession, ScoreSession): se copian una vez al nuevo.
     auto newFile = options.getDefaultFile();
-    if (! newFile.existsAsFile())
+    for (auto* oldName : { "ScoreRecordingSession", "ScoreSession" })
     {
+        if (newFile.existsAsFile())
+            break;
         auto oldOptions = options;
-        oldOptions.applicationName = "ScoreSession";
-        oldOptions.folderName = "ScoreSession";
+        oldOptions.applicationName = oldName;
+        oldOptions.folderName = oldName;
         auto oldFile = oldOptions.getDefaultFile();
         if (oldFile.existsAsFile())
         {
@@ -98,7 +100,11 @@ MainComponent::MainComponent()
     engine.initialise (audioState.get());
 
     auto& o = project.options;
-    o.autoRewind = props->getBoolValue ("autoRewind", o.autoRewind);
+    if (props->containsKey ("playFrom"))
+        o.playFrom = (PlayFrom) juce::jlimit (0, 2, props->getIntValue ("playFrom"));
+    else if (props->containsKey ("autoRewind")) // ajuste de versiones anteriores
+        o.playFrom = props->getBoolValue ("autoRewind") ? PlayFrom::LastStart : PlayFrom::Resume;
+    o.playFollowsEdit = props->getBoolValue ("playFollowsEdit", o.playFollowsEdit);
     o.metronome = props->getBoolValue ("metronome", o.metronome);
     o.splitAtMiddleC = props->getBoolValue ("splitAtMiddleC", o.splitAtMiddleC);
     o.showStepEntry = props->getBoolValue ("showStepEntry", o.showStepEntry);
@@ -112,6 +118,9 @@ MainComponent::MainComponent()
     actions.trackSettings = [this] (int i) { showTrackSettings (i); };
     actions.openEditor = [this] (int i) { openEditor (i); };
     actions.instrumentName = [this] (int i) { return instrumentLabel (i); };
+    actions.instrumentMenu = [this] (int i) { showInstrumentMenu (i); };
+    actions.insertMenu = [this] (int i) { showInsertMenu (i); };
+    actions.insertSummary = [this] (int i) { return insertSummary (i); };
     actions.level = [this] (int i)
     {
         return i < (int) project.song.tracks.size() ? engine.trackLevel (project.song.tracks[(size_t) i].id) : 0.0f;
@@ -126,6 +135,7 @@ MainComponent::MainComponent()
     transport.onPause = [this] { pausePlayback(); focusScore(); };
     transport.onRewind = [this] { moveByMeasures (-1); focusScore(); };
     transport.onForward = [this] { moveByMeasures (1); focusScore(); };
+    transport.onRewindToStart = [this] { rewindToStart(); focusScore(); };
     transport.onPlay = [this] { if (! engine.isPlaying()) startPlayback(); focusScore(); };
     transport.onRecord = [this] { toggleRecord(); focusScore(); };
     transport.onStep = [this] { toggleStep(); focusScore(); };
@@ -144,6 +154,18 @@ MainComponent::MainComponent()
     canvas.onTrackSettings = [this] (int i) { showTrackSettings (i); };
     tracksArea.addAndMakeVisible (canvas);
     ruler.getPlayhead = canvas.getPlayhead;
+    ruler.onSetPlayTick = [this] (int tick)
+    {
+        if (engine.isPlaying())
+        {
+            // Durante la reproducción, el clic en la regla salta a ese punto
+            engine.stop();
+            playStartTick = tick;
+            engine.play (tick);
+        }
+        else
+            setPlayTick (tick);
+    };
     addAndMakeVisible (ruler);
 
     viewport.setViewedComponent (&tracksArea, false);
@@ -183,6 +205,7 @@ MainComponent::~MainComponent()
     project.removeChangeListener (this);
     hScroll.removeListener (this);
     editorWindows.clear();
+    insertWindows.clear();
 
     auto* props = settings.getUserSettings();
     auto saveWindow = [props] (const std::unique_ptr<ToolWindow>& w, const juce::String& key)
@@ -219,7 +242,8 @@ void MainComponent::saveOptions()
 {
     auto* props = settings.getUserSettings();
     const auto& o = project.options;
-    props->setValue ("autoRewind", o.autoRewind);
+    props->setValue ("playFrom", (int) o.playFrom);
+    props->setValue ("playFollowsEdit", o.playFollowsEdit);
     props->setValue ("metronome", o.metronome);
     props->setValue ("splitAtMiddleC", o.splitAtMiddleC);
     props->setValue ("showStepEntry", o.showStepEntry);
@@ -432,12 +456,17 @@ void MainComponent::projectChanged()
     if (knownStructure != project.structureVersion)
     {
         knownStructure = project.structureVersion;
-        engine.syncTracks (project.song);
         for (auto it = editorWindows.begin(); it != editorWindows.end();)
         {
             if (project.song.findTrack (it->first) == nullptr) it = editorWindows.erase (it);
             else ++it;
         }
+        for (auto it = insertWindows.begin(); it != insertWindows.end();)
+        {
+            if (project.song.findTrack (it->first.first) == nullptr) it = insertWindows.erase (it);
+            else ++it;
+        }
+        engine.syncTracks (project.song);
         rebuildTrackPanels();
     }
 
@@ -449,8 +478,15 @@ void MainComponent::projectChanged()
     palette.refresh();
     stepPanel.refresh();
     transport.refresh (transportState());
+    // "Al escribir, llevar el cursor de reproducción a la nota"
+    if (project.cursorTick != lastCursorTick)
+    {
+        lastCursorTick = project.cursorTick;
+        if (project.options.playFollowsEdit && ! engine.isPlaying() && ! recording)
+            project.playTick = project.cursorTick;
+    }
     if (! engine.isPlaying())
-        transport.setPosition (project.cursorTick);
+        transport.setPosition (project.playTick);
 
     layoutTracks();
     canvas.repaint();
@@ -486,7 +522,7 @@ void MainComponent::scrollBarMoved (juce::ScrollBar*, double start)
 
 void MainComponent::updateTitle()
 {
-    juce::String title ("Score Recording Session - ");
+    juce::String title ("MIDI Score Recording Session - ");
     title << (project.file.existsAsFile() ? project.file.getFileName() : txt ("Sin título"));
     if (project.dirty)
         title << " *";
@@ -559,7 +595,7 @@ void MainComponent::timerCallback()
         transport.refresh (transportState());
         if (! playing)
         {
-            transport.setPosition (project.cursorTick);
+            transport.setPosition (project.playTick);
             canvas.repaint();
             ruler.repaint();
         }
@@ -588,7 +624,7 @@ void MainComponent::startPlayback()
     }
     else
     {
-        playStartTick = project.cursorTick;
+        playStartTick = project.playTick;
         engine.updateSequence (project.song);
         engine.play (playStartTick);
     }
@@ -610,10 +646,21 @@ void MainComponent::stopPlayback()
     if (recording)
         finishRecording();
 
-    if (wasRunning && ! project.options.autoRewind)
+    if (wasRunning || paused)
     {
         const int beat = project.song.ticksPerBeat();
-        project.setCursor (juce::jmax (0, (int) (pos / beat) * beat));
+        const double stoppedAt = paused && pausedAt >= 0 ? pausedAt : pos;
+        switch (project.options.playFrom)
+        {
+            case PlayFrom::Resume:
+                // al llegar al final de la canción se vuelve al principio
+                project.playTick = stoppedAt >= project.song.endTick() ? 0 : juce::jmax (0, (int) (stoppedAt / beat) * beat);
+                break;
+            case PlayFrom::LastStart: project.playTick = playStartTick; break;
+            case PlayFrom::SongStart: project.playTick = 0; break;
+        }
+        canvas.repaint();
+        ruler.repaint();
     }
     paused = false;
     pausedAt = -1;
@@ -637,6 +684,30 @@ void MainComponent::pausePlayback()
     transport.refresh (transportState());
 }
 
+void MainComponent::setPlayTick (int tick)
+{
+    project.playTick = juce::jmax (0, tick);
+    paused = false;
+    pausedAt = -1;
+    transport.setPosition (project.playTick);
+    canvas.ensureTickVisible (project.playTick);
+    canvas.repaint();
+    ruler.repaint();
+    transport.refresh (transportState());
+}
+
+void MainComponent::rewindToStart()
+{
+    if (engine.isPlaying())
+    {
+        engine.stop();
+        playStartTick = 0;
+        engine.play (0);
+        return;
+    }
+    setPlayTick (0);
+}
+
 void MainComponent::moveByMeasures (int delta)
 {
     const int tpm = project.song.ticksPerMeasure();
@@ -648,10 +719,10 @@ void MainComponent::moveByMeasures (int delta)
         engine.play (target);
         return;
     }
-    const int current = project.cursorTick / tpm;
-    const int target = delta < 0 && project.cursorTick % tpm != 0 ? current : current + delta;
-    project.setCursor (juce::jmax (0, target * tpm));
-    canvas.ensureTickVisible (project.cursorTick);
+    // Parado: Rebobinar / Avanzar mueven el cursor de reproducción (como en Midisoft)
+    const int current = project.playTick / tpm;
+    const int target = delta < 0 && project.playTick % tpm != 0 ? current : current + delta;
+    setPlayTick (juce::jmax (0, target * tpm));
 }
 
 void MainComponent::toggleRecord()
@@ -667,7 +738,7 @@ void MainComponent::toggleRecord()
     recording = true;
     recordCheckpointed = false;
     pendingNotes.clear();
-    playStartTick = project.cursorTick;
+    playStartTick = project.playTick;
     engine.updateSequence (project.song);
     engine.play (playStartTick, project.options.leadIn ? project.song.ticksPerMeasure() : 0);
     transport.refresh (transportState());
@@ -845,8 +916,8 @@ void MainComponent::openEditor (int trackIndex)
     if (track.usesMidiOutput() || processor == nullptr || ! processor->hasEditor())
     {
         juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Instrumento",
-            txt ("Esta pista no tiene ventana de instrumento.\nPara usar un plugin (Pianoteq, Philharmonik...), haz doble clic "
-                 "en el nombre de la pista del mezclador y elígelo en \"Instrumento\"."));
+            txt ("Esta pista no tiene ventana de instrumento.\nPara usar un plugin (Pianoteq, Philharmonik, Iconica...), haz clic "
+                 "en el recuadro del instrumento, en el mezclador, y elígelo de la lista."));
         return;
     }
 
@@ -861,6 +932,209 @@ void MainComponent::closeEditor (uint32_t trackId)
     editorWindows.erase (trackId);
 }
 
+//==============================================================================
+static juce::String pluginLabel (const juce::PluginDescription& d)
+{
+    return d.name + (d.manufacturerName.isNotEmpty() ? " (" + d.manufacturerName + ")" : juce::String());
+}
+
+void MainComponent::loadInstrument (uint32_t trackId, const juce::PluginDescription* desc)
+{
+    auto* t = project.song.findTrack (trackId);
+    if (t == nullptr)
+        return;
+
+    closeEditor (trackId);
+    if (t->usesMidiOutput())
+    {
+        // Elegir un instrumento devuelve la pista a "instrumento de la pista" (sin puerto MIDI)
+        project.checkpoint();
+        t->midiOutput.clear();
+        t->midiOutputName.clear();
+    }
+
+    if (desc == nullptr)
+    {
+        engine.useBasicSynth (trackId);
+        project.notifyChanged();
+        return;
+    }
+
+    engine.loadPlugin (trackId, *desc, {}, [this, trackId] (const juce::String& error)
+    {
+        if (error.isNotEmpty())
+        {
+            showError ("No se pudo cargar el instrumento", error);
+            return;
+        }
+        project.dirty = true;
+        project.notifyChanged();
+        const int index = project.song.indexOfTrack (trackId);
+        if (index >= 0)
+            openEditor (index);
+    });
+}
+
+void MainComponent::showInstrumentMenu (int trackIndex)
+{
+    if (trackIndex < 0 || trackIndex >= (int) project.song.tracks.size())
+        return;
+    const auto& track = project.song.tracks[(size_t) trackIndex];
+    const uint32_t trackId = track.id;
+
+    auto instruments = plugins.instruments();
+    std::sort (instruments.begin(), instruments.end(), [] (const auto& a, const auto& b)
+    {
+        return a.manufacturerName + a.name < b.manufacturerName + b.name;
+    });
+
+    const bool usesPlugin = ! track.usesMidiOutput() && engine.hasPlugin (trackId);
+    juce::PopupMenu m;
+    m.addSectionHeader (txt ("Instrumento de la pista ") + juce::String (trackIndex + 1));
+    m.addItem (1, txt ("Abrir la ventana del instrumento"), usesPlugin);
+    m.addSeparator();
+    m.addItem (2, txt ("Sintetizador interno"), true, ! track.usesMidiOutput() && ! engine.hasPlugin (trackId));
+
+    const auto current = engine.instrumentName (trackId);
+    for (int i = 0; i < instruments.size(); ++i)
+        m.addItem (100 + i, pluginLabel (instruments[i]), true, usesPlugin && instruments[i].name == current);
+    if (instruments.isEmpty())
+        m.addItem (-1, txt ("(no hay plugins de instrumento: búscalos abajo)"), false);
+
+    m.addSeparator();
+    m.addItem (3, txt ("Puerto MIDI / General MIDI..."), true, track.usesMidiOutput());
+    m.addItem (4, txt ("Buscar plugins VST3..."));
+
+    m.showMenuAsync (juce::PopupMenu::Options().withMousePosition(),
+        [this, trackId, instruments] (int result)
+        {
+            const int index = project.song.indexOfTrack (trackId);
+            if (result == 0 || index < 0)
+                return;
+            if (result == 1) openEditor (index);
+            else if (result == 2) loadInstrument (trackId, nullptr);
+            else if (result == 3) showTrackSettings (index);
+            else if (result == 4) plugins.showScanner();
+            else if (result >= 100 && result - 100 < instruments.size())
+                loadInstrument (trackId, &instruments.getReference (result - 100));
+        });
+}
+
+juce::String MainComponent::insertSummary (int trackIndex) const
+{
+    if (trackIndex < 0 || trackIndex >= (int) project.song.tracks.size())
+        return {};
+    const auto id = project.song.tracks[(size_t) trackIndex].id;
+    juce::StringArray names;
+    for (int i = 0; i < Track::numInserts; ++i)
+    {
+        const auto n = engine.insertName (id, i);
+        if (n.isNotEmpty())
+            names.add (engine.insertBypassed (id, i) ? "(" + n + ")" : n);
+    }
+    return names.joinIntoString (", ");
+}
+
+void MainComponent::openInsertEditor (uint32_t trackId, int slot)
+{
+    const auto key = std::make_pair (trackId, slot);
+    if (auto it = insertWindows.find (key); it != insertWindows.end())
+    {
+        it->second->toFront (true);
+        return;
+    }
+    auto* fx = engine.getInsert (trackId, slot);
+    auto* t = project.song.findTrack (trackId);
+    if (fx == nullptr || t == nullptr || ! fx->hasEditor())
+        return;
+    auto window = std::make_unique<PluginWindow> (*fx, t->name + " - FX " + juce::String (slot + 1) + " - " + fx->getName());
+    window->onClose = [this, key] { juce::MessageManager::callAsync ([this, key] { insertWindows.erase (key); }); };
+    insertWindows[key] = std::move (window);
+}
+
+void MainComponent::showInsertMenu (int trackIndex)
+{
+    if (trackIndex < 0 || trackIndex >= (int) project.song.tracks.size())
+        return;
+    const auto& track = project.song.tracks[(size_t) trackIndex];
+    const uint32_t trackId = track.id;
+    const auto effects = plugins.effects();
+
+    juce::PopupMenu m;
+    m.addSectionHeader (txt ("Efectos de inserción de la pista ") + juce::String (trackIndex + 1));
+    if (track.usesMidiOutput())
+    {
+        m.addItem (-1, txt ("Esta pista suena por un puerto MIDI: los efectos solo se aplican a instrumentos VST3 "
+                            "o al sintetizador interno."), false);
+    }
+    else
+    {
+        // ids: ranura * 1000 + (1 abrir, 2 desactivar, 3 quitar, 100+n efecto n)
+        for (int slot = 0; slot < Track::numInserts; ++slot)
+        {
+            const auto name = engine.insertName (trackId, slot);
+            const bool bypass = engine.insertBypassed (trackId, slot);
+            juce::PopupMenu sub;
+            if (name.isNotEmpty())
+            {
+                sub.addItem (slot * 1000 + 1, txt ("Abrir la ventana del efecto"));
+                sub.addItem (slot * 1000 + 2, txt ("Desactivado (bypass)"), true, bypass);
+                sub.addItem (slot * 1000 + 3, txt ("Quitar"));
+                sub.addSeparator();
+                sub.addSectionHeader ("Cambiar por:");
+            }
+            for (int i = 0; i < effects.size(); ++i)
+                sub.addItem (slot * 1000 + 100 + i, pluginLabel (effects[i]), true, effects[i].name == name);
+            if (effects.isEmpty())
+                sub.addItem (-1, txt ("(no hay plugins de efecto: Configuración > Plugins VST3)"), false);
+            m.addSubMenu (juce::String (slot + 1) + ": " + (name.isEmpty() ? txt ("(vacío)") : name) + (bypass ? " [off]" : ""), sub);
+        }
+    }
+    m.addSeparator();
+    m.addItem (999999, txt ("Buscar plugins VST3..."));
+
+    m.showMenuAsync (juce::PopupMenu::Options().withMousePosition(),
+        [this, trackId, effects] (int result)
+        {
+            if (result <= 0 || project.song.findTrack (trackId) == nullptr)
+                return;
+            if (result == 999999) { plugins.showScanner(); return; }
+            const int slot = result / 1000, action = result % 1000;
+            if (slot < 0 || slot >= Track::numInserts)
+                return;
+            const auto key = std::make_pair (trackId, slot);
+            if (action == 1) openInsertEditor (trackId, slot);
+            else if (action == 2)
+            {
+                engine.setInsertBypass (trackId, slot, ! engine.insertBypassed (trackId, slot));
+                project.dirty = true;
+                project.notifyChanged (false);
+            }
+            else if (action == 3)
+            {
+                insertWindows.erase (key);
+                engine.removeInsert (trackId, slot);
+                project.dirty = true;
+                project.notifyChanged (false);
+            }
+            else if (action >= 100 && action - 100 < effects.size())
+            {
+                insertWindows.erase (key);
+                engine.loadInsert (trackId, slot, effects[action - 100], {}, false, [this, trackId, slot] (const juce::String& error)
+                {
+                    if (error.isNotEmpty())
+                    {
+                        showError ("No se pudo cargar el efecto", error);
+                        return;
+                    }
+                    project.dirty = true;
+                    project.notifyChanged (false);
+                    openInsertEditor (trackId, slot);
+                });
+            }
+        });
+}
+
 void MainComponent::loadInstrumentsFromSong()
 {
     engine.syncTracks (project.song);
@@ -868,6 +1142,23 @@ void MainComponent::loadInstrumentsFromSong()
 
     for (auto& t : project.song.tracks)
     {
+        for (auto& fx : t.inserts)
+        {
+            juce::PluginDescription fxDesc;
+            auto fxXml = juce::parseXML (fx.pluginXml);
+            if (fxXml == nullptr || ! fxDesc.loadFromXml (*fxXml))
+                continue;
+            engine.loadInsert (t.id, fx.slot, fxDesc, fx.state, fx.bypass, [this, missing, name = fxDesc.name] (const juce::String& error)
+            {
+                if (error.isNotEmpty())
+                {
+                    missing->addIfNotAlreadyThere (name);
+                    showError ("Faltan plugins", txt ("No se pudieron cargar: ") + missing->joinIntoString (", ") + ".");
+                }
+                project.notifyChanged (false);
+            });
+        }
+
         if (t.pluginXml.isEmpty())
             continue;
 
@@ -1168,6 +1459,7 @@ void MainComponent::newProject()
     {
         stopPlayback();
         editorWindows.clear();
+    insertWindows.clear();
         project.newSong();
         engine.syncTracks (project.song);
         canvas.scrollTick = 0;
@@ -1189,6 +1481,7 @@ void MainComponent::openFile (const juce::File& file)
 
     stopPlayback();
     editorWindows.clear();
+    insertWindows.clear();
     project.setSong (std::move (song), isMidi ? juce::File() : file);
     canvas.scrollTick = 0;
     loadInstrumentsFromSong();
@@ -1369,7 +1662,11 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdDelete, "Borrar", "Supr", hasSelection);
             break;
         case 2: // Opciones
-            item (cmdAutoRewind, "Rebobinado automático", "Ctrl+W", true, o.autoRewind);
+            item (cmdPlayResume, "Reproducir: seguir desde donde se detuvo", "", true, o.playFrom == PlayFrom::Resume);
+            item (cmdAutoRewind, "Reproducir: volver a donde empezó (rebobinado automático)", "Ctrl+W", true, o.playFrom == PlayFrom::LastStart);
+            item (cmdPlaySongStart, "Reproducir: siempre desde el principio", "", true, o.playFrom == PlayFrom::SongStart);
+            item (cmdPlayFollowsEdit, "Al escribir, llevar el cursor de reproducción a la nota", "", true, o.playFollowsEdit);
+            m.addSeparator();
             item (cmdMetronome, "Activar metrónomo", "Ctrl+M", true, o.metronome);
             item (cmdSplitInput, "Dividir la entrada en el Do central", "Ctrl+B", true, o.splitAtMiddleC);
             item (cmdShowStepEntry, "Mostrar parámetros de entrada por pasos", "", true, o.showStepEntry);
@@ -1385,7 +1682,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdFollowNotes, "Seguir las notas en la partitura", "", true, o.followNotes);
             item (cmdShowMeters, "Mostrar vúmetros", "", true, o.showMeters);
             m.addSeparator();
-            item (cmdKeyboardMode, "Teclado del ordenador como piano", "F2", true, project.pianoMode);
+            item (cmdKeyboardMode, "Teclado del ordenador como piano", "F12", true, project.pianoMode);
             item (cmdFloatingPalette, "Paleta flotante", "", true, paletteWindow != nullptr);
             break;
         case 3: // Configuración
@@ -1427,7 +1724,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdReference, "Equivalencias con Midisoft");
             m.addSeparator();
             item (cmdKofi, "Invítame a un café en Ko-fi");
-            item (cmdAbout, "Acerca de Score Recording Session");
+            item (cmdAbout, "Acerca de MIDI Score Recording Session");
             break;
         default:
             break;
@@ -1444,6 +1741,7 @@ void MainComponent::invoke (int command)
 {
     auto& o = project.options;
     auto toggle = [this] (bool& flag) { flag = ! flag; saveOptions(); applyOptions(); projectChanged(); };
+    auto setPlayFrom = [this, &o] (PlayFrom mode) { o.playFrom = mode; saveOptions(); projectChanged(); };
 
     switch (command)
     {
@@ -1474,7 +1772,10 @@ void MainComponent::invoke (int command)
         case cmdPaste:        project.paste(); break;
         case cmdDelete:       if (project.measures.active()) project.cutMeasures(); else project.deleteSelection(); break;
 
-        case cmdAutoRewind:   toggle (o.autoRewind); break;
+        case cmdAutoRewind:   setPlayFrom (o.playFrom == PlayFrom::LastStart ? PlayFrom::Resume : PlayFrom::LastStart); break;
+        case cmdPlayResume:   setPlayFrom (PlayFrom::Resume); break;
+        case cmdPlaySongStart: setPlayFrom (PlayFrom::SongStart); break;
+        case cmdPlayFollowsEdit: toggle (o.playFollowsEdit); break;
         case cmdMetronome:    toggle (o.metronome); break;
         case cmdSplitInput:   toggle (o.splitAtMiddleC); break;
         case cmdShowStepEntry: toggle (o.showStepEntry); break;
@@ -1514,7 +1815,7 @@ void MainComponent::invoke (int command)
 
         case cmdHelp: showHelp(); break;
         case cmdReference:
-            juce::URL ("https://github.com/enderHugin/ScoreRecordingSession/blob/main/docs/REFERENCIA_MIDISOFT.md").launchInDefaultBrowser();
+            juce::URL ("https://github.com/enderHugin/MIDIScoreRecordingSession/blob/main/docs/REFERENCIA_MIDISOFT.md").launchInDefaultBrowser();
             break;
         case cmdKofi:
             juce::URL ("https://ko-fi.com/jaimeluisolguinmesina").launchInDefaultBrowser();
@@ -1523,10 +1824,10 @@ void MainComponent::invoke (int command)
         {
             auto options = juce::MessageBoxOptions()
                                .withIconType (juce::MessageBoxIconType::InfoIcon)
-                               .withTitle ("Score Recording Session " JUCE_APPLICATION_VERSION_STRING)
+                               .withTitle ("MIDI Score Recording Session " JUCE_APPLICATION_VERSION_STRING)
                                .withMessage (txt ("Secuenciador MIDI con partitura, inspirado en los clásicos Midisoft\n"
                                                   "Recording Session y Studio.\n\n"
-                                                  "Score Recording Session es gratis y sin anuncios. Si te resulta útil, puedes invitarme a un café.\n\n"
+                                                  "MIDI Score Recording Session es gratis y sin anuncios. Si te resulta útil, puedes invitarme a un café.\n\n"
                                                   "Notación: fuente Bravura (SIL Open Font License). Audio y plugins: JUCE."))
                                .withButton (txt ("Invítame a un café en Ko-fi"))
                                .withButton ("Cerrar")
@@ -1548,8 +1849,21 @@ bool MainComponent::keyPressed (const juce::KeyPress& k)
     const auto mods = k.getModifiers();
     const int code = k.getKeyCode();
 
+    if (code == juce::KeyPress::F1Key && mods.isCtrlDown()) { engine.midiReset(); return true; } // Ctrl+F1: MIDI Reset
     if (code == juce::KeyPress::F1Key) { invoke (cmdHelp); return true; }
-    if (code == juce::KeyPress::F2Key) { invoke (cmdKeyboardMode); return true; }
+
+    // Teclas de función del transporte de Midisoft Recording Session
+    if (code == juce::KeyPress::F2Key) { stopPlayback(); return true; }
+    if (code == juce::KeyPress::F3Key) { if (mods.isShiftDown()) rewindToStart(); else moveByMeasures (-1); return true; }
+    if (code == juce::KeyPress::F4Key) { moveByMeasures (1); return true; }
+    if (code == juce::KeyPress::F5Key) { if (! engine.isPlaying()) startPlayback(); return true; }
+    if (code == juce::KeyPress::F6Key) { toggleRecord(); return true; }
+    if (code == juce::KeyPress::F7Key) { pausePlayback(); return true; }
+    if (code == juce::KeyPress::F8Key) { toggleStep(); return true; }
+    if (code == juce::KeyPress::F12Key) { invoke (cmdKeyboardMode); return true; }
+
+    // Alt+Retroceso: Deshacer (atajo original)
+    if (mods.isAltDown() && code == juce::KeyPress::backspaceKey) { invoke (cmdUndo); return true; }
 
     // Atajos originales de Midisoft para cortar/copiar/pegar
     if (mods.isShiftDown() && code == juce::KeyPress::deleteKey) { invoke (cmdCut); return true; }

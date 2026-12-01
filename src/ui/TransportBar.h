@@ -16,7 +16,7 @@ public:
     ~TransportBar() override;
 
     std::function<void()> onNew, onOpen, onSave, onPrint;
-    std::function<void()> onStop, onPause, onRewind, onPlay, onForward, onRecord, onStep;
+    std::function<void()> onStop, onPause, onRewind, onRewindToStart, onPlay, onForward, onRecord, onStep;
     std::function<void (double scale)> onTempoScale;
 
     struct State

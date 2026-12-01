@@ -113,6 +113,7 @@ public:
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
     std::function<double()> getPlayhead;
+    std::function<void (int tick)> onSetPlayTick;
     int leftInset = 0; // ancho de lo que haya a la izquierda de la partitura
 
 private:

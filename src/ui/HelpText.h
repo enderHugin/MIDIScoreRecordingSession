@@ -19,7 +19,7 @@ inline const char* helpText()
 FIGURAS (como en la paleta)
   1 redonda   2 blanca   4 negra   8 corchea   6 semicorchea   3 fusa   7 semifusa
   . puntillo    T tresillo
-  También F5...F11 y el teclado numérico (en cualquier modo).
+  También el teclado numérico (en cualquier modo).
   Con notas seleccionadas (con el ratón o las flechas), la figura se les aplica.
 
 HERRAMIENTAS DE LA PALETA
@@ -44,7 +44,7 @@ MOVERSE Y EDITAR
   Retroceso .................... borrar la nota anterior
   Esc .......................... quitar la selección
 
-MODO "PIANO" (F2 para cambiar)
+MODO "PIANO" (F12 para cambiar)
   Z S X D C V G B H N J M , ..... una octava (Z = Do, S = Do#, X = Re...)
   Q 2 W 3 E R 5 T 6 Y 7 U I ..... la octava siguiente
   RePág / AvPág ................. subir / bajar de octava
@@ -54,8 +54,8 @@ ATAJOS DE MENÚ (los mismos que en Midisoft)
   Ctrl+N / O / S ...... nuevo / abrir / guardar        Ctrl+X ... salir
   Ctrl+A .............. seleccionar todo
   Mayús+Supr .......... cortar      Ctrl+Insert ... copiar      Mayús+Insert ... pegar
-  Ctrl+Z / Ctrl+Y ..... deshacer / rehacer (novedad: Midisoft no tenía)
-  Ctrl+W .............. rebobinado automático
+  Ctrl+Z / Alt+Retroceso ... deshacer      Ctrl+Y ... rehacer
+  Ctrl+W .............. rebobinado automático (volver a donde empezó / seguir)
   Ctrl+M .............. metrónomo
   Ctrl+B .............. dividir la entrada en el Do central
   Ctrl+1 / 2 / 3 ...... ver partitura / mezclador / lista MIDI
@@ -64,8 +64,17 @@ ATAJOS DE MENÚ (los mismos que en Midisoft)
   Ctrl+K .............. armadura        Ctrl+E ... tempo
   Ctrl+V .............. escalar velocidad
   Ctrl+T .............. transportar     Ctrl+Q ... cuantizar
-  Espacio ............. reproducir desde el cursor / parar
-  F1 .................. esta ayuda      F2 ....... teclado como piano
+  F1 .................. esta ayuda      Ctrl+F1 .. MIDI Reset (apagar notas colgadas)
+  F12 ................. teclado del ordenador como piano
+
+REPRODUCIR (teclas de función de Midisoft)
+  Espacio ... reproducir / parar     F5 ... reproducir    F2 ... parar    F7 ... pausa
+  F3 ........ rebobinar un compás (Mayús+F3 o clic derecho en Rebob. = al principio)
+  F4 ........ avanzar un compás      F6 ... grabar        F8 ... entrada por pasos
+  La reproducción empieza en el triángulo rojo de la regla (no en el cursor de escritura).
+  Opciones > Reproducir: seguir desde donde se detuvo / volver a donde empezó /
+  siempre desde el principio. Y "Al escribir, llevar el cursor de reproducción a la nota"
+  (desactivado de serie) para que siga a lo que escribes.
 
 RATÓN
   Clic en el pentagrama (nota) .... nota nueva con la figura elegida
@@ -73,9 +82,10 @@ RATÓN
   Arrastrar una nota .............. moverla (arriba/abajo = altura, lados = tiempo)
   Mayús/Ctrl + clic ............... añadir o quitar de la selección
   Arrastrar en vacío .............. seleccionar con un recuadro
-  Clic en la regla de compases .... colocar el cursor
+  Clic en la regla de compases .... desde dónde reproducir (triángulo rojo)
   Doble clic en el nombre de la pista (partitura o mezclador) ... ajustes de la pista
-  Doble clic en el instrumento del mezclador ... ventana del plugin
+  Clic en el instrumento del mezclador ... elegir plugin (Pianoteq, Philharmonik, Iconica...)
+  Clic en FX del mezclador ............. efectos de inserción (hasta 4 por pista)
   Clic derecho .................... menú con más opciones
   Ctrl + rueda .... zoom      Mayús + rueda ... desplazamiento horizontal
 

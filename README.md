@@ -1,5 +1,5 @@
 <!-- README.md -->
-# Score Recording Session
+# MIDI Score Recording Session
 
 Secuenciador MIDI **centrado en la partitura** para Windows 11, inspirado en los clásicos
 **Midisoft Recording Session** y **Midisoft Studio** (versiones 1–4), con una novedad: cada
@@ -21,7 +21,7 @@ Reproduce el diseño de Midisoft Recording Session / Studio (ver [docs/REFERENCI
   (staccato / normal / legato), velocidad (desde MIDI o valor fijo) y duración en pulsos y ticks.
 - **Escritura con el teclado del ordenador** (lo principal): `C D E F G A B` escriben las notas;
   `1 2 4 8 6 3 7` eligen la figura; `.` puntillo; `+ - =` alteraciones; `Mayús + letra` acordes;
-  `0` silencio. Modo piano con `F2` (`Z` = Do, `S` = Do#…).
+  `0` silencio. Modo piano con `F12` (`Z` = Do, `S` = Do#…).
 - **Menús de Midisoft con sus atajos**: Archivo, Edición (seleccionar compases y pistas),
   Opciones (rebobinado automático, metrónomo, dividir en Do central, MIDI Thru, compás de entrada,
   seguir notas, vúmetros), Configuración, Ver (partitura, mezclador, lista MIDI), Pista (insertar,
@@ -43,17 +43,17 @@ Todos los atajos: [docs/ATAJOS.md](docs/ATAJOS.md) (o `F1` dentro del programa).
 
 ## Descargar e instalar
 
-**https://enderhugin.github.io/ScoreRecordingSession/** → «Descargar para Windows» y abre el archivo
-`score-recording-session-instalar.cmd`. Si Windows avisa («Windows protegió tu PC»), pulsa «Más información» y
+**https://enderhugin.github.io/MIDIScoreRecordingSession/** → «Descargar para Windows» y abre el archivo
+`midi-score-recording-session-instalar.cmd`. Si Windows avisa («Windows protegió tu PC»), pulsa «Más información» y
 «Ejecutar de todos modos».
 
 - Se instala solo para tu usuario, **sin permisos de administrador** y sin instalar nada más.
 - Crea accesos en el menú Inicio y el escritorio, y aparece en **Aplicaciones instaladas** (desde ahí se desinstala).
-- Los proyectos `.sesion` se abren con doble clic, y los `.mid` tienen Score Recording Session en «Abrir con».
+- Los proyectos `.sesion` se abren con doble clic, y los `.mid` tienen MIDI Score Recording Session en «Abrir con».
 - **Volver a ejecutar el instalador actualiza** el programa sin tocar tus canciones ni tus ajustes.
-- Opciones (con `set` en una ventana de comandos antes de ejecutarlo): `SRS_INSTALL_DIR=D:\carpeta`
-  para instalar en otra unidad, `SRS_NO_LAUNCH=1` para no abrirlo al terminar.
-- Para desinstalar sin preguntas: `score-recording-session-instalar.cmd desinstalar -Si` (añade `-BorrarDatos` para quitar también los ajustes).
+- Opciones (con `set` en una ventana de comandos antes de ejecutarlo): `MSRS_INSTALL_DIR=D:\carpeta`
+  para instalar en otra unidad, `MSRS_NO_LAUNCH=1` para no abrirlo al terminar.
+- Para desinstalar sin preguntas: `midi-score-recording-session-instalar.cmd desinstalar -Si` (añade `-BorrarDatos` para quitar también los ajustes).
 
 Cada cambio en este repositorio se compila, se prueba instalándolo en un Windows de verdad y se
 publica en esa página automáticamente.
@@ -61,7 +61,7 @@ publica en esa página automáticamente.
 ## Primeros pasos con Pianoteq / Philharmonik
 
 1. Instala el plugin normalmente (versión **VST3**; suele ir a `C:\Program Files\Common Files\VST3`).
-2. En Score Recording Session: **Instrumentos → Buscar plugins (VST3)…** → *Options* → *Scan for new or updated VST3 plug-ins*.
+2. En MIDI Score Recording Session: **Instrumentos → Buscar plugins (VST3)…** → *Options* → *Scan for new or updated VST3 plug-ins*.
 3. Haz doble clic en el nombre de la pista (en la partitura o abajo en el mezclador) y elige el plugin
    en la lista "Instrumento". Se abre su ventana para escoger el sonido; luego se abre con doble clic
    en el nombre del instrumento del mezclador.
@@ -80,11 +80,11 @@ cmake -B build -A x64
 cmake --build build --config Release
 ```
 
-El ejecutable queda en `build\ScoreRecordingSession_artefacts\Release\ScoreRecordingSession.exe`.
+El ejecutable queda en `build\MIDIScoreRecordingSession_artefacts\Release\MIDIScoreRecordingSession.exe`.
 La primera vez se descarga JUCE automáticamente; si ya lo tienes, usa `-DJUCE_DIR=C:\ruta\a\JUCE`.
 
 Herramienta de prueba sin ventanas (dibuja una partitura en un PNG y comprueba guardar/abrir/MIDI/deshacer):
-`cmake -B build -DSCORERECSESSION_BUILD_TOOLS=ON` y ejecutar `RenderTest salida.png`.
+`cmake -B build -DMIDISCORERECSESSION_BUILD_TOOLS=ON` y ejecutar `RenderTest salida.png`.
 
 ## Estructura
 
@@ -105,8 +105,8 @@ a mitad de canción, impresión/PDF, ASIO, y versiones para Linux y macOS.
 
 ## Apoyar
 
-Score Recording Session es gratis y sin anuncios. Si te resulta útil, [invítame a un café en Ko-fi](https://ko-fi.com/jaimeluisolguinmesina).
-También está dentro del programa, en *Ayuda ▸ Acerca de Score Recording Session*.
+MIDI Score Recording Session es gratis y sin anuncios. Si te resulta útil, [invítame a un café en Ko-fi](https://ko-fi.com/jaimeluisolguinmesina).
+También está dentro del programa, en *Ayuda ▸ Acerca de MIDI Score Recording Session*.
 
 ## Licencias
 

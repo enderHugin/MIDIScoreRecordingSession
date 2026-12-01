@@ -70,6 +70,17 @@ struct Track
     juce::String pluginXml;
     juce::MemoryBlock pluginState;
 
+    /** Efectos de inserción (plugins VST3 de efecto tras el instrumento), también solo al guardar/abrir. */
+    struct InsertEffect
+    {
+        int slot = 0;
+        juce::String pluginXml;
+        juce::MemoryBlock state;
+        bool bypass = false;
+    };
+    static constexpr int numInserts = 4;
+    std::vector<InsertEffect> inserts;
+
     void sortNotes();
     void sortEvents();
     Note* findNote (uint32_t noteId);

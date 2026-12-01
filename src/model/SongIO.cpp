@@ -5,7 +5,7 @@
 
 namespace ss::io
 {
-static const char* kRootTag = "ScoreRecordingSession";
+static const char* kRootTag = "MIDIScoreRecordingSession";
 
 juce::MidiMessage toMidiMessage (const MidiEvent& e, int channel)
 {
@@ -60,6 +60,16 @@ bool saveProject (const Song& song, const juce::File& file, juce::String& error)
             inst->createNewChildElement ("State")->addTextElement (t.pluginState.toBase64Encoding());
         }
 
+        for (auto& fx : t.inserts)
+        {
+            auto* xi = xt->createNewChildElement ("Insert");
+            xi->setAttribute ("slot", fx.slot);
+            if (fx.bypass) xi->setAttribute ("bypass", true);
+            if (auto desc = juce::parseXML (fx.pluginXml))
+                xi->addChildElement (desc.release());
+            xi->createNewChildElement ("State")->addTextElement (fx.state.toBase64Encoding());
+        }
+
         for (auto& n : t.notes)
         {
             auto* xn = xt->createNewChildElement ("N");
@@ -96,8 +106,9 @@ bool saveProject (const Song& song, const juce::File& file, juce::String& error)
 bool loadProject (const juce::File& file, Song& song, juce::String& error)
 {
     auto root = juce::parseXML (file);
-    // "ScoreSession" era el nombre anterior del programa: sus proyectos se siguen abriendo.
-    if (root == nullptr || ! (root->hasTagName (kRootTag) || root->hasTagName ("ScoreSession")))
+    // Nombres anteriores del programa (ScoreSession, ScoreRecordingSession): sus proyectos se siguen abriendo.
+    if (root == nullptr || ! (root->hasTagName (kRootTag) || root->hasTagName ("ScoreSession")
+                              || root->hasTagName ("ScoreRecordingSession")))
     {
         error = txt ("El archivo no es un proyecto válido.");
         return false;
@@ -141,6 +152,19 @@ bool loadProject (const juce::File& file, Song& song, juce::String& error)
                 t.pluginXml = desc->toString();
             if (auto* st = inst->getChildByName ("State"))
                 t.pluginState.fromBase64Encoding (st->getAllSubText().trim());
+        }
+
+        for (auto* xi : xt->getChildWithTagNameIterator ("Insert"))
+        {
+            Track::InsertEffect fx;
+            fx.slot = juce::jlimit (0, Track::numInserts - 1, xi->getIntAttribute ("slot"));
+            fx.bypass = xi->getBoolAttribute ("bypass");
+            if (auto* desc = xi->getChildByName ("PLUGIN"))
+                fx.pluginXml = desc->toString();
+            if (auto* st = xi->getChildByName ("State"))
+                fx.state.fromBase64Encoding (st->getAllSubText().trim());
+            if (fx.pluginXml.isNotEmpty())
+                t.inserts.push_back (std::move (fx));
         }
 
         for (auto* xn : xt->getChildWithTagNameIterator ("N"))

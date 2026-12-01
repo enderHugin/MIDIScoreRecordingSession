@@ -80,8 +80,8 @@ int main (int argc, char** argv)
                         && io::loadProject (tmp.getChildFile ("t.sesion"), reloaded, error);
     {   // proyectos guardados con el nombre anterior del programa (raíz "ScoreSession")
         auto f = tmp.getChildFile ("t.sesion");
-        f.replaceWithText (f.loadFileAsString().replace ("<ScoreRecordingSession", "<ScoreSession")
-                                              .replace ("</ScoreRecordingSession>", "</ScoreSession>"));
+        f.replaceWithText (f.loadFileAsString().replace ("<MIDIScoreRecordingSession", "<ScoreSession")
+                                              .replace ("</MIDIScoreRecordingSession>", "</ScoreSession>"));
         Song old;
         std::cout << "proyecto con el nombre anterior: "
                   << (io::loadProject (f, old, error) && old.tracks.size() == reloaded.tracks.size() ? "ok" : "FALLO") << std::endl;

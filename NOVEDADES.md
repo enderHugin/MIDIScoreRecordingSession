@@ -1,9 +1,20 @@
 <!-- NOVEDADES.md -->
-# Novedades de Score Recording Session
+# Novedades de MIDI Score Recording Session
 
-## 0.2.1 — 2026-12-01
-- El programa pasa a llamarse **Score Recording Session**, y la página de descarga a https://enderhugin.github.io/ScoreRecordingSession/
-- Los proyectos `.sesion` y los ajustes de ScoreSession se siguen abriendo y se copian solos; el instalador quita la versión con el nombre anterior.
+## 0.3.0 — 2026-12-01
+- El programa se llama ahora **MIDI Score Recording Session**. Su página de descarga es https://enderhugin.github.io/MIDIScoreRecordingSession/
+- Los proyectos y los ajustes de las versiones con el nombre anterior (ScoreSession, Score Recording Session) se siguen abriendo, y el instalador quita esas versiones.
+- **Cursor de reproducción** (el triángulo rojo de la regla), separado del cursor de escritura. Se mueve haciendo clic en la regla o con Rebobinar y Avanzar; clic derecho en Rebobinar lleva al principio.
+- **Opciones > Reproducir**: seguir desde donde se detuvo, volver a donde empezó (el rebobinado automático de Midisoft, Ctrl+W) o empezar siempre desde el principio.
+- Nueva opción **«Al escribir, llevar el cursor de reproducción a la nota»**, desactivada de serie.
+- **Teclas de función de Midisoft**:
+  - F2 parar, F3 rebobinar, F4 avanzar, F5 reproducir, F6 grabar, F7 pausa y F8 entrada por pasos.
+  - Ctrl+F1 hace un MIDI Reset y Alt+Retroceso deshace.
+  - El modo piano pasa a F12, y las figuras se eligen con los números o el teclado numérico.
+- **Mezclador**:
+  - Haz clic en el instrumento para elegir el plugin (Pianoteq, Philharmonik, Iconica…).
+  - Haz clic en **FX** para poner hasta 4 efectos VST3 de inserción por pista, con bypass y su ventana. Se guardan con el proyecto.
+  - Todas las columnas tienen ya el mismo fondo.
 
 ## 0.2.0 — 2026-12-01
 - **Interfaz de Midisoft Recording Session / Studio**: paleta flotante (flecha, nota, goma, tijeras, pegamento; redonda a semifusa; sostenido, bemol, becuadro, puntillo y tresillo), ventana de parámetros de entrada por pasos, menús con los atajos originales y sus diálogos.

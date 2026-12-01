@@ -280,6 +280,113 @@ void AudioEngine::loadPlugin (uint32_t trackId, const juce::PluginDescription& d
         });
 }
 
+void AudioEngine::loadInsert (uint32_t trackId, int slotIndex, const juce::PluginDescription& desc, const juce::MemoryBlock& state,
+                              bool bypass, std::function<void (const juce::String&)> done)
+{
+    if (slotIndex < 0 || slotIndex >= Track::numInserts)
+        return;
+    plugins.formats.createPluginInstanceAsync (desc, sampleRate, blockSize,
+        [this, trackId, slotIndex, desc, state, bypass, done] (std::unique_ptr<juce::AudioPluginInstance> instance, const juce::String& error)
+        {
+            if (instance == nullptr)
+            {
+                if (done) done (error.isNotEmpty() ? error : "No se pudo cargar " + desc.name);
+                return;
+            }
+            instance->enableAllBuses();
+            if (state.getSize() > 0)
+                instance->setStateInformation (state.getData(), (int) state.getSize());
+            prepare (*instance);
+
+            juce::String xml;
+            if (auto x = desc.createXml())
+                xml = x->toString();
+
+            std::unique_ptr<juce::AudioProcessor> old;
+            {
+                const juce::ScopedLock sl (lock);
+                if (auto* s = findSlot (trackId))
+                {
+                    auto& fx = s->inserts[(size_t) slotIndex];
+                    old = std::move (fx.processor);
+                    fx.processor = std::move (instance);
+                    fx.name = desc.name;
+                    fx.descriptionXml = xml;
+                    fx.bypass = bypass;
+                }
+                else
+                    old = std::move (instance); // la pista ya no existe
+            }
+            if (old != nullptr)
+                old->releaseResources();
+            if (done) done ({});
+        });
+}
+
+void AudioEngine::removeInsert (uint32_t trackId, int slotIndex)
+{
+    if (slotIndex < 0 || slotIndex >= Track::numInserts)
+        return;
+    std::unique_ptr<juce::AudioProcessor> old;
+    {
+        const juce::ScopedLock sl (lock);
+        if (auto* s = findSlot (trackId))
+        {
+            auto& fx = s->inserts[(size_t) slotIndex];
+            old = std::move (fx.processor);
+            fx = {};
+        }
+    }
+    if (old != nullptr)
+        old->releaseResources();
+}
+
+void AudioEngine::setInsertBypass (uint32_t trackId, int slotIndex, bool bypass)
+{
+    const juce::ScopedLock sl (lock);
+    if (auto* s = findSlot (trackId))
+        if (slotIndex >= 0 && slotIndex < Track::numInserts)
+            s->inserts[(size_t) slotIndex].bypass = bypass;
+}
+
+juce::AudioProcessor* AudioEngine::getInsert (uint32_t trackId, int slotIndex)
+{
+    const juce::ScopedLock sl (lock);
+    if (auto* s = findSlot (trackId))
+        if (slotIndex >= 0 && slotIndex < Track::numInserts)
+            return s->inserts[(size_t) slotIndex].processor.get();
+    return nullptr;
+}
+
+juce::String AudioEngine::insertName (uint32_t trackId, int slotIndex) const
+{
+    const juce::ScopedLock sl (lock);
+    if (auto* s = findSlot (trackId))
+        if (slotIndex >= 0 && slotIndex < Track::numInserts)
+            return s->inserts[(size_t) slotIndex].name;
+    return {};
+}
+
+bool AudioEngine::insertBypassed (uint32_t trackId, int slotIndex) const
+{
+    const juce::ScopedLock sl (lock);
+    if (auto* s = findSlot (trackId))
+        if (slotIndex >= 0 && slotIndex < Track::numInserts)
+            return s->inserts[(size_t) slotIndex].bypass;
+    return false;
+}
+
+int AudioEngine::numActiveInserts (uint32_t trackId) const
+{
+    const juce::ScopedLock sl (lock);
+    int n = 0;
+    if (auto* s = findSlot (trackId))
+        for (auto& fx : s->inserts)
+            if (fx.processor != nullptr && ! fx.bypass)
+                ++n;
+    return n;
+}
+
 juce::AudioProcessor* AudioEngine::getProcessor (uint32_t trackId)
 {
     const juce::ScopedLock sl (lock);
@@ -318,14 +425,29 @@ void AudioEngine::storeInstrumentStates (Song& song)
     {
         t.pluginXml.clear();
         t.pluginState.reset();
+        t.inserts.clear();
 
         const juce::ScopedLock sl (lock);
         if (auto* s = findSlot (t.id))
+        {
             if (s->descriptionXml.isNotEmpty() && s->processor != nullptr)
             {
                 t.pluginXml = s->descriptionXml;
                 s->processor->getStateInformation (t.pluginState);
             }
+            for (int i = 0; i < Track::numInserts; ++i)
+            {
+                auto& fx = s->inserts[(size_t) i];
+                if (fx.processor == nullptr)
+                    continue;
+                Track::InsertEffect saved;
+                saved.slot = i;
+                saved.pluginXml = fx.descriptionXml;
+                saved.bypass = fx.bypass;
+                fx.processor->getStateInformation (saved.state);
+                t.inserts.push_back (std::move (saved));
+            }
+        }
     }
 }
 
@@ -338,6 +460,16 @@ void AudioEngine::play (int fromTick, int leadInTicks)
     for (auto& s : slots)
         s->setupPending = true;
     playing.store (true);
+}
+
+void AudioEngine::midiReset()
+{
+    const juce::ScopedLock sl (lock);
+    for (auto& s : slots)
+    {
+        s->needsAllNotesOff = true;
+        s->setupPending = true;
+    }
 }
 
 void AudioEngine::stop()
@@ -398,16 +530,27 @@ void AudioEngine::audioDeviceAboutToStart (juce::AudioIODevice* device)
     prepareEffects();
 
     for (auto& s : slots)
+    {
         if (s->processor != nullptr)
             prepare (*s->processor);
+        for (auto& fx : s->inserts)
+            if (fx.processor != nullptr)
+                prepare (*fx.processor);
+    }
+    fxMidi.ensureSize (256);
 }
 
 void AudioEngine::audioDeviceStopped()
 {
     const juce::ScopedLock sl (lock);
     for (auto& s : slots)
+    {
         if (s->processor != nullptr)
             s->processor->releaseResources();
+        for (auto& fx : s->inserts)
+            if (fx.processor != nullptr)
+                fx.processor->releaseResources();
+    }
 }
 
 void AudioEngine::renderMetronome (float* const* outputs, int numOutputs, int numSamples, double startTick, double ticksPerSample)
@@ -525,11 +668,31 @@ void AudioEngine::audioDeviceIOCallbackWithContext (const float* const*, int,
             continue;
 
         auto& proc = *slot.processor;
-        const int numChannels = juce::jlimit (1, scratch.getNumChannels(),
-                                              juce::jmax (proc.getTotalNumInputChannels(), proc.getTotalNumOutputChannels()));
+        int numChannels = juce::jlimit (1, scratch.getNumChannels(),
+                                        juce::jmax (proc.getTotalNumInputChannels(), proc.getTotalNumOutputChannels()));
+        {
+            juce::AudioBuffer<float> instrumentBuffer (scratch.getArrayOfWritePointers(), numChannels, numSamples);
+            instrumentBuffer.clear();
+            proc.processBlock (instrumentBuffer, trackMidi);
+        }
+
+        // Efectos de inserción, en orden
+        for (auto& fx : slot.inserts)
+        {
+            if (fx.processor == nullptr || fx.bypass)
+                continue;
+            auto& p = *fx.processor;
+            const int fxChannels = juce::jlimit (1, scratch.getNumChannels(),
+                                                 juce::jmax (2, p.getTotalNumInputChannels(), p.getTotalNumOutputChannels()));
+            // Un instrumento mono alimenta los dos canales del efecto
+            for (int ch = numChannels; ch < fxChannels; ++ch)
+                scratch.copyFrom (ch, 0, scratch, numChannels == 1 ? 0 : ch % numChannels, 0, numSamples);
+            juce::AudioBuffer<float> fxBuffer (scratch.getArrayOfWritePointers(), fxChannels, numSamples);
+            fxMidi.clear();
+            p.processBlock (fxBuffer, fxMidi);
+            numChannels = juce::jmax (numChannels, juce::jmin (fxChannels, juce::jmax (1, p.getTotalNumOutputChannels())));
+        }
         juce::AudioBuffer<float> buffer (scratch.getArrayOfWritePointers(), numChannels, numSamples);
-        buffer.clear();
-        proc.processBlock (buffer, trackMidi);
 
         const float gain = slot.audible || slot.trackId == live ? slot.volume : 0.0f;
         const float angle = (slot.pan + 1.0f) * juce::MathConstants<float>::pi * 0.25f;

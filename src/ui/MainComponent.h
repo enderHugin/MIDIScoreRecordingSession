@@ -51,7 +51,7 @@ private:
         // Edición
         cmdUndo, cmdRedo, cmdSelectAll, cmdSelectMeasures, cmdSelectTracks, cmdCut, cmdCopy, cmdPaste, cmdDelete,
         // Opciones
-        cmdAutoRewind, cmdMetronome, cmdSplitInput, cmdShowStepEntry, cmdMidiThru, cmdLeadIn, cmdMemory,
+        cmdAutoRewind, cmdPlayResume, cmdPlaySongStart, cmdPlayFollowsEdit, cmdMetronome, cmdSplitInput, cmdShowStepEntry, cmdMidiThru, cmdLeadIn, cmdMemory,
         cmdFollowNotes, cmdShowMeters, cmdKeyboardMode, cmdFloatingPalette,
         // Configuración
         cmdAudioSettings, cmdScanPlugins,
@@ -102,6 +102,8 @@ private:
     void stopPlayback();
     void pausePlayback();
     void moveByMeasures (int delta);
+    void setPlayTick (int tick);
+    void rewindToStart();
     void toggleRecord();
     void toggleStep();
     void handleMidiInput (const juce::MidiMessage& message, double tick);
@@ -113,6 +115,11 @@ private:
     juce::String instrumentLabel (int trackIndex) const;
     void openEditor (int trackIndex);
     void closeEditor (uint32_t trackId);
+    void loadInstrument (uint32_t trackId, const juce::PluginDescription* desc); // nullptr = sintetizador interno
+    void showInstrumentMenu (int trackIndex);
+    void showInsertMenu (int trackIndex);
+    void openInsertEditor (uint32_t trackId, int slot);
+    juce::String insertSummary (int trackIndex) const;
     void loadInstrumentsFromSong();
 
     // Diálogos de menú
@@ -171,6 +178,7 @@ private:
 
     juce::OwnedArray<MixerStrip> strips;
     std::map<uint32_t, std::unique_ptr<PluginWindow>> editorWindows;
+    std::map<std::pair<uint32_t, int>, std::unique_ptr<PluginWindow>> insertWindows; // (pista, ranura de efecto)
     std::unique_ptr<juce::FileChooser> chooser;
     std::unique_ptr<ToolWindow> paletteWindow, stepWindow, midiListWindow;
     std::unique_ptr<MidiListPanel> midiListPanel;
@@ -183,6 +191,7 @@ private:
     // Transporte y grabación
     bool recording = false, stepMode = false, paused = false;
     int playStartTick = 0;
+    int lastCursorTick = 0;
     double pausedAt = -1.0;
     double lastMidiNoteTime = 0.0;
     struct PendingNote { double start; int velocity; int track; };

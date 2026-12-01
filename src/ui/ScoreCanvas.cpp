@@ -274,6 +274,17 @@ void ScoreCanvas::paint (juce::Graphics& g)
             g.fillRect (juce::Rectangle<float> (x - 1.0f, 0.0f, 2.0f, (float) getHeight()));
         }
     }
+    else
+    {
+        // Parado: línea discontinua donde empezará la reproducción
+        const float x = xForTick (project.playTick);
+        if (x >= zone)
+        {
+            g.setColour (colours::play.withAlpha (0.45f));
+            for (float y = 0.0f; y < (float) getHeight(); y += 8.0f)
+                g.fillRect (juce::Rectangle<float> (x - 0.5f, y, 1.0f, 4.0f));
+        }
+    }
 
     paintGhost (g);
 
@@ -1163,20 +1174,14 @@ bool ScoreCanvas::keyPressed (const juce::KeyPress& k)
         repaint();
         return true;
     }
-    if (code == juce::KeyPress::backspaceKey) { project.backspace(); afterKeyboardEdit (-1); return true; }
+    if (code == juce::KeyPress::backspaceKey && ! k.getModifiers().isAltDown()) { project.backspace(); afterKeyboardEdit (-1); return true; }
 
     if (ctrl || (shift && (code == juce::KeyPress::deleteKey || code == juce::KeyPress::insertKey)))
         return false; // atajos de menú: los gestiona la ventana principal
 
-    // Figuras con F5...F11 (en cualquier modo)
-    static const int durations[] = { kPPQ * 4, kPPQ * 2, kPPQ, kPPQ / 2, kPPQ / 4, kPPQ / 8, kPPQ / 16 };
-    for (int d = 0; d < 7; ++d)
-        if (code == juce::KeyPress::F5Key + d)
-        {
-            project.setDuration (durations[d]);
-            repaint();
-            return true;
-        }
+    // Las teclas de función son del transporte (F2...F8, como en Midisoft): las gestiona la ventana principal
+    if (code >= juce::KeyPress::F1Key && code <= juce::KeyPress::F12Key)
+        return false;
 
     const std::pair<int, int> numpad[] = {
         { juce::KeyPress::numberPad1, kPPQ * 4 }, { juce::KeyPress::numberPad2, kPPQ * 2 },
@@ -1271,6 +1276,14 @@ void Ruler::paint (juce::Graphics& g)
     marker.addTriangle (cx - 5, 0, cx + 5, 0, cx, 7);
     g.fillPath (marker);
 
+    // Cursor de reproducción: triángulo rojo abajo (donde empieza Reproducir)
+    const float px = (float) leftInset + canvas.xForTick (project.playTick);
+    const float h = (float) getHeight();
+    juce::Path playMarker;
+    playMarker.addTriangle (px - 6, h - 1, px + 6, h - 1, px, h - 9);
+    g.setColour (juce::Colour (0xffd3202c));
+    g.fillPath (playMarker);
+
     if (getPlayhead)
     {
         const double ph = getPlayhead();
@@ -1285,9 +1298,14 @@ void Ruler::paint (juce::Graphics& g)
 
 void Ruler::mouseDown (const juce::MouseEvent& e)
 {
+    // Clic en la regla: elige desde dónde se reproduce (sin mover el cursor de escritura)
     const double tick = canvas.tickForX (e.position.x - (float) leftInset);
     const int beat = project.song.ticksPerBeat();
-    project.setCursor (juce::jmax (0, (int) std::lround (tick / beat) * beat));
+    const int target = juce::jmax (0, (int) std::lround (tick / beat) * beat);
+    if (onSetPlayTick) onSetPlayTick (target);
+    else project.playTick = target;
+    repaint();
+    canvas.repaint();
     canvas.grabKeyboardFocus();
 }
 } // namespace ss

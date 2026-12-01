@@ -4,6 +4,7 @@
 #include "PluginManager.h"
 #include <juce_audio_devices/juce_audio_devices.h>
 #include <juce_dsp/juce_dsp.h>
+#include <array>
 #include <atomic>
 #include <functional>
 #include <map>
@@ -34,13 +35,25 @@ public:
     juce::AudioProcessor* getProcessor (uint32_t trackId);
     juce::String instrumentName (uint32_t trackId) const;
     bool hasPlugin (uint32_t trackId) const;
-    /** Rellena pluginXml y pluginState de cada pista antes de guardar. */
+    // --- Efectos de inserción (plugins de efecto después del instrumento, hasta 4 por pista) ---
+    void loadInsert (uint32_t trackId, int slot, const juce::PluginDescription& desc, const juce::MemoryBlock& state,
+                     bool bypass, std::function<void (const juce::String& error)> done);
+    void removeInsert (uint32_t trackId, int slot);
+    void setInsertBypass (uint32_t trackId, int slot, bool bypass);
+    juce::AudioProcessor* getInsert (uint32_t trackId, int slot);
+    juce::String insertName (uint32_t trackId, int slot) const;
+    bool insertBypassed (uint32_t trackId, int slot) const;
+    int numActiveInserts (uint32_t trackId) const;
+
+    /** Rellena pluginXml, pluginState e inserts de cada pista antes de guardar. */
     void storeInstrumentStates (Song& song);
     static juce::Array<juce::MidiDeviceInfo> midiOutputs() { return juce::MidiOutput::getAvailableDevices(); }
 
     // --- Transporte ---
     void play (int fromTick, int leadInTicks = 0);
     void stop();
+    /** "MIDI Reset" (Ctrl+F1): apaga todas las notas y reenvía la configuración de cada pista. */
+    void midiReset();
     bool isPlaying() const noexcept { return playing.load(); }
     double positionTicks() const noexcept { return position.load(); }
     void setTempoScale (double scale) noexcept { tempoScale.store (juce::jlimit (0.25, 4.0, scale)); }
@@ -91,6 +104,14 @@ private:
         bool audible = true;
         bool needsAllNotesOff = false;
         std::atomic<float> peak { 0.0f };
+
+        struct Insert
+        {
+            std::unique_ptr<juce::AudioProcessor> processor;
+            juce::String name, descriptionXml;
+            bool bypass = false;
+        };
+        std::array<Insert, Track::numInserts> inserts;
     };
 
     void audioDeviceIOCallbackWithContext (const float* const* inputs, int numInputs,
@@ -137,7 +158,7 @@ private:
     double clickPhase = 0.0, clickFrequency = 1000.0, clickEnvelope = 0.0;
 
     juce::MidiMessageCollector collector;
-    juce::MidiBuffer liveMidi, trackMidi;
+    juce::MidiBuffer liveMidi, trackMidi, fxMidi;
     juce::AudioBuffer<float> scratch, reverbBus, chorusBus;
     juce::Reverb reverb;
     juce::dsp::Chorus<float> chorus;

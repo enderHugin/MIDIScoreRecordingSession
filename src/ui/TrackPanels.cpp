@@ -7,7 +7,6 @@ namespace ss
 namespace
 {
 const juce::Colour face { 0xffd4d0c8 };
-const juce::Colour selectedFace { 0xffc8d8e8 };
 
 void bevel (juce::Graphics& g, juce::Rectangle<float> r, bool sunken)
 {
@@ -139,7 +138,8 @@ MixerStrip::MixerStrip (Project& p, TrackActions& a, int i) : project (p), actio
     for (auto* c : std::initializer_list<juce::Component*> { &chorus, &reverb, &pan, mute.get(), solo.get(), rec.get(), &volume })
         addAndMakeVisible (c);
 
-    setTooltip (txt ("Doble clic en el nombre: ajustes de la pista (instrumento, salida, canal)"));
+    setTooltip (txt ("Clic en el instrumento: elegir plugin. Clic en FX: efectos de inserción. "
+                     "Doble clic en el nombre: ajustes de la pista (salida, canal)"));
     refresh();
 }
 
@@ -177,7 +177,7 @@ void MixerStrip::updateMeter()
 
 void MixerStrip::paint (juce::Graphics& g)
 {
-    g.fillAll (index == project.currentTrack ? selectedFace : face);
+    g.fillAll (face); // la pista elegida se ve en el nombre (fondo azul oscuro)
     bevel (g, getLocalBounds().toFloat().reduced (1.0f), false);
 
     drawLeds (g, meterArea.toFloat(), meter, ! actions.showMeters || actions.showMeters());
@@ -186,8 +186,19 @@ void MixerStrip::paint (juce::Graphics& g)
     if (t == nullptr)
         return;
 
-    // Instrumento y nombre (como "PianoGrd" y "1 Piano H" en Midisoft)
+    // Efectos de inserción
     g.setFont (juce::FontOptions (11.0f));
+    g.setColour (juce::Colour (0xffe8e6e0));
+    g.fillRect (fxArea);
+    bevel (g, fxArea.toFloat(), true);
+    {
+        const auto summary = actions.insertSummary ? actions.insertSummary (index) : juce::String();
+        g.setColour (summary.isEmpty() ? juce::Colour (0xff707070) : juce::Colours::black);
+        g.drawText ("FX: " + (summary.isEmpty() ? juce::String ("-") : summary), fxArea.reduced (2, 0),
+                    juce::Justification::centredLeft, true);
+    }
+
+    // Instrumento y nombre (como "PianoGrd" y "1 Piano H" en Midisoft)
     g.setColour (juce::Colours::white);
     g.fillRect (instrumentArea);
     bevel (g, instrumentArea.toFloat(), true);
@@ -208,6 +219,8 @@ void MixerStrip::resized()
     nameArea = r.removeFromBottom (16);
     r.removeFromBottom (1);
     instrumentArea = r.removeFromBottom (16);
+    r.removeFromBottom (1);
+    fxArea = r.removeFromBottom (16);
     r.removeFromBottom (3);
 
     auto top = r.removeFromTop (60);
@@ -226,16 +239,20 @@ void MixerStrip::resized()
     rec->setBounds (bottom.removeFromTop (20));
 }
 
-void MixerStrip::mouseDown (const juce::MouseEvent&)
+void MixerStrip::mouseDown (const juce::MouseEvent& e)
 {
     if (actions.select) actions.select (index);
+    if (instrumentArea.contains (e.getPosition()) && actions.instrumentMenu)
+        actions.instrumentMenu (index);
+    else if (fxArea.contains (e.getPosition()) && actions.insertMenu)
+        actions.insertMenu (index);
 }
 
 void MixerStrip::mouseDoubleClick (const juce::MouseEvent& e)
 {
-    if (instrumentArea.contains (e.getPosition()) && actions.openEditor)
-        actions.openEditor (index);
-    else if (actions.trackSettings)
+    if (instrumentArea.contains (e.getPosition()) || fxArea.contains (e.getPosition()))
+        return;
+    if (actions.trackSettings)
         actions.trackSettings (index);
 }
 
