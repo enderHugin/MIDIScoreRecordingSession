@@ -1,5 +1,6 @@
 // MainComponent.cpp
 #include "MainComponent.h"
+#include "Style.h"
 #include "../model/Notation.h"
 #include "../model/SongIO.h"
 #include "HelpText.h"
@@ -82,11 +83,82 @@ void MainComponent::ClassicLook::drawDocumentWindowTitleBar (juce::DocumentWindo
                                                              int, int, const juce::Image*, bool)
 {
     // Barra de título de las ventanas flotantes, al estilo Windows 3.1
-    g.setColour (window.isActiveWindow() ? titleActive : juce::Colour (0xff808080));
-    g.fillRect (0, 0, w, h);
+    const auto base = window.isActiveWindow() ? titleActive : juce::Colour (0xff808080);
+    if (style::relief())
+    {
+        g.setGradientFill (juce::ColourGradient (base.brighter (0.35f), 0.0f, 0.0f, base.darker (0.25f), 0.0f, (float) h, false));
+        g.fillRect (0, 0, w, h);
+        g.setColour (juce::Colours::white.withAlpha (0.25f));
+        g.drawHorizontalLine (0, 0.0f, (float) w);
+    }
+    else
+    {
+        g.setColour (base);
+        g.fillRect (0, 0, w, h);
+    }
     g.setColour (juce::Colours::white);
     g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
     g.drawText (window.getName(), 4, 0, w - 26, h, juce::Justification::centred, true);
+}
+
+void MainComponent::ClassicLook::drawButtonBackground (juce::Graphics& g, juce::Button& b, const juce::Colour& background,
+                                                       bool highlighted, bool down)
+{
+    if (! style::relief())
+    {
+        LookAndFeel_V4::drawButtonBackground (g, b, background, highlighted, down);
+        return;
+    }
+    auto r = b.getLocalBounds().toFloat().reduced (0.5f, 1.0f);
+    const float c = 4.0f;
+    const auto base = b.getToggleState() ? background.darker (0.12f) : background;
+    g.setColour (juce::Colours::black.withAlpha (0.10f));
+    g.fillRoundedRectangle (r.translated (0.0f, 1.0f), c);
+    if (down)
+        g.setGradientFill (juce::ColourGradient (base.darker (0.15f), 0.0f, r.getY(), base.brighter (0.1f), 0.0f, r.getBottom(), false));
+    else
+        g.setGradientFill (juce::ColourGradient (base.brighter (highlighted ? 0.42f : 0.32f), 0.0f, r.getY(),
+                                                 base.darker (0.08f), 0.0f, r.getBottom(), false));
+    g.fillRoundedRectangle (r, c);
+    g.setColour (juce::Colours::white.withAlpha (down ? 0.2f : 0.75f));
+    g.drawRoundedRectangle (r.reduced (1.0f), c - 1.0f, 1.0f);
+    g.setColour (b.hasKeyboardFocus (false) ? juce::Colour (0xff000080) : juce::Colour (0xff7e7a72));
+    g.drawRoundedRectangle (r, c, 1.0f);
+}
+
+void MainComponent::ClassicLook::drawLinearSlider (juce::Graphics& g, int x, int y, int width, int height, float sliderPos,
+                                                   float minSliderPos, float maxSliderPos, juce::Slider::SliderStyle sliderStyle,
+                                                   juce::Slider& slider)
+{
+    if (! style::relief() || slider.isBar() || slider.isTwoValue() || slider.isThreeValue())
+    {
+        LookAndFeel_V4::drawLinearSlider (g, x, y, width, height, sliderPos, minSliderPos, maxSliderPos, sliderStyle, slider);
+        return;
+    }
+    const bool vertical = slider.isVertical();
+    const juce::Rectangle<float> area ((float) x, (float) y, (float) width, (float) height);
+    // Carril hundido
+    auto track = vertical ? area.withSizeKeepingCentre (5.0f, area.getHeight() + 4.0f)
+                          : area.withSizeKeepingCentre (area.getWidth() + 4.0f, 5.0f);
+    g.setColour (juce::Colour (0xff3a3833));
+    g.fillRoundedRectangle (track, 2.5f);
+    g.setColour (juce::Colours::white.withAlpha (0.7f));
+    g.drawRoundedRectangle (track.expanded (0.5f), 3.0f, 0.8f);
+    // Mando metálico con estrías
+    const float tw = vertical ? juce::jmin (22.0f, (float) width) : 11.0f;
+    const float th = vertical ? 11.0f : juce::jmin (20.0f, (float) height);
+    const auto thumb = vertical ? juce::Rectangle<float> (area.getCentreX() - tw / 2, sliderPos - th / 2, tw, th)
+                                : juce::Rectangle<float> (sliderPos - tw / 2, area.getCentreY() - th / 2, tw, th);
+    g.setColour (juce::Colours::black.withAlpha (0.25f));
+    g.fillRoundedRectangle (thumb.translated (0.8f, 1.5f), 2.5f);
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xfffafafa), thumb.getX(), thumb.getY(),
+                                             juce::Colour (0xff8f8c86), thumb.getX(), thumb.getBottom(), false));
+    g.fillRoundedRectangle (thumb, 2.5f);
+    g.setColour (juce::Colour (0xff4a4740));
+    g.drawRoundedRectangle (thumb, 2.5f, 0.9f);
+    g.setColour (juce::Colour (0xff1c3f8c));
+    if (vertical) g.fillRect (thumb.withSizeKeepingCentre (tw - 6.0f, 2.0f));
+    else          g.fillRect (thumb.withSizeKeepingCentre (2.0f, th - 6.0f));
 }
 
 //==============================================================================
@@ -113,6 +185,7 @@ MainComponent::MainComponent()
     o.followNotes = props->getBoolValue ("followNotes", o.followNotes);
     o.showMeters = props->getBoolValue ("showMeters", o.showMeters);
     o.modernClipboardKeys = props->getBoolValue ("modernClipboardKeys", o.modernClipboardKeys);
+    style::setRelief (props->getBoolValue ("relief", true));
     showMixer = props->getBoolValue ("showMixer", true);
 
     actions.select = [this] (int i) { project.setCurrentTrack (i); focusScore(); };
@@ -291,6 +364,7 @@ void MainComponent::saveOptions()
     props->setValue ("followNotes", o.followNotes);
     props->setValue ("showMeters", o.showMeters);
     props->setValue ("modernClipboardKeys", o.modernClipboardKeys);
+    props->setValue ("relief", style::relief());
     props->setValue ("showMixer", showMixer);
 }
 
@@ -1745,6 +1819,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdViewScore, "Partitura", "Ctrl+1", true, showScore);
             item (cmdViewMixer, "Mezclador", "Ctrl+2", true, showMixer);
             item (cmdViewMidiList, "Lista MIDI", "Ctrl+3", true, showMidiList);
+            m.addSeparator();
+            item (cmdRelief, "Aspecto con relieve (3D)", "", true, style::relief());
             break;
         case 5: // Pista
             item (cmdTrackInsert, "Insertar nueva...", "Ctrl+I");
@@ -1838,6 +1914,13 @@ void MainComponent::invoke (int command)
         case cmdLeadIn:       toggle (o.leadIn); break;
         case cmdFollowNotes:  toggle (o.followNotes); break;
         case cmdShowMeters:   toggle (o.showMeters); break;
+        case cmdRelief:
+            style::setRelief (! style::relief());
+            saveOptions();
+            // Repintar todo, incluidas las ventanas flotantes
+            for (int i = 0; i < juce::Desktop::getInstance().getNumComponents(); ++i)
+                juce::Desktop::getInstance().getComponent (i)->repaint();
+            break;
         case cmdKeyboardMode: project.pianoMode = ! project.pianoMode; project.notifyChanged (false); break;
         case cmdFloatingPalette: setPaletteFloating (paletteWindow == nullptr); break;
 

@@ -1,5 +1,6 @@
 // TransportBar.cpp
 #include "TransportBar.h"
+#include "Style.h"
 
 namespace ss
 {
@@ -83,17 +84,10 @@ public:
     {
         auto r = getLocalBounds().toFloat();
         const bool pressed = down || latched;
-        g.setColour (latched ? juce::Colour (0xffe8e4dc) : juce::Colour (0xffd4d0c8));
-        g.fillRect (r);
-        if (over || pressed)
-        {
-            g.setColour (pressed ? juce::Colour (0xff808080) : juce::Colours::white);
-            g.fillRect (r.getX(), r.getY(), r.getWidth(), 1.0f);
-            g.fillRect (r.getX(), r.getY(), 1.0f, r.getHeight());
-            g.setColour (pressed ? juce::Colours::white : juce::Colour (0xff808080));
-            g.fillRect (r.getX(), r.getBottom() - 1.0f, r.getWidth(), 1.0f);
-            g.fillRect (r.getRight() - 1.0f, r.getY(), 1.0f, r.getHeight());
-        }
+        if (style::relief() && ! (over || pressed))
+            ; // con relieve, el fondo degradado de la barra se ve a través
+        else
+            style::toolButton (g, r, latched ? juce::Colour (0xffe8e4dc) : style::face, over, pressed, false);
         auto iconArea = r.removeFromTop (r.getHeight() - 13).translated (pressed ? 1.0f : 0.0f, pressed ? 1.0f : 0.0f);
         drawIcon (g, icon, iconArea);
         g.setColour (juce::Colours::black);
@@ -114,10 +108,16 @@ public:
     void paint (juce::Graphics& g) override
     {
         auto r = getLocalBounds().toFloat();
-        g.setColour (juce::Colours::black);
-        g.fillRect (r);
-        g.setColour (juce::Colour (0xff20ff40));
+        style::lcd (g, r);
         g.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 22.0f, juce::Font::bold));
+        if (style::relief())
+        {
+            // Resplandor de los dígitos
+            g.setColour (juce::Colour (0xff20ff40).withAlpha (0.25f));
+            for (auto d : { juce::Point<float> (-1, 0), juce::Point<float> (1, 0), juce::Point<float> (0, -1), juce::Point<float> (0, 1) })
+                g.drawText (text, r.withTrimmedBottom (13).translated (d.x, d.y), juce::Justification::centred);
+        }
+        g.setColour (juce::Colour (0xff20ff40));
         g.drawText (text, r.withTrimmedBottom (13), juce::Justification::centred);
         g.setFont (juce::FontOptions (10.0f));
         g.setColour (juce::Colour (0xffc0c0c0));
@@ -218,7 +218,7 @@ void TransportBar::setPosition (double ticks)
 
 void TransportBar::paint (juce::Graphics& g)
 {
-    g.fillAll (juce::Colour (0xffd4d0c8));
+    style::panel (g, getLocalBounds().toFloat());
     g.setColour (juce::Colour (0xff808080));
     g.drawHorizontalLine (getHeight() - 2, 0.0f, (float) getWidth());
     g.setColour (juce::Colours::white);

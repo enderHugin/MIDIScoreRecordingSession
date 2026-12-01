@@ -55,7 +55,7 @@ private:
         cmdUndo, cmdRedo, cmdSelectAll, cmdSelectMeasures, cmdSelectTracks, cmdCut, cmdCopy, cmdPaste, cmdDelete,
         // Opciones
         cmdAutoRewind, cmdPlayResume, cmdPlaySongStart, cmdPlayFollowsEdit, cmdModernKeys, cmdMetronome, cmdSplitInput, cmdShowStepEntry, cmdMidiThru, cmdLeadIn, cmdMemory,
-        cmdFollowNotes, cmdShowMeters, cmdKeyboardMode, cmdFloatingPalette,
+        cmdFollowNotes, cmdShowMeters, cmdRelief, cmdKeyboardMode, cmdFloatingPalette,
         // Configuración
         cmdAudioSettings, cmdScanPlugins,
         // Ver
@@ -75,6 +75,11 @@ private:
         ClassicLook();
         void drawDocumentWindowTitleBar (juce::DocumentWindow&, juce::Graphics&, int w, int h,
                                          int titleSpaceX, int titleSpaceW, const juce::Image* icon, bool drawTitleTextOnLeft) override;
+        // Con "Aspecto con relieve": botones con degradado y deslizadores con carril y mando metálico
+        void drawButtonBackground (juce::Graphics&, juce::Button&, const juce::Colour& background,
+                                   bool highlighted, bool down) override;
+        void drawLinearSlider (juce::Graphics&, int x, int y, int width, int height, float sliderPos, float minSliderPos,
+                               float maxSliderPos, juce::Slider::SliderStyle, juce::Slider&) override;
     };
 
     class TracksArea : public juce::Component

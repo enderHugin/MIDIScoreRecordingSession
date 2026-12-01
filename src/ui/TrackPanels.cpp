@@ -1,5 +1,6 @@
 // TrackPanels.cpp
 #include "TrackPanels.h"
+#include "Style.h"
 #include <juce_audio_basics/juce_audio_basics.h>
 
 namespace ss
@@ -8,15 +9,7 @@ namespace
 {
 const juce::Colour face { 0xffd4d0c8 };
 
-void bevel (juce::Graphics& g, juce::Rectangle<float> r, bool sunken)
-{
-    g.setColour (sunken ? juce::Colour (0xff808080) : juce::Colours::white);
-    g.fillRect (r.getX(), r.getY(), r.getWidth(), 1.0f);
-    g.fillRect (r.getX(), r.getY(), 1.0f, r.getHeight());
-    g.setColour (sunken ? juce::Colours::white : juce::Colour (0xff808080));
-    g.fillRect (r.getX(), r.getBottom() - 1.0f, r.getWidth(), 1.0f);
-    g.fillRect (r.getRight() - 1.0f, r.getY(), 1.0f, r.getHeight());
-}
+using style::bevel;
 
 /** Medidor de LEDs vertical, como el de cada pista en Midisoft. */
 void drawLeds (juce::Graphics& g, juce::Rectangle<float> r, float level, bool enabled)
@@ -29,8 +22,7 @@ void drawLeds (juce::Graphics& g, juce::Rectangle<float> r, float level, bool en
     {
         const auto seg = juce::Rectangle<float> (r.getX(), r.getBottom() - (i + 1) * h + 1.0f, r.getWidth(), h - 2.0f);
         const auto on = i >= segments - 1 ? juce::Colours::red : (i >= segments - 3 ? juce::Colours::yellow : juce::Colour (0xff30e040));
-        g.setColour (i < lit ? on : juce::Colour (0xff707070));
-        g.fillRect (seg);
+        style::led (g, seg, on, i < lit);
     }
 }
 } // namespace
@@ -48,18 +40,11 @@ void Knob::paint (juce::Graphics& g)
 {
     auto r = getLocalBounds().toFloat();
     auto knob = r.removeFromLeft (juce::jmin (r.getHeight(), 18.0f)).reduced (1.0f);
-    g.setColour (juce::Colour (0xffe8e8e8));
-    g.fillEllipse (knob);
-    g.setColour (juce::Colour (0xff404040));
-    g.drawEllipse (knob, 1.0f);
-
     const auto range = getRange();
     const double proportion = (getValue() - range.getStart()) / juce::jmax (1.0e-9, range.getLength());
     const auto params = getRotaryParameters();
     const float angle = params.startAngleRadians + (float) proportion * (params.endAngleRadians - params.startAngleRadians);
-    const auto c = knob.getCentre();
-    const float radius = knob.getWidth() * 0.5f - 2.0f;
-    g.drawLine (c.x, c.y, c.x + radius * std::sin (angle), c.y - radius * std::cos (angle), 1.6f);
+    style::knob (g, knob, angle);
 
     g.setColour (juce::Colours::black);
     g.setFont (juce::FontOptions (10.0f));
@@ -80,9 +65,7 @@ public:
     {
         auto r = getLocalBounds().toFloat();
         auto box = r.removeFromLeft (12).withSizeKeepingCentre (10, 10);
-        g.setColour (getToggleState() ? colour : colour.withMultipliedBrightness (0.45f).withMultipliedSaturation (0.5f));
-        g.fillRect (box);
-        bevel (g, box, ! (getToggleState() || down));
+        style::colourButton (g, box, colour, getToggleState(), down);
         g.setColour (juce::Colours::black);
         g.setFont (juce::FontOptions (10.0f));
         g.drawText (getName(), r.withTrimmedLeft (2), juce::Justification::centredLeft);
@@ -177,7 +160,7 @@ void MixerStrip::updateMeter()
 
 void MixerStrip::paint (juce::Graphics& g)
 {
-    g.fillAll (face); // la pista elegida se ve en el nombre (fondo azul oscuro)
+    style::panel (g, getLocalBounds().toFloat()); // la pista elegida se ve en el nombre (fondo azul oscuro)
     bevel (g, getLocalBounds().toFloat().reduced (1.0f), false);
 
     drawLeds (g, meterArea.toFloat(), meter, ! actions.showMeters || actions.showMeters());
@@ -292,7 +275,7 @@ void MasterStrip::updateMeter()
 
 void MasterStrip::paint (juce::Graphics& g)
 {
-    g.fillAll (face);
+    style::panel (g, getLocalBounds().toFloat());
     bevel (g, getLocalBounds().toFloat().reduced (1.0f), false);
 
     auto r = getLocalBounds().reduced (6);

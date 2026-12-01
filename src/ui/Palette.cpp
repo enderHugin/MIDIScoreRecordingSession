@@ -1,5 +1,6 @@
 // Palette.cpp
 #include "Palette.h"
+#include "Style.h"
 
 namespace ss
 {
@@ -24,6 +25,13 @@ public:
         const bool on = isOn && isOn();
         const bool pressed = on || down;
 
+        if (style::relief())
+        {
+            style::toolButton (g, r, on ? activeColour : buttonColour, over, pressed, true);
+            g.setColour (juce::Colours::black);
+            drawer (g, r.translated (pressed ? 1.0f : 0.0f, pressed ? 1.0f : 0.0f));
+            return;
+        }
         g.setColour (on ? activeColour : buttonColour);
         g.fillRect (r);
         if (over && ! on)

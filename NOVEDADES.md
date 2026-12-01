@@ -1,6 +1,14 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.5.0 — 2026-12-01
+- **Aspecto con relieve (3D)**, activado de serie:
+  - LEDs con brillo y reflejo, y mandos metálicos con sombra.
+  - Botones con degradado y deslizadores con carril hundido.
+  - Contador con cristal y dígitos que resplandecen.
+  - Barras de título con degradado.
+- El aspecto clásico de siempre sigue disponible en *Ver ▸ Aspecto con relieve (3D)*.
+
 ## 0.4.1 — 2026-12-01
 - **Ctrl+X, Ctrl+C y Ctrl+V cortan, copian y pegan**, como en cualquier programa de Windows.
   - Clave pasa a Ctrl+Mayús+C, Escalar velocidad a Ctrl+Mayús+V y Salir a Alt+F4.
