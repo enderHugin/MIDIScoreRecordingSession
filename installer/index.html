@@ -31,6 +31,10 @@
   .card.off { opacity: .55; }
   ul.notes { padding-left: 20px; color: var(--fg); }
   ul.notes li { margin: 4px 0; }
+  .kofi { display: inline-flex; align-items: center; gap: 12px; background: #ff5e5b; color: #fff; font-weight: 600; font-size: 1.1rem; text-decoration: none; padding: 12px 22px; border-radius: 999px; box-shadow: 0 4px 0 #b83a37; margin-top: 8px; }
+  .kofi:hover { background: #ff6e6b; }
+  .kofi:active { transform: translateY(3px); box-shadow: 0 1px 0 #b83a37; }
+  .kofi svg { width: 24px; height: 24px; }
   footer { margin-top: 48px; color: var(--muted); font-size: .85rem; }
   footer a { color: inherit; }
 </style>
@@ -56,6 +60,13 @@
   <h2>Novedades de la versión __VERSION__</h2>
   <ul class="notes">__NOTES__</ul>
   <p class="hint"><a href="NOVEDADES.md">Todas las novedades</a></p>
+
+  <h2>Apoyar</h2>
+  <p class="hint" style="margin-top:0">ScoreSession es gratis y sin anuncios. Si te resulta útil:</p>
+  <a class="kofi" href="https://ko-fi.com/jaimeluisolguinmesina" rel="noopener">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h13v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V8z"/><path d="M17 9h1.5a2.5 2.5 0 0 1 0 5H17"/><path d="M8 3v2M12 3v2"/></svg>
+    <span>Invítame a un café</span>
+  </a>
 
   <footer>
     Se instala solo para tu usuario, sin permisos de administrador, con accesos directos y entrada en

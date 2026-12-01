@@ -64,7 +64,7 @@ private:
         cmdInsertMeasure, cmdDeleteMeasure, cmdClef, cmdTimeSignature, cmdKeySignature, cmdTempo,
         cmdScaleVelocity, cmdTranspose, cmdQuantize,
         // Ayuda
-        cmdHelp, cmdReference, cmdAbout
+        cmdHelp, cmdReference, cmdKofi, cmdAbout
     };
 
     struct ClassicLook : public juce::LookAndFeel_V4

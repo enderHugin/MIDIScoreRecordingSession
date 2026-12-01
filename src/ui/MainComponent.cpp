@@ -1410,6 +1410,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         case 7: // Ayuda
             item (cmdHelp, "Atajos de teclado", "F1");
             item (cmdReference, "Equivalencias con Midisoft");
+            m.addSeparator();
+            item (cmdKofi, "Invítame a un café en Ko-fi");
             item (cmdAbout, "Acerca de ScoreSession");
             break;
         default:
@@ -1499,12 +1501,28 @@ void MainComponent::invoke (int command)
         case cmdReference:
             juce::URL ("https://github.com/enderHugin/ScoreSession/blob/main/docs/REFERENCIA_MIDISOFT.md").launchInDefaultBrowser();
             break;
-        case cmdAbout:
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "ScoreSession",
-                txt ("Secuenciador MIDI con partitura, inspirado en los clásicos Midisoft\n"
-                     "Recording Session y Studio. Versión " JUCE_APPLICATION_VERSION_STRING ".\n\n"
-                     "Notación: fuente Bravura (SIL Open Font License).\nAudio y plugins: JUCE."));
+        case cmdKofi:
+            juce::URL ("https://ko-fi.com/jaimeluisolguinmesina").launchInDefaultBrowser();
             break;
+        case cmdAbout:
+        {
+            auto options = juce::MessageBoxOptions()
+                               .withIconType (juce::MessageBoxIconType::InfoIcon)
+                               .withTitle ("ScoreSession " JUCE_APPLICATION_VERSION_STRING)
+                               .withMessage (txt ("Secuenciador MIDI con partitura, inspirado en los clásicos Midisoft\n"
+                                                  "Recording Session y Studio.\n\n"
+                                                  "ScoreSession es gratis y sin anuncios. Si te resulta útil, puedes invitarme a un café.\n\n"
+                                                  "Notación: fuente Bravura (SIL Open Font License). Audio y plugins: JUCE."))
+                               .withButton (txt ("Invítame a un café en Ko-fi"))
+                               .withButton ("Cerrar")
+                               .withAssociatedComponent (this);
+            juce::AlertWindow::showAsync (options, [] (int result)
+            {
+                if (result == 1)
+                    juce::URL ("https://ko-fi.com/jaimeluisolguinmesina").launchInDefaultBrowser();
+            });
+            break;
+        }
         default: break;
     }
     focusScore();

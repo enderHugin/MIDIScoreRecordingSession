@@ -103,6 +103,11 @@ Ver [docs/HOJA_DE_RUTA.md](docs/HOJA_DE_RUTA.md). Lo siguiente: grabación en ti
 teclado MIDI con cuantización, barras de corcheas (beams), ligaduras, cambios de tempo y compás
 a mitad de canción, impresión/PDF, ASIO, y versiones para Linux y macOS.
 
+## Apoyar
+
+ScoreSession es gratis y sin anuncios. Si te resulta útil, [invítame a un café en Ko-fi](https://ko-fi.com/jaimeluisolguinmesina).
+También está dentro del programa, en *Ayuda ▸ Acerca de ScoreSession*.
+
 ## Licencias
 
 - Código: **AGPL-3.0** (ver `LICENSE`). Usa [JUCE](https://juce.com), disponible bajo AGPLv3.
