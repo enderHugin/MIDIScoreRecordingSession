@@ -65,6 +65,10 @@ private:
                             juce::dontSendNotification);
             footer.setFont (juce::FontOptions (11.0f));
             footer.setColour (juce::Label::textColourId, juce::Colour (0xff606060));
+            lastLabel.setFont (juce::FontOptions (11.0f));
+            lastLabel.setColour (juce::Label::textColourId, juce::Colour (0xff606060));
+            lastLabel.setJustificationType (juce::Justification::centredRight);
+            addAndMakeVisible (lastLabel);
             status.setJustificationType (juce::Justification::topLeft);
             status.setMinimumHorizontalScale (1.0f);
             watchHelp.setText (T ("Mientras el programa está abierto mira cada rato; si hay versión nueva la instala y se "
@@ -106,6 +110,10 @@ private:
             backButton.setButtonText (T ("Volver a la versión anterior"));
             goButton.setButtonText ("Actualizar y reiniciar");
             closeButton.setButtonText ("Cerrar");
+            logButton.setButtonText ("Ver registro");
+            logButton.onClick = [this] { ctl.updater().logFile().startAsProcess(); };
+            addAndMakeVisible (logButton);
+            showLastCheck();
             checkButton.onClick = [this] { startCheck(); };
             backButton.onClick = [this] { rollback(); };
             goButton.onClick = [this] { if (pending.isObject()) install (pending); };
@@ -141,7 +149,12 @@ private:
             local.setBounds (r.removeFromTop (20));
             remote.setBounds (r.removeFromTop (20));
             status.setBounds (r.removeFromTop (40));
-            footer.setBounds (r.removeFromBottom (16));
+            {
+                auto f = r.removeFromBottom (18);
+                logButton.setBounds (f.removeFromRight (110));
+                lastLabel.setBounds (f.removeFromRight (240));
+                footer.setBounds (f);
+            }
             r.removeFromBottom (4);
             // Cuatro botones de la misma altura, repartidos a lo ancho, cada uno a la medida de su texto
             auto buttons = r.removeFromBottom (30);
@@ -175,6 +188,14 @@ private:
         }
 
         void setStatus (const juce::String& text) { status.setText (text, juce::dontSendNotification); }
+
+        void showLastCheck()
+        {
+            const auto t = ctl.updater().lastCheck();
+            lastLabel.setText (t.toMilliseconds() <= 0 ? T ("Última comprobación: nunca")
+                                                       : T ("Última comprobación: ") + t.formatted ("%d/%m/%Y %H:%M"),
+                               juce::dontSendNotification);
+        }
 
         bool keyPressed (const juce::KeyPress& k) override
         {
@@ -227,6 +248,7 @@ private:
                 return;
             }
             remote.setText (T ("Publicada:  ") + Updater::label (r.info), juce::dontSendNotification);
+            showLastCheck();
             notes.setText (r.info.getProperty ("notes", {}).toString(), false);
             setStatus (stateText (r));
             if (r.state == "newer")
@@ -295,7 +317,8 @@ private:
         }
 
         UpdateController& ctl;
-        juce::Label title, local, remote, status, notesLabel, watchHelp, footer;
+        juce::Label title, local, remote, status, notesLabel, watchHelp, footer, lastLabel;
+        juce::TextButton logButton;
         juce::TextEditor notes;
         juce::ToggleButton autoBox, applyBox, watchBox;
         juce::TextButton checkButton, backButton, goButton, closeButton;
@@ -479,6 +502,7 @@ void UpdateController::autoInstall (const juce::var& info)
     {
         if (! res.ok)
         {
+            engine->autoTryFailed (info);
             if (hooks.notify)
                 hooks.notify (T ("No se pudo actualizar solo: ") + res.error);
             return;
@@ -506,9 +530,11 @@ void UpdateController::restartWhenIdle (int tries)
 
 void UpdateController::restart()
 {
+    engine->log ("reiniciando el programa");
     const auto args = hooks.prepareRestart ? hooks.prepareRestart() : juce::StringArray();
     if (! engine->spawnRestart (args))
     {
+        engine->log ("no se pudo reiniciar solo");
         restarting = false;
         juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, appName,
             T ("La actualización está instalada, pero no se pudo reiniciar sola.\nCierra y abre de nuevo ") + appName + ".");

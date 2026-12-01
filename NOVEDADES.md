@@ -1,6 +1,19 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.6.0 — 2026-12-01
+- **Buscar plugins ya no cierra el programa.**
+  - Cada plugin se prueba en un proceso aparte. Si uno se cuelga o se cierra, se reintenta una vez; si vuelve a fallar, queda desactivado (en rojo) y la búsqueda sigue con el siguiente.
+  - La ventana de plugins está en castellano y tiene los botones «Reintentar los que fallaron» y «Ver registro». En el registro sale qué plugin se probó, cuál falló y por qué.
+- **El trabajo no se pierde**:
+  - Guardado automático cada 30 segundos, aparte de tu archivo.
+  - Si el programa se cierra de golpe, guarda las notas en el momento y vuelve a abrirse solo, ofreciendo recuperar.
+  - Si se cerró al cargar un plugin, ofrece reintentarlo o abrir sin él. La pista suena entonces con el sintetizador interno, y al guardar ese plugin se conserva.
+- **Actualizaciones**:
+  - Pide siempre la información fresca, sin copias guardadas (caché) de Windows o de la web.
+  - Si instalar sola falla, lo reintenta hasta 3 veces.
+  - Nuevo registro (`actualizacion.log`, con «Ver registro» en Actualizaciones), y la ventana muestra la última comprobación.
+
 ## 0.5.2 — 2026-12-01
 - **Teclas 1 a 5 = herramientas**, en el orden de la paleta: 1 Flecha, 2 Nota, 3 Goma, 4 Tijeras y 5 Pegamento.
   - Las figuras se eligen con el teclado numérico, o con Mayús + número si no tienes teclado numérico (Mayús+4 negra, Mayús+8 corchea…).

@@ -115,6 +115,22 @@ jobs:
           if ($p.ExitCode -ne 1) { throw "aceptó un paquete manipulado (código $($p.ExitCode))" }
           if ((Get-Content (Join-Path $prog 'VERSION') -Raw).Trim() -ne $real) { throw 'el paquete manipulado cambió algo' }
           'paquete manipulado rechazado'
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Un plugin que hace que se cierre no tumba el programa
+        shell: pwsh
+        run: |
+          # Un "plugin" VST3 falso que se cierra de golpe al cargarlo
+          New-Item -ItemType Directory -Force pruebavst\Crash.vst3\Contents\x86_64-win | Out-Null
+          Set-Content crash.c '__declspec(dllexport) void* GetPluginFactory(void){ volatile int* p = 0; *p = 1; return 0; }'
+          cl /nologo /LD crash.c /Fe:pruebavst\Crash.vst3\Contents\x86_64-win\Crash.vst3
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\MIDIScoreRecordingSession\MIDIScoreRecordingSession.exe'
+          $dir = (Resolve-Path pruebavst).Path
+          $p = Start-Process -FilePath $exe -ArgumentList '--probar-busqueda', "`"$dir`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "el programa no terminó bien (código $($p.ExitCode))" }
+          $log = Join-Path $env:TEMP 'prueba-busqueda\plugins-registro.txt'
+          Get-Content $log
+          if (-not (Select-String -Path $log -Pattern 'FALLO' -Quiet)) { throw 'no registró el fallo del plugin' }
+          'el plugin se cerró en su proceso aparte; el programa siguió'
       - name: Desinstalar
         shell: pwsh
         run: |

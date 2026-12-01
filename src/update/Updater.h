@@ -65,6 +65,14 @@ public:
 
     static int compareVersions (const juce::String& a, const juce::String& b);
 
+    /** Registro de lo que hace el actualizador (actualizacion.log, junto a las preferencias). */
+    juce::File logFile() const { return dataDir.getChildFile ("actualizacion.log"); }
+    void log (const juce::String& message) const;
+    /** Cuándo se miró por última vez (0 si nunca). */
+    juce::Time lastCheck();
+    /** Si instalar sola falla, se reintenta (hasta 3 veces por versión). */
+    void autoTryFailed (const juce::var& info);
+
 private:
     juce::var& state();
     void saveState();

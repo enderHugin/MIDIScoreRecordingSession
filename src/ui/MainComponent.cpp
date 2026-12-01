@@ -266,7 +266,7 @@ MainComponent::MainComponent()
         stopPlayback();
         juce::StringArray args { "--tras-actualizar" };
         auto recovery = settings.getUserSettings()->getFile().getSiblingFile ("recuperado-al-actualizar" + projectExtension);
-        engine.storeInstrumentStates (project.song);
+        storeSongForSaving (project.song);
         juce::String error;
         if (io::saveProject (project.song, recovery, error))
             args.addArray ({ "--recuperar", recovery.getFullPathName(),
@@ -277,22 +277,215 @@ MainComponent::MainComponent()
         return args;
     };
     hooks.quit = [] { juce::JUCEApplication::quit(); };
+    instance = this;
+    engine.onPluginLoad = [this] (const juce::String& name, bool starting)
+    {
+        if (starting) loadingPlugins.add (name);
+        else          loadingPlugins.removeString (name, false); // quita una aparición
+        writeSessionMarker();
+    };
     updates = std::make_unique<UpdateController> (txt (JUCE_APPLICATION_NAME_STRING), std::move (hooks));
+}
+
+MainComponent* MainComponent::instance = nullptr;
+
+juce::File MainComponent::stateFile (const char* name) const
+{
+    return const_cast<juce::ApplicationProperties&> (settings).getUserSettings()->getFile().getSiblingFile (name);
+}
+
+void MainComponent::writeSessionMarker()
+{
+    auto* o = new juce::DynamicObject();
+    o->setProperty ("original", project.file.getFullPathName());
+    o->setProperty ("dirty", project.dirty);
+    o->setProperty ("loading", loadingPlugins);
+    o->setProperty ("time", juce::Time::getCurrentTime().toISO8601 (true));
+    stateFile ("sesion-abierta.json").replaceWithText (juce::JSON::toString (juce::var (o)));
+    sessionMarkerActive = true;
+}
+
+void MainComponent::keepSkippedPlugins (Song& song) const
+{
+    for (auto& t : song.tracks)
+    {
+        if (auto it = skippedInstruments.find (t.id); it != skippedInstruments.end() && t.pluginXml.isEmpty())
+        {
+            t.pluginXml = it->second.first;
+            t.pluginState = it->second.second;
+        }
+        if (auto it = skippedInserts.find (t.id); it != skippedInserts.end())
+            for (auto& fx : it->second)
+                t.inserts.push_back (fx);
+    }
+}
+
+void MainComponent::storeSongForSaving (Song& song)
+{
+    engine.storeInstrumentStates (song);
+    keepSkippedPlugins (song); // los plugins que no se cargaron esta vez no se pierden al guardar
+}
+
+void MainComponent::autosaveIfNeeded()
+{
+    const auto now = juce::Time::getMillisecondCounter();
+    if (now - lastAutosaveCheck < 30000)
+        return;
+    lastAutosaveCheck = now;
+    if (! sessionMarkerActive && ! recoveryPending)
+        writeSessionMarker();
+    // Solo si hay cambios sin guardar, y nunca mientras se decide si recuperar (no pisar el guardado bueno)
+    if (recoveryPending || ! project.dirty || changeCount == autosavedChangeCount || engine.isPlaying() || recording)
+        return;
+    // Guardado automático aparte (el archivo del usuario no se toca)
+    Song copy = project.song;
+    storeSongForSaving (copy);
+    juce::String error;
+    if (io::saveProject (copy, stateFile ("autoguardado.sesion"), error))
+    {
+        autosavedChangeCount = changeCount;
+        writeSessionMarker();
+    }
+}
+
+void MainComponent::emergencySave (std::function<void()> afterNotesSaved)
+{
+    // Se llama cuando el programa se está cerrando de golpe.
+    // 1) Lo imprescindible (las notas), que es seguro. 2) Lo que pida quien llama (volver a abrirse).
+    // 3) Intentar también el estado de los plugins, en otro archivo (si eso fallara, lo anterior ya está hecho).
+    auto* self = instance;
+    if (self != nullptr)
+    {
+        juce::String error;
+        io::saveProject (self->project.song, self->stateFile ("autoguardado-emergencia.sesion"), error);
+    }
+    if (afterNotesSaved)
+        afterNotesSaved();
+    if (self != nullptr)
+    {
+        Song copy = self->project.song;
+        self->storeSongForSaving (copy);
+        juce::String error;
+        auto tmp = self->stateFile ("autoguardado-emergencia-completo.tmp");
+        if (io::saveProject (copy, tmp, error))
+            tmp.moveFileTo (self->stateFile ("autoguardado-emergencia-completo.sesion"));
+    }
+}
+
+void MainComponent::checkRecoveryAtStartup (bool restartedAfterCrash)
+{
+    const auto markerFile = stateFile ("sesion-abierta.json");
+    recoveryPending = false;
+    if (! markerFile.existsAsFile())
+    {
+        writeSessionMarker();
+        return;
+    }
+    const auto marker = juce::JSON::parse (markerFile);
+    juce::StringArray crashedLoading;
+    if (auto* arr = marker.getProperty ("loading", {}).getArray())
+        for (auto& v : *arr)
+            crashedLoading.addIfNotAlreadyThere (v.toString());
+
+    // El guardado más reciente que se pueda abrir: el de emergencia completo, el de emergencia (solo notas)
+    // o el automático (con plugins)
+    juce::Array<juce::File> candidates { stateFile ("autoguardado-emergencia-completo.sesion"),
+                                         stateFile ("autoguardado-emergencia.sesion"), stateFile ("autoguardado.sesion") };
+    std::stable_sort (candidates.begin(), candidates.end(), [] (const juce::File& a, const juce::File& b)
+    {
+        return a.getLastModificationTime() > b.getLastModificationTime();
+    });
+    juce::File recover;
+    for (auto& f : candidates)
+    {
+        Song test;
+        juce::String error;
+        if (f.existsAsFile() && io::loadProject (f, test, error))
+        {
+            recover = f;
+            break;
+        }
+    }
+    const juce::File original (juce::File::isAbsolutePath (marker.getProperty ("original", {}).toString())
+                                   ? marker.getProperty ("original", {}).toString() : juce::String());
+
+    if (! recover.existsAsFile() && original == juce::File() && crashedLoading.isEmpty())
+    {
+        writeSessionMarker();
+        return;
+    }
+
+    juce::String text = restartedAfterCrash ? txt ("El programa se cerró de golpe y se ha vuelto a abrir solo.\n\n")
+                                            : txt ("La última vez el programa se cerró de golpe.\n\n");
+    if (crashedLoading.size() > 0)
+        text << txt ("Se cerró mientras cargaba el plugin: ") << crashedLoading.joinIntoString (", ") << ".\n\n";
+    if (recover.existsAsFile())
+        text << txt ("Hay un guardado automático de ") << recover.getLastModificationTime().formatted ("%H:%M") << txt (" con tu trabajo.");
+    else if (original != juce::File())
+        text << txt ("No hay guardado automático, pero se puede volver a abrir ") << original.getFileName() << ".";
+
+    recoveryPending = true;
+    auto* box = new juce::AlertWindow (txt ("Recuperar el trabajo"), text, juce::MessageBoxIconType::WarningIcon);
+    const bool hasWork = recover.existsAsFile() || original.existsAsFile();
+    if (crashedLoading.size() > 0)
+    {
+        if (hasWork) box->addButton (txt ("Recuperar y reintentar el plugin"), 1);
+        box->addButton (hasWork ? txt ("Recuperar sin cargar ese plugin") : txt ("No cargar ese plugin esta vez"), 2);
+    }
+    else if (hasWork)
+        box->addButton (txt ("Recuperar"), 1);
+    box->addButton (txt ("Empezar de cero"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+
+    juce::Component::SafePointer<MainComponent> self (this);
+    box->enterModalState (true, juce::ModalCallbackFunction::create ([self, recover, original, crashedLoading] (int result)
+    {
+        if (self == nullptr)
+            return;
+        self->recoveryPending = false;
+        if (result == 2)
+            self->skipPluginNames.addArray (crashedLoading);
+        if (result == 1 || result == 2)
+        {
+            if (recover.existsAsFile())
+                self->openRecovered (recover, original, true);
+            else if (original.existsAsFile())
+                self->openFile (original);
+            if (result == 2 && crashedLoading.size() > 0)
+                self->statusNotice = txt ("No se ha cargado: ") + crashedLoading.joinIntoString (", ")
+                                     + txt (" (la pista suena con el sintetizador interno; al guardar se conserva)"),
+                self->statusNoticeUntil = juce::Time::getMillisecondCounter() + 60000;
+        }
+        else
+        {
+            for (auto* name : { "autoguardado.sesion", "autoguardado-emergencia.sesion", "autoguardado-emergencia-completo.sesion" })
+                self->stateFile (name).deleteFile();
+        }
+        self->writeSessionMarker();
+        self->updateStatus();
+    }), true);
 }
 
 void MainComponent::openRecovered (const juce::File& recovered, const juce::File& original, bool wasDirty)
 {
+    recoveryPending = false;
     openFile (recovered);
     project.file = original.getFullPathName().isNotEmpty() ? original : juce::File();
     project.dirty = wasDirty;
-    recovered.deleteFile();
+    // El archivo recuperado no se borra aquí: si el programa volviera a cerrarse, seguiría ahí
     project.notifyChanged (false);
     updateTitle();
+    writeSessionMarker();
 }
 
 MainComponent::~MainComponent()
 {
     stopTimer();
+    // Cierre normal: ya no hace falta recuperar nada
+    stateFile ("sesion-abierta.json").deleteFile();
+    stateFile ("autoguardado" ".sesion").deleteFile();
+    stateFile ("autoguardado-emergencia.sesion").deleteFile();
+    stateFile ("autoguardado-emergencia-completo.sesion").deleteFile();
+    instance = nullptr;
     saveOptions();
     project.removeChangeListener (this);
     hScroll.removeListener (this);
@@ -547,6 +740,7 @@ void MainComponent::changeListenerCallback (juce::ChangeBroadcaster*)
 
 void MainComponent::projectChanged()
 {
+    ++changeCount;
     if (knownStructure != project.structureVersion)
     {
         knownStructure = project.structureVersion;
@@ -670,6 +864,7 @@ TransportBar::State MainComponent::transportState() const
 
 void MainComponent::timerCallback()
 {
+    autosaveIfNeeded();
     if (statusNotice.isNotEmpty() && juce::Time::getMillisecondCounter() >= statusNoticeUntil)
         updateStatus();
 
@@ -1044,6 +1239,7 @@ static juce::String pluginLabel (const juce::PluginDescription& d)
 
 void MainComponent::loadInstrument (uint32_t trackId, const juce::PluginDescription* desc)
 {
+    skippedInstruments.erase (trackId);
     auto* t = project.song.findTrack (trackId);
     if (t == nullptr)
         return;
@@ -1252,6 +1448,11 @@ void MainComponent::loadInstrumentsFromSong()
             auto fxXml = juce::parseXML (fx.pluginXml);
             if (fxXml == nullptr || ! fxDesc.loadFromXml (*fxXml))
                 continue;
+            if (skipPluginNames.contains (fxDesc.name))
+            {
+                skippedInserts[t.id].push_back (fx); // se conserva al guardar
+                continue;
+            }
             engine.loadInsert (t.id, fx.slot, fxDesc, fx.state, fx.bypass, [this, missing, name = fxDesc.name] (const juce::String& error)
             {
                 if (error.isNotEmpty())
@@ -1270,6 +1471,11 @@ void MainComponent::loadInstrumentsFromSong()
         auto xml = juce::parseXML (t.pluginXml);
         if (xml == nullptr || ! desc.loadFromXml (*xml))
             continue;
+        if (skipPluginNames.contains (desc.name))
+        {
+            skippedInstruments[t.id] = { t.pluginXml, t.pluginState }; // se conserva al guardar
+            continue;
+        }
 
         engine.loadPlugin (t.id, desc, t.pluginState, [this, missing, name = desc.name] (const juce::String& error)
         {
@@ -1617,7 +1823,7 @@ void MainComponent::save (std::function<void (bool)> done)
         return;
     }
 
-    engine.storeInstrumentStates (project.song);
+    storeSongForSaving (project.song);
     juce::String error;
     const bool ok = io::saveProject (project.song, project.file, error);
     if (ok)

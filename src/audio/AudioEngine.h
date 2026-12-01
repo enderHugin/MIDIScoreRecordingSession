@@ -36,6 +36,9 @@ public:
     juce::String instrumentName (uint32_t trackId) const;
     bool hasPlugin (uint32_t trackId) const;
     // --- Efectos de inserción (plugins de efecto después del instrumento, hasta 4 por pista) ---
+    /** Aviso al empezar (true) y al terminar (false) la carga de un plugin, para saber cuál fue si el programa se cierra. */
+    std::function<void (const juce::String& pluginName, bool starting)> onPluginLoad;
+
     void loadInsert (uint32_t trackId, int slot, const juce::PluginDescription& desc, const juce::MemoryBlock& state,
                      bool bypass, std::function<void (const juce::String& error)> done);
     void removeInsert (uint32_t trackId, int slot);

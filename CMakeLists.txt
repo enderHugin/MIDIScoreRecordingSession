@@ -4,6 +4,8 @@ cmake_minimum_required(VERSION 3.22)
 # La versión sale del archivo VERSION (la usan también el instalador y la página de descarga)
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" MIDISCORERECSESSION_VERSION)
 string(STRIP "${MIDISCORERECSESSION_VERSION}" MIDISCORERECSESSION_VERSION)
+# Si cambia VERSION, se vuelve a configurar (si no, el programa seguiría diciendo la versión vieja)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION")
 project(MIDIScoreRecordingSession VERSION ${MIDISCORERECSESSION_VERSION} LANGUAGES C CXX)
 
 # En Windows, la librería de Visual C++ va dentro del .exe: no hace falta instalar nada más

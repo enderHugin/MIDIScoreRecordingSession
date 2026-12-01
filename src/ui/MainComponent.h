@@ -37,6 +37,12 @@ public:
     /** Tras reiniciar por una actualización: vuelve a abrir el trabajo tal como estaba. */
     void openRecovered (const juce::File& recovered, const juce::File& original, bool wasDirty);
 
+    /** Al arrancar: si la vez anterior el programa se cerró de golpe, ofrece recuperar el trabajo
+        (guardado automático) y, si se cerró cargando un plugin, reintentarlo o abrir sin él. */
+    void checkRecoveryAtStartup (bool restartedAfterCrash);
+    /** Desde el aviso de cierre inesperado: guarda lo que se pueda, lo más rápido posible. */
+    static void emergencySave (std::function<void()> afterNotesSaved);
+
     void resized() override;
     void paint (juce::Graphics&) override;
     bool keyPressed (const juce::KeyPress&) override;
@@ -185,6 +191,22 @@ private:
     juce::String statusNotice;           // aviso temporal en la barra de estado (p. ej. actualizaciones)
     juce::uint32 statusNoticeUntil = 0;
     std::unique_ptr<UpdateController> updates;
+
+    // Recuperación del trabajo y plugins que hacen que se cierre
+    juce::File stateFile (const char* name) const;
+    void writeSessionMarker();
+    void autosaveIfNeeded();
+    void keepSkippedPlugins (Song& song) const;
+    void storeSongForSaving (Song& song);
+    juce::StringArray loadingPlugins;      // plugins cargándose ahora mismo
+    juce::StringArray skipPluginNames;     // no cargar en esta sesión (se cerró al cargarlos)
+    std::map<uint32_t, std::pair<juce::String, juce::MemoryBlock>> skippedInstruments;
+    std::map<uint32_t, std::vector<Track::InsertEffect>> skippedInserts;
+    int changeCount = 0, autosavedChangeCount = 0;
+    juce::uint32 lastAutosaveCheck = 0;
+    bool sessionMarkerActive = false;
+    bool recoveryPending = true; // hasta comprobar al arrancar si hay algo que recuperar
+    static MainComponent* instance;
     juce::TooltipWindow tooltips { this, 600 };
 
     juce::OwnedArray<MixerStrip> strips;

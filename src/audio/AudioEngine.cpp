@@ -257,9 +257,11 @@ void AudioEngine::useBasicSynth (uint32_t trackId)
 void AudioEngine::loadPlugin (uint32_t trackId, const juce::PluginDescription& desc, const juce::MemoryBlock& state,
                               std::function<void (const juce::String&)> done)
 {
+    if (onPluginLoad) onPluginLoad (desc.name, true); // marca: si el programa se cierra ahora, se sabrá cuál fue
     plugins.formats.createPluginInstanceAsync (desc, sampleRate, blockSize,
         [this, trackId, desc, state, done] (std::unique_ptr<juce::AudioPluginInstance> instance, const juce::String& error)
         {
+            struct EndMarker { AudioEngine& e; juce::String n; ~EndMarker() { if (e.onPluginLoad) e.onPluginLoad (n, false); } } endMarker { *this, desc.name };
             if (instance == nullptr)
             {
                 if (done) done (error.isNotEmpty() ? error : "No se pudo cargar " + desc.name);
@@ -285,9 +287,11 @@ void AudioEngine::loadInsert (uint32_t trackId, int slotIndex, const juce::Plugi
 {
     if (slotIndex < 0 || slotIndex >= Track::numInserts)
         return;
+    if (onPluginLoad) onPluginLoad (desc.name, true); // marca: si el programa se cierra ahora, se sabrá cuál fue
     plugins.formats.createPluginInstanceAsync (desc, sampleRate, blockSize,
         [this, trackId, slotIndex, desc, state, bypass, done] (std::unique_ptr<juce::AudioPluginInstance> instance, const juce::String& error)
         {
+            struct EndMarker { AudioEngine& e; juce::String n; ~EndMarker() { if (e.onPluginLoad) e.onPluginLoad (n, false); } } endMarker { *this, desc.name };
             if (instance == nullptr)
             {
                 if (done) done (error.isNotEmpty() ? error : "No se pudo cargar " + desc.name);

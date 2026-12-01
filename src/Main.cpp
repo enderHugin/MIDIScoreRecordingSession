@@ -1,6 +1,7 @@
 // Main.cpp
 #include <iostream>
 #include "ui/MainComponent.h"
+#include "audio/PluginManager.h"
 
 namespace ss
 {
@@ -62,6 +63,44 @@ public:
         for (auto& a : args)
             a = a.unquoted(); // los vacíos se conservan: "--original" "" es un valor
 
+        // Proceso ayudante para analizar un plugin (si el plugin hace que se cierre, solo se cierra este)
+        if (const int i = args.indexOf (PluginManager::helperFlag); i >= 0 && i + 3 < args.size())
+        {
+            setApplicationReturnValue (PluginManager::runScanHelper (args[i + 1], args[i + 2], juce::File (args[i + 3])));
+            quit();
+            return;
+        }
+
+        // Diagnóstico: --probar-busqueda <carpeta> busca plugins ahí (cada uno en un proceso aparte) y lo cuenta
+        if (const int i = args.indexOf ("--probar-busqueda"); i >= 0 && i + 1 < args.size())
+        {
+            juce::PropertiesFile::Options o;
+            o.applicationName = "prueba-busqueda";
+            o.filenameSuffix = ".settings";
+            o.folderName = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("prueba-busqueda").getFullPathName();
+            juce::PropertiesFile props (juce::File (o.folderName).getChildFile ("p.settings"), o);
+            PluginManager pm (props);
+            int failures = 0;
+            for (auto* format : pm.formats.getFormats())
+            {
+                if (! format->canScanForPlugins())
+                    continue;
+                juce::PluginDirectoryScanner scanner (pm.known, *format, juce::FileSearchPath (args[i + 1]), true,
+                                                      pm.deadMansPedalFile(), false);
+                juce::String name;
+                while (scanner.scanNextFile (true, name)) {}
+                failures += scanner.getFailedFiles().size();
+            }
+            for (auto& d : pm.known.getTypes())
+                std::cout << "encontrado: " << d.name << std::endl;
+            for (auto& f : pm.known.getBlacklistedFiles())
+                std::cout << "desactivado (fallo): " << f << std::endl;
+            std::cout << "registro: " << pm.logFile().getFullPathName() << std::endl;
+            setApplicationReturnValue (0);
+            quit();
+            return;
+        }
+
         // Sin ventanas, para las pruebas del instalador: --actualizar-ahora / --volver-atras
         if (args.contains ("--actualizar-ahora") || args.contains ("--volver-atras"))
         {
@@ -70,11 +109,14 @@ public:
             return;
         }
 
-        // Tras una actualización: el programa anterior está terminando de cerrarse
-        if (args.contains ("--tras-actualizar"))
+        // Tras una actualización o un cierre: el programa anterior está terminando de cerrarse
+        if (args.contains ("--tras-actualizar") || args.contains ("--tras-cierre"))
             juce::Thread::sleep (1500);
 
         window = std::make_unique<MainWindow>();
+
+        // Si el programa se cierra de golpe (p. ej. por un plugin): guardar lo que se pueda y volver a abrirse solo
+        juce::SystemStats::setApplicationCrashHandler (crashHandler);
 
         auto valueOf = [&args] (const char* flag)
         {
@@ -82,6 +124,16 @@ public:
             return i >= 0 && i + 1 < args.size() ? args[i + 1] : juce::String();
         };
         const juce::File recovered (juce::File::isAbsolutePath (valueOf ("--recuperar")) ? valueOf ("--recuperar") : juce::String());
+        if (! recovered.existsAsFile())
+        {
+            const bool afterCrash = args.contains ("--tras-cierre");
+            juce::Component::SafePointer<MainComponent> content (window->content);
+            juce::MessageManager::callAsync ([content, afterCrash]
+            {
+                if (content != nullptr)
+                    content->checkRecoveryAtStartup (afterCrash);
+            });
+        }
         if (recovered.existsAsFile())
         {
             const auto original = valueOf ("--original");
@@ -105,6 +157,24 @@ public:
                 }
         if (file != juce::File())
             window->content->openFile (file);
+    }
+
+    /** Cierre inesperado: guarda las notas y vuelve a abrir el programa (salvo si ya pasó hace muy poco). */
+    static void crashHandler (void*)
+    {
+        MainComponent::emergencySave ([] { relaunchAfterCrash(); });
+    }
+
+    static void relaunchAfterCrash()
+    {
+        auto stamp = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("midiscore-reinicio-tras-cierre.txt");
+        const auto now = juce::Time::currentTimeMillis();
+        const auto last = stamp.loadFileAsString().getLargeIntValue();
+        if (now - last > 3 * 60 * 1000) // evita un bucle si se cierra nada más abrir
+        {
+            stamp.replaceWithText (juce::String (now));
+            juce::File::getSpecialLocation (juce::File::currentExecutableFile).startAsProcess ("--tras-cierre");
+        }
     }
 
     /** 0 = actualizado (o vuelto atrás), 2 = no hay versión nueva, 1 = error. */

@@ -137,11 +137,44 @@ bool Updater::autoTryOk (const juce::var& info)
 {
     const juce::ScopedLock sl (lock);
     const auto key = label (info);
-    if (state().getProperty ("auto_try", {}).toString() == key)
-        return false;
-    obj (state())->setProperty ("auto_try", key);
+    auto* o = obj (state());
+    if (o->getProperty ("auto_try").toString() == key)
+        return false; // ya se instaló (o se intentó 3 veces) esta versión
+    o->setProperty ("auto_try", key);
     saveState();
     return true;
+}
+
+void Updater::autoTryFailed (const juce::var& info)
+{
+    const juce::ScopedLock sl (lock);
+    auto* o = obj (state());
+    const auto key = label (info);
+    const int failures = (o->getProperty ("auto_try_failed_version").toString() == key ? (int) o->getProperty ("auto_try_failures") : 0) + 1;
+    o->setProperty ("auto_try_failed_version", key);
+    o->setProperty ("auto_try_failures", failures);
+    if (failures < 3)
+        o->removeProperty ("auto_try"); // se volverá a intentar en la próxima comprobación
+    saveState();
+    log ("instalar sola fallo " + juce::String (failures) + " de 3 veces para la version " + key);
+}
+
+void Updater::log (const juce::String& message) const
+{
+    static juce::CriticalSection logLock;
+    const juce::ScopedLock sl (logLock);
+    auto f = logFile();
+    f.getParentDirectory().createDirectory();
+    if (f.getSize() > 256 * 1024)
+        f.replaceWithText ({});
+    f.appendText (juce::Time::getCurrentTime().formatted ("%Y-%m-%d %H:%M:%S  ") + message + "\n", false, false, "\n");
+}
+
+juce::Time Updater::lastCheck()
+{
+    const juce::ScopedLock sl (lock);
+    const double t = state().getProperty ("last_check", 0.0);
+    return juce::Time ((juce::int64) (t * 1000.0));
 }
 
 void Updater::markAutoNotice (const juce::var& info)
@@ -222,8 +255,12 @@ Updater::Check Updater::check()
         return r;
     }
     juce::MemoryBlock data;
-    if (! download (base + "/dl/update.json", kMaxJson, data, r.error))
+    // "?t=..." para que ni Windows ni la web den una copia vieja guardada (caché)
+    if (! download (base + "/dl/update.json?t=" + juce::String (juce::Time::currentTimeMillis()), kMaxJson, data, r.error))
+    {
+        log ("comprobar: " + r.error);
         return r;
+    }
 
     auto info = juce::JSON::parse (data.toString());
     const auto v = info.getProperty ("version", {}).toString();
@@ -242,6 +279,7 @@ Updater::Check Updater::check()
     }
 
     const int c = compareVersions (v, version);
+    log ("comprobar: publicada " + v + ", instalada " + version);
     r.ok = true;
     r.info = info;
     r.state = c > 0 ? "newer" : (c == 0 ? "same" : "older");
@@ -381,13 +419,18 @@ Updater::Outcome Updater::apply (const juce::var& info)
     }
 
     juce::MemoryBlock data;
-    if (! download (base + "/dl/" + zipName, kMaxFile, data, r.error))
+    log ("instalar " + label (info) + ": descargando " + zipName);
+    if (! download (base + "/dl/" + zipName + "?t=" + juce::String (juce::Time::currentTimeMillis()), kMaxFile, data, r.error))
+    {
+        log ("instalar: " + r.error);
         return r;
+    }
     const auto expectedSize = (juce::int64) meta.getProperty ("size", -1);
     const auto expectedSha = meta.getProperty ("sha256", {}).toString().toLowerCase();
     if ((juce::int64) data.getSize() != expectedSize || juce::SHA256 (data).toHexString() != expectedSha)
     {
         r.error = T ("El archivo descargado no coincide con el publicado (tamaño o huella sha256).");
+        log ("instalar: " + r.error);
         return r;
     }
 
@@ -457,6 +500,7 @@ Updater::Outcome Updater::apply (const juce::var& info)
     }
     prune (backup);
     stage.deleteRecursively();
+    log ("instalada la version " + newVersion + " (copia de la anterior en " + backup.getFileName() + ")");
     r.ok = true;
     return r;
 }
@@ -503,6 +547,7 @@ Updater::Outcome Updater::rollback()
         saveState();
     }
     prune (current);
+    log ("vuelto a la version anterior");
     r.ok = true;
     return r;
 }

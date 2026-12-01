@@ -21,8 +21,24 @@ public:
     void showScanner();
     juce::File deadMansPedalFile() const;
 
+    /** Registro de la búsqueda de plugins (qué se probó, qué falló y por qué). */
+    juce::File logFile() const;
+    void log (const juce::String& message) const;
+
+    /** Plugins que fallaron en la última búsqueda (se cerraron, se colgaron o no se cargaron). */
+    juce::StringArray failedInLastScan() const;
+    /** Vuelve a probar esos plugins (cada uno en un proceso aparte). Llama a done al terminar. */
+    void retryFailed (const juce::StringArray& files, std::function<void()> done);
+
+    /** Modo "ayudante" (proceso aparte): analiza un archivo de plugin y escribe sus descripciones.
+        Si el plugin hace que se cierre, solo se cierra este proceso. Devuelve el código de salida. */
+    static int runScanHelper (const juce::String& formatName, const juce::String& fileOrIdentifier, const juce::File& out);
+    static constexpr const char* helperFlag = "--escanear-plugin";
+
 private:
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
     juce::PropertiesFile& settings;
+    std::shared_ptr<juce::StringArray> failed = std::make_shared<juce::StringArray>();
+    juce::CriticalSection failedLock;
 };
 } // namespace ss
