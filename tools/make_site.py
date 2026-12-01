@@ -141,6 +141,16 @@ def main() -> None:
         "installers": {"windows": base + "/dl/" + INSTALLER_NAME},
         "repo": REPO,
     }
+    # datos para buscadores: nombre y sus variantes, para que Google lo encuentre se escriba como se escriba
+    ld = {
+        "@context": "https://schema.org", "@type": "SoftwareApplication",
+        "name": APP_NAME, "alternateName": ["ScoreRecordingSession", "Score Session", "ScoreSession"],
+        "description": DESCRIPTION, "url": base + "/", "image": base + "/captura.png",
+        "operatingSystem": "Windows 11", "applicationCategory": "MultimediaApplication",
+        "softwareVersion": version, "inLanguage": ["es", "en"], "isAccessibleForFree": True,
+        "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"},
+        "codeRepository": REPO, "downloadUrl": base + "/dl/" + INSTALLER_NAME,
+    }
     page = (ROOT / "installer" / "index.html").read_text(encoding="utf-8")
     notes_html = "".join("<li>" + html.escape(re.sub(r"\*\*(.+?)\*\*", r"\1", line[2:])) + "</li>"
                          for line in latest_notes(notes_md).splitlines() if line.startswith("- "))
@@ -148,9 +158,14 @@ def main() -> None:
                 .replace("__DESCRIPTION__", html.escape(DESCRIPTION))
                 .replace("__VERSION__", html.escape(version))
                 .replace("__NOTES__", notes_html)
-                .replace("__APP_JSON__", json.dumps(app, ensure_ascii=False)))
+                .replace("__APP_JSON__", json.dumps(app, ensure_ascii=False))
+                .replace("__LD_JSON__", json.dumps(ld, ensure_ascii=False).replace("</", "<\\/"))
+                .replace("__BASE__", base))
     (out / "index.html").write_text(page, encoding="utf-8")
     (out / ".nojekyll").write_text("", encoding="utf-8")
+    (out / "sitemap.xml").write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        "  <url><loc>" + base + "/</loc></url>\n</urlset>\n", encoding="utf-8")
 
     print("versión", version, "| zip", zip_path.stat().st_size, "bytes | sha256", zip_sha)
 
