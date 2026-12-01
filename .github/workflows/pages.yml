@@ -66,7 +66,7 @@ jobs:
           $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ScoreRecordingSession'
           $v = (Get-ItemProperty $key).DisplayVersion
           if ($v -ne (Get-Content VERSION -Raw).Trim()) { throw "versión registrada: $v" }
-          if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'ScoreRecordingSession.lnk'))) { throw 'falta el acceso del menú Inicio' }
+          if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'Score Recording Session.lnk'))) { throw 'falta el acceso del menú Inicio' }
           $cmd = (Get-Item 'HKCU:\Software\Classes\ScoreRecordingSession.sesion\shell\open\command').GetValue('')
           if ($cmd -notmatch 'ScoreRecordingSession\.exe" "%1"') { throw "orden mal: $cmd" }
           $ow = Get-Item 'HKCU:\Software\Classes\.mid\OpenWithProgids'
