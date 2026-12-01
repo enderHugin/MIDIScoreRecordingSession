@@ -1,5 +1,9 @@
 <!-- NOVEDADES.md -->
-# Novedades de ScoreSession
+# Novedades de Score Recording Session
+
+## 0.2.1 — 2026-12-01
+- El programa pasa a llamarse **Score Recording Session**, y la página de descarga a https://enderhugin.github.io/ScoreRecordingSession/
+- Los proyectos `.sesion` y los ajustes de ScoreSession se siguen abriendo y se copian solos; el instalador quita la versión con el nombre anterior.
 
 ## 0.2.0 — 2026-12-01
 - **Interfaz de Midisoft Recording Session / Studio**: paleta flotante (flecha, nota, goma, tijeras, pegamento; redonda a semifusa; sostenido, bemol, becuadro, puntillo y tresillo), ventana de parámetros de entrada por pasos, menús con los atajos originales y sus diálogos.

@@ -5,7 +5,7 @@
 
 namespace ss::io
 {
-static const char* kRootTag = "ScoreSession";
+static const char* kRootTag = "ScoreRecordingSession";
 
 juce::MidiMessage toMidiMessage (const MidiEvent& e, int channel)
 {
@@ -96,7 +96,8 @@ bool saveProject (const Song& song, const juce::File& file, juce::String& error)
 bool loadProject (const juce::File& file, Song& song, juce::String& error)
 {
     auto root = juce::parseXML (file);
-    if (root == nullptr || ! root->hasTagName (kRootTag))
+    // "ScoreSession" era el nombre anterior del programa: sus proyectos se siguen abriendo.
+    if (root == nullptr || ! (root->hasTagName (kRootTag) || root->hasTagName ("ScoreSession")))
     {
         error = txt ("El archivo no es un proyecto válido.");
         return false;

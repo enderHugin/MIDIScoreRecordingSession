@@ -6,7 +6,7 @@ namespace ss
 class MainWindow : public juce::DocumentWindow
 {
 public:
-    MainWindow() : juce::DocumentWindow ("ScoreSession", juce::Colour (0xffd9d5cc), juce::DocumentWindow::allButtons)
+    MainWindow() : juce::DocumentWindow ("Score Recording Session", juce::Colour (0xffd9d5cc), juce::DocumentWindow::allButtons)
     {
         setUsingNativeTitleBar (true);
         content = new MainComponent();

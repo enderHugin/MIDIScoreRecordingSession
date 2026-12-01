@@ -1,26 +1,26 @@
 :: install-windows.cmd
 @echo off
-rem Instalador de ScoreSession para Windows (no necesita administrador).
+rem Instalador de Score Recording Session para Windows (no necesita administrador).
 rem Este archivo es un .cmd con un script de PowerShell dentro: lo extrae y lo ejecuta.
-rem Es una plantilla: tools/make_site.py rellena la configuracion y lo publica como scoresession-instalar.cmd.
-title ScoreSession - instalador
+rem Es una plantilla: tools/make_site.py rellena la configuracion y lo publica como score-recording-session-instalar.cmd.
+title Score Recording Session - instalador
 set "SS_SELF=%~f0"
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$t=[IO.File]::ReadAllText($env:SS_SELF); $i=$t.IndexOf('#'+'#PS##'); $p=Join-Path $env:TEMP 'scoresession-setup.ps1'; [IO.File]::WriteAllText($p,$t.Substring($i),(New-Object Text.UTF8Encoding $true)); & powershell -NoProfile -ExecutionPolicy Bypass -File $p %*; exit $LASTEXITCODE"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$t=[IO.File]::ReadAllText($env:SS_SELF); $i=$t.IndexOf('#'+'#PS##'); $p=Join-Path $env:TEMP 'score-recording-session-setup.ps1'; [IO.File]::WriteAllText($p,$t.Substring($i),(New-Object Text.UTF8Encoding $true)); & powershell -NoProfile -ExecutionPolicy Bypass -File $p %*; exit $LASTEXITCODE"
 set "SS_RC=%ERRORLEVEL%"
-if not "%SS_RC%"=="0" if not defined SCORESESSION_NO_PAUSE pause
+if not "%SS_RC%"=="0" if not defined SRS_NO_PAUSE pause
 exit /b %SS_RC%
 ##PS##
 # ---------------------------------------------------------------------------------------------
-# Instalador de ScoreSession para Windows.
+# Instalador de Score Recording Session para Windows.
 # Todo va a carpetas del usuario (sin administrador): descarga el programa ya compilado, comprueba
 # que llega entero (huella sha256) y lo deja instalado con sus accesos directos, su icono, su
 # entrada en "Aplicaciones instaladas" y los tipos de archivo (.sesion y "Abrir con" para .mid).
 # Volver a ejecutarlo actualiza. Para quitarlo: desde "Aplicaciones instaladas" de Windows, o
 # ejecutando este archivo con "desinstalar".
 # Variables opcionales (se ponen con "set" en una ventana de comandos y se ejecuta el instalador desde ahi):
-#   SCORESESSION_INSTALL_DIR=D:\carpeta   instalar en otra carpeta/unidad
-#   SCORESESSION_NO_LAUNCH=1              no abrir el programa al terminar ni mostrar ventanas
-#   SCORESESSION_BASE_URL=https://...     descargar de otra direccion (pruebas)
+#   SRS_INSTALL_DIR=D:\carpeta   instalar en otra carpeta/unidad
+#   SRS_NO_LAUNCH=1              no abrir el programa al terminar ni mostrar ventanas
+#   SRS_BASE_URL=https://...     descargar de otra direccion (pruebas)
 # ---------------------------------------------------------------------------------------------
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -28,7 +28,7 @@ try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::
 
 # @@CONFIG@@
 
-function EnvOpt([string]$suffix) { return [Environment]::GetEnvironmentVariable('SCORESESSION_' + $suffix) }
+function EnvOpt([string]$suffix) { return [Environment]::GetEnvironmentVariable('SRS_' + $suffix) }
 if (EnvOpt 'BASE_URL') { $Base = (EnvOpt 'BASE_URL').TrimEnd('/') }
 $Dl = $Base + '/dl'
 if (EnvOpt 'INSTALL_DIR') {
@@ -96,12 +96,12 @@ function Get-File([string]$url, [string]$dest, [int]$timeoutSec = 300) {
 }
 
 function Stop-Running {
-    # Cierra ScoreSession si esta abierto desde la carpeta de instalacion (para poder reemplazarlo).
+    # Cierra Score Recording Session si esta abierto desde la carpeta de instalacion (para poder reemplazarlo).
     try {
         Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($Exe)) -ErrorAction SilentlyContinue |
             Where-Object { $_.Path -and $_.Path -like ($Prog + '*') } |
             ForEach-Object {
-                Say 'cerrando ScoreSession, que estaba abierto...'
+                Say 'cerrando Score Recording Session, que estaba abierto...'
                 $_.CloseMainWindow() | Out-Null
                 if (-not $_.WaitForExit(5000)) { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }
             }
@@ -141,7 +141,7 @@ try {
     try {
         $drive = (Get-Item $Root).PSDrive.Name
         $free = [math]::Floor((Get-PSDrive -Name $drive).Free / 1MB)
-        if ($free -lt 200) { Say ('aviso: solo unos ' + $free + ' MB libres en la unidad ' + $drive + ':. Para instalar en otra unidad: cierra esto, ejecuta "set SCORESESSION_INSTALL_DIR=D:\' + $Folder + '" en una ventana de comandos y luego el instalador desde ahi.') }
+        if ($free -lt 200) { Say ('aviso: solo unos ' + $free + ' MB libres en la unidad ' + $drive + ':. Para instalar en otra unidad: cierra esto, ejecuta "set SRS_INSTALL_DIR=D:\' + $Folder + '" en una ventana de comandos y luego el instalador desde ahi.') }
     } catch { }
 
     # --- 1) descargar el programa y comprobar que llega entero ------------------------------------------------------
@@ -176,6 +176,13 @@ try {
     }
     try { Get-ChildItem -LiteralPath $Prog -Recurse -File | Unblock-File -ErrorAction SilentlyContinue } catch { }
     Say ('version ' + $Version + ' instalada')
+
+    # El programa se llamaba antes ScoreSession: si esa version esta instalada, se quita (se conservan los ajustes).
+    $oldUn = Join-Path $env:LOCALAPPDATA 'ScoreSession\uninstall.ps1'
+    if (Test-Path -LiteralPath $oldUn) {
+        Say 'quitando la version anterior (ScoreSession); tus ajustes se conservan'
+        try { & powershell -NoProfile -ExecutionPolicy Bypass -File $oldUn -Si | Out-Null } catch { Say ('aviso: no se pudo quitar ScoreSession: ' + $_.Exception.Message) }
+    }
 
     # --- 3) accesos directos y tipos de archivo ----------------------------------------------------------------------
     Step 3 'Accesos directos y tipos de archivo'
@@ -223,7 +230,7 @@ try {
     }
     try {
         $sig = '[DllImport("shell32.dll")] public static extern void SHChangeNotify(int e, int f, IntPtr a, IntPtr b);'
-        (Add-Type -MemberDefinition $sig -Name ShN -Namespace ScoreSessionSetup -PassThru)::SHChangeNotify(0x08000000, 0, [IntPtr]::Zero, [IntPtr]::Zero)
+        (Add-Type -MemberDefinition $sig -Name ShN -Namespace ScoreRecordingSessionSetup -PassThru)::SHChangeNotify(0x08000000, 0, [IntPtr]::Zero, [IntPtr]::Zero)
     } catch { }
     Say ('tipos de archivo: ' + ((@($Assoc | ForEach-Object { $_.exts }) | ForEach-Object { $_ }) -join ', '))
 

@@ -1,15 +1,15 @@
 # make_site.py
-"""Monta la página de descarga de ScoreSession para GitHub Pages.
+"""Monta la página de descarga de ScoreRecordingSession para GitHub Pages.
 
 Uso:
-    python tools/make_site.py --exe ruta/ScoreSession.exe --base https://enderhugin.github.io/ScoreSession --out _site
+    python tools/make_site.py --exe ruta/ScoreRecordingSession.exe --base https://enderhugin.github.io/ScoreRecordingSession --out _site
 
 Genera (igual que py-installer en los otros proyectos):
     _site/index.html                      página de descarga (detecta el sistema)
     _site/favicon.png                     icono
     _site/NOVEDADES.md                    novedades
-    _site/dl/scoresession-instalar.cmd    instalador de Windows (sin administrador)
-    _site/dl/ScoreSession-windows-x64.zip el programa (lo descarga el instalador)
+    _site/dl/score-recording-session-instalar.cmd    instalador de Windows (sin administrador)
+    _site/dl/ScoreRecordingSession-windows-x64.zip el programa (lo descarga el instalador)
     _site/dl/update.json                  versión, huellas sha256 y novedades
     _site/dl/VERSION
 """
@@ -23,18 +23,18 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-APP_ID = "ScoreSession"
-APP_NAME = "ScoreSession"
+APP_ID = "ScoreRecordingSession"
+APP_NAME = "Score Recording Session"
 DESCRIPTION = "Secuenciador MIDI con partitura, al estilo de Midisoft Recording Session, con plugins VST3"
 PUBLISHER = "enderHugin"
-REPO = "https://github.com/enderHugin/ScoreSession"
-ZIP_NAME = "ScoreSession-windows-x64.zip"
-INSTALLER_NAME = "scoresession-instalar.cmd"
+REPO = "https://github.com/enderHugin/ScoreRecordingSession"
+ZIP_NAME = "ScoreRecordingSession-windows-x64.zip"
+INSTALLER_NAME = "score-recording-session-instalar.cmd"
 
 # Tipos de archivo: los .sesion son nuestros (doble clic); los MIDI aparecen en "Abrir con".
 ASSOCIATIONS = [
-    {"progid": "ScoreSession.sesion", "exts": [".sesion"], "desc": "Proyecto de ScoreSession", "own": True},
-    {"progid": "ScoreSession.mid", "exts": [".mid", ".midi", ".kar", ".rmi"], "desc": "Archivo MIDI", "own": False},
+    {"progid": "ScoreRecordingSession.sesion", "exts": [".sesion"], "desc": "Proyecto de Score Recording Session", "own": True},
+    {"progid": "ScoreRecordingSession.mid", "exts": [".mid", ".midi", ".kar", ".rmi"], "desc": "Archivo MIDI", "own": False},
 ]
 
 
@@ -67,7 +67,7 @@ def sha256(path: Path) -> str:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--exe", required=True, help="ScoreSession.exe compilado para Windows")
+    ap.add_argument("--exe", required=True, help="ScoreRecordingSession.exe compilado para Windows")
     ap.add_argument("--base", required=True, help="dirección pública de la página (sin / al final)")
     ap.add_argument("--out", default="_site")
     args = ap.parse_args()
@@ -83,7 +83,7 @@ def main() -> None:
     # 1) el programa empaquetado
     zip_path = dl / ZIP_NAME
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
-        z.write(args.exe, "ScoreSession.exe")
+        z.write(args.exe, "ScoreRecordingSession.exe")
         z.write(ROOT / "README.md", "README.md")
         z.write(ROOT / "LICENSE", "LICENSE.txt")
         z.write(ROOT / "NOVEDADES.md", "NOVEDADES.md")
@@ -96,7 +96,7 @@ def main() -> None:
         "$AppId = " + ps_string(APP_ID),
         "$AppName = " + ps_string(APP_NAME),
         "$Folder = " + ps_string(APP_ID),
-        "$Exe = 'ScoreSession.exe'",
+        "$Exe = 'ScoreRecordingSession.exe'",
         "$Version = " + ps_string(version),
         "$Base = " + ps_string(base),
         "$ZipName = " + ps_string(ZIP_NAME),
