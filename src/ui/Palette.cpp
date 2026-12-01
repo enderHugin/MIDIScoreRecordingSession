@@ -29,7 +29,7 @@ public:
         {
             style::toolButton (g, r, on ? activeColour : buttonColour, over, pressed, true);
             g.setColour (juce::Colours::black);
-            drawer (g, r.translated (pressed ? 1.0f : 0.0f, pressed ? 1.0f : 0.0f));
+            drawer (g, style::toolIconArea (r, pressed));
             return;
         }
         g.setColour (on ? activeColour : buttonColour);

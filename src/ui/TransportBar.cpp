@@ -88,7 +88,8 @@ public:
             ; // con relieve, el fondo degradado de la barra se ve a través
         else
             style::toolButton (g, r, latched ? juce::Colour (0xffe8e4dc) : style::face, over, pressed, false);
-        auto iconArea = r.removeFromTop (r.getHeight() - 13).translated (pressed ? 1.0f : 0.0f, pressed ? 1.0f : 0.0f);
+        const float shift = pressed ? 1.0f : 0.0f;
+        auto iconArea = r.removeFromTop (r.getHeight() - 13).translated (style::relief() ? 0.0f : shift, shift);
         drawIcon (g, icon, iconArea);
         g.setColour (juce::Colours::black);
         g.setFont (juce::FontOptions (11.0f));

@@ -109,21 +109,8 @@ void MainComponent::ClassicLook::drawButtonBackground (juce::Graphics& g, juce::
         LookAndFeel_V4::drawButtonBackground (g, b, background, highlighted, down);
         return;
     }
-    auto r = b.getLocalBounds().toFloat().reduced (0.5f, 1.0f);
-    const float c = 4.0f;
     const auto base = b.getToggleState() ? background.darker (0.12f) : background;
-    g.setColour (juce::Colours::black.withAlpha (0.10f));
-    g.fillRoundedRectangle (r.translated (0.0f, 1.0f), c);
-    if (down)
-        g.setGradientFill (juce::ColourGradient (base.darker (0.15f), 0.0f, r.getY(), base.brighter (0.1f), 0.0f, r.getBottom(), false));
-    else
-        g.setGradientFill (juce::ColourGradient (base.brighter (highlighted ? 0.42f : 0.32f), 0.0f, r.getY(),
-                                                 base.darker (0.08f), 0.0f, r.getBottom(), false));
-    g.fillRoundedRectangle (r, c);
-    g.setColour (juce::Colours::white.withAlpha (down ? 0.2f : 0.75f));
-    g.drawRoundedRectangle (r.reduced (1.0f), c - 1.0f, 1.0f);
-    g.setColour (b.hasKeyboardFocus (false) ? juce::Colour (0xff000080) : juce::Colour (0xff7e7a72));
-    g.drawRoundedRectangle (r, c, 1.0f);
+    style::rubberBody (g, b.getLocalBounds().toFloat(), base, 5.0f, down, highlighted);
 }
 
 void MainComponent::ClassicLook::drawLinearSlider (juce::Graphics& g, int x, int y, int width, int height, float sliderPos,
@@ -137,28 +124,21 @@ void MainComponent::ClassicLook::drawLinearSlider (juce::Graphics& g, int x, int
     }
     const bool vertical = slider.isVertical();
     const juce::Rectangle<float> area ((float) x, (float) y, (float) width, (float) height);
-    // Carril hundido
-    auto track = vertical ? area.withSizeKeepingCentre (5.0f, area.getHeight() + 4.0f)
-                          : area.withSizeKeepingCentre (area.getWidth() + 4.0f, 5.0f);
-    g.setColour (juce::Colour (0xff3a3833));
-    g.fillRoundedRectangle (track, 2.5f);
-    g.setColour (juce::Colours::white.withAlpha (0.7f));
-    g.drawRoundedRectangle (track.expanded (0.5f), 3.0f, 0.8f);
-    // Mando metálico con estrías
-    const float tw = vertical ? juce::jmin (22.0f, (float) width) : 11.0f;
-    const float th = vertical ? 11.0f : juce::jmin (20.0f, (float) height);
+    // Carril hundido (sombra interior, sin líneas)
+    auto track = vertical ? area.withSizeKeepingCentre (6.0f, area.getHeight() + 4.0f)
+                          : area.withSizeKeepingCentre (area.getWidth() + 4.0f, 6.0f);
+    g.setGradientFill (vertical ? juce::ColourGradient (juce::Colour (0xff2a2824), track.getX(), 0.0f, juce::Colour (0xff6a665e), track.getRight(), 0.0f, false)
+                                : juce::ColourGradient (juce::Colour (0xff2a2824), 0.0f, track.getY(), juce::Colour (0xff6a665e), 0.0f, track.getBottom(), false));
+    g.fillRoundedRectangle (track, 3.0f);
+    // Mando de goma
+    const float tw = vertical ? juce::jmin (24.0f, (float) width + 2.0f) : 14.0f;
+    const float th = vertical ? 14.0f : juce::jmin (22.0f, (float) height + 2.0f);
     const auto thumb = vertical ? juce::Rectangle<float> (area.getCentreX() - tw / 2, sliderPos - th / 2, tw, th)
                                 : juce::Rectangle<float> (sliderPos - tw / 2, area.getCentreY() - th / 2, tw, th);
-    g.setColour (juce::Colours::black.withAlpha (0.25f));
-    g.fillRoundedRectangle (thumb.translated (0.8f, 1.5f), 2.5f);
-    g.setGradientFill (juce::ColourGradient (juce::Colour (0xfffafafa), thumb.getX(), thumb.getY(),
-                                             juce::Colour (0xff8f8c86), thumb.getX(), thumb.getBottom(), false));
-    g.fillRoundedRectangle (thumb, 2.5f);
-    g.setColour (juce::Colour (0xff4a4740));
-    g.drawRoundedRectangle (thumb, 2.5f, 0.9f);
+    const auto body = style::rubberBody (g, thumb, juce::Colour (0xffd8d6d0), 3.0f, false, slider.isMouseOverOrDragging());
     g.setColour (juce::Colour (0xff1c3f8c));
-    if (vertical) g.fillRect (thumb.withSizeKeepingCentre (tw - 6.0f, 2.0f));
-    else          g.fillRect (thumb.withSizeKeepingCentre (2.0f, th - 6.0f));
+    if (vertical) g.fillRoundedRectangle (body.withSizeKeepingCentre (body.getWidth() - 7.0f, 2.0f), 1.0f);
+    else          g.fillRoundedRectangle (body.withSizeKeepingCentre (2.0f, body.getHeight() - 7.0f), 1.0f);
 }
 
 //==============================================================================

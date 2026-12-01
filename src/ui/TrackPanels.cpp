@@ -39,7 +39,9 @@ Knob::Knob (const juce::String& l) : label (l)
 void Knob::paint (juce::Graphics& g)
 {
     auto r = getLocalBounds().toFloat();
-    auto knob = r.removeFromLeft (juce::jmin (r.getHeight(), 18.0f)).reduced (1.0f);
+    // Siempre redondo (cuadrado de lado fijo), un poco más grande con relieve
+    const float d = juce::jmin (r.getHeight(), r.getWidth(), style::relief() ? 21.0f : 18.0f) - 2.0f;
+    auto knob = r.removeFromLeft (d + 2.0f).withSizeKeepingCentre (d, d);
     const auto range = getRange();
     const double proportion = (getValue() - range.getStart()) / juce::jmax (1.0e-9, range.getLength());
     const auto params = getRotaryParameters();
@@ -64,11 +66,12 @@ public:
     void paintButton (juce::Graphics& g, bool, bool down) override
     {
         auto r = getLocalBounds().toFloat();
-        auto box = r.removeFromLeft (12).withSizeKeepingCentre (10, 10);
+        auto box = style::relief() ? r.removeFromLeft (15).withSizeKeepingCentre (14, 14)
+                                   : r.removeFromLeft (12).withSizeKeepingCentre (10, 10);
         style::colourButton (g, box, colour, getToggleState(), down);
         g.setColour (juce::Colours::black);
         g.setFont (juce::FontOptions (10.0f));
-        g.drawText (getName(), r.withTrimmedLeft (2), juce::Justification::centredLeft);
+        g.drawFittedText (getName(), r.withTrimmedLeft (2).toNearestInt(), juce::Justification::centredLeft, 1, 0.8f);
     }
 
 private:
@@ -206,12 +209,12 @@ void MixerStrip::resized()
     fxArea = r.removeFromBottom (16);
     r.removeFromBottom (3);
 
-    auto top = r.removeFromTop (60);
+    auto top = r.removeFromTop (66);
     meterArea = top.removeFromLeft (10).withTrimmedTop (2);
     top.removeFromLeft (4);
-    chorus.setBounds (top.removeFromTop (20));
-    reverb.setBounds (top.removeFromTop (20));
-    pan.setBounds (top.removeFromTop (20));
+    chorus.setBounds (top.removeFromTop (22));
+    reverb.setBounds (top.removeFromTop (22));
+    pan.setBounds (top.removeFromTop (22));
 
     auto bottom = r;
     volume.setBounds (bottom.removeFromLeft (24));

@@ -25,6 +25,10 @@ void toolButton (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour fill,
 void knob (juce::Graphics& g, juce::Rectangle<float> r, float angle);
 /** Pantalla LCD del contador. */
 void lcd (juce::Graphics& g, juce::Rectangle<float> r);
+/** Pieza de goma sin bordes dibujados (sombra blanda, volumen y brillo). Devuelve el cuerpo, para centrar encima. */
+juce::Rectangle<float> rubberBody (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour fill, float radius, bool pressed, bool hover);
+/** Rectángulo donde centrar el icono de un botón de herramienta con relieve. */
+juce::Rectangle<float> toolIconArea (juce::Rectangle<float> r, bool pressed);
 /** Sombra bajo un rectángulo (solo con relieve). */
 void dropShadow (juce::Graphics& g, juce::Rectangle<float> r, float radius = 4.0f);
 } // namespace ss::style

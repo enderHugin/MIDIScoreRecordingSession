@@ -1,6 +1,14 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.5.1 — 2026-12-01
+- **Relieve de goma**:
+  - Los botones ya no tienen líneas de borde; ahora llevan sombra difuminada, volumen y un brillo suave arriba.
+  - Al pulsarlos se hunden.
+  - Lo mismo vale para Mute/Solo/Rec (más grandes), los botones de los diálogos y los mandos de los deslizadores.
+- Los mandos giratorios son redondos de verdad (antes se veían ovalados) y un poco más grandes.
+- Los iconos de la paleta quedan centrados en el botón.
+
 ## 0.5.0 — 2026-12-01
 - **Aspecto con relieve (3D)**, activado de serie:
   - LEDs con brillo y reflejo, y mandos metálicos con sombra.
