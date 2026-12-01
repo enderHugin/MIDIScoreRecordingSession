@@ -1,6 +1,13 @@
 # CMakeLists.txt
 cmake_minimum_required(VERSION 3.22)
-project(ScoreSession VERSION 0.2.0 LANGUAGES C CXX)
+
+# La versión sale del archivo VERSION (la usan también el instalador y la página de descarga)
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" SCORESESSION_VERSION)
+string(STRIP "${SCORESESSION_VERSION}" SCORESESSION_VERSION)
+project(ScoreSession VERSION ${SCORESESSION_VERSION} LANGUAGES C CXX)
+
+# En Windows, la librería de Visual C++ va dentro del .exe: no hace falta instalar nada más
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -22,7 +29,8 @@ juce_add_binary_data(ScoreSessionData SOURCES resources/fonts/Bravura.otf)
 
 juce_add_gui_app(ScoreSession
     PRODUCT_NAME "ScoreSession"
-    COMPANY_NAME "ScoreSession"
+    COMPANY_NAME "enderHugin"
+    ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/resources/icon.png"
     VERSION ${PROJECT_VERSION})
 
 file(GLOB_RECURSE APP_SOURCES CONFIGURE_DEPENDS src/*.cpp src/*.h)

@@ -1,0 +1,159 @@
+# make_site.py
+"""Monta la página de descarga de ScoreSession para GitHub Pages.
+
+Uso:
+    python tools/make_site.py --exe ruta/ScoreSession.exe --base https://enderhugin.github.io/ScoreSession --out _site
+
+Genera (igual que py-installer en los otros proyectos):
+    _site/index.html                      página de descarga (detecta el sistema)
+    _site/favicon.png                     icono
+    _site/NOVEDADES.md                    novedades
+    _site/dl/scoresession-instalar.cmd    instalador de Windows (sin administrador)
+    _site/dl/ScoreSession-windows-x64.zip el programa (lo descarga el instalador)
+    _site/dl/update.json                  versión, huellas sha256 y novedades
+    _site/dl/VERSION
+"""
+import argparse
+import hashlib
+import html
+import json
+import re
+import shutil
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+APP_ID = "ScoreSession"
+APP_NAME = "ScoreSession"
+DESCRIPTION = "Secuenciador MIDI con partitura, al estilo de Midisoft Recording Session, con plugins VST3"
+PUBLISHER = "enderHugin"
+REPO = "https://github.com/enderHugin/ScoreSession"
+ZIP_NAME = "ScoreSession-windows-x64.zip"
+INSTALLER_NAME = "scoresession-instalar.cmd"
+
+# Tipos de archivo: los .sesion son nuestros (doble clic); los MIDI aparecen en "Abrir con".
+ASSOCIATIONS = [
+    {"progid": "ScoreSession.sesion", "exts": [".sesion"], "desc": "Proyecto de ScoreSession", "own": True},
+    {"progid": "ScoreSession.mid", "exts": [".mid", ".midi", ".kar", ".rmi"], "desc": "Archivo MIDI", "own": False},
+]
+
+
+def ps_string(value: str) -> str:
+    return "'" + value.replace("'", "''") + "'"
+
+
+def ps_assoc(entries) -> str:
+    items = []
+    for a in entries:
+        exts = ", ".join(ps_string(e) for e in a["exts"])
+        items.append("@{ progid = %s; exts = @(%s); desc = %s; own = $%s }"
+                     % (ps_string(a["progid"]), exts, ps_string(a["desc"]), "true" if a["own"] else "false"))
+    return "@(" + ", ".join(items) + ")"
+
+
+def latest_notes(text: str) -> str:
+    """Primera sección de NOVEDADES.md (la de la versión actual)."""
+    parts = re.split(r"^## ", text, flags=re.M)
+    return ("## " + parts[1]).strip() if len(parts) > 1 else ""
+
+
+def sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--exe", required=True, help="ScoreSession.exe compilado para Windows")
+    ap.add_argument("--base", required=True, help="dirección pública de la página (sin / al final)")
+    ap.add_argument("--out", default="_site")
+    args = ap.parse_args()
+
+    version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+    base = args.base.rstrip("/")
+    out = Path(args.out)
+    dl = out / "dl"
+    if out.exists():
+        shutil.rmtree(out)
+    dl.mkdir(parents=True)
+
+    # 1) el programa empaquetado
+    zip_path = dl / ZIP_NAME
+    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
+        z.write(args.exe, "ScoreSession.exe")
+        z.write(ROOT / "README.md", "README.md")
+        z.write(ROOT / "LICENSE", "LICENSE.txt")
+        z.write(ROOT / "NOVEDADES.md", "NOVEDADES.md")
+        z.write(ROOT / "VERSION", "VERSION")
+        z.write(ROOT / "resources" / "fonts" / "OFL.txt", "LICENCIA-FUENTE-BRAVURA.txt")
+    zip_sha = sha256(zip_path)
+
+    # 2) el instalador con su configuración
+    config = "\n".join([
+        "$AppId = " + ps_string(APP_ID),
+        "$AppName = " + ps_string(APP_NAME),
+        "$Folder = " + ps_string(APP_ID),
+        "$Exe = 'ScoreSession.exe'",
+        "$Version = " + ps_string(version),
+        "$Base = " + ps_string(base),
+        "$ZipName = " + ps_string(ZIP_NAME),
+        "$ZipSha256 = " + ps_string(zip_sha),
+        "$Publisher = " + ps_string(PUBLISHER),
+        "$Description = " + ps_string(DESCRIPTION),
+        "$Desktop = $true",
+        "$Assoc = " + ps_assoc(ASSOCIATIONS),
+    ])
+    template = (ROOT / "installer" / "install-windows.cmd").read_text(encoding="utf-8")
+    if "# @@CONFIG@@" not in template:
+        raise SystemExit("falta '# @@CONFIG@@' en la plantilla del instalador")
+    installer = template.replace("# @@CONFIG@@", config)
+    installer = installer.replace(":: install-windows.cmd", ":: " + INSTALLER_NAME, 1)
+    # cmd.exe necesita saltos de línea de Windows
+    installer = installer.replace("\r\n", "\n").replace("\n", "\r\n")
+    (dl / INSTALLER_NAME).write_bytes(installer.encode("utf-8"))
+
+    # 3) update.json y VERSION (para comprobar actualizaciones)
+    notes_md = (ROOT / "NOVEDADES.md").read_text(encoding="utf-8")
+    (dl / "VERSION").write_text(version + "\n", encoding="utf-8")
+    update = {
+        "id": APP_ID,
+        "name": APP_NAME,
+        "version": version,
+        "files": {
+            ZIP_NAME: {"sha256": zip_sha, "size": zip_path.stat().st_size},
+            INSTALLER_NAME: {"sha256": sha256(dl / INSTALLER_NAME), "size": (dl / INSTALLER_NAME).stat().st_size},
+        },
+        "notes": latest_notes(notes_md),
+        "installer": base + "/dl/" + INSTALLER_NAME,
+    }
+    (dl / "update.json").write_text(json.dumps(update, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    # 4) la página
+    shutil.copy(ROOT / "resources" / "icon.png", out / "favicon.png")
+    shutil.copy(ROOT / "docs" / "captura.png", out / "captura.png")
+    shutil.copy(ROOT / "NOVEDADES.md", out / "NOVEDADES.md")
+    app = {
+        "name": APP_NAME,
+        "os": ["windows"],
+        "installers": {"windows": base + "/dl/" + INSTALLER_NAME},
+        "repo": REPO,
+    }
+    page = (ROOT / "installer" / "index.html").read_text(encoding="utf-8")
+    notes_html = "".join("<li>" + html.escape(re.sub(r"\*\*(.+?)\*\*", r"\1", line[2:])) + "</li>"
+                         for line in latest_notes(notes_md).splitlines() if line.startswith("- "))
+    page = (page.replace("__NAME__", html.escape(APP_NAME))
+                .replace("__DESCRIPTION__", html.escape(DESCRIPTION))
+                .replace("__VERSION__", html.escape(version))
+                .replace("__NOTES__", notes_html)
+                .replace("__APP_JSON__", json.dumps(app, ensure_ascii=False)))
+    (out / "index.html").write_text(page, encoding="utf-8")
+    (out / ".nojekyll").write_text("", encoding="utf-8")
+
+    print("versión", version, "| zip", zip_path.stat().st_size, "bytes | sha256", zip_sha)
+
+
+if __name__ == "__main__":
+    main()

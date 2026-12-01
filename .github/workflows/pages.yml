@@ -1,0 +1,126 @@
+# pages.yml
+# Compila ScoreSession para Windows, prueba el instalador de verdad en una máquina Windows
+# (instalar, abrir, actualizar encima y desinstalar) y publica la página de descarga en GitHub Pages:
+# https://enderhugin.github.io/ScoreSession/
+name: Compilar, probar y publicar
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compilar:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configurar
+        run: cmake -B build -A x64
+      - name: Compilar
+        run: cmake --build build --config Release --parallel
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ScoreSession-exe
+          path: build/ScoreSession_artefacts/Release/ScoreSession.exe
+          if-no-files-found: error
+
+  instalar:
+    needs: compilar
+    runs-on: windows-latest
+    env:
+      SCORESESSION_NO_LAUNCH: '1'
+      SCORESESSION_NO_PAUSE: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ScoreSession-exe
+          path: exe
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Montar y servir la página en local
+        shell: bash
+        run: |
+          python tools/make_site.py --exe exe/ScoreSession.exe --base http://127.0.0.1:8765 --out _site
+          (cd _site && nohup python -m http.server 8765 --bind 127.0.0.1 > ../http.log 2>&1 &)
+          for i in $(seq 1 20); do curl -fsS --max-time 2 http://127.0.0.1:8765/dl/update.json > /dev/null && exit 0; sleep 1; done; exit 1
+      - name: Instalar
+        shell: cmd
+        run: call _site\dl\scoresession-instalar.cmd
+      - name: Comprobar la instalación
+        shell: pwsh
+        run: |
+          $prog = Join-Path $env:LOCALAPPDATA 'Programs\ScoreSession'
+          foreach ($f in 'ScoreSession.exe', 'install_info.json', 'VERSION', 'LICENSE.txt') { if (-not (Test-Path (Join-Path $prog $f))) { throw "falta $f" } }
+          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ScoreSession'
+          $v = (Get-ItemProperty $key).DisplayVersion
+          if ($v -ne (Get-Content VERSION -Raw).Trim()) { throw "versión registrada: $v" }
+          if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'ScoreSession.lnk'))) { throw 'falta el acceso del menú Inicio' }
+          $cmd = (Get-Item 'HKCU:\Software\Classes\ScoreSession.sesion\shell\open\command').GetValue('')
+          if ($cmd -notmatch 'ScoreSession\.exe" "%1"') { throw "orden mal: $cmd" }
+          $ow = Get-Item 'HKCU:\Software\Classes\.mid\OpenWithProgids'
+          if ($null -eq $ow.GetValue('ScoreSession.mid', $null)) { throw 'ScoreSession no aparece en Abrir con de .mid' }
+          'instalación correcta: ' + $v
+      - name: Abrir el programa (comprueba que no faltan DLL)
+        shell: pwsh
+        run: |
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\ScoreSession\ScoreSession.exe'
+          $p = Start-Process -FilePath $exe -PassThru
+          Start-Sleep -Seconds 12
+          if ($p.HasExited) { throw "el programa se cerró solo (código $($p.ExitCode))" }
+          $p.Refresh(); 'ventana: ' + $p.MainWindowTitle
+          Stop-Process -Id $p.Id -Force
+      - name: Volver a instalar (actualizar encima)
+        shell: cmd
+        run: call _site\dl\scoresession-instalar.cmd
+      - name: Desinstalar
+        shell: pwsh
+        run: |
+          & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $env:LOCALAPPDATA 'ScoreSession\uninstall.ps1') -Si -BorrarDatos
+          Start-Sleep -Seconds 6
+          if (Test-Path (Join-Path $env:LOCALAPPDATA 'Programs\ScoreSession')) { throw 'el programa sigue ahí' }
+          if (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ScoreSession') { throw 'sigue en Aplicaciones instaladas' }
+          if (Test-Path 'HKCU:\Software\Classes\ScoreSession.sesion') { throw 'sigue la asociación de .sesion' }
+          'desinstalación correcta'
+      - name: Registro (si algo falla)
+        if: failure()
+        shell: bash
+        run: |
+          f="$LOCALAPPDATA/ScoreSession/logs/instalacion.log"; [ -f "$f" ] && tail -n 120 "$f"; true
+
+  build:
+    needs: instalar
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ScoreSession-exe
+          path: exe
+      - name: Montar la página
+        run: python3 tools/make_site.py --exe exe/ScoreSession.exe --base https://enderhugin.github.io/ScoreSession --out _site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

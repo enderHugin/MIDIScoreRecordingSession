@@ -41,11 +41,22 @@ Reproduce el diseño de Midisoft Recording Session / Studio (ver [docs/REFERENCI
 
 Todos los atajos: [docs/ATAJOS.md](docs/ATAJOS.md) (o `F1` dentro del programa).
 
-## Descargar
+## Descargar e instalar
 
-Cada cambio en este repositorio se compila automáticamente para Windows:
-pestaña **Actions** → la ejecución más reciente de "Windows" → *Artifacts* →
-`ScoreSession-windows-x64`. Dentro está `ScoreSession.exe`; no necesita instalación.
+**https://enderhugin.github.io/ScoreSession/** → «Descargar para Windows» y abre el archivo
+`scoresession-instalar.cmd`. Si Windows avisa («Windows protegió tu PC»), pulsa «Más información» y
+«Ejecutar de todos modos».
+
+- Se instala solo para tu usuario, **sin permisos de administrador** y sin instalar nada más.
+- Crea accesos en el menú Inicio y el escritorio, y aparece en **Aplicaciones instaladas** (desde ahí se desinstala).
+- Los proyectos `.sesion` se abren con doble clic, y los `.mid` tienen ScoreSession en «Abrir con».
+- **Volver a ejecutar el instalador actualiza** el programa sin tocar tus canciones ni tus ajustes.
+- Opciones (con `set` en una ventana de comandos antes de ejecutarlo): `SCORESESSION_INSTALL_DIR=D:\carpeta`
+  para instalar en otra unidad, `SCORESESSION_NO_LAUNCH=1` para no abrirlo al terminar.
+- Para desinstalar sin preguntas: `scoresession-instalar.cmd desinstalar -Si` (añade `-BorrarDatos` para quitar también los ajustes).
+
+Cada cambio en este repositorio se compila, se prueba instalándolo en un Windows de verdad y se
+publica en esa página automáticamente.
 
 ## Primeros pasos con Pianoteq / Philharmonik
 
@@ -81,7 +92,8 @@ Herramienta de prueba sin ventanas (dibuja una partitura en un PNG y comprueba g
 src/model   canción, teoría musical (nombres, armaduras, figuras), edición, archivos
 src/audio   motor de audio, plugins VST3, sintetizador interno
 src/ui      partitura, paleta, barra de transporte, pistas y mezclador, ventana principal
-tools       RenderTest (pruebas sin interfaz)
+tools       RenderTest (pruebas sin interfaz), make_site.py (página e instalador), make_icon.py
+installer   plantilla del instalador de Windows y de la página de descarga
 resources   fuente musical Bravura
 ```
 
