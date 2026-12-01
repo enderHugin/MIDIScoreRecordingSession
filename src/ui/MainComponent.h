@@ -29,6 +29,9 @@ public:
     /** Pregunta si hay que guardar y, si se puede continuar, llama a then(). */
     void maybeSave (std::function<void()> then);
     void focusScore();
+    /** Coloca la paleta como estaba la última vez (flotante o acoplada). Llamar con la ventana ya visible. */
+    void restorePalette();
+    void setPaletteFloating (bool shouldFloat);
 
     void resized() override;
     void paint (juce::Graphics&) override;
@@ -45,7 +48,7 @@ private:
         cmdNew = 1, cmdOpen, cmdSave, cmdSaveAs, cmdImportMidi, cmdExportMidi, cmdQuit,
         cmdUndo, cmdRedo, cmdCut, cmdCopy, cmdPaste, cmdDelete, cmdSelectAll,
         cmdAddTrack, cmdRemoveTrack, cmdScanPlugins, cmdOpenEditor,
-        cmdAudioSettings, cmdToggleKeyboardMode, cmdToggleMixer,
+        cmdAudioSettings, cmdToggleKeyboardMode, cmdToggleMixer, cmdTogglePalette,
         cmdHelp, cmdAbout
     };
 
@@ -115,6 +118,7 @@ private:
     juce::OwnedArray<MixerStrip> strips;
     std::map<uint32_t, std::unique_ptr<PluginWindow>> editorWindows;
     std::unique_ptr<juce::FileChooser> chooser;
+    std::unique_ptr<PaletteWindow> paletteWindow;
 
     bool showMixer = true;
     int knownStructure = -1;

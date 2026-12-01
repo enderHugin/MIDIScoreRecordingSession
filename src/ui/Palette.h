@@ -21,6 +21,7 @@ public:
 
     static constexpr int buttonSize = 32;
     static constexpr int preferredWidth = buttonSize * 2 + 12;
+    static constexpr int preferredHeight = 7 * buttonSize + 22;
 
 private:
     class PaletteButton;
@@ -31,5 +32,34 @@ private:
     Project& project;
     const MusicFont& music;
     juce::OwnedArray<PaletteButton> buttons;
+};
+/** Ventana flotante para la paleta, como las de Midisoft: pequeña, siempre encima de la
+    partitura y sin botón en la barra de tareas. Al cerrarla, la paleta vuelve a acoplarse. */
+class PaletteWindow : public juce::DocumentWindow
+{
+public:
+    explicit PaletteWindow (Palette& palette)
+        : juce::DocumentWindow ("Paleta", juce::Colour (0xffd9d5cc), juce::DocumentWindow::closeButton, false)
+    {
+        setUsingNativeTitleBar (false);
+        setTitleBarHeight (18);
+        setTitleBarTextCentred (false);
+        setResizable (false, false);
+        setWantsKeyboardFocus (false);
+        palette.setSize (Palette::preferredWidth, Palette::preferredHeight);
+        setContentNonOwned (&palette, true);
+        setAlwaysOnTop (true);
+        addToDesktop (getDesktopWindowStyleFlags());
+    }
+
+    ~PaletteWindow() override { clearContentComponent(); }
+
+    int getDesktopWindowStyleFlags() const override
+    {
+        return juce::DocumentWindow::getDesktopWindowStyleFlags() & ~juce::ComponentPeer::windowAppearsOnTaskbar;
+    }
+
+    std::function<void()> onClose;
+    void closeButtonPressed() override { if (onClose) onClose(); }
 };
 } // namespace ss

@@ -127,6 +127,12 @@ MainComponent::MainComponent()
 MainComponent::~MainComponent()
 {
     stopTimer();
+    if (paletteWindow != nullptr)
+    {
+        settings.getUserSettings()->setValue ("paletteX", paletteWindow->getX());
+        settings.getUserSettings()->setValue ("paletteY", paletteWindow->getY());
+        paletteWindow.reset();
+    }
     project.removeChangeListener (this);
     hScroll.removeListener (this);
     editorWindows.clear();
@@ -144,6 +150,45 @@ void MainComponent::focusScore()
 {
     if (canvas.isShowing())
         canvas.grabKeyboardFocus();
+}
+
+void MainComponent::restorePalette()
+{
+    setPaletteFloating (settings.getUserSettings()->getBoolValue ("paletteFloating", true));
+}
+
+void MainComponent::setPaletteFloating (bool shouldFloat)
+{
+    settings.getUserSettings()->setValue ("paletteFloating", shouldFloat);
+
+    if (shouldFloat && paletteWindow == nullptr)
+    {
+        removeChildComponent (&palette);
+        paletteWindow = std::make_unique<PaletteWindow> (palette);
+        paletteWindow->onClose = [this] { juce::MessageManager::callAsync ([this] { setPaletteFloating (false); }); };
+
+        // Posición guardada, o junto a la esquina superior izquierda de la partitura
+        auto* props = settings.getUserSettings();
+        const auto origin = viewport.getScreenPosition();
+        juce::Point<int> pos (props->getIntValue ("paletteX", origin.x + TrackHeader::width + 12),
+                              props->getIntValue ("paletteY", origin.y + 12));
+        const auto& displays = juce::Desktop::getInstance().getDisplays();
+        if (displays.getDisplayForPoint (pos) == nullptr)
+            pos = { origin.x + TrackHeader::width + 12, origin.y + 12 };
+        paletteWindow->setTopLeftPosition (pos);
+        paletteWindow->setVisible (true);
+    }
+    else if (! shouldFloat && paletteWindow != nullptr)
+    {
+        settings.getUserSettings()->setValue ("paletteX", paletteWindow->getX());
+        settings.getUserSettings()->setValue ("paletteY", paletteWindow->getY());
+        paletteWindow.reset();
+        addAndMakeVisible (palette);
+    }
+
+    resized();
+    menuItemsChanged();
+    focusScore();
 }
 
 void MainComponent::paint (juce::Graphics& g)
@@ -166,7 +211,8 @@ void MainComponent::resized()
     mixerViewport.setVisible (showMixer);
     master.setVisible (showMixer);
 
-    palette.setBounds (r.removeFromLeft (Palette::preferredWidth));
+    if (paletteWindow == nullptr)
+        palette.setBounds (r.removeFromLeft (Palette::preferredWidth));
     auto scroll = r.removeFromBottom (14);
     hScroll.setBounds (scroll.withTrimmedLeft (TrackHeader::width));
     viewport.setBounds (r);
@@ -340,6 +386,14 @@ void MainComponent::timerCallback()
 
     for (auto* s : strips) s->updateMeter();
     master.updateMeter();
+
+    // La paleta flotante se oculta cuando se usa otro programa (como en los programas clásicos)
+    if (paletteWindow != nullptr)
+    {
+        const bool foreground = juce::Process::isForegroundProcess();
+        if (paletteWindow->isVisible() != foreground)
+            paletteWindow->setVisible (foreground);
+    }
 }
 
 //==============================================================================
@@ -715,6 +769,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdAudioSettings, "Audio y MIDI...");
             item (cmdToggleKeyboardMode, "Teclado en modo piano", "F2", true, project.pianoMode);
             item (cmdToggleMixer, "Mostrar mezclador", "", true, showMixer);
+            item (cmdTogglePalette, "Paleta flotante", "", true, paletteWindow != nullptr);
             break;
         case 5:
             item (cmdHelp, "Atajos de teclado", "F1");
@@ -776,6 +831,7 @@ void MainComponent::invoke (int command)
         case cmdAudioSettings: showAudioSettings(); break;
         case cmdToggleKeyboardMode: project.pianoMode = ! project.pianoMode; project.notifyChanged (false); break;
         case cmdToggleMixer: showMixer = ! showMixer; resized(); break;
+        case cmdTogglePalette: setPaletteFloating (paletteWindow == nullptr); break;
         case cmdHelp: showHelp(); break;
         case cmdAbout:
             juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "ScoreSession",

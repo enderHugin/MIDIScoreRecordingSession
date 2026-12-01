@@ -20,7 +20,10 @@ public:
         juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainWindow> (this)]
         {
             if (safe != nullptr && safe->content != nullptr)
+            {
+                safe->content->restorePalette();
                 safe->content->focusScore();
+            }
         });
     }
 
