@@ -210,7 +210,7 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
 
     // Iconos de la barra superior
     plain (iconsLabel, txt ("Iconos de arriba"));
-    iconSet.addItemList ({ txt ("Clásicos (Midisoft)"), txt ("De línea"), txt ("Botones redondos") }, 1);
+    iconSet.addItemList ({ txt ("Clásicos"), txt ("De línea"), txt ("Botones redondos") }, 1);
     iconSet.onChange = [this] { if (! updating) { theme.icons.set = iconSet.getSelectedItemIndex(); changed(); } };
     addAndMakeVisible (iconSet);
     iconSwatch = std::make_unique<Swatch> ([this] { return theme.icons.colour; }, [this] (juce::Colour c) { theme.icons.colour = c; changed(); });

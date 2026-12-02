@@ -854,6 +854,9 @@ void MainComponent::openRecovered (const juce::File& recovered, const juce::File
 MainComponent::~MainComponent()
 {
     stopTimer();
+    if (themeSaveDue != 0)
+        theme.saveTo (stateFile ("tema.json"), false, themeImagesFolder());
+    themeWindow.reset();
     // Cierre normal: ya no hace falta recuperar nada
     stateFile ("sesion-abierta.json").deleteFile();
     for (auto* name : { "autoguardado.session", "autoguardado-emergencia.session", "autoguardado-emergencia-completo.session",
@@ -988,22 +991,51 @@ void MainComponent::applyMixerTint()
     master.repaint();
 }
 
+namespace
+{
+/** Ventana de temas, no modal: se puede seguir usando el programa y ver los cambios al momento
+    (las paletas flotantes no se esconden, como con los diálogos). */
+class ThemeWindow : public juce::DocumentWindow
+{
+public:
+    ThemeWindow() : juce::DocumentWindow (txt ("Temas"), juce::Colour (0xffd4d0c8), juce::DocumentWindow::closeButton) {}
+    std::function<void()> onClose;
+    void closeButtonPressed() override { if (onClose) onClose(); }
+};
+} // namespace
+
 void MainComponent::showThemeEditor()
 {
+    if (themeWindow != nullptr)
+    {
+        themeWindow->toFront (true);
+        return;
+    }
     auto* editor = new ThemeEditor (theme, themesFolder(), themeImagesFolder(), [this]
     {
         applyTheme();
-        theme.saveTo (stateFile ("tema.json"), false, themeImagesFolder());
+        themeSaveDue = juce::Time::getMillisecondCounter() + 800; // se guarda al dejar de mover (no en cada paso)
     });
     editor->setSize (860, 724);
-    juce::DialogWindow::LaunchOptions options;
-    options.content.setOwned (editor);
-    options.dialogTitle = txt ("Temas");
-    options.dialogBackgroundColour = face;
-    options.escapeKeyTriggersCloseButton = true;
-    options.useNativeTitleBar = true;
-    options.resizable = false;
-    options.launchAsync();
+
+    auto window = std::make_unique<ThemeWindow>();
+    window->onClose = [this] { juce::MessageManager::callAsync ([this] { themeWindow.reset(); }); };
+    window->setUsingNativeTitleBar (true);
+    // En pantallas bajas (portátiles), con barra de desplazamiento
+    const auto area = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea;
+    const int h = juce::jmin (editor->getHeight(), area.getHeight() - 60);
+    auto* holder = new juce::Viewport();
+    holder->setViewedComponent (editor, true);
+    holder->setScrollBarsShown (true, false);
+    holder->setSize (editor->getWidth() + (h < editor->getHeight() ? holder->getScrollBarThickness() : 0), h);
+    window->setContentOwned (holder, true);
+    window->setResizable (true, false);
+    window->setResizeLimits (400, 300, editor->getWidth() + 40, editor->getHeight() + 40);
+    // A un lado, para que se vea el programa
+    window->setTopLeftPosition (juce::jmax (area.getX(), area.getRight() - window->getWidth() - 10), area.getY() + 30);
+    window->setAlwaysOnTop (true);
+    window->setVisible (true);
+    themeWindow = std::move (window);
 }
 
 void MainComponent::setPaletteFloating (bool shouldFloat)
@@ -1345,6 +1377,11 @@ TransportBar::State MainComponent::transportState() const
 void MainComponent::timerCallback()
 {
     autosaveIfNeeded();
+    if (themeSaveDue != 0 && juce::Time::getMillisecondCounter() >= themeSaveDue)
+    {
+        themeSaveDue = 0;
+        theme.saveTo (stateFile ("tema.json"), false, themeImagesFolder());
+    }
     if (statusNotice.isNotEmpty() && juce::Time::getMillisecondCounter() >= statusNoticeUntil)
         updateStatus();
 

@@ -402,7 +402,7 @@ void sevenSegment (juce::Graphics& g, const juce::String& text, juce::Rectangle<
         const bool colon = c == ':';
         const float cw = colon ? digitW * 0.35f : digitW;
         const juce::String key = "7seg" + juce::String::charToString (c) + "/" + juce::String (digitW, 2) + "/" + juce::String (digitH, 2)
-                                 + "/" + colour.toString();
+                                 + "/" + colour.toString() + (reliefOn ? "r" : "p");
         const auto image = cachedImage (g, key, cw + pad * 2.0f, digitH + pad * 2.0f, [=] (juce::Graphics& ig)
         {
             juce::Path lit, ghost;
@@ -427,9 +427,12 @@ void sevenSegment (juce::Graphics& g, const juce::String& text, juce::Rectangle<
             ig.fillPath (ghost);
             if (! lit.isEmpty())
             {
-                juce::DropShadow (colour.withAlpha (0.85f), juce::roundToInt (t * 2.2f), {}).drawForPath (ig, lit);
+                if (reliefOn)
+                    juce::DropShadow (colour.withAlpha (0.85f), juce::roundToInt (t * 2.2f), {}).drawForPath (ig, lit);
                 ig.setColour (colour);
                 ig.fillPath (lit);
+                if (! reliefOn)
+                    return; // plano: sin brillo
                 // Centro más claro, como si la luz saliera de dentro
                 ig.setColour (colour.interpolatedWith (juce::Colours::white, 0.45f).withAlpha (0.55f));
                 ig.strokePath (lit, juce::PathStrokeType (t * 0.12f));

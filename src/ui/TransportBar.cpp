@@ -224,17 +224,8 @@ public:
         auto r = getLocalBounds().toFloat();
         style::lcd (g, r);
         const auto shown = fixedWidth();
-        if (style::relief())
-        {
-            // Números de display de LEDs (segmentos), con resplandor
-            style::sevenSegment (g, shown, r.withTrimmedBottom (14).reduced (8.0f, 5.0f), juce::Colour (0xff3dff6a));
-        }
-        else
-        {
-            g.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 20.0f, juce::Font::bold));
-            g.setColour (juce::Colour (0xff20ff40));
-            g.drawText (shown, r.withTrimmedBottom (13), juce::Justification::centred);
-        }
+        // Números de display de LEDs (segmentos); con relieve, además, con resplandor
+        style::sevenSegment (g, shown, r.withTrimmedBottom (14).reduced (8.0f, 5.0f), juce::Colour (0xff3dff6a));
         g.setFont (juce::FontOptions (10.0f));
         g.setColour (juce::Colour (0xffc0c0c0));
         // Las etiquetas, bajo cada grupo de dígitos (3 : 2 : 3)

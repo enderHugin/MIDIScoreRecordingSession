@@ -159,6 +159,8 @@ private:
     juce::File themeImagesFolder() const { return themesFolder().getChildFile ("imagenes"); }
     void applyTheme();
     void applyMixerTint();
+    std::unique_ptr<juce::DocumentWindow> themeWindow;
+    juce::uint32 themeSaveDue = 0;
     void showThemeEditor();
     void showMarkMenu (int trackIndex, uint32_t markId);
     void showProgramMenu (int trackIndex, uint32_t eventId, juce::Component* target);

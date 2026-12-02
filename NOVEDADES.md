@@ -1,6 +1,11 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.12.2 — 2026-12-03
+- **La ventana de Temas ya no bloquea el programa**: se abre a un lado, las paletas siguen a la vista y cada cambio se ve al momento en todo el programa (se guarda al dejar de mover). En pantallas bajas tiene barra de desplazamiento.
+- El contador es de LEDs también sin relieve (sin el resplandor).
+- El estilo de iconos «Clásicos (Midisoft)» se llama ahora «Clásicos».
+
 ## 0.12.1 — 2026-12-03
 - **Más fluido en portátiles**:
   - al reproducir, la partitura ya no se vuelve a pintar entera 30 veces por segundo: solo la franja del cursor y de las notas que suenan;
