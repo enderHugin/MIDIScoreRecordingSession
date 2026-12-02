@@ -1,6 +1,13 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.9.1 — 2026-12-02
+- **Canal MIDI automático**: cada pista tiene su propio instrumento (plugin o sintetizador interno), así que ahora se lo toca por el canal 1, sea cual sea el canal de la pista. Una pista nueva con un plugin nuevo suena sin tocar nada. El canal de la pista se sigue usando donde importa: con un puerto MIDI compartido (varias pistas en el mismo sintetizador) y al exportar el MIDI. El canal 10 (percusión GM) se respeta. Se puede desactivar en Opciones.
+- **Mezclador, recuadros del instrumento y de FX**:
+  - clic: opciones (abrir la ventana, cambiar de instrumento, canal MIDI, ajustes; en FX, cada efecto con abrir / desactivar / quitar / cambiar);
+  - doble clic: abre la ventana del plugin (en FX, las de sus efectos);
+  - clic derecho: elegir otro instrumento / añadir un efecto en la primera ranura libre.
+
 ## 0.9.0 — 2026-12-02
 - **Atajos personalizables**, como en Widget Arena (Opciones > Atajos de teclado y rueda del ratón):
   - todas las funciones por categorías, cada una con uno o varios atajos (clic para cambiar o quitar, + para añadir);

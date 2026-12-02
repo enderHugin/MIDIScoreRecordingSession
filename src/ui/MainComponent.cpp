@@ -165,6 +165,7 @@ MainComponent::MainComponent()
     o.followNotes = props->getBoolValue ("followNotes", o.followNotes);
     o.showMeters = props->getBoolValue ("showMeters", o.showMeters);
     o.modernClipboardKeys = props->getBoolValue ("modernClipboardKeys", o.modernClipboardKeys);
+    o.ownInstrumentOnChannel1 = props->getBoolValue ("ownInstrumentOnChannel1", o.ownInstrumentOnChannel1);
     style::setRelief (props->getBoolValue ("relief", true));
     toolbarZoom = props->getDoubleValue ("toolbarZoom", 1.0);
     mixerZoom = props->getDoubleValue ("mixerZoom", 1.0);
@@ -175,8 +176,9 @@ MainComponent::MainComponent()
     actions.trackSettings = [this] (int i) { showTrackSettings (i); };
     actions.openEditor = [this] (int i) { openEditor (i); };
     actions.instrumentName = [this] (int i) { return instrumentLabel (i); };
-    actions.instrumentMenu = [this] (int i) { showInstrumentMenu (i); };
-    actions.insertMenu = [this] (int i) { showInsertMenu (i); };
+    actions.instrumentMenu = [this] (int i, bool selector) { showInstrumentMenu (i, selector); };
+    actions.insertMenu = [this] (int i, bool selector) { showInsertMenu (i, selector); };
+    actions.openInserts = [this] (int i) { openAllInserts (i); };
     actions.insertSummary = [this] (int i) { return insertSummary (i); };
     actions.level = [this] (int i)
     {
@@ -868,6 +870,7 @@ void MainComponent::applyOptions()
 {
     engine.setMetronome (project.options.metronome);
     engine.setMidiThru (project.options.midiThru);
+    engine.setOwnInstrumentOnChannel1 (project.options.ownInstrumentOnChannel1);
 }
 
 void MainComponent::saveOptions()
@@ -880,6 +883,7 @@ void MainComponent::saveOptions()
     props->setValue ("splitAtMiddleC", o.splitAtMiddleC);
     props->setValue ("showStepEntry", o.showStepEntry);
     props->setValue ("midiThru", o.midiThru);
+    props->setValue ("ownInstrumentOnChannel1", o.ownInstrumentOnChannel1);
     props->setValue ("leadIn", o.leadIn);
     props->setValue ("followNotes", o.followNotes);
     props->setValue ("showMeters", o.showMeters);
@@ -1136,7 +1140,7 @@ void MainComponent::projectChanged()
 
     engine.updateSequence (project.song);
     if (auto* t = project.track())
-        engine.setLiveTrack (t->id, t->channel);
+        engine.setLiveTrack (t->id, engine.channelFor (*t));
 
     for (auto* s : strips) s->refresh();
     palette.refresh();
@@ -1592,7 +1596,7 @@ void MainComponent::openEditor (int trackIndex)
     {
         juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Instrumento",
             txt ("Esta pista no tiene ventana de instrumento.\nPara usar un plugin (Pianoteq, Philharmonik, Iconica...), haz clic "
-                 "en el recuadro del instrumento, en el mezclador, y elígelo de la lista."));
+                 "derecho en el recuadro del instrumento, en el mezclador, y elígelo de la lista."));
         return;
     }
 
@@ -1651,7 +1655,7 @@ void MainComponent::loadInstrument (uint32_t trackId, const juce::PluginDescript
     });
 }
 
-void MainComponent::showInstrumentMenu (int trackIndex)
+void MainComponent::showInstrumentMenu (int trackIndex, bool selector)
 {
     if (trackIndex < 0 || trackIndex >= (int) project.song.tracks.size())
         return;
@@ -1665,21 +1669,45 @@ void MainComponent::showInstrumentMenu (int trackIndex)
     });
 
     const bool usesPlugin = ! track.usesMidiOutput() && engine.hasPlugin (trackId);
-    juce::PopupMenu m;
-    m.addSectionHeader (txt ("Instrumento de la pista ") + juce::String (trackIndex + 1));
-    m.addItem (1, txt ("Abrir la ventana del instrumento"), usesPlugin);
-    m.addSeparator();
-    m.addItem (2, txt ("Sintetizador interno"), true, ! track.usesMidiOutput() && ! engine.hasPlugin (trackId));
-
     const auto current = engine.instrumentName (trackId);
-    for (int i = 0; i < instruments.size(); ++i)
-        m.addItem (100 + i, pluginLabel (instruments[i]), true, usesPlugin && instruments[i].name == current);
-    if (instruments.isEmpty())
-        m.addItem (-1, txt ("(no hay plugins de instrumento: búscalos abajo)"), false);
 
-    m.addSeparator();
-    m.addItem (3, txt ("Puerto MIDI / General MIDI..."), true, track.usesMidiOutput());
-    m.addItem (4, txt ("Buscar plugins VST3..."));
+    // La lista para elegir instrumento (clic derecho, o "Cambiar de instrumento" en las opciones)
+    auto fillSelector = [&] (juce::PopupMenu& m)
+    {
+        m.addItem (2, txt ("Sintetizador interno"), true, ! track.usesMidiOutput() && ! engine.hasPlugin (trackId));
+        for (int i = 0; i < instruments.size(); ++i)
+            m.addItem (100 + i, pluginLabel (instruments[i]), true, usesPlugin && instruments[i].name == current);
+        if (instruments.isEmpty())
+            m.addItem (-1, txt ("(no hay plugins de instrumento: búscalos abajo)"), false);
+        m.addSeparator();
+        m.addItem (3, txt ("Puerto MIDI / General MIDI..."), true, track.usesMidiOutput());
+        m.addItem (4, txt ("Buscar plugins VST3..."));
+    };
+
+    juce::PopupMenu m;
+    if (selector)
+    {
+        m.addSectionHeader (txt ("Elegir instrumento de la pista ") + juce::String (trackIndex + 1));
+        fillSelector (m);
+    }
+    else
+    {
+        m.addSectionHeader (txt ("Pista ") + juce::String (trackIndex + 1) + ": "
+                            + (track.usesMidiOutput() ? track.midiOutputName : current.isNotEmpty() ? current : txt ("Sintetizador interno")));
+        m.addItem (1, txt ("Abrir la ventana del instrumento (doble clic)"), usesPlugin);
+        juce::PopupMenu change;
+        fillSelector (change);
+        m.addSubMenu (txt ("Cambiar de instrumento (clic derecho)"), change);
+        juce::PopupMenu channels;
+        const int heard = engine.channelFor (track);
+        if (heard != track.channel)
+            channels.addItem (-1, txt ("Ahora suena por el canal 1: tiene su propio instrumento (Opciones)"), false);
+        for (int ch = 1; ch <= 16; ++ch)
+            channels.addItem (200 + ch, juce::String (ch) + (ch == 10 ? txt ("  (percusión GM)") : juce::String()), true, track.channel == ch);
+        m.addSubMenu (txt ("Canal MIDI: ") + juce::String (track.channel) + (heard != track.channel ? txt (" (suena por el 1)") : juce::String()), channels);
+        m.addSeparator();
+        m.addItem (5, txt ("Ajustes de la pista..."));
+    }
 
     m.showMenuAsync (juce::PopupMenu::Options().withMousePosition(),
         [this, trackId, instruments] (int result)
@@ -1689,8 +1717,9 @@ void MainComponent::showInstrumentMenu (int trackIndex)
                 return;
             if (result == 1) openEditor (index);
             else if (result == 2) loadInstrument (trackId, nullptr);
-            else if (result == 3) showTrackSettings (index);
+            else if (result == 3 || result == 5) showTrackSettings (index);
             else if (result == 4) plugins.showScanner();
+            else if (result > 200 && result <= 216) project.rechannelTrack (index, result - 200);
             else if (result >= 100 && result - 100 < instruments.size())
                 loadInstrument (trackId, &instruments.getReference (result - 100));
         });
@@ -1728,13 +1757,42 @@ void MainComponent::openInsertEditor (uint32_t trackId, int slot)
     insertWindows[key] = std::move (window);
 }
 
-void MainComponent::showInsertMenu (int trackIndex)
+void MainComponent::showInsertMenu (int trackIndex, bool selector)
 {
     if (trackIndex < 0 || trackIndex >= (int) project.song.tracks.size())
         return;
     const auto& track = project.song.tracks[(size_t) trackIndex];
     const uint32_t trackId = track.id;
     const auto effects = plugins.effects();
+
+    // Clic derecho: añadir un efecto en la primera ranura libre
+    if (selector && ! track.usesMidiOutput())
+    {
+        int freeSlot = -1;
+        for (int slot = 0; slot < Track::numInserts && freeSlot < 0; ++slot)
+            if (engine.insertName (trackId, slot).isEmpty())
+                freeSlot = slot;
+        if (freeSlot >= 0)
+        {
+            juce::PopupMenu add;
+            add.addSectionHeader (txt ("Añadir efecto a la pista ") + juce::String (trackIndex + 1)
+                                  + txt (" (ranura ") + juce::String (freeSlot + 1) + ")");
+            for (int i = 0; i < effects.size(); ++i)
+                add.addItem (100 + i, pluginLabel (effects[i]));
+            if (effects.isEmpty())
+                add.addItem (-1, txt ("(no hay plugins de efecto)"), false);
+            add.addSeparator();
+            add.addItem (999999, txt ("Buscar plugins VST3..."));
+            add.showMenuAsync (juce::PopupMenu::Options().withMousePosition(), [this, trackId, freeSlot, effects] (int r)
+            {
+                if (r == 999999) plugins.showScanner();
+                else if (r >= 100 && r - 100 < effects.size() && project.song.findTrack (trackId) != nullptr)
+                    loadInsertAt (trackId, freeSlot, effects[r - 100]);
+            });
+            return;
+        }
+        // Las ranuras están llenas: el menú de siempre, para elegir cuál cambiar
+    }
 
     juce::PopupMenu m;
     m.addSectionHeader (txt ("Efectos de inserción de la pista ") + juce::String (trackIndex + 1));
@@ -1794,21 +1852,40 @@ void MainComponent::showInsertMenu (int trackIndex)
                 project.notifyChanged (false);
             }
             else if (action >= 100 && action - 100 < effects.size())
-            {
-                insertWindows.erase (key);
-                engine.loadInsert (trackId, slot, effects[action - 100], {}, false, [this, trackId, slot] (const juce::String& error)
-                {
-                    if (error.isNotEmpty())
-                    {
-                        showError ("No se pudo cargar el efecto", error);
-                        return;
-                    }
-                    project.dirty = true;
-                    project.notifyChanged (false);
-                    openInsertEditor (trackId, slot);
-                });
-            }
+                loadInsertAt (trackId, slot, effects[action - 100]);
         });
+}
+
+void MainComponent::loadInsertAt (uint32_t trackId, int slot, const juce::PluginDescription& desc)
+{
+    insertWindows.erase (std::make_pair (trackId, slot));
+    engine.loadInsert (trackId, slot, desc, {}, false, [this, trackId, slot] (const juce::String& error)
+    {
+        if (error.isNotEmpty())
+        {
+            showError ("No se pudo cargar el efecto", error);
+            return;
+        }
+        project.dirty = true;
+        project.notifyChanged (false);
+        openInsertEditor (trackId, slot);
+    });
+}
+
+void MainComponent::openAllInserts (int trackIndex)
+{
+    if (trackIndex < 0 || trackIndex >= (int) project.song.tracks.size())
+        return;
+    const auto id = project.song.tracks[(size_t) trackIndex].id;
+    bool any = false;
+    for (int slot = 0; slot < Track::numInserts; ++slot)
+        if (engine.getInsert (id, slot) != nullptr)
+        {
+            openInsertEditor (id, slot);
+            any = true;
+        }
+    if (! any)
+        showInsertMenu (trackIndex, true); // sin efectos: elegir uno
 }
 
 void MainComponent::loadInstrumentsFromSong()
@@ -2359,6 +2436,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdSplitInput, "Dividir la entrada en el Do central", "Ctrl+B", true, o.splitAtMiddleC);
             item (cmdShowStepEntry, "Mostrar parámetros de entrada por pasos", "", true, o.showStepEntry);
             item (cmdMidiThru, "MIDI Thru", "", true, o.midiThru);
+            item (cmdOwnChannel1, "Plugins y sintetizador interno: tocar siempre por el canal 1 (cada pista tiene el suyo)", "", true, o.ownInstrumentOnChannel1);
             item (cmdLeadIn, "Compás de entrada al grabar", "", true, o.leadIn);
             {
                 juce::PopupMenu::Item mem (txt ("Memoria del sistema: ") + juce::String (juce::SystemStats::getMemorySizeInMegabytes()) + " MB");
@@ -2475,6 +2553,7 @@ void MainComponent::invoke (int command)
         case cmdSplitInput:   toggle (o.splitAtMiddleC); break;
         case cmdShowStepEntry: toggle (o.showStepEntry); break;
         case cmdMidiThru:     toggle (o.midiThru); break;
+        case cmdOwnChannel1:  toggle (o.ownInstrumentOnChannel1); engine.midiReset(); break;
         case cmdLeadIn:       toggle (o.leadIn); break;
         case cmdFollowNotes:  toggle (o.followNotes); break;
         case cmdShowMeters:   toggle (o.showMeters); break;

@@ -124,12 +124,12 @@ MixerStrip::MixerStrip (Project& p, TrackActions& a, int i) : project (p), actio
     for (auto* c : std::initializer_list<juce::Component*> { &chorus, &reverb, &pan, mute.get(), solo.get(), rec.get(), &volume })
         addAndMakeVisible (c);
 
-    setTooltip (txt ("Clic en el instrumento: elegir plugin. Clic en FX: efectos de inserción. "
+    setTooltip (txt ("Instrumento y FX: clic = opciones; doble clic = abrir su ventana; clic derecho = elegir otro plugin. "
                      "Doble clic en el nombre: ajustes de la pista (salida, canal)"));
     refresh();
 }
 
-MixerStrip::~MixerStrip() = default;
+MixerStrip::~MixerStrip() { stopTimer(); }
 
 Track* MixerStrip::track()
 {
@@ -228,16 +228,51 @@ void MixerStrip::resized()
 void MixerStrip::mouseDown (const juce::MouseEvent& e)
 {
     if (actions.select) actions.select (index);
-    if (instrumentArea.contains (e.getPosition()) && actions.instrumentMenu)
-        actions.instrumentMenu (index);
-    else if (fxArea.contains (e.getPosition()) && actions.insertMenu)
-        actions.insertMenu (index);
+    const bool onInstrument = instrumentArea.contains (e.getPosition()), onFx = fxArea.contains (e.getPosition());
+    if (! onInstrument && ! onFx)
+        return;
+    if (e.mods.isPopupMenu())
+    {
+        // Clic derecho: elegir otro instrumento / añadir un efecto
+        stopTimer();
+        pending = Pending::None;
+        if (onInstrument && actions.instrumentMenu) actions.instrumentMenu (index, true);
+        if (onFx && actions.insertMenu) actions.insertMenu (index, true);
+        return;
+    }
+    if (e.getNumberOfClicks() > 1)
+        return; // lo resuelve mouseDoubleClick
+    // Clic: las opciones, si no llega un segundo clic
+    pending = onInstrument ? Pending::Instrument : Pending::Fx;
+    startTimer (juce::jlimit (150, 450, juce::MouseEvent::getDoubleClickTimeout()));
+}
+
+void MixerStrip::timerCallback()
+{
+    stopTimer();
+    const auto p = pending;
+    pending = Pending::None;
+    if (p == Pending::Instrument && actions.instrumentMenu) actions.instrumentMenu (index, false);
+    if (p == Pending::Fx && actions.insertMenu) actions.insertMenu (index, false);
 }
 
 void MixerStrip::mouseDoubleClick (const juce::MouseEvent& e)
 {
-    if (instrumentArea.contains (e.getPosition()) || fxArea.contains (e.getPosition()))
+    stopTimer();
+    pending = Pending::None;
+    if (e.mods.isPopupMenu())
         return;
+    // Doble clic en el instrumento: su ventana; en FX: las ventanas de los efectos
+    if (instrumentArea.contains (e.getPosition()))
+    {
+        if (actions.openEditor) actions.openEditor (index);
+        return;
+    }
+    if (fxArea.contains (e.getPosition()))
+    {
+        if (actions.openInserts) actions.openInserts (index);
+        return;
+    }
     if (actions.trackSettings)
         actions.trackSettings (index);
 }

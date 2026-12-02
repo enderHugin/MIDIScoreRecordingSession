@@ -88,8 +88,11 @@ RATÓN
   Arrastrar en vacío .............. seleccionar con un recuadro
   Clic en la regla de compases .... desde dónde reproducir (triángulo rojo)
   Doble clic en el nombre de la pista (partitura o mezclador) ... ajustes de la pista
-  Clic en el instrumento del mezclador ... elegir plugin (Pianoteq, Philharmonik, Iconica...)
-  Clic en FX del mezclador ............. efectos de inserción (hasta 4 por pista)
+  Instrumento del mezclador: clic = opciones (ventana, cambiar, canal MIDI, ajustes)
+                             doble clic = abrir la ventana del plugin
+                             clic derecho = elegir otro (Pianoteq, Philharmonik, Iconica...)
+  FX del mezclador (hasta 4 efectos por pista): clic = opciones; doble clic = abrir sus ventanas;
+                             clic derecho = añadir un efecto
   Clic derecho .................... menú con más opciones
   RUEDA DEL RATÓN (al pulsar Alt o Ctrl, se resalta lo que va a cambiar y sale una etiqueta)
   Alt + rueda sobre una nota ...... su alteración: bb  b  becuadro  #  x  (mantiene el nombre)

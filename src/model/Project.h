@@ -34,6 +34,10 @@ struct Options
     /** Ctrl+X / Ctrl+C / Ctrl+V cortan, copian y pegan (como hoy en Windows). Desactivado: los atajos de
         Midisoft (Ctrl+X salir, Ctrl+C clave, Ctrl+V escalar velocidad; Mayús+Supr, Ctrl+Insert, Mayús+Insert). */
     bool modernClipboardKeys = true;
+    /** Cada pista tiene su propio instrumento (plugin o sintetizador interno), así que se lo toca por el
+        canal 1, sea cual sea el canal de la pista. El canal de la pista se usa con los puertos MIDI
+        (un mismo sintetizador para varias pistas) y al exportar el MIDI. */
+    bool ownInstrumentOnChannel1 = true;
 };
 
 /** Parámetros de entrada por pasos (ventana "Step Entry Parameters"). */

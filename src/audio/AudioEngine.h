@@ -68,6 +68,13 @@ public:
     // --- Opciones ---
     void setMetronome (bool on) noexcept { metronome.store (on); }
     void setMidiThru (bool on) noexcept { midiThru.store (on); }
+    void setOwnInstrumentOnChannel1 (bool on) noexcept { ownInstrumentOnChannel1.store (on); }
+    /** El canal por el que suena la pista: el 1 si tiene su propio instrumento (con la opción), si no el suyo. */
+    int channelFor (const Track& t) const noexcept
+    {
+        // El 10 se respeta: es el de percusión en General MIDI (un plugin GM lo necesita así)
+        return ownInstrumentOnChannel1.load() && ! t.usesMidiOutput() && t.channel != 10 ? 1 : juce::jlimit (1, 16, t.channel);
+    }
     void setMasterVolume (float v) noexcept { masterVolume.store (v); }
     void setMasterEffects (float reverbLevel, float chorusLevel) noexcept
     {
@@ -155,6 +162,7 @@ private:
     std::atomic<double> position { 0.0 };
     std::atomic<double> tempoScale { 1.0 };
     std::atomic<bool> metronome { false };
+    std::atomic<bool> ownInstrumentOnChannel1 { true };
     std::atomic<bool> midiThru { true };
     std::atomic<uint32_t> liveTrack { 0 };
     std::atomic<int> liveChannel { 1 };

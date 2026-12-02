@@ -62,7 +62,7 @@ private:
         cmdUndo, cmdRedo, cmdSelectAll, cmdSelectMeasures, cmdSelectTracks, cmdCut, cmdCopy, cmdPaste, cmdDelete,
         // Opciones
         cmdAutoRewind, cmdPlayResume, cmdPlaySongStart, cmdPlayFollowsEdit, cmdModernKeys, cmdMetronome, cmdSplitInput, cmdShowStepEntry, cmdMidiThru, cmdLeadIn, cmdMemory,
-        cmdFollowNotes, cmdShowMeters, cmdRelief, cmdKeyboardMode, cmdFloatingPalette, cmdShortcuts,
+        cmdFollowNotes, cmdShowMeters, cmdRelief, cmdKeyboardMode, cmdFloatingPalette, cmdShortcuts, cmdOwnChannel1,
         // Configuración
         cmdAudioSettings, cmdScanPlugins,
         // Ver
@@ -150,8 +150,11 @@ private:
     void showShortcutEditor();
     void showMarkMenu (int trackIndex, uint32_t markId);
     void showProgramMenu (int trackIndex, uint32_t eventId, juce::Component* target);
-    void showInstrumentMenu (int trackIndex);
-    void showInsertMenu (int trackIndex);
+    /** selector = false: opciones del instrumento; true: elegir otro (clic derecho). */
+    void showInstrumentMenu (int trackIndex, bool selector);
+    void showInsertMenu (int trackIndex, bool selector);
+    void loadInsertAt (uint32_t trackId, int slot, const juce::PluginDescription& desc);
+    void openAllInserts (int trackIndex);
     void openInsertEditor (uint32_t trackId, int slot);
     juce::String insertSummary (int trackIndex) const;
     void loadInstrumentsFromSong();

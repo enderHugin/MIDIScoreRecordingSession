@@ -298,6 +298,17 @@ int main (int argc, char** argv)
     }
     if (project.song.tracks.size() > 1)
         project.setClef (1, Clef::Alto);
+    // Una nota más larga que el compás (redonda en el 3/8 y blanca con puntillo cruzando la barra)
+    if (! project.song.tracks.empty())
+    {
+        Note n;
+        n.id = project.song.newId();
+        n.start = project.song.measureStart (2) + kPPQ / 2;
+        n.length = kPPQ * 4;
+        n.pitch = 67;
+        project.song.tracks[0].notes.push_back (n);
+        project.song.tracks[0].sortNotes();
+    }
 
     MusicFont font;
     ScoreCanvas canvas (project, font);

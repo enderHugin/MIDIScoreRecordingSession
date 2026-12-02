@@ -163,9 +163,9 @@ void AudioEngine::updateSequence (const Song& song)
 
     for (auto& t : song.tracks)
     {
-        Prepared p { t.id, {}, {}, openOutput (t.midiOutput), t.channel, t.volume, t.pan,
+        const int ch = channelFor (t);
+        Prepared p { t.id, {}, {}, openOutput (t.midiOutput), ch, t.volume, t.pan,
                      t.reverb / 127.0f, t.chorus / 127.0f, ! t.mute && (! anySolo || t.solo) };
-        const int ch = t.channel;
 
         // La partitura se toca tramo a tramo (las repeticiones repiten tramos);
         // las dinámicas y reguladores cambian la velocidad, y las marcas de pedal envían el controlador 64.

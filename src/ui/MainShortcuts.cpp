@@ -109,6 +109,7 @@ void MainComponent::registerShortcuts()
     cmd (opt, "opciones.dividir", cmdSplitInput, "Dividir la entrada en el Do central", { key ('B', ctrl) });
     cmd (opt, "opciones.pasos", cmdShowStepEntry, "Mostrar par\xc3\xa1metros de entrada por pasos");
     cmd (opt, "opciones.midi_thru", cmdMidiThru, "MIDI Thru");
+    cmd (opt, "opciones.canal1", cmdOwnChannel1, "Plugins y sintetizador interno por el canal 1");
     cmd (opt, "opciones.compas_entrada", cmdLeadIn, "Comp\xc3\xa1s de entrada al grabar");
     cmd (opt, "opciones.seguir_notas", cmdFollowNotes, "Seguir las notas en la partitura");
     cmd (opt, "opciones.vumetros", cmdShowMeters, "Mostrar v\xc3\xbametros");

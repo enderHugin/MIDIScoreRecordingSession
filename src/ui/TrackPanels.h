@@ -13,8 +13,11 @@ struct TrackActions
     std::function<void (int trackIndex)> trackSettings;
     std::function<void (int trackIndex)> openEditor;
     std::function<juce::String (int trackIndex)> instrumentName;
-    std::function<void (int trackIndex)> instrumentMenu;   // clic en el instrumento: elegir plugin
-    std::function<void (int trackIndex)> insertMenu;       // clic en FX: efectos de inserción
+    /** Clic en el instrumento: opciones; clic derecho (selector = true): elegir otro instrumento. */
+    std::function<void (int trackIndex, bool selector)> instrumentMenu;
+    /** Clic en FX: opciones de los efectos; clic derecho (selector = true): añadir un efecto. */
+    std::function<void (int trackIndex, bool selector)> insertMenu;
+    std::function<void (int trackIndex)> openInserts;      // doble clic en FX: abrir sus ventanas
     std::function<juce::String (int trackIndex)> insertSummary;
     std::function<float (int trackIndex)> level;
     std::function<bool()> showMeters;
@@ -33,7 +36,8 @@ private:
 /** Columna del mezclador: medidor, Chorus, Reverb, Pan, Mute / Solo / Rec, volumen,
     instrumento y nombre de la pista. Doble clic abajo = ajustes de la pista. */
 class MixerStrip : public juce::Component,
-                   public juce::SettableTooltipClient
+                   public juce::SettableTooltipClient,
+                   private juce::Timer
 {
 public:
     MixerStrip (Project& project, TrackActions& actions, int index);
@@ -59,6 +63,10 @@ private:
     juce::Slider volume;
     float meter = 0.0f;
     juce::Rectangle<int> meterArea, fxArea, instrumentArea, nameArea;
+
+    // Un clic espera un momento por si es doble clic (el doble clic abre la ventana del plugin)
+    enum class Pending { None, Instrument, Fx } pending = Pending::None;
+    void timerCallback() override;
 };
 
 /** Sección general: Reverb y Chorus generales, volumen Master y medidor. */
