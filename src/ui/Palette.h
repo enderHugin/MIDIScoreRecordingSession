@@ -69,6 +69,14 @@ public:
     std::function<void()> onClose;
     void closeButtonPressed() override { if (onClose) onClose(); }
 
+    /** Al aparecer se pone delante, pero sin quitarle el foco a la ventana principal
+        (JUCE, por defecto, activa toda ventana que se muestra). */
+    void visibilityChanged() override
+    {
+        if (isShowing())
+            toFront (false);
+    }
+
     /** Las teclas pulsadas con la ventana activa se reenvían a la partitura. */
     std::function<bool (const juce::KeyPress&)> onKey;
     bool keyPressed (const juce::KeyPress& key) override { return onKey != nullptr && onKey (key); }

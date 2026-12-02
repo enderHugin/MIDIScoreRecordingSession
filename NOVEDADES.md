@@ -1,6 +1,9 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.9.2 — 2026-12-02
+- Las ventanas pequeñas (paleta, parámetros de entrada por pasos, lista MIDI) ya no se quedan con el foco al aparecer: se puede seguir escribiendo en la partitura sin hacer clic.
+
 ## 0.9.1 — 2026-12-02
 - **Canal MIDI automático**: cada pista tiene su propio instrumento (plugin o sintetizador interno), así que ahora se lo toca por el canal 1, sea cual sea el canal de la pista. Una pista nueva con un plugin nuevo suena sin tocar nada. El canal de la pista se sigue usando donde importa: con un puerto MIDI compartido (varias pistas en el mismo sintetizador) y al exportar el MIDI. El canal 10 (percusión GM) se respeta. Se puede desactivar en Opciones.
 - **Mezclador, recuadros del instrumento y de FX**:
