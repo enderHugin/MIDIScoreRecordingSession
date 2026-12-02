@@ -162,6 +162,51 @@ int main (int argc, char** argv)
         project.currentTrack = 0;
         project.selection.clear();
         project.selectNotesAt (0, kPPQ * 4, kPPQ * 4 + 1);
+
+        // Marcas que suenan: dinámicas, reguladores, pedal, repeticiones; cambios de clave e instrumento
+        const int tpm = project.song.ticksPerMeasure();
+        auto& t0 = project.song.tracks[0];
+        Note probe; probe.start = 0; probe.velocity = 64;
+        project.addMark (0, Mark::Type::Dynamic, 0, 1);       // pp
+        check (t0.playedVelocity (probe) == kDynamics[1].velocity, "dinamica pp");
+        project.addMark (0, Mark::Type::Dynamic, 0, 6);       // ff sustituye a pp en el mismo sitio
+        check (t0.playedVelocity (probe) == kDynamics[6].velocity && t0.marks.size() == 1, "dinamica ff sustituye");
+        project.addMark (0, Mark::Type::Crescendo, tpm, tpm);
+        project.addMark (0, Mark::Type::Dynamic, 2 * tpm, 7); // fff al final del regulador
+        Note mid = probe; mid.start = tpm + tpm / 2;
+        const int v = t0.playedVelocity (mid);
+        check (v > kDynamics[6].velocity && v < kDynamics[7].velocity, "regulador < gradual");
+        project.addMark (0, Mark::Type::PedalDown, kPPQ, 0);
+        project.addMark (0, Mark::Type::PedalUp, 3 * kPPQ, 0);
+        check (t0.pedalDownAt (2 * kPPQ) && ! t0.pedalDownAt (4 * kPPQ), "pedal");
+
+        project.setBarline (1, Barline::RepeatStart);
+        project.setBarline (3, Barline::RepeatEnd);
+        {
+            const auto order = project.song.playOrder();
+            // compases 1-3, vuelta al 2 (indice 1), 2-3 otra vez, y el resto
+            check (order.size() == 2 && order[0].scoreEnd == 3 * tpm && order[1].scoreStart == tpm
+                   && order[1].perfStart == 3 * tpm, "repeticion");
+        }
+        project.setClefChange (0, 0, 2, Clef::Bass);
+        check (project.song.tracks[0].clefFor (0, 1) != Clef::Bass && project.song.tracks[0].clefFor (0, 2) == Clef::Bass,
+               "cambio de clave");
+        project.setProgramAt (0, 2 * tpm, 40); // violín
+        check (project.programAt (0, 2 * tpm + 1) == 40 && project.programAt (0, 0) != 40, "cambio de instrumento");
+
+        // Se guardan y se abren igual
+        {
+            auto f = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("marcas.sesion");
+            juce::String err;
+            Song back;
+            const bool ok = io::saveProject (project.song, f, err) && io::loadProject (f, back, err);
+            check (ok && back.tracks[0].marks.size() == project.song.tracks[0].marks.size()
+                   && back.barlines.size() == 2 && back.tracks[0].clefChanges.size() == 1, "guardar marcas");
+        }
+        project.insertMeasures (0, 1);
+        check (project.song.barlineAt (2) == Barline::RepeatStart && project.song.tracks[0].clefFor (0, 3) == Clef::Bass,
+               "insertar compases mueve marcas");
+        project.undo();
     }
 
     MusicFont font;

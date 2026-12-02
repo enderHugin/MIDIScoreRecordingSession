@@ -159,6 +159,7 @@ void AudioEngine::updateSequence (const Song& song)
         bool audible;
     };
     std::vector<Prepared> prepared;
+    const auto segments = song.playOrder();
 
     for (auto& t : song.tracks)
     {
@@ -166,13 +167,33 @@ void AudioEngine::updateSequence (const Song& song)
                      t.reverb / 127.0f, t.chorus / 127.0f, ! t.mute && (! anySolo || t.solo) };
         const int ch = t.channel;
 
-        p.events.reserve (t.notes.size() * 2 + t.events.size());
-        for (auto& e : t.events)
-            p.events.push_back ({ (double) e.tick, io::toMidiMessage (e, ch) });
-        for (auto& n : t.notes)
+        // La partitura se toca tramo a tramo (las repeticiones repiten tramos);
+        // las dinámicas y reguladores cambian la velocidad, y las marcas de pedal envían el controlador 64.
+        p.events.reserve ((t.notes.size() * 2 + t.events.size()) * segments.size());
+        const bool hasPedal = std::any_of (t.marks.begin(), t.marks.end(), [] (const Mark& m)
+                                           { return m.type == Mark::Type::PedalDown || m.type == Mark::Type::PedalUp; });
+        for (auto& seg : segments)
         {
-            p.events.push_back ({ (double) n.start, juce::MidiMessage::noteOn (ch, n.pitch, (juce::uint8) juce::jlimit (1, 127, n.velocity)) });
-            p.events.push_back ({ (double) (n.start + n.soundingLength()), juce::MidiMessage::noteOff (ch, n.pitch, (juce::uint8) juce::jlimit (0, 127, n.velocityOff)) });
+            auto map = [&seg] (int scoreTick) { return (double) (seg.perfStart + scoreTick - seg.scoreStart); };
+            auto inSeg = [&seg] (int tick) { return tick >= seg.scoreStart && tick < seg.scoreEnd; };
+            if (hasPedal)
+                p.events.push_back ({ map (seg.scoreStart), juce::MidiMessage::controllerEvent (ch, 64, t.pedalDownAt (seg.scoreStart) ? 127 : 0) });
+            for (auto& e : t.events)
+                if (inSeg (e.tick))
+                    p.events.push_back ({ map (e.tick), io::toMidiMessage (e, ch) });
+            for (auto& mk : t.marks)
+                if (inSeg (mk.tick) && (mk.type == Mark::Type::PedalDown || mk.type == Mark::Type::PedalUp))
+                    p.events.push_back ({ map (mk.tick), juce::MidiMessage::controllerEvent (ch, 64, mk.type == Mark::Type::PedalDown ? 127 : 0) });
+            for (auto& n : t.notes)
+            {
+                if (! inSeg (n.start))
+                    continue;
+                double off = map (n.start) + n.soundingLength();
+                if (seg.jumpsAfter)
+                    off = juce::jmin (off, map (seg.scoreEnd) - 1.0); // antes del salto de la repetición
+                p.events.push_back ({ map (n.start), juce::MidiMessage::noteOn (ch, n.pitch, (juce::uint8) juce::jlimit (1, 127, t.playedVelocity (n))) });
+                p.events.push_back ({ off, juce::MidiMessage::noteOff (ch, n.pitch, (juce::uint8) juce::jlimit (0, 127, n.velocityOff)) });
+            }
         }
         std::stable_sort (p.events.begin(), p.events.end(), [] (const Event& a, const Event& b)
         {
@@ -202,7 +223,12 @@ void AudioEngine::updateSequence (const Song& song)
 
     const juce::ScopedLock sl (lock);
     tempo = song.tempo;
-    endTick = song.endTick();
+    {
+        const juce::SpinLock::ScopedLockType sl2 (segmentLock);
+        playSegments = segments;
+    }
+    endTick = segments.empty() ? song.endTick()
+                               : segments.back().perfStart + (segments.back().scoreEnd - segments.back().scoreStart);
     ticksPerBeat = song.ticksPerBeat();
     ticksPerMeasure = song.ticksPerMeasure();
     for (auto& p : prepared)
@@ -456,10 +482,32 @@ void AudioEngine::storeInstrumentStates (Song& song)
 }
 
 //==============================================================================
+double AudioEngine::scoreTickFor (double perf) const
+{
+    const juce::SpinLock::ScopedLockType sl (segmentLock);
+    if (perf < 0.0 || playSegments.empty())
+        return perf;
+    for (auto& s : playSegments)
+        if (perf < s.perfStart + (s.scoreEnd - s.scoreStart))
+            return s.scoreStart + (perf - s.perfStart);
+    const auto& last = playSegments.back();
+    return last.scoreStart + (perf - last.perfStart);
+}
+
+double AudioEngine::perfTickFor (int scoreTick) const
+{
+    const juce::SpinLock::ScopedLockType sl (segmentLock);
+    for (auto& s : playSegments)
+        if (scoreTick >= s.scoreStart && scoreTick < s.scoreEnd)
+            return s.perfStart + (scoreTick - s.scoreStart);
+    return scoreTick;
+}
+
 void AudioEngine::play (int fromTick, int leadInTicks)
 {
+    const double from = perfTickFor (fromTick);
     const juce::ScopedLock sl (lock);
-    playTick = fromTick - leadInTicks;
+    playTick = from - leadInTicks;
     position.store (playTick);
     for (auto& s : slots)
         s->setupPending = true;
@@ -510,7 +558,7 @@ void AudioEngine::handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiM
 
     if ((message.isNoteOnOrOff() || message.isController() || message.isPitchWheel()) && onMidiInput)
     {
-        const double tick = position.load();
+        const double tick = scoreTickFor (position.load());
         juce::MessageManager::callAsync ([this, message, tick]
         {
             if (onMidiInput) onMidiInput (message, tick);

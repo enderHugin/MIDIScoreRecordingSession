@@ -152,6 +152,20 @@ public:
     void insertMeasures (int atMeasure, int count);
     void deleteMeasures (int from, int to);
     void setClef (int trackIndex, Clef clef);
+    /** Cambio de clave desde un compás (Clef::Grand no vale aquí). */
+    void setClefChange (int trackIndex, int staff, int measure, Clef clef);
+    void removeClefChange (int trackIndex, int staff, int measure);
+    /** Marcas: dinámicas, reguladores y pedal. Devuelve el id de la nueva marca. */
+    uint32_t addMark (int trackIndex, Mark::Type type, int tick, int value);
+    void removeMark (int trackIndex, uint32_t markId);
+    void changeMark (int trackIndex, uint32_t markId, Mark::Type type, int value);
+    Mark* findMark (int trackIndex, uint32_t markId);
+    void setBarline (int measure, Barline type);
+    /** Cambio de instrumento (programa) en un punto de la pista; sustituye al que hubiera en ese tick. */
+    uint32_t setProgramAt (int trackIndex, int tick, int program);
+    void removeEvent (int trackIndex, uint32_t eventId);
+    /** Programa que suena en ese punto (el último cambio antes, o el de la pista). */
+    int programAt (int trackIndex, int tick) const;
     void setTimeSignature (int num, int den);
     void setKeySignature (int fifths);
     void setTempo (double bpm);

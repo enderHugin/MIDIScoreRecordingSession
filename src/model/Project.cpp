@@ -736,7 +736,16 @@ void Project::insertMeasures (int atMeasure, int count)
             if (n.start >= at) n.start += count * tpm;
         for (auto& e : t.events)
             if (e.tick >= at) e.tick += count * tpm;
+        for (auto& mk : t.marks)
+            if (mk.tick >= at) mk.tick += count * tpm;
+        for (auto& c : t.clefChanges)
+            if (c.measure >= atMeasure && c.measure > 0) c.measure += count;
     }
+    // Las barras especiales se mueven con su compás
+    std::map<int, Barline> moved;
+    for (auto& [m, b] : song.barlines)
+        moved[m > juce::jmax (0, atMeasure) ? m + count : m] = b;
+    song.barlines = moved;
     notifyChanged();
 }
 
@@ -759,7 +768,24 @@ void Project::deleteMeasures (int from, int to)
                         t.events.end());
         for (auto& e : t.events)
             if (e.tick >= b) e.tick -= (b - a);
+        t.marks.erase (std::remove_if (t.marks.begin(), t.marks.end(),
+                                       [&] (const Mark& mk) { return mk.tick >= a && mk.tick < b; }),
+                       t.marks.end());
+        for (auto& mk : t.marks)
+            if (mk.tick >= b) mk.tick -= (b - a);
+        t.clefChanges.erase (std::remove_if (t.clefChanges.begin(), t.clefChanges.end(),
+                                             [&] (const ClefChange& c) { return c.measure >= from && c.measure <= to; }),
+                             t.clefChanges.end());
+        for (auto& c : t.clefChanges)
+            if (c.measure > to) c.measure -= (to - from + 1);
     }
+    std::map<int, Barline> kept;
+    for (auto& [m, bl] : song.barlines)
+    {
+        if (m > from && m <= to) continue;          // barras dentro de lo borrado
+        kept[m > to ? m - (to - from + 1) : m] = bl;
+    }
+    song.barlines = kept;
     clearSelection();
     notifyChanged();
 }
@@ -772,6 +798,134 @@ void Project::setClef (int trackIndex, Clef clef)
     song.tracks[(size_t) trackIndex].clef = clef;
     dirty = true;
     structureChanged();
+}
+
+void Project::setClefChange (int trackIndex, int staff, int measure, Clef clef)
+{
+    if (trackIndex < 0 || trackIndex >= (int) song.tracks.size() || clef == Clef::Grand)
+        return;
+    checkpoint();
+    song.tracks[(size_t) trackIndex].setClefChange (staff, juce::jmax (0, measure), clef);
+    dirty = true;
+    structureChanged();
+}
+
+void Project::removeClefChange (int trackIndex, int staff, int measure)
+{
+    if (trackIndex < 0 || trackIndex >= (int) song.tracks.size())
+        return;
+    checkpoint();
+    auto& v = song.tracks[(size_t) trackIndex].clefChanges;
+    v.erase (std::remove_if (v.begin(), v.end(), [&] (const ClefChange& c) { return c.staff == staff && c.measure == measure; }), v.end());
+    dirty = true;
+    structureChanged();
+}
+
+uint32_t Project::addMark (int trackIndex, Mark::Type type, int tick, int value)
+{
+    if (trackIndex < 0 || trackIndex >= (int) song.tracks.size())
+        return 0;
+    checkpoint();
+    auto& t = song.tracks[(size_t) trackIndex];
+    // Una dinámica (o un Ped./*) por sitio: la nueva sustituye a la que hubiera en ese mismo tick
+    t.marks.erase (std::remove_if (t.marks.begin(), t.marks.end(), [&] (const Mark& m)
+    {
+        const bool samePedalKind = (m.type == Mark::Type::PedalDown || m.type == Mark::Type::PedalUp)
+                                && (type == Mark::Type::PedalDown || type == Mark::Type::PedalUp);
+        return m.tick == tick && (m.type == type || samePedalKind);
+    }), t.marks.end());
+    Mark m;
+    m.id = song.newId();
+    m.tick = juce::jmax (0, tick);
+    m.type = type;
+    m.value = value;
+    t.marks.push_back (m);
+    t.sortMarks();
+    notifyChanged();
+    return m.id;
+}
+
+Mark* Project::findMark (int trackIndex, uint32_t markId)
+{
+    if (trackIndex < 0 || trackIndex >= (int) song.tracks.size())
+        return nullptr;
+    for (auto& m : song.tracks[(size_t) trackIndex].marks)
+        if (m.id == markId)
+            return &m;
+    return nullptr;
+}
+
+void Project::removeMark (int trackIndex, uint32_t markId)
+{
+    if (findMark (trackIndex, markId) == nullptr)
+        return;
+    checkpoint();
+    auto& v = song.tracks[(size_t) trackIndex].marks;
+    v.erase (std::remove_if (v.begin(), v.end(), [&] (const Mark& m) { return m.id == markId; }), v.end());
+    notifyChanged();
+}
+
+void Project::changeMark (int trackIndex, uint32_t markId, Mark::Type type, int value)
+{
+    auto* m = findMark (trackIndex, markId);
+    if (m == nullptr || (m->type == type && m->value == value))
+        return;
+    checkpoint();
+    m = findMark (trackIndex, markId); // checkpoint copia la canción: volver a buscar
+    m->type = type;
+    m->value = value;
+    notifyChanged();
+}
+
+uint32_t Project::setProgramAt (int trackIndex, int tick, int program)
+{
+    if (trackIndex < 0 || trackIndex >= (int) song.tracks.size())
+        return 0;
+    checkpoint();
+    auto& t = song.tracks[(size_t) trackIndex];
+    t.events.erase (std::remove_if (t.events.begin(), t.events.end(), [&] (const MidiEvent& e)
+                                    { return e.tick == tick && e.type == MidiEvent::Type::ProgramChange; }), t.events.end());
+    MidiEvent e;
+    e.id = song.newId();
+    e.tick = juce::jmax (0, tick);
+    e.type = MidiEvent::Type::ProgramChange;
+    e.data1 = juce::jlimit (0, 127, program);
+    t.events.push_back (e);
+    t.sortEvents();
+    notifyChanged();
+    return e.id;
+}
+
+void Project::removeEvent (int trackIndex, uint32_t eventId)
+{
+    if (trackIndex < 0 || trackIndex >= (int) song.tracks.size())
+        return;
+    checkpoint();
+    auto& v = song.tracks[(size_t) trackIndex].events;
+    v.erase (std::remove_if (v.begin(), v.end(), [&] (const MidiEvent& e) { return e.id == eventId; }), v.end());
+    notifyChanged();
+}
+
+int Project::programAt (int trackIndex, int tick) const
+{
+    if (trackIndex < 0 || trackIndex >= (int) song.tracks.size())
+        return 0;
+    const auto& t = song.tracks[(size_t) trackIndex];
+    int p = juce::jmax (0, t.program);
+    for (auto& e : t.events)
+    {
+        if (e.tick > tick) break;
+        if (e.type == MidiEvent::Type::ProgramChange) p = e.data1;
+    }
+    return p;
+}
+
+void Project::setBarline (int measure, Barline type)
+{
+    checkpoint();
+    if (type == Barline::Single) song.barlines.erase (measure);
+    else                          song.barlines[juce::jmax (0, measure)] = type;
+    notifyChanged();
 }
 
 void Project::setTimeSignature (int num, int den)

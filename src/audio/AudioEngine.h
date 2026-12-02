@@ -58,7 +58,10 @@ public:
     /** "MIDI Reset" (Ctrl+F1): apaga todas las notas y reenvía la configuración de cada pista. */
     void midiReset();
     bool isPlaying() const noexcept { return playing.load(); }
-    double positionTicks() const noexcept { return position.load(); }
+    /** Posición en la partitura (con repeticiones, el mismo compás se toca más de una vez). */
+    double positionTicks() const { return scoreTickFor (position.load()); }
+    double scoreTickFor (double perfTick) const;
+    double perfTickFor (int scoreTick) const;
     void setTempoScale (double scale) noexcept { tempoScale.store (juce::jlimit (0.25, 4.0, scale)); }
     double getTempoScale() const noexcept { return tempoScale.load(); }
 
@@ -141,6 +144,8 @@ private:
     int blockSize = 512;
     double tempo = 100.0;
     double endTick = 0.0;
+    std::vector<PlaySegment> playSegments;
+    mutable juce::SpinLock segmentLock;
     double playTick = 0.0;
     int ticksPerBeat = kPPQ;
     int ticksPerMeasure = kPPQ * 4;

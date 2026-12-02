@@ -166,6 +166,9 @@ MainComponent::MainComponent()
     o.showMeters = props->getBoolValue ("showMeters", o.showMeters);
     o.modernClipboardKeys = props->getBoolValue ("modernClipboardKeys", o.modernClipboardKeys);
     style::setRelief (props->getBoolValue ("relief", true));
+    toolbarZoom = props->getDoubleValue ("toolbarZoom", 1.0);
+    mixerZoom = props->getDoubleValue ("mixerZoom", 1.0);
+    canvas.setScoreZoom (props->getDoubleValue ("scoreZoom", 1.0));
     showMixer = props->getBoolValue ("showMixer", true);
 
     actions.select = [this] (int i) { project.setCurrentTrack (i); focusScore(); };
@@ -206,6 +209,28 @@ MainComponent::MainComponent()
     canvas.onTogglePlay = [this] { togglePlay(); };
     canvas.onViewChanged = [this] { updateScrollBar(); ruler.repaint(); };
     canvas.onTrackSettings = [this] (int i) { showTrackSettings (i); };
+    canvas.onScoreZoomChanged = [this] (double) { saveOptions(); layoutTracks(); ruler.repaint(); };
+    addMouseListener (this, true); // Ctrl+rueda en la barra superior y el mezclador
+    canvas.onClefMenu = [this] (int ti, int staff, int measure) { showClefMenu (ti, staff, measure, nullptr); };
+    canvas.onMarkMenu = [this] (int ti, uint32_t id) { showMarkMenu (ti, id); };
+    canvas.onBarlineMenu = [this] (int m) { showBarlineMenu (m, nullptr); };
+    canvas.onProgramMenu = [this] (int ti, uint32_t id) { showProgramMenu (ti, id, nullptr); };
+    canvas.programName = [] (int p) { return juce::String (p + 1) + " " + gmInstrumentName (p); };
+    palette.onMarksButton = [this] (int which, juce::Component* button)
+    {
+        const int ti = project.currentTrack;
+        const int tpm = project.song.ticksPerMeasure();
+        switch (which)
+        {
+            case Palette::ClefMenu:    showClefMenu (ti, -1, project.cursorTick / tpm, button); break;
+            case Palette::DynamicMenu: showDynamicMenu (ti, 0, button); break;
+            case Palette::HairpinMenu: showHairpinMenu (ti, 0, button); break;
+            case Palette::PedalMenu:   showPedalMenu (ti, 0, button); break;
+            case Palette::BarlineMenu: showBarlineMenu ((int) std::lround ((double) project.cursorTick / tpm), button); break;
+            case Palette::ProgramMenu: showProgramMenu (ti, 0, button); break;
+            default: break;
+        }
+    };
     tracksArea.addAndMakeVisible (canvas);
     ruler.getPlayhead = canvas.getPlayhead;
     ruler.onSetPlayTick = [this] (int tick)
@@ -465,6 +490,286 @@ void MainComponent::checkRecoveryAtStartup (bool restartedAfterCrash)
     }), true);
 }
 
+//==============================================================================
+std::unique_ptr<juce::Drawable> MainComponent::glyphIcon (juce::juce_wchar symbol, float staffSpace) const
+{
+    juce::Image img (juce::Image::ARGB, 40, 28, true);
+    {
+        juce::Graphics g (img);
+        g.setColour (juce::Colours::black);
+        music.drawFitted (g, symbol, { 0.0f, 0.0f, 40.0f, 28.0f }, staffSpace, 0.9f);
+    }
+    auto d = std::make_unique<juce::DrawableImage>();
+    d->setImage (img);
+    return d;
+}
+
+juce::PopupMenu::Options MainComponent::menuOptions (juce::Component* target) const
+{
+    auto o = juce::PopupMenu::Options().withStandardItemHeight (28);
+    return target != nullptr ? o.withTargetComponent (target) : o.withMousePosition();
+}
+
+void MainComponent::showClefMenu (int ti, int staff, int measure, juce::Component* target)
+{
+    if (ti < 0 || ti >= (int) project.song.tracks.size())
+        return;
+    const auto& t = project.song.tracks[(size_t) ti];
+    struct C { Clef clef; const char* name; juce::juce_wchar sym; };
+    const C clefs[] = { { Clef::Treble, "Clave de sol", glyph::gClef }, { Clef::Bass, "Clave de fa", glyph::fClef },
+                        { Clef::Treble8va, "Clave de sol 8va", glyph::gClef8va }, { Clef::Bass8va, "Clave de fa 8va", glyph::fClef8va } };
+    juce::PopupMenu m;
+
+    if (measure < 0)
+    {
+        // La clave del principio de la pista
+        m.addSectionHeader (txt ("Clave de la pista ") + juce::String (ti + 1));
+        for (int i = 0; i < 4; ++i)
+        {
+            juce::PopupMenu::Item it (txt (clefs[i].name));
+            it.setID (1 + i).setTicked (t.clef == clefs[i].clef).setImage (glyphIcon (clefs[i].sym, 7.0f));
+            m.addItem (std::move (it));
+        }
+        juce::PopupMenu::Item grand (txt ("Gran pentagrama (piano)"));
+        grand.setID (5).setTicked (t.clef == Clef::Grand).setImage (glyphIcon (glyph::gClef, 7.0f));
+        m.addItem (std::move (grand));
+        m.showMenuAsync (menuOptions (target), [this, ti] (int r)
+        {
+            const Clef choice[] = { Clef::Treble, Clef::Bass, Clef::Treble8va, Clef::Bass8va, Clef::Grand };
+            if (r >= 1 && r <= 5) project.setClef (ti, choice[r - 1]);
+        });
+        return;
+    }
+
+    // Cambio de clave a partir de un compás (en el gran pentagrama, se elige el pentagrama)
+    auto addSection = [&] (int st, juce::PopupMenu& menu)
+    {
+        const bool exists = std::any_of (t.clefChanges.begin(), t.clefChanges.end(),
+                                         [&] (const ClefChange& c) { return c.staff == st && c.measure == measure; });
+        for (int i = 0; i < 4; ++i)
+        {
+            juce::PopupMenu::Item it (txt (clefs[i].name));
+            it.setID (100 * (st + 1) + i).setTicked (t.clefFor (st, measure) == clefs[i].clef).setImage (glyphIcon (clefs[i].sym, 7.0f));
+            menu.addItem (std::move (it));
+        }
+        if (exists)
+            menu.addItem (100 * (st + 1) + 9, txt ("Quitar este cambio de clave"));
+    };
+    m.addSectionHeader (txt ("Cambio de clave desde el compás ") + juce::String (measure + 1));
+    if (t.numStaves() == 2 && staff < 0)
+    {
+        juce::PopupMenu up, down;
+        addSection (0, up);
+        addSection (1, down);
+        m.addSubMenu (txt ("Pentagrama superior"), up);
+        m.addSubMenu (txt ("Pentagrama inferior"), down);
+    }
+    else
+        addSection (juce::jmax (0, staff), m);
+
+    m.showMenuAsync (menuOptions (target), [this, ti, measure] (int r)
+    {
+        if (r < 100) return;
+        const int st = r / 100 - 1, i = r % 100;
+        const Clef choice[] = { Clef::Treble, Clef::Bass, Clef::Treble8va, Clef::Bass8va };
+        if (i == 9) project.removeClefChange (ti, st, measure);
+        else if (i < 4) project.setClefChange (ti, st, measure, choice[i]);
+    });
+}
+
+void MainComponent::showDynamicMenu (int ti, uint32_t markId, juce::Component* target)
+{
+    if (ti < 0) return;
+    const auto* existing = markId != 0 ? project.findMark (ti, markId) : nullptr;
+    juce::PopupMenu m;
+    m.addSectionHeader (existing != nullptr ? txt ("Dinámica") : txt ("Dinámica en el cursor (") + project.song.formatPosition (project.cursorTick) + ")");
+    for (int i = 0; i < kNumDynamics; ++i)
+    {
+        juce::PopupMenu::Item it (juce::String (kDynamics[i].name));
+        it.setID (1 + i).setTicked (existing != nullptr && existing->value == i).setImage (glyphIcon (glyph::dynamics[i], 10.0f));
+        m.addItem (std::move (it));
+    }
+    if (existing != nullptr)
+    {
+        m.addSeparator();
+        m.addItem (99, "Borrar");
+    }
+    m.showMenuAsync (menuOptions (target), [this, ti, markId] (int r)
+    {
+        if (r == 99) project.removeMark (ti, markId);
+        else if (r >= 1 && r <= kNumDynamics)
+        {
+            if (markId != 0) project.changeMark (ti, markId, Mark::Type::Dynamic, r - 1);
+            else             project.addMark (ti, Mark::Type::Dynamic, project.cursorTick, r - 1);
+        }
+        focusScore();
+    });
+}
+
+void MainComponent::showHairpinMenu (int ti, uint32_t markId, juce::Component* target)
+{
+    if (ti < 0) return;
+    const auto* existing = markId != 0 ? project.findMark (ti, markId) : nullptr;
+    const int beat = project.song.ticksPerBeat();
+    juce::PopupMenu m;
+    m.addSectionHeader (existing != nullptr ? txt ("Regulador") : txt ("Regulador desde el cursor (un compás; o lo seleccionado)"));
+    m.addItem (1, txt ("<  crescendo (cada vez más fuerte)"), true, existing != nullptr && existing->type == Mark::Type::Crescendo);
+    m.addItem (2, txt (">  diminuendo (cada vez más suave)"), true, existing != nullptr && existing->type == Mark::Type::Decrescendo);
+    if (existing != nullptr)
+    {
+        m.addSeparator();
+        m.addItem (3, txt ("Alargar un tiempo"));
+        m.addItem (4, txt ("Acortar un tiempo"), existing->value > beat);
+        m.addItem (99, "Borrar");
+    }
+    m.showMenuAsync (menuOptions (target), [this, ti, markId, beat] (int r)
+    {
+        if (r == 0) return;
+        if (markId != 0)
+        {
+            auto* mk = project.findMark (ti, markId);
+            if (mk == nullptr) return;
+            if (r == 99) project.removeMark (ti, markId);
+            else if (r == 1 || r == 2) project.changeMark (ti, markId, r == 1 ? Mark::Type::Crescendo : Mark::Type::Decrescendo, mk->value);
+            else if (r == 3) project.changeMark (ti, markId, mk->type, mk->value + beat);
+            else if (r == 4) project.changeMark (ti, markId, mk->type, juce::jmax (beat, mk->value - beat));
+            return;
+        }
+        // Nuevo: sobre las notas seleccionadas, o un compás desde el cursor
+        int from = project.cursorTick, to = project.cursorTick + project.song.ticksPerMeasure();
+        if (! project.selection.empty())
+        {
+            from = std::numeric_limits<int>::max(); to = 0;
+            project.forEachSelected ([&] (Track&, Note& n) { from = juce::jmin (from, n.start); to = juce::jmax (to, n.end()); });
+        }
+        project.addMark (ti, r == 1 ? Mark::Type::Crescendo : Mark::Type::Decrescendo, from, juce::jmax (beat, to - from));
+        focusScore();
+    });
+}
+
+void MainComponent::showPedalMenu (int ti, uint32_t markId, juce::Component* target)
+{
+    if (ti < 0) return;
+    const auto* existing = markId != 0 ? project.findMark (ti, markId) : nullptr;
+    juce::PopupMenu m;
+    m.addSectionHeader (txt ("Pedal de resonancia"));
+    juce::PopupMenu::Item down (existing != nullptr ? txt ("Ped. (pisar)") : txt ("Ped. en el cursor (pisar)"));
+    down.setID (1).setTicked (existing != nullptr && existing->type == Mark::Type::PedalDown).setImage (glyphIcon (glyph::pedalDown, 9.0f));
+    m.addItem (std::move (down));
+    juce::PopupMenu::Item up (existing != nullptr ? txt ("* (soltar)") : txt ("* en el cursor (soltar)"));
+    up.setID (2).setTicked (existing != nullptr && existing->type == Mark::Type::PedalUp).setImage (glyphIcon (glyph::pedalUp, 9.0f));
+    m.addItem (std::move (up));
+    if (existing == nullptr)
+        m.addItem (3, txt ("Pedal en lo seleccionado (Ped. al principio, * al final)"), ! project.selection.empty());
+    else
+    {
+        m.addSeparator();
+        m.addItem (99, "Borrar");
+    }
+    m.showMenuAsync (menuOptions (target), [this, ti, markId] (int r)
+    {
+        if (r == 99) project.removeMark (ti, markId);
+        else if ((r == 1 || r == 2) && markId != 0)
+        {
+            if (auto* mk = project.findMark (ti, markId))
+                project.changeMark (ti, markId, r == 1 ? Mark::Type::PedalDown : Mark::Type::PedalUp, mk->value);
+        }
+        else if (r == 1 || r == 2) project.addMark (ti, r == 1 ? Mark::Type::PedalDown : Mark::Type::PedalUp, project.cursorTick, 0);
+        else if (r == 3)
+        {
+            int from = std::numeric_limits<int>::max(), to = 0;
+            project.forEachSelected ([&] (Track&, Note& n) { from = juce::jmin (from, n.start); to = juce::jmax (to, n.end()); });
+            if (to > from)
+            {
+                project.addMark (ti, Mark::Type::PedalDown, from, 0);
+                project.addMark (ti, Mark::Type::PedalUp, to, 0);
+            }
+        }
+        focusScore();
+    });
+}
+
+void MainComponent::showBarlineMenu (int measure, juce::Component* target)
+{
+    const auto current = project.song.barlineAt (measure);
+    struct B { Barline type; const char* name; };
+    const B bars[] = { { Barline::Single, "Simple" }, { Barline::Double, "Doble" }, { Barline::Final, "Final" },
+                       { Barline::Dashed, "Discontinua" }, { Barline::RepeatStart, "Inicio de repetición  |:" },
+                       { Barline::RepeatEnd, "Fin de repetición  :|" }, { Barline::RepeatBoth, "Fin e inicio de repetición  :|:" } };
+    juce::PopupMenu m;
+    m.addSectionHeader (txt ("Barra al principio del compás ") + juce::String (measure + 1));
+    for (int i = 0; i < 7; ++i)
+        m.addItem (1 + i, txt (bars[i].name), true, current == bars[i].type);
+    m.showMenuAsync (menuOptions (target), [this, measure] (int r)
+    {
+        const Barline types[] = { Barline::Single, Barline::Double, Barline::Final, Barline::Dashed,
+                                  Barline::RepeatStart, Barline::RepeatEnd, Barline::RepeatBoth };
+        if (r >= 1 && r <= 7) project.setBarline (measure, types[r - 1]);
+        focusScore();
+    });
+}
+
+void MainComponent::showProgramMenu (int ti, uint32_t eventId, juce::Component* target)
+{
+    if (ti < 0 || ti >= (int) project.song.tracks.size())
+        return;
+    const auto& t = project.song.tracks[(size_t) ti];
+    int tick = project.cursorTick;
+    for (auto& e : t.events)
+        if (e.id == eventId) tick = e.tick;
+    const int current = project.programAt (ti, tick);
+
+    // Las 16 familias de General MIDI, con 8 instrumentos cada una
+    static const char* families[16] = { "Pianos", "Percusión afinada", "Órganos", "Guitarras", "Bajos", "Cuerdas",
+                                        "Conjuntos y coros", "Metales", "Lengüetas", "Flautas", "Sintetizador (solista)",
+                                        "Sintetizador (fondo)", "Efectos de sintetizador", "Étnicos", "Percusión",
+                                        "Efectos de sonido" };
+    juce::PopupMenu m;
+    m.addSectionHeader ((eventId != 0 ? txt ("Cambio de instrumento en ") : txt ("Cambiar de instrumento en "))
+                        + project.song.formatPosition (tick) + txt (" (ahora: ") + gmInstrumentName (current) + ")");
+    for (int f = 0; f < 16; ++f)
+    {
+        juce::PopupMenu sub;
+        for (int i = 0; i < 8; ++i)
+        {
+            const int p = f * 8 + i;
+            sub.addItem (1 + p, juce::String (p + 1) + "  " + gmInstrumentName (p), true, p == current);
+        }
+        m.addSubMenu (txt (families[f]), sub, true, nullptr, current / 8 == f);
+    }
+    if (t.usesMidiOutput() == false && engine.hasPlugin (t.id))
+    {
+        m.addSeparator();
+        m.addItem (-1, txt ("(con un plugin, el cambio de programa le llega; si el plugin no lo usa, no cambia el sonido)"), false);
+    }
+    if (eventId != 0)
+    {
+        m.addSeparator();
+        m.addItem (999, "Borrar este cambio de instrumento");
+    }
+    m.showMenuAsync (menuOptions (target), [this, ti, tick, eventId] (int r)
+    {
+        if (r == 999) project.removeEvent (ti, eventId);
+        else if (r >= 1 && r <= 128) project.setProgramAt (ti, tick, r - 1);
+        focusScore();
+    });
+}
+
+void MainComponent::showMarkMenu (int ti, uint32_t markId)
+{
+    if (auto* mk = project.findMark (ti, markId))
+    {
+        switch (mk->type)
+        {
+            case Mark::Type::Dynamic:     showDynamicMenu (ti, markId, nullptr); break;
+            case Mark::Type::Crescendo:
+            case Mark::Type::Decrescendo: showHairpinMenu (ti, markId, nullptr); break;
+            case Mark::Type::PedalDown:
+            case Mark::Type::PedalUp:     showPedalMenu (ti, markId, nullptr); break;
+        }
+    }
+}
+
 void MainComponent::openRecovered (const juce::File& recovered, const juce::File& original, bool wasDirty)
 {
     recoveryPending = false;
@@ -538,6 +843,9 @@ void MainComponent::saveOptions()
     props->setValue ("showMeters", o.showMeters);
     props->setValue ("modernClipboardKeys", o.modernClipboardKeys);
     props->setValue ("relief", style::relief());
+    props->setValue ("toolbarZoom", toolbarZoom);
+    props->setValue ("mixerZoom", mixerZoom);
+    props->setValue ("scoreZoom", canvas.scoreZoom);
     props->setValue ("showMixer", showMixer);
 }
 
@@ -668,19 +976,45 @@ void MainComponent::paint (juce::Graphics& g)
     drawTitle (mixerTitle, "Mezclador");
 }
 
+void MainComponent::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
+{
+    // Ctrl+rueda: tamaño de la zona que hay debajo del ratón (barra superior o mezclador).
+    // La partitura lo gestiona ella misma.
+    if (! e.mods.isCommandDown() || e.eventComponent == nullptr)
+        return;
+    const float d = ! juce::exactlyEqual (wheel.deltaY, 0.0f) ? wheel.deltaY : wheel.deltaX;
+    const double factor = d > 0 ? 1.1 : 1.0 / 1.1;
+    auto isIn = [&e] (juce::Component& zone) { return &zone == e.eventComponent || zone.isParentOf (e.eventComponent); };
+    if (isIn (transport))
+        toolbarZoom = juce::jlimit (0.7, 2.0, toolbarZoom * factor);
+    else if (isIn (mixerViewport) || isIn (master))
+        mixerZoom = juce::jlimit (0.6, 2.0, mixerZoom * factor);
+    else
+        return;
+    saveOptions();
+    resized();
+}
+
 void MainComponent::resized()
 {
     auto r = getLocalBounds();
-    transport.setBounds (r.removeFromTop (TransportBar::preferredHeight));
+
+    // Cada zona con su tamaño (Ctrl+rueda sobre ella): se dibuja a escala
+    auto placeScaled = [] (juce::Component& c, juce::Rectangle<int> area, double zoom)
+    {
+        c.setBounds (0, 0, juce::roundToInt (area.getWidth() / zoom), juce::roundToInt (area.getHeight() / zoom));
+        c.setTransform (juce::AffineTransform::scale ((float) zoom).translated ((float) area.getX(), (float) area.getY()));
+    };
+    placeScaled (transport, r.removeFromTop (juce::roundToInt (TransportBar::preferredHeight * toolbarZoom)), toolbarZoom);
     status.setBounds (r.removeFromBottom (20));
 
     mixerTitle = {};
     if (showMixer)
     {
-        auto mixer = r.removeFromBottom (mixerHeight);
+        auto mixer = r.removeFromBottom (juce::roundToInt ((mixerHeight - titleHeight) * mixerZoom) + titleHeight);
         mixerTitle = mixer.removeFromTop (titleHeight);
-        master.setBounds (mixer.removeFromRight (MasterStrip::width));
-        mixerViewport.setBounds (mixer);
+        placeScaled (master, mixer.removeFromRight (juce::roundToInt (MasterStrip::width * mixerZoom)), mixerZoom);
+        placeScaled (mixerViewport, mixer, mixerZoom);
         if (showScore) r.removeFromBottom (3);
     }
     mixerViewport.setVisible (showMixer);

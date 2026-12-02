@@ -3,6 +3,7 @@
 #include <juce_core/juce_core.h>
 #include <cstdint>
 #include <vector>
+#include <map>
 
 namespace ss
 {
@@ -42,6 +43,33 @@ struct MidiEvent
     int data2 = 0; // valor
 };
 
+/** Cambio de clave en un compás (a partir de ahí, en ese pentagrama). Solo claves de un pentagrama. */
+struct ClefChange
+{
+    int measure = 0;
+    int staff = 0;               // 0 = superior (o único), 1 = inferior del gran pentagrama
+    Clef clef = Clef::Treble;    // Treble, Bass, Treble8va o Bass8va
+};
+
+/** Indicaciones de la partitura que también suenan: dinámicas, reguladores y pedal. */
+struct Mark
+{
+    enum class Type { Dynamic = 0, Crescendo, Decrescendo, PedalDown, PedalUp };
+    uint32_t id = 0;
+    int tick = 0;
+    Type type = Type::Dynamic;
+    int value = 4;  // dinámica: índice en kDynamics; reguladores: longitud en ticks
+};
+
+/** ppp ... fff: nombre y factor de velocidad (64 = la velocidad escrita de la nota). */
+struct DynamicLevel { const char* name; int velocity; };
+inline constexpr DynamicLevel kDynamics[] = { { "ppp", 20 }, { "pp", 32 }, { "p", 44 }, { "mp", 56 },
+                                              { "mf", 70 }, { "f", 86 }, { "ff", 104 }, { "fff", 122 } };
+inline constexpr int kNumDynamics = 8;
+
+/** Tipo de la línea divisoria al principio de un compás. */
+enum class Barline { Single = 0, Double, Final, Dashed, RepeatStart, RepeatEnd, RepeatBoth };
+
 struct Track
 {
     uint32_t id = 0;
@@ -57,6 +85,8 @@ struct Track
     bool record = false;
     std::vector<Note> notes;       // ordenadas por inicio y altura
     std::vector<MidiEvent> events; // ordenados por tick
+    std::vector<ClefChange> clefChanges; // ordenados por compás
+    std::vector<Mark> marks;             // ordenadas por tick
 
     /** Salida: vacía = instrumento de la pista (plugin o sintetizador interno);
         si no, identificador de un puerto MIDI (p. ej. "Microsoft GS Wavetable Synth"). */
@@ -92,6 +122,26 @@ struct Track
     /** Las claves 8va suenan una octava por encima de lo escrito. */
     int displayOffset() const noexcept { return clef == Clef::Treble8va || clef == Clef::Bass8va ? -12 : 0; }
     bool usesMidiOutput() const noexcept { return midiOutput.isNotEmpty(); }
+
+    /** Clave de un pentagrama en un compás (teniendo en cuenta los cambios). */
+    Clef clefFor (int staff, int measure) const noexcept;
+    /** Clave de un pentagrama al empezar la pista (sin cambios). */
+    Clef baseClef (int staff) const noexcept;
+    static int displayOffsetFor (Clef c) noexcept { return c == Clef::Treble8va || c == Clef::Bass8va ? -12 : 0; }
+    void sortMarks();
+    void setClefChange (int staff, int measure, Clef c); // si coincide con la clave anterior, se quita
+    /** Velocidad con la que suena una nota, aplicando dinámicas y reguladores. */
+    int playedVelocity (const Note& n) const noexcept;
+    /** Pedal pisado en este tick (según las marcas Ped. y *). */
+    bool pedalDownAt (int tick) const noexcept;
+};
+
+/** Un tramo de la partitura tal como se toca (las repeticiones hacen que se repitan tramos). */
+struct PlaySegment
+{
+    int scoreStart = 0, scoreEnd = 0; // en ticks de la partitura
+    int perfStart = 0;                // dónde empieza al tocarlo (ticks de la interpretación)
+    bool jumpsAfter = false;          // después se salta a otro sitio (repetición)
 };
 
 struct Song
@@ -101,6 +151,7 @@ struct Song
     int timeSigDen = 4;
     int keyFifths = 0; // -7..7 (bemoles negativos, sostenidos positivos)
     std::vector<Track> tracks;
+    std::map<int, Barline> barlines; // clave: compás que empieza en esa barra (0 = la primera)
     uint32_t nextId = 1;
 
     uint32_t newId() noexcept { return nextId++; }
@@ -112,6 +163,9 @@ struct Song
     Track* findTrack (uint32_t trackId);
     int indexOfTrack (uint32_t trackId) const;
     Track& addTrack (const juce::String& name, Clef clef);
+    Barline barlineAt (int measure) const noexcept;
+    /** Orden en que se toca la partitura, con las repeticiones desarrolladas. */
+    std::vector<PlaySegment> playOrder() const;
     /** "Compás:Tiempo:Tick" como en el contador de Midisoft (empezando en 1:1:0). */
     juce::String formatPosition (int tick) const;
 };

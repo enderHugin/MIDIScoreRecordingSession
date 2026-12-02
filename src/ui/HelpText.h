@@ -90,7 +90,25 @@ RATÓN
   Clic en el instrumento del mezclador ... elegir plugin (Pianoteq, Philharmonik, Iconica...)
   Clic en FX del mezclador ............. efectos de inserción (hasta 4 por pista)
   Clic derecho .................... menú con más opciones
-  Ctrl + rueda .... zoom      Mayús + rueda ... desplazamiento horizontal
+  Rueda sobre una nota ............ subirla (#) o bajarla (b) un semitono
+  Rueda sobre una dinámica ........ más fuerte / más suave; sobre un regulador: < o >
+  Rueda sobre un cambio de instrumento ... el programa siguiente / anterior
+  Ctrl + rueda .... tamaño de la zona que hay debajo (partitura, mezclador o barra superior)
+  Ctrl + Mayús + rueda ... zoom solo a lo ancho      Mayús + rueda ... desplazamiento horizontal
+
+MARCAS (tercera columna de la paleta; se ponen donde está el cursor)
+  Clave ......... cambio de clave desde el compás del cursor (sol, fa, sol 8va, fa 8va)
+                  Doble clic en la clave del principio: la clave de la pista.
+                  Doble clic en un cambio de clave: cambiarlo o quitarlo.
+  Dinámica ...... ppp pp p mp mf f ff fff: cambian de verdad lo fuerte que suena
+  Reguladores ... < crescendo y > diminuendo: cambian poco a poco hasta la dinámica siguiente
+                  (sobre las notas seleccionadas, o un compás desde el cursor)
+  Pedal ......... Ped. (pisar) y * (soltar): pedal de resonancia de verdad (controlador 64)
+  Barras ........ doble, final, discontinua e inicio/fin de repetición |: :|
+                  Las repeticiones se tocan de verdad. Doble clic junto a una barra: cambiarla.
+  Instrumento ... cambio de programa en el cursor, con su nombre (General MIDI);
+                  se ve encima del pentagrama. Doble clic o clic: cambiarlo; goma: borrarlo.
+  En cualquier marca: doble clic o clic derecho = su menú; goma = borrarla; arrastrar = moverla.
 
 GRABAR CON UN TECLADO MIDI
   Grabar ... graba en tiempo real en las pistas con "Rec" activado (o en la actual).

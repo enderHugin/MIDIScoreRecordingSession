@@ -149,6 +149,41 @@ Palette::Palette (Project& p, const MusicFont& f) : project (p), music (f)
          [this, done] { project.toggleDot(); done(); }, [this] { return project.dotted; });
     add (1, row++, glyphDrawer (glyph::tuplet3, 8.0f), txt ("Tresillo (T)"),
          [this, done] { project.toggleTriplet(); done(); }, [this] { return project.triplet; });
+
+    // --- Columna 3: marcas (cada botón abre su submenú; se ponen donde está el cursor) ---
+    auto menuButton = [this] (int which)
+    {
+        const int index = buttons.size(); // el botón que se va a crear
+        return [this, which, index] { if (onMarksButton) onMarksButton (which, buttons[index]); };
+    };
+    add (2, 0, glyphDrawer (glyph::gClef, 4.6f), txt ("Clave: cambio de clave desde el compás del cursor ▸"),
+         menuButton (ClefMenu), [] { return false; });
+    add (2, 1, glyphDrawer (glyph::dynamics[4], 7.0f), txt ("Dinámica: ppp ... fff en el cursor (suenan de verdad) ▸"),
+         menuButton (DynamicMenu), [] { return false; });
+    add (2, 2, [] (juce::Graphics& g, juce::Rectangle<float> r)
+         {
+             // < y > pequeños
+             const auto c = r.getCentre();
+             g.drawLine (c.x - 9, c.y - 3, c.x - 1, c.y - 7, 1.4f); g.drawLine (c.x - 9, c.y - 3, c.x - 1, c.y + 1, 1.4f);
+             g.drawLine (c.x + 9, c.y + 4, c.x + 1, c.y, 1.4f);     g.drawLine (c.x + 9, c.y + 4, c.x + 1, c.y + 8, 1.4f);
+         },
+         txt ("Reguladores: < crescendo, > diminuendo (suenan de verdad) ▸"), menuButton (HairpinMenu), [] { return false; });
+    add (2, 3, glyphDrawer (glyph::pedalDown, 6.0f), txt ("Pedal: Ped. y * (pedal de resonancia de verdad) ▸"),
+         menuButton (PedalMenu), [] { return false; });
+    add (2, 4, glyphDrawer (glyph::repeatRight, 4.6f), txt ("Barras: doble, final, discontinua y repeticiones (que se repiten de verdad) ▸"),
+         menuButton (BarlineMenu), [] { return false; });
+    add (2, 5, [] (juce::Graphics& g, juce::Rectangle<float> r)
+         {
+             // Teclado pequeño con una flecha: cambiar de instrumento
+             const auto c = r.getCentre();
+             const juce::Rectangle<float> kb (c.x - 10, c.y - 6, 20, 12);
+             g.drawRect (kb, 1.2f);
+             for (int k = 1; k < 5; ++k)
+                 g.drawLine (kb.getX() + k * 4.0f, kb.getY(), kb.getX() + k * 4.0f, kb.getBottom(), 0.8f);
+             for (float x : { 3.0f, 7.0f, 15.0f })
+                 g.fillRect (kb.getX() + x, kb.getY(), 2.2f, 7.0f);
+         },
+         txt ("Instrumento: cambiar de instrumento (programa) en el cursor, con su nombre ▸"), menuButton (ProgramMenu), [] { return false; });
 }
 
 Palette::~Palette() = default;
@@ -179,7 +214,7 @@ void Palette::resized()
     for (int i = 0; i < buttons.size(); ++i)
     {
         // Las dos columnas ocupan todo el ancho de la ventana (Windows puede darle más ancho del pedido)
-        const int cellW = juce::jmax (buttonSize, (getWidth() - 8) / 2);
+        const int cellW = juce::jmax (buttonSize, (getWidth() - 8) / columns);
         const int cellH = juce::jmax (buttonSize, (getHeight() - 8) / rows);
         buttons[i]->setBounds (4 + cells[i].x * cellW, 4 + cells[i].y * cellH, cellW, cellH);
     }

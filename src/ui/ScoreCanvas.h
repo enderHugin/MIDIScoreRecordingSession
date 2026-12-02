@@ -14,10 +14,14 @@ class ScoreCanvas : public juce::Component
 public:
     ScoreCanvas (Project& project, const MusicFont& font);
 
-    static constexpr float sp = 9.0f;            // espacio entre líneas del pentagrama
-    static constexpr int topMargin = 44;
-    static constexpr int grandGap = 62;
-    static int rowHeight (const Track& t) noexcept;
+    // Tamaño (Ctrl+rueda sobre la partitura cambia el zoom)
+    float sp = 9.0f;            // espacio entre líneas del pentagrama
+    int topMargin = 44;
+    int grandGap = 62;
+    double scoreZoom = 1.0;
+    void setScoreZoom (double z);
+    std::function<void (double)> onScoreZoomChanged;
+    int rowHeight (const Track& t) const noexcept;
     int rowTop (int trackIndex) const noexcept;
     int totalHeight() const noexcept;
     int trackAtY (int y) const noexcept;
@@ -38,6 +42,12 @@ public:
     std::function<void()> onTogglePlay;
     std::function<void()> onViewChanged;      // desplazamiento o zoom
     std::function<void (int trackIndex)> onTrackSettings;
+    /** Menús de las marcas (claves, dinámicas, pedal, barras); los pone la ventana principal. */
+    std::function<void (int trackIndex, int staff, int measure)> onClefMenu;
+    std::function<void (int trackIndex, uint32_t markId)> onMarkMenu;
+    std::function<void (int barlineMeasure)> onBarlineMenu;
+    std::function<void (int trackIndex, uint32_t eventId)> onProgramMenu;
+    std::function<juce::String (int program)> programName;
 
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
@@ -55,9 +65,12 @@ private:
     {
         float bottomY;
         int bottomStep;
-        float lineY (int line) const noexcept { return bottomY - (float) line * sp; }
-        float yForStep (int step) const noexcept { return bottomY - (float) (step - bottomStep) * sp * 0.5f; }
-        int stepForY (float y) const noexcept { return bottomStep + juce::roundToInt ((bottomY - y) / (sp * 0.5f)); }
+        float s;            // espacio entre líneas
+        Clef clef;          // la clave de ese tramo
+        int offset;         // octava (claves 8va)
+        float lineY (int line) const noexcept { return bottomY - (float) line * s; }
+        float yForStep (int step) const noexcept { return bottomY - (float) (step - bottomStep) * s * 0.5f; }
+        int stepForY (float y) const noexcept { return bottomStep + juce::roundToInt ((bottomY - y) / (s * 0.5f)); }
     };
 
     struct Hit
@@ -66,19 +79,31 @@ private:
         uint32_t noteId = 0;
     };
 
-    StaffPos staffPos (int trackIndex, int staff) const noexcept;
+    /** measure < 0: la clave en la posición de desplazamiento (la que se ve a la izquierda). */
+    StaffPos staffPos (int trackIndex, int staff, int measure = -1) const noexcept;
+    int measureOf (double tick) const noexcept { return juce::jmax (0, (int) (tick / project.song.ticksPerMeasure())); }
+    struct MarkHit { int track = -1; uint32_t markId = 0; };
+    MarkHit markAt (juce::Point<float> p) const;
+    juce::Rectangle<float> markBounds (int trackIndex, const Mark& m) const;
+    float marksBaseline (int trackIndex) const;
+    void paintMarks (juce::Graphics&, int trackIndex, int firstTick, int lastTick);
+    void paintBarlines (juce::Graphics&, int trackIndex, int firstTick, int lastTick);
+    void paintClefChanges (juce::Graphics&, int trackIndex, int firstTick, int lastTick);
+    void paintProgramChanges (juce::Graphics&, int trackIndex, int firstTick, int lastTick);
+    juce::Rectangle<float> programBounds (int trackIndex, const MidiEvent& e) const;
+    MarkHit programAt (juce::Point<float> p) const; // markId = id del evento
     int staffAtY (int trackIndex, float y) const noexcept;
     juce::Rectangle<float> labelArea (int trackIndex) const;
     Hit noteAt (juce::Point<float> p) const;
     int snapTick (double tick) const noexcept;
-    int pitchForStaffStep (int trackIndex, int step) const noexcept;
+    int pitchForStaffStep (int trackIndex, int step, int staff = 0, int tick = 0) const noexcept;
     int displayStep (const Track& t, const Note& n) const;
     int endMeasure() const noexcept;
     int measureAtX (float x) const noexcept;
 
     void paintTrackLabel (juce::Graphics&, int trackIndex);
     void paintHeaderZone (juce::Graphics&, int trackIndex);
-    void paintStaffMusic (juce::Graphics&, int trackIndex, int staff, int firstTick, int lastTick, double playhead);
+    void paintStaffMusic (juce::Graphics&, int trackIndex, int staff, int firstTick, int lastTick, double playhead, const StaffPos& pos);
     void paintRests (juce::Graphics&, const StaffPos&, const std::vector<const Note*>& notes, int firstTick, int lastTick);
     void paintLedgerLines (juce::Graphics&, const StaffPos&, float x, float width, int step);
     void paintMeasureSelection (juce::Graphics&);
@@ -90,7 +115,9 @@ private:
     Project& project;
     const MusicFont& music;
 
-    enum class Drag { None, Pending, Move, Lasso, Scissors };
+    enum class Drag { None, Pending, Move, Lasso, Scissors, Mark };
+    uint32_t dragMarkId = 0;
+    int dragMarkTrack = -1, dragMarkOrigTick = 0;
     Drag drag = Drag::None;
     juce::Point<float> downPos;
     int anchorTick = 0, anchorStep = 0, anchorTrack = -1, anchorMeasure = 0;
@@ -100,6 +127,7 @@ private:
     juce::Rectangle<float> lasso;
 
     int hoverTrack = -1, hoverStaff = 0, hoverStep = 0, hoverTick = 0;
+    uint32_t hoverMark = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ScoreCanvas)
 };

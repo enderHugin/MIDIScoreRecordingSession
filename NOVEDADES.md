@@ -1,6 +1,21 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.7.0 — 2026-12-02
+- **Marcas en la paleta.** Hay una tercera columna con submenús, cada uno con sus símbolos, y las marcas se ponen en el cursor:
+  - **Clave**: cambio de clave a partir de un compás (sol, fa, sol 8va, fa 8va; en el gran pentagrama, el pentagrama de arriba o el de abajo). Doble clic en la clave del principio para cambiar la clave de la pista.
+  - **Dinámicas** ppp … fff: cambian de verdad lo fuerte que suena (también al exportar a MIDI).
+  - **Reguladores** < y >: el volumen cambia poco a poco hasta la dinámica siguiente.
+  - **Pedal** Ped. / *: pedal de resonancia de verdad (controlador 64). Al abrir un MIDI, el pedal pasa a marcas.
+  - **Barras**: doble, final, discontinua y repeticiones |: :| que se repiten de verdad al reproducir.
+  - **Instrumento**: cambio de programa en cualquier punto de la pista, con su nombre (General MIDI, por familias). Se ve encima del pentagrama.
+- **La rueda del ratón** encima de:
+  - una nota: la sube (#) o la baja (b) un semitono;
+  - una dinámica: más fuerte o más suave; un regulador: lo cambia entre < y >;
+  - un cambio de instrumento: pasa al programa siguiente o al anterior.
+- En cualquier marca: doble clic o clic derecho abre su menú, la goma la borra y arrastrándola se mueve.
+- **Ctrl + rueda** cambia el tamaño de la zona que hay debajo del ratón (partitura, mezclador o barra superior), cada una por separado, y se recuerda. Ctrl + Mayús + rueda hace zoom solo a lo ancho.
+
 ## 0.6.0 — 2026-12-01
 - **Buscar plugins ya no cierra el programa.**
   - Cada plugin se prueba en un proceso aparte. Si uno se cuelga o se cierra, se reintenta una vez; si vuelve a fallar, queda desactivado (en rojo) y la búsqueda sigue con el siguiente.

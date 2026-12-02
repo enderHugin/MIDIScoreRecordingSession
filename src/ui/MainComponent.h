@@ -130,6 +130,17 @@ private:
     void openEditor (int trackIndex);
     void closeEditor (uint32_t trackId);
     void loadInstrument (uint32_t trackId, const juce::PluginDescription* desc); // nullptr = sintetizador interno
+
+    // Marcas de la partitura: claves, dinámicas, reguladores, pedal y barras (menús con sus símbolos)
+    std::unique_ptr<juce::Drawable> glyphIcon (juce::juce_wchar symbol, float staffSpace) const;
+    juce::PopupMenu::Options menuOptions (juce::Component* target) const;
+    void showClefMenu (int trackIndex, int staff, int measure, juce::Component* target);
+    void showDynamicMenu (int trackIndex, uint32_t markId, juce::Component* target);
+    void showHairpinMenu (int trackIndex, uint32_t markId, juce::Component* target);
+    void showPedalMenu (int trackIndex, uint32_t markId, juce::Component* target);
+    void showBarlineMenu (int measure, juce::Component* target);
+    void showMarkMenu (int trackIndex, uint32_t markId);
+    void showProgramMenu (int trackIndex, uint32_t eventId, juce::Component* target);
     void showInstrumentMenu (int trackIndex);
     void showInsertMenu (int trackIndex);
     void openInsertEditor (uint32_t trackId, int slot);
@@ -191,6 +202,8 @@ private:
     juce::String statusNotice;           // aviso temporal en la barra de estado (p. ej. actualizaciones)
     juce::uint32 statusNoticeUntil = 0;
     std::unique_ptr<UpdateController> updates;
+    double toolbarZoom = 1.0, mixerZoom = 1.0;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
     // Recuperación del trabajo y plugins que hacen que se cierre
     juce::File stateFile (const char* name) const;

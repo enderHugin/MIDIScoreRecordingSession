@@ -29,11 +29,23 @@ ScoreCanvas::ScoreCanvas (Project& p, const MusicFont& f) : project (p), music (
 }
 
 //==============================================================================
-int ScoreCanvas::rowHeight (const Track& t) noexcept
+void ScoreCanvas::setScoreZoom (double z)
 {
+    scoreZoom = juce::jlimit (0.6, 2.5, z);
+    sp = (float) (9.0 * scoreZoom);
+    topMargin = juce::roundToInt (44 * scoreZoom);
+    grandGap = juce::roundToInt (62 * scoreZoom);
+    if (onScoreZoomChanged) onScoreZoomChanged (scoreZoom);
+    repaint();
+}
+
+int ScoreCanvas::rowHeight (const Track& t) const noexcept
+{
+    // Debajo queda sitio para dinámicas, reguladores y pedal
     const int staffHeight = (int) (4 * sp);
-    return t.clef == Clef::Grand ? topMargin + staffHeight + grandGap + staffHeight + topMargin - 6
-                                 : topMargin + staffHeight + topMargin - 6;
+    const int below = topMargin - 6 + (int) (2.5f * sp);
+    return t.clef == Clef::Grand ? topMargin + staffHeight + grandGap + staffHeight + below
+                                 : topMargin + staffHeight + below;
 }
 
 int ScoreCanvas::rowTop (int trackIndex) const noexcept
@@ -62,13 +74,14 @@ int ScoreCanvas::trackAtY (int y) const noexcept
     return -1;
 }
 
-ScoreCanvas::StaffPos ScoreCanvas::staffPos (int trackIndex, int staff) const noexcept
+ScoreCanvas::StaffPos ScoreCanvas::staffPos (int trackIndex, int staff, int measure) const noexcept
 {
     const auto& t = project.song.tracks[(size_t) trackIndex];
     float top = (float) (rowTop (trackIndex) + topMargin);
     if (staff == 1)
         top += 4 * sp + (float) grandGap;
-    return { top + 4 * sp, bottomLineStep (t.clef, staff) };
+    const Clef c = t.clefFor (staff, measure >= 0 ? measure : measureOf (scrollTick));
+    return { top + 4 * sp, bottomLineStep (c, 0), sp, c, Track::displayOffsetFor (c) };
 }
 
 int ScoreCanvas::staffAtY (int trackIndex, float y) const noexcept
@@ -135,16 +148,17 @@ int ScoreCanvas::snapTick (double tick) const noexcept
     return juce::jmax (0, (int) std::lround (tick / g) * g);
 }
 
-int ScoreCanvas::pitchForStaffStep (int trackIndex, int step) const noexcept
+int ScoreCanvas::pitchForStaffStep (int trackIndex, int step, int staff, int tick) const noexcept
 {
     const auto& t = project.song.tracks[(size_t) trackIndex];
     const int written = midiFromStep (step, keyAlter (project.song.keyFifths, letterOfStep (step)));
-    return juce::jlimit (0, 127, written - t.displayOffset());
+    return juce::jlimit (0, 127, written - Track::displayOffsetFor (t.clefFor (staff, measureOf (tick))));
 }
 
 int ScoreCanvas::displayStep (const Track& t, const Note& n) const
 {
-    return spell (n.pitch + t.displayOffset(), project.song.keyFifths, n.spelling).step();
+    const auto c = t.clefFor (t.staffForPitch (n.pitch), measureOf (n.start));
+    return spell (n.pitch + Track::displayOffsetFor (c), project.song.keyFifths, n.spelling).step();
 }
 
 int ScoreCanvas::endMeasure() const noexcept
@@ -170,7 +184,7 @@ ScoreCanvas::Hit ScoreCanvas::noteAt (juce::Point<float> p) const
 
     for (auto it = t.notes.rbegin(); it != t.notes.rend(); ++it)
     {
-        const auto pos = staffPos (ti, t.staffForPitch (it->pitch));
+        const auto pos = staffPos (ti, t.staffForPitch (it->pitch), measureOf (it->start));
         const float x = xForTick (it->start);
         const float y = pos.yForStep (displayStep (t, *it));
         if (juce::Rectangle<float> (x - 3, y - sp * 0.75f, headW + 6, sp * 1.5f).contains (p))
@@ -233,12 +247,36 @@ void ScoreCanvas::paint (juce::Graphics& g)
             g.setColour (colours::line);
             for (int m = firstTick / tpm; m * tpm <= lastTick; ++m)
             {
+                if (song.barlineAt (m) != Barline::Single)
+                    continue; // las barras especiales las dibuja paintBarlines
                 const float x = xForTick ((double) m * tpm);
                 g.fillRect (juce::Rectangle<float> (x - 0.5f, top.lineY (4), 1.0f, bottom.bottomY - top.lineY (4)));
             }
 
+            paintBarlines (g, i, firstTick, lastTick);
+
+            // Cada pentagrama, por tramos de la misma clave (los cambios de clave son al empezar un compás)
             for (int staff = 0; staff < t.numStaves(); ++staff)
-                paintStaffMusic (g, i, staff, firstTick, lastTick, playhead);
+            {
+                int segFrom = firstTick;
+                const int firstM = measureOf (firstTick), lastM = measureOf (lastTick);
+                for (int m = firstM + 1; m <= lastM + 1; ++m)
+                {
+                    const bool change = m <= lastM && t.clefFor (staff, m) != t.clefFor (staff, m - 1);
+                    if (! change && m <= lastM)
+                        continue;
+                    const int segTo = m <= lastM ? m * tpm - 1 : lastTick;
+                    juce::Graphics::ScopedSaveState seg (g);
+                    const float x0 = segFrom == firstTick ? (float) zone : xForTick (segFrom) - 2.5f * sp;
+                    const float x1 = m <= lastM ? xForTick (m * tpm) - 2.5f * sp : (float) getWidth();
+                    g.reduceClipRegion (juce::Rectangle<float> (x0, (float) row.getY(), x1 - x0, (float) row.getHeight()).toNearestInt());
+                    paintStaffMusic (g, i, staff, segFrom, segTo, playhead, staffPos (i, staff, measureOf (segFrom)));
+                    segFrom = m * tpm;
+                }
+            }
+            paintClefChanges (g, i, firstTick, lastTick);
+            paintProgramChanges (g, i, firstTick, lastTick);
+            paintMarks (g, i, firstTick, lastTick);
 
             // Cursor de escritura
             if (i == project.currentTrack)
@@ -297,6 +335,204 @@ void ScoreCanvas::paint (juce::Graphics& g)
     }
 }
 
+//==============================================================================
+void ScoreCanvas::paintBarlines (juce::Graphics& g, int trackIndex, int firstTick, int lastTick)
+{
+    const auto& song = project.song;
+    const auto& t = song.tracks[(size_t) trackIndex];
+    const int tpm = song.ticksPerMeasure();
+    const auto top = staffPos (trackIndex, 0), bottom = staffPos (trackIndex, t.numStaves() - 1);
+    const float y0 = top.lineY (4), h = bottom.bottomY - y0;
+    const float thin = juce::jmax (1.0f, sp * 0.12f), thick = sp * 0.45f, gap = sp * 0.35f, dotR = sp * 0.22f;
+
+    auto line = [&] (float x, float w) { g.fillRect (juce::Rectangle<float> (x - w * 0.5f, y0, w, h)); };
+    auto dots = [&] (float x)
+    {
+        for (int staff = 0; staff < t.numStaves(); ++staff)
+        {
+            const auto pos = staffPos (trackIndex, staff);
+            for (float l : { 1.5f, 2.5f })
+                g.fillEllipse (x - dotR, pos.bottomY - l * sp - dotR, dotR * 2, dotR * 2);
+        }
+    };
+
+    g.setColour (colours::line);
+    for (auto& [m, type] : song.barlines)
+    {
+        if (m * tpm < firstTick - tpm || m * tpm > lastTick + tpm)
+            continue;
+        const float x = xForTick ((double) m * tpm);
+        switch (type)
+        {
+            case Barline::Single: line (x, thin); break;
+            case Barline::Double: line (x - gap, thin); line (x, thin); break;
+            case Barline::Final:  line (x - thick - gap, thin); line (x - thick * 0.5f, thick); break;
+            case Barline::Dashed:
+                for (float y = y0; y < y0 + h; y += sp * 0.8f)
+                    g.fillRect (juce::Rectangle<float> (x - thin * 0.5f, y, thin, juce::jmin (sp * 0.45f, y0 + h - y)));
+                break;
+            case Barline::RepeatStart:
+            {
+                // Todo a la izquierda de la barra, para no tapar la primera nota del compás
+                const float dx = x - dotR - 1.0f;
+                dots (dx); line (dx - dotR - gap, thin); line (dx - dotR - gap * 2 - thick * 0.5f, thick);
+                break;
+            }
+            case Barline::RepeatEnd:   line (x - thick * 0.5f, thick); line (x - thick - gap, thin); dots (x - thick - gap * 2 - dotR); break;
+            case Barline::RepeatBoth:
+            {
+                const float cx = x - thick * 0.5f - gap * 2 - dotR * 2 - 1.0f;
+                line (cx, thick);
+                line (cx - thick * 0.5f - gap, thin); dots (cx - thick * 0.5f - gap * 2 - dotR);
+                line (cx + thick * 0.5f + gap, thin); dots (cx + thick * 0.5f + gap * 2 + dotR);
+                break;
+            }
+        }
+    }
+}
+
+void ScoreCanvas::paintClefChanges (juce::Graphics& g, int trackIndex, int firstTick, int lastTick)
+{
+    const auto& t = project.song.tracks[(size_t) trackIndex];
+    const int tpm = project.song.ticksPerMeasure();
+    g.setColour (colours::ink);
+    for (auto& c : t.clefChanges)
+    {
+        if (c.measure == 0 || c.measure * tpm < firstTick - tpm || c.measure * tpm > lastTick || c.staff >= t.numStaves())
+            continue;
+        const auto pos = staffPos (trackIndex, c.staff, c.measure);
+        const float small = sp * 0.78f;
+        const bool bass = c.clef == Clef::Bass || c.clef == Clef::Bass8va;
+        const bool octave = c.clef == Clef::Treble8va || c.clef == Clef::Bass8va;
+        const auto sym = bass ? (octave ? glyph::fClef8va : glyph::fClef) : (octave ? glyph::gClef8va : glyph::gClef);
+        const float x = xForTick ((double) c.measure * tpm) - music.width (sym, small) - sp * 0.4f;
+        music.draw (g, sym, x, bass ? pos.lineY (3) : pos.lineY (1), small);
+    }
+}
+
+juce::Rectangle<float> ScoreCanvas::programBounds (int trackIndex, const MidiEvent& e) const
+{
+    const auto pos = staffPos (trackIndex, 0);
+    const juce::Font f (juce::FontOptions (juce::jmax (9.0f, sp * 1.2f), juce::Font::italic));
+    const auto text = programName ? programName (e.data1) : juce::String (e.data1);
+    const float w = juce::GlyphArrangement::getStringWidth (f, text) + sp * 1.6f;
+    return { xForTick (e.tick), pos.lineY (4) - sp * 1.3f - f.getHeight(), w, f.getHeight() + 2.0f };
+}
+
+void ScoreCanvas::paintProgramChanges (juce::Graphics& g, int trackIndex, int firstTick, int lastTick)
+{
+    const auto& t = project.song.tracks[(size_t) trackIndex];
+    const juce::Font f (juce::FontOptions (juce::jmax (9.0f, sp * 1.2f), juce::Font::italic));
+    g.setFont (f);
+    for (auto& e : t.events)
+    {
+        if (e.type != MidiEvent::Type::ProgramChange || e.tick < firstTick - kPPQ * 8 || e.tick > lastTick)
+            continue;
+        const auto r = programBounds (trackIndex, e);
+        const bool hot = hoverMark == e.id;
+        g.setColour ((hot ? colours::accent : juce::Colour (0xff3a5a80)).withAlpha (hot ? 0.14f : 0.08f));
+        g.fillRoundedRectangle (r, 3.0f);
+        g.setColour (hot ? colours::accent : juce::Colour (0xff3a5a80));
+        // Banderita de "cambio de instrumento" y el nombre
+        g.fillRect (juce::Rectangle<float> (r.getX(), r.getY(), 1.5f, r.getHeight() + sp * 1.2f));
+        g.drawText (programName ? programName (e.data1) : juce::String (e.data1), r.withTrimmedLeft (sp * 0.8f),
+                    juce::Justification::centredLeft, false);
+    }
+}
+
+ScoreCanvas::MarkHit ScoreCanvas::programAt (juce::Point<float> p) const
+{
+    const int ti = trackAtY ((int) p.y);
+    if (ti < 0)
+        return {};
+    for (auto& e : project.song.tracks[(size_t) ti].events)
+        if (e.type == MidiEvent::Type::ProgramChange && programBounds (ti, e).expanded (2.0f).contains (p))
+            return { ti, e.id };
+    return {};
+}
+
+float ScoreCanvas::marksBaseline (int trackIndex) const
+{
+    const auto& t = project.song.tracks[(size_t) trackIndex];
+    // Gran pentagrama: entre los dos pentagramas (como en las partituras de piano); si no, debajo
+    if (t.numStaves() == 2)
+        return staffPos (trackIndex, 0).bottomY + (float) grandGap * 0.5f + sp * 0.7f;
+    return staffPos (trackIndex, 0).bottomY + sp * 3.0f;
+}
+
+juce::Rectangle<float> ScoreCanvas::markBounds (int trackIndex, const Mark& m) const
+{
+    const auto& t = project.song.tracks[(size_t) trackIndex];
+    const float x = xForTick (m.tick);
+    const float base = marksBaseline (trackIndex);
+    switch (m.type)
+    {
+        case Mark::Type::Dynamic:
+        {
+            const float w = music.width (glyph::dynamics[juce::jlimit (0, kNumDynamics - 1, m.value)], sp);
+            return { x, base - sp * 1.6f, juce::jmax (w, sp), sp * 2.0f };
+        }
+        case Mark::Type::Crescendo:
+        case Mark::Type::Decrescendo:
+            return { x, base - sp * 1.5f, juce::jmax (sp, xForTick (m.tick + m.value) - x), sp * 1.6f };
+        case Mark::Type::PedalDown:
+        case Mark::Type::PedalUp:
+        {
+            const float y = staffPos (trackIndex, t.numStaves() - 1).bottomY + sp * 4.6f;
+            const auto sym = m.type == Mark::Type::PedalDown ? glyph::pedalDown : glyph::pedalUp;
+            return { x, y - sp * 1.8f, juce::jmax (music.width (sym, sp), sp), sp * 2.2f };
+        }
+    }
+    return {};
+}
+
+void ScoreCanvas::paintMarks (juce::Graphics& g, int trackIndex, int firstTick, int lastTick)
+{
+    const auto& t = project.song.tracks[(size_t) trackIndex];
+    for (auto& m : t.marks)
+    {
+        const int end = m.tick + (m.type == Mark::Type::Crescendo || m.type == Mark::Type::Decrescendo ? m.value : 0);
+        if (end < firstTick - kPPQ * 4 || m.tick > lastTick)
+            continue;
+        const auto r = markBounds (trackIndex, m);
+        g.setColour (hoverMark == m.id ? colours::accent : colours::ink);
+        switch (m.type)
+        {
+            case Mark::Type::Dynamic:
+                music.draw (g, glyph::dynamics[juce::jlimit (0, kNumDynamics - 1, m.value)], r.getX(), r.getBottom() - sp * 0.4f, sp);
+                break;
+            case Mark::Type::Crescendo:
+            case Mark::Type::Decrescendo:
+            {
+                // Regulador: < (crescendo) o > (diminuendo)
+                const bool cresc = m.type == Mark::Type::Crescendo;
+                const float yc = r.getCentreY(), open = sp * 0.75f;
+                const float xa = r.getX(), xb = r.getRight();
+                const float narrowX = cresc ? xa : xb, wideX = cresc ? xb : xa;
+                g.drawLine (narrowX, yc, wideX, yc - open, sp * 0.13f);
+                g.drawLine (narrowX, yc, wideX, yc + open, sp * 0.13f);
+                break;
+            }
+            case Mark::Type::PedalDown:
+            case Mark::Type::PedalUp:
+                music.draw (g, m.type == Mark::Type::PedalDown ? glyph::pedalDown : glyph::pedalUp, r.getX(), r.getBottom() - sp * 0.4f, sp);
+                break;
+        }
+    }
+}
+
+ScoreCanvas::MarkHit ScoreCanvas::markAt (juce::Point<float> p) const
+{
+    const int ti = trackAtY ((int) p.y);
+    if (ti < 0)
+        return {};
+    const auto& t = project.song.tracks[(size_t) ti];
+    for (auto it = t.marks.rbegin(); it != t.marks.rend(); ++it)
+        if (markBounds (ti, *it).expanded (3.0f).contains (p))
+            return { ti, it->id };
+    return {};
+}
+
 void ScoreCanvas::paintTrackLabel (juce::Graphics& g, int trackIndex)
 {
     const auto& t = project.song.tracks[(size_t) trackIndex];
@@ -349,8 +585,8 @@ void ScoreCanvas::paintHeaderZone (juce::Graphics& g, int trackIndex)
     for (int staff = 0; staff < t.numStaves(); ++staff)
     {
         const auto pos = staffPos (trackIndex, staff);
-        const bool bass = isBassLike (t.clef, staff);
-        const bool octave = t.clef == Clef::Treble8va || t.clef == Clef::Bass8va;
+        const bool bass = pos.clef == Clef::Bass || pos.clef == Clef::Bass8va;
+        const bool octave = pos.clef == Clef::Treble8va || pos.clef == Clef::Bass8va;
 
         if (bass) music.draw (g, octave ? glyph::fClef8va : glyph::fClef, 10, pos.lineY (3), sp);
         else      music.draw (g, octave ? glyph::gClef8va : glyph::gClef, 10, pos.lineY (1), sp);
@@ -454,11 +690,11 @@ void ScoreCanvas::paintRests (juce::Graphics& g, const StaffPos& pos, const std:
     }
 }
 
-void ScoreCanvas::paintStaffMusic (juce::Graphics& g, int trackIndex, int staff, int firstTick, int lastTick, double playhead)
+void ScoreCanvas::paintStaffMusic (juce::Graphics& g, int trackIndex, int staff, int firstTick, int lastTick, double playhead,
+                                   const StaffPos& pos)
 {
     const auto& song = project.song;
     const auto& t = song.tracks[(size_t) trackIndex];
-    const auto pos = staffPos (trackIndex, staff);
     const int fifths = song.keyFifths;
     const int tpm = song.ticksPerMeasure();
 
@@ -486,7 +722,7 @@ void ScoreCanvas::paintStaffMusic (juce::Graphics& g, int trackIndex, int staff,
     {
         if (n->end() < scanFrom || n->start > lastTick)
             continue;
-        const auto sp1 = spell (n->pitch + t.displayOffset(), fifths, n->spelling);
+        const auto sp1 = spell (n->pitch + pos.offset, fifths, n->spelling);
         splitForDisplay (n->start, n->length, tpm, segs);
         for (size_t k = 0; k < segs.size(); ++k)
             if (segs[k].start + segs[k].length >= scanFrom && segs[k].start <= lastTick)
@@ -665,7 +901,7 @@ void ScoreCanvas::paintGhost (juce::Graphics& g)
         || hoverTrack >= (int) project.song.tracks.size())
         return;
 
-    const auto pos = staffPos (hoverTrack, hoverStaff);
+    const auto pos = staffPos (hoverTrack, hoverStaff, measureOf (hoverTick));
     const float x = xForTick (hoverTick);
     if (x < clefZoneWidth())
         return;
@@ -691,9 +927,45 @@ juce::MouseCursor ScoreCanvas::getMouseCursor()
 void ScoreCanvas::mouseDoubleClick (const juce::MouseEvent& e)
 {
     const int ti = trackAtY ((int) e.position.y);
-    if (ti >= 0 && (labelArea (ti).expanded (4).contains (e.position) || e.position.x < clefZoneWidth()))
-        if (onTrackSettings)
-            onTrackSettings (ti);
+    if (ti < 0)
+        return;
+    if (labelArea (ti).expanded (4).contains (e.position))
+    {
+        if (onTrackSettings) onTrackSettings (ti);
+        return;
+    }
+    const auto& t = project.song.tracks[(size_t) ti];
+    const int staff = staffAtY (ti, e.position.y);
+
+    // Doble clic en la clave del principio: elegir la clave
+    if (e.position.x < clefZoneWidth())
+    {
+        if (onClefMenu) onClefMenu (ti, staff, -1);
+        return;
+    }
+    // ...en una marca: su menú
+    if (const auto mh = markAt (e.position); mh.markId != 0)
+    {
+        if (onMarkMenu) onMarkMenu (mh.track, mh.markId);
+        return;
+    }
+    // ...en un cambio de clave, o junto a una barra de compás
+    const int tpm = project.song.ticksPerMeasure();
+    const int m = (int) std::lround (tickForX (e.position.x) / tpm);
+    const float barX = xForTick ((double) m * tpm);
+    const auto top = staffPos (ti, 0), bottom = staffPos (ti, t.numStaves() - 1);
+    const bool inStaves = e.position.y > top.lineY (4) - sp && e.position.y < bottom.bottomY + sp;
+    if (inStaves && e.position.x < barX && e.position.x > barX - sp * 3.0f && m > 0
+        && t.clefFor (staff, m) != t.clefFor (staff, m - 1))
+    {
+        if (onClefMenu) onClefMenu (ti, staff, m);
+        return;
+    }
+    if (inStaves && std::abs (e.position.x - barX) < sp * 0.8f && noteAt (e.position).noteId == 0)
+    {
+        if (onBarlineMenu) onBarlineMenu (m);
+        return;
+    }
 }
 
 void ScoreCanvas::mouseDown (const juce::MouseEvent& e)
@@ -730,6 +1002,42 @@ void ScoreCanvas::mouseDown (const juce::MouseEvent& e)
         project.pasteMeasuresAt (measureAtX (e.position.x), ti);
         repaint();
         return;
+    }
+
+    // Cambios de instrumento: menú o goma
+    if (const auto ph = programAt (e.position); ph.markId != 0)
+    {
+        if (project.tool == Tool::Eraser)
+            project.removeEvent (ph.track, ph.markId);
+        else if (onProgramMenu)
+            onProgramMenu (ph.track, ph.markId);
+        repaint();
+        return;
+    }
+
+    // Marcas (dinámicas, reguladores, pedal): menú, goma o arrastrar
+    if (const auto mh = markAt (e.position); mh.markId != 0)
+    {
+        if (e.mods.isPopupMenu())
+        {
+            if (onMarkMenu) onMarkMenu (mh.track, mh.markId);
+            return;
+        }
+        if (project.tool == Tool::Eraser)
+        {
+            project.removeMark (mh.track, mh.markId);
+            repaint();
+            return;
+        }
+        if (auto* m = project.findMark (mh.track, mh.markId))
+        {
+            drag = Drag::Mark;
+            dragMarkId = mh.markId;
+            dragMarkTrack = mh.track;
+            dragMarkOrigTick = m->tick;
+            dragCheckpointed = false;
+            return;
+        }
     }
 
     const auto hit = noteAt (e.position);
@@ -827,7 +1135,7 @@ void ScoreCanvas::mouseDown (const juce::MouseEvent& e)
         const auto& track = project.song.tracks[(size_t) ti];
         if (auto* n = track.findNote (hit.noteId))
         {
-            anchorStep = staffPos (ti, track.staffForPitch (n->pitch)).stepForY (e.position.y);
+            anchorStep = staffPos (ti, track.staffForPitch (n->pitch), measureOf (n->start)).stepForY (e.position.y);
             project.lastPitch = n->pitch;
             if (onPreview) onPreview (n->pitch);
         }
@@ -847,6 +1155,26 @@ void ScoreCanvas::mouseDown (const juce::MouseEvent& e)
 
 void ScoreCanvas::mouseDrag (const juce::MouseEvent& e)
 {
+    if (drag == Drag::Mark)
+    {
+        const int g = project.gridTicks();
+        const int newTick = juce::jmax (0, dragMarkOrigTick + (int) std::lround ((e.position.x - downPos.x) / pxPerTick / g) * g);
+        auto* m = project.findMark (dragMarkTrack, dragMarkId);
+        if (m != nullptr && m->tick != newTick)
+        {
+            if (! dragCheckpointed)
+            {
+                project.checkpoint();
+                dragCheckpointed = true;
+                m = project.findMark (dragMarkTrack, dragMarkId);
+            }
+            m->tick = newTick;
+            project.song.tracks[(size_t) dragMarkTrack].sortMarks();
+            project.notifyChanged();
+        }
+        return;
+    }
+
     if (drag == Drag::Scissors)
     {
         const int m = measureAtX (e.position.x);
@@ -878,7 +1206,7 @@ void ScoreCanvas::mouseDrag (const juce::MouseEvent& e)
 
     auto& track = project.song.tracks[(size_t) ti];
     const int staff = track.staffForPitch (dragOriginals.front().second.pitch);
-    const int dSteps = staffPos (ti, staff).stepForY (e.position.y) - anchorStep;
+    const int dSteps = staffPos (ti, staff, measureOf (dragOriginals.front().second.start)).stepForY (e.position.y) - anchorStep;
 
     if (dTicks == lastDragTicks && dSteps == lastDragSteps)
         return;
@@ -903,8 +1231,10 @@ void ScoreCanvas::mouseDrag (const juce::MouseEvent& e)
                 n->start = juce::jmax (0, original.start + dTicks);
                 if (dSteps != 0)
                 {
-                    const auto s = spell (original.pitch + t.displayOffset(), project.song.keyFifths, original.spelling);
-                    n->pitch = pitchForStaffStep (k, s.step() + dSteps);
+                    const int nStaff = t.staffForPitch (original.pitch);
+                    const int offset = Track::displayOffsetFor (t.clefFor (nStaff, measureOf (original.start)));
+                    const auto s = spell (original.pitch + offset, project.song.keyFifths, original.spelling);
+                    n->pitch = pitchForStaffStep (k, s.step() + dSteps, nStaff, original.start);
                     n->spelling = 0;
                 }
                 else
@@ -928,6 +1258,11 @@ void ScoreCanvas::mouseDrag (const juce::MouseEvent& e)
 
 void ScoreCanvas::mouseUp (const juce::MouseEvent& e)
 {
+    if (drag == Drag::Mark)
+    {
+        drag = Drag::None;
+        return;
+    }
     if (drag == Drag::Scissors)
     {
         // Las tijeras cortan lo seleccionado al soltar (como en Midisoft); se pega con el pegamento.
@@ -944,7 +1279,7 @@ void ScoreCanvas::mouseUp (const juce::MouseEvent& e)
             if (project.tool == Tool::Note)
             {
                 const int staff = staffAtY (ti, downPos.y);
-                int pitch = pitchForStaffStep (ti, staffPos (ti, staff).stepForY (downPos.y));
+                int pitch = pitchForStaffStep (ti, staffPos (ti, staff, measureOf (tick)).stepForY (downPos.y), staff, tick);
                 int spelling = 0;
 
                 const int acc = project.pendingAccidental;
@@ -990,7 +1325,7 @@ void ScoreCanvas::mouseUp (const juce::MouseEvent& e)
             const auto& t = project.song.tracks[(size_t) ti];
             for (auto& n : t.notes)
             {
-                const auto pos = staffPos (ti, t.staffForPitch (n.pitch));
+                const auto pos = staffPos (ti, t.staffForPitch (n.pitch), measureOf (n.start));
                 const juce::Point<float> c (xForTick (n.start) + sp * 0.6f, pos.yForStep (displayStep (t, n)));
                 if (lasso.contains (c))
                     project.selection.insert (n.id);
@@ -1006,6 +1341,18 @@ void ScoreCanvas::mouseUp (const juce::MouseEvent& e)
 
 void ScoreCanvas::mouseMove (const juce::MouseEvent& e)
 {
+    // Marca bajo el ratón (se resalta: la rueda la cambia, doble clic abre su menú)
+    {
+        auto mh = markAt (e.position);
+        if (mh.markId == 0)
+            mh = programAt (e.position);
+        if (mh.markId != hoverMark)
+        {
+            hoverMark = mh.markId;
+            repaint();
+        }
+    }
+
     const int ti = trackAtY ((int) e.position.y);
     if (ti < 0 || project.tool != Tool::Note || e.position.x < clefZoneWidth() || labelArea (ti).contains (e.position))
     {
@@ -1016,8 +1363,8 @@ void ScoreCanvas::mouseMove (const juce::MouseEvent& e)
     const float headW = music.width (glyph::headBlack, sp);
     hoverTrack = ti;
     hoverStaff = staffAtY (ti, e.position.y);
-    hoverStep = staffPos (ti, hoverStaff).stepForY (e.position.y);
     hoverTick = snapTick (tickForX (e.position.x - headW * 0.5f));
+    hoverStep = staffPos (ti, hoverStaff, measureOf (hoverTick)).stepForY (e.position.y);
     repaint();
 }
 
@@ -1029,10 +1376,69 @@ void ScoreCanvas::mouseExit (const juce::MouseEvent&)
 
 void ScoreCanvas::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
 {
+    const float d = ! juce::exactlyEqual (wheel.deltaY, 0.0f) ? wheel.deltaY : wheel.deltaX;
+    if (e.mods.isCommandDown() && e.mods.isShiftDown())
+    {
+        zoom (d > 0 ? 1.15 : 1.0 / 1.15, e.position.x); // solo a lo ancho
+        return;
+    }
     if (e.mods.isCommandDown())
     {
-        zoom (wheel.deltaY > 0 ? 1.15 : 1.0 / 1.15, e.position.x);
+        // Tamaño de toda la partitura (pentagramas y separación)
+        const double factor = d > 0 ? 1.1 : 1.0 / 1.1;
+        const double before = scoreZoom;
+        setScoreZoom (scoreZoom * factor);
+        if (! juce::exactlyEqual (before, scoreZoom))
+            zoom (scoreZoom / before, e.position.x);
+        if (onViewChanged) onViewChanged();
         return;
+    }
+
+    if (! e.mods.isAnyModifierKeyDown() && ! juce::exactlyEqual (d, 0.0f))
+    {
+        const int dir = d > 0 ? 1 : -1;
+        // Rueda sobre una nota: subir/bajar un semitono (# hacia arriba, b hacia abajo)
+        if (const auto hit = noteAt (e.position); hit.noteId != 0)
+        {
+            project.checkpoint();
+            auto& t = project.song.tracks[(size_t) hit.track];
+            if (auto* n = t.findNote (hit.noteId))
+            {
+                n->pitch = juce::jlimit (0, 127, n->pitch + dir);
+                n->spelling = dir;
+                t.sortNotes();
+                project.notifyChanged();
+                if (onPreview) onPreview (n->pitch);
+            }
+            return;
+        }
+        // Rueda sobre un cambio de instrumento: el programa siguiente / anterior
+        if (const auto ph = programAt (e.position); ph.markId != 0)
+        {
+            for (auto& ev : project.song.tracks[(size_t) ph.track].events)
+                if (ev.id == ph.markId)
+                {
+                    const int tick = ev.tick, prog = juce::jlimit (0, 127, ev.data1 + (dir > 0 ? 1 : -1));
+                    project.setProgramAt (ph.track, tick, prog);
+                    for (auto& ev2 : project.song.tracks[(size_t) ph.track].events)
+                        if (ev2.tick == tick && ev2.type == MidiEvent::Type::ProgramChange)
+                            hoverMark = ev2.id;
+                    break;
+                }
+            return;
+        }
+        // Rueda sobre una dinámica: más fuerte / más suave; sobre un regulador: < o >
+        if (const auto mh = markAt (e.position); mh.markId != 0)
+        {
+            if (auto* m = project.findMark (mh.track, mh.markId))
+            {
+                if (m->type == Mark::Type::Dynamic)
+                    project.changeMark (mh.track, mh.markId, m->type, juce::jlimit (0, kNumDynamics - 1, m->value + dir));
+                else if (m->type == Mark::Type::Crescendo || m->type == Mark::Type::Decrescendo)
+                    project.changeMark (mh.track, mh.markId, dir > 0 ? Mark::Type::Crescendo : Mark::Type::Decrescendo, m->value);
+            }
+            return;
+        }
     }
 
     auto* viewport = findParentComponentOfClass<juce::Viewport>();

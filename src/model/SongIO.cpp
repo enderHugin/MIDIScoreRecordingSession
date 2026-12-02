@@ -93,6 +93,28 @@ bool saveProject (const Song& song, const juce::File& file, juce::String& error)
             xe->setAttribute ("a", e.data1);
             xe->setAttribute ("b", e.data2);
         }
+
+        for (auto& c : t.clefChanges)
+        {
+            auto* xc = xt->createNewChildElement ("ClefChange");
+            xc->setAttribute ("measure", c.measure);
+            xc->setAttribute ("staff", c.staff);
+            xc->setAttribute ("clef", (int) c.clef);
+        }
+        for (auto& mk : t.marks)
+        {
+            auto* xm = xt->createNewChildElement ("Mark");
+            xm->setAttribute ("t", mk.tick);
+            xm->setAttribute ("type", (int) mk.type);
+            xm->setAttribute ("v", mk.value);
+        }
+    }
+
+    for (auto& [measure, bar] : song.barlines)
+    {
+        auto* xb = root.createNewChildElement ("Barline");
+        xb->setAttribute ("measure", measure);
+        xb->setAttribute ("type", (int) bar);
     }
 
     if (! root.writeTo (file))
@@ -193,8 +215,31 @@ bool loadProject (const juce::File& file, Song& song, juce::String& error)
             t.events.push_back (e);
         }
         t.sortEvents();
+
+        for (auto* xc : xt->getChildWithTagNameIterator ("ClefChange"))
+        {
+            const auto c = (Clef) juce::jlimit (0, 4, xc->getIntAttribute ("clef"));
+            if (c != Clef::Grand)
+                t.clefChanges.push_back ({ juce::jmax (0, xc->getIntAttribute ("measure")),
+                                           juce::jlimit (0, 1, xc->getIntAttribute ("staff")), c });
+        }
+        for (auto* xm : xt->getChildWithTagNameIterator ("Mark"))
+        {
+            Mark mk;
+            mk.id = s.newId();
+            mk.tick = juce::roundToInt (xm->getIntAttribute ("t") * scale);
+            mk.type = (Mark::Type) juce::jlimit (0, 4, xm->getIntAttribute ("type"));
+            mk.value = xm->getIntAttribute ("v");
+            if (mk.type == Mark::Type::Crescendo || mk.type == Mark::Type::Decrescendo)
+                mk.value = juce::roundToInt (mk.value * scale);
+            t.marks.push_back (mk);
+        }
+        t.sortMarks();
         s.tracks.push_back (std::move (t));
     }
+
+    for (auto* xb : root->getChildWithTagNameIterator ("Barline"))
+        s.barlines[juce::jmax (0, xb->getIntAttribute ("measure"))] = (Barline) juce::jlimit (0, 6, xb->getIntAttribute ("type"));
 
     song = std::move (s);
     return true;
@@ -224,9 +269,13 @@ bool exportMidi (const Song& song, const juce::File& file, juce::String& error)
         seq.addEvent (juce::MidiMessage::controllerEvent (t.channel, 93, t.chorus), 0);
         for (auto& e : t.events)
             seq.addEvent (toMidiMessage (e, t.channel), e.tick);
+        // Pedal (Ped. / *) como controlador 64; las dinámicas ya van en la velocidad de cada nota
+        for (auto& mk : t.marks)
+            if (mk.type == Mark::Type::PedalDown || mk.type == Mark::Type::PedalUp)
+                seq.addEvent (juce::MidiMessage::controllerEvent (t.channel, 64, mk.type == Mark::Type::PedalDown ? 127 : 0), mk.tick);
         for (auto& n : t.notes)
         {
-            seq.addEvent (juce::MidiMessage::noteOn (t.channel, n.pitch, (juce::uint8) n.velocity), n.start);
+            seq.addEvent (juce::MidiMessage::noteOn (t.channel, n.pitch, (juce::uint8) t.playedVelocity (n)), n.start);
             seq.addEvent (juce::MidiMessage::noteOff (t.channel, n.pitch, (juce::uint8) n.velocityOff), n.start + n.soundingLength());
         }
         seq.updateMatchedPairs();
@@ -366,6 +415,21 @@ bool importMidi (const juce::File& file, Song& song, juce::String& error)
                     if (ev.data1 == 10) { t.pan = (ev.data2 - 64) / 64.0f; continue; }
                     if (ev.data1 == 91) { t.reverb = ev.data2; continue; }
                     if (ev.data1 == 93) { t.chorus = ev.data2; continue; }
+                }
+                if (ev.type == MidiEvent::Type::Controller && ev.data1 == 64)
+                {
+                    // Pedal de resonancia: pasa a marcas Ped. / * en la partitura
+                    const bool down = ev.data2 >= 64;
+                    if (down != t.pedalDownAt (ev.tick) || t.marks.empty())
+                    {
+                        Mark mk;
+                        mk.id = s.newId();
+                        mk.tick = ev.tick;
+                        mk.type = down ? Mark::Type::PedalDown : Mark::Type::PedalUp;
+                        t.marks.push_back (mk);
+                        t.sortMarks();
+                    }
+                    continue;
                 }
                 ev.id = s.newId();
                 t.events.push_back (ev);
