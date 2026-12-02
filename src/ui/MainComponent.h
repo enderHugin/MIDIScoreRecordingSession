@@ -8,6 +8,7 @@
 #include "Palette.h"
 #include "PluginWindow.h"
 #include "ScoreCanvas.h"
+#include "Shortcuts.h"
 #include "TrackPanels.h"
 #include "TransportBar.h"
 #include "../update/UpdateUI.h"
@@ -61,7 +62,7 @@ private:
         cmdUndo, cmdRedo, cmdSelectAll, cmdSelectMeasures, cmdSelectTracks, cmdCut, cmdCopy, cmdPaste, cmdDelete,
         // Opciones
         cmdAutoRewind, cmdPlayResume, cmdPlaySongStart, cmdPlayFollowsEdit, cmdModernKeys, cmdMetronome, cmdSplitInput, cmdShowStepEntry, cmdMidiThru, cmdLeadIn, cmdMemory,
-        cmdFollowNotes, cmdShowMeters, cmdRelief, cmdKeyboardMode, cmdFloatingPalette,
+        cmdFollowNotes, cmdShowMeters, cmdRelief, cmdKeyboardMode, cmdFloatingPalette, cmdShortcuts,
         // Configuración
         cmdAudioSettings, cmdScanPlugins,
         // Ver
@@ -140,6 +141,13 @@ private:
     void showPedalMenu (int trackIndex, uint32_t markId, juce::Component* target);
     void showBarlineMenu (int measure, juce::Component* target);
     void showMeterMenu (int measure, juce::Component* target);
+
+    // Atajos personalizables (teclado y rueda): MainShortcuts.cpp
+    Shortcuts shortcuts;
+    void registerShortcuts();
+    void applyClipboardDefaults (bool dropOverrides);
+    bool handleShortcut (const juce::KeyPress&);
+    void showShortcutEditor();
     void showMarkMenu (int trackIndex, uint32_t markId);
     void showProgramMenu (int trackIndex, uint32_t eventId, juce::Component* target);
     void showInstrumentMenu (int trackIndex);

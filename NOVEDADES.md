@@ -1,6 +1,16 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.9.0 — 2026-12-02
+- **Atajos personalizables**, como en Widget Arena (Opciones > Atajos de teclado y rueda del ratón):
+  - todas las funciones por categorías, cada una con uno o varios atajos (clic para cambiar o quitar, + para añadir);
+  - buscador, aviso de conflictos (y si una tecla ya la usa otra función, ofrece quitársela) y aviso si tapa una tecla fija;
+  - esquemas: guardar con nombre, cargar, eliminar, importar y exportar (.json), y restaurar los de fábrica;
+  - los menús muestran tus atajos.
+- **La rueda del ratón sobre la partitura ya no actúa sola**: las alteraciones, la clave (8va), la armadura, las cifras del compás, las dinámicas, los reguladores y los cambios de instrumento van con **Alt + rueda**; la figura de la nota y el tipo de clave, con **Ctrl + rueda**. La rueda sola vuelve a desplazar. Todas las combinaciones se pueden cambiar (también a Mayús).
+- **Resaltado y etiqueta**: al pulsar Alt (azul) o Ctrl (naranja), lo que hay bajo el ratón y responde a esa combinación se resalta, y una etiqueta dice qué hará la rueda (y qué hace con la otra tecla).
+- El nombre de la nota en la barra de estado muestra los dobles sostenidos y bemoles.
+
 ## 0.8.0 — 2026-12-02
 - **Cambios de compás a mitad de la obra** (3/4, 6/8, 5/8, lo que haga falta), con el botón **Compás** de la paleta o el menú del compás. Las barras, el metrónomo, la regla, el contador y el MIDI exportado los siguen. Al abrir un MIDI con varios compases, se conservan.
 - **La rueda del ratón encima de la cabecera** (y de los cambios a mitad):

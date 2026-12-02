@@ -65,7 +65,7 @@ target_link_libraries(MIDIScoreRecordingSession PRIVATE ${MIDISCORERECSESSION_LI
 option(MIDISCORERECSESSION_BUILD_TOOLS "Compilar herramientas de prueba" OFF)
 if(MIDISCORERECSESSION_BUILD_TOOLS)
     juce_add_console_app(RenderTest PRODUCT_NAME "RenderTest")
-    file(GLOB TOOL_SOURCES src/model/*.cpp src/ui/ScoreCanvas.cpp src/ui/MusicFont.cpp)
+    file(GLOB TOOL_SOURCES src/model/*.cpp src/ui/ScoreCanvas.cpp src/ui/MusicFont.cpp src/ui/Shortcuts.cpp)
     target_sources(RenderTest PRIVATE tools/RenderTest.cpp ${TOOL_SOURCES})
     target_include_directories(RenderTest PRIVATE src)
     target_compile_definitions(RenderTest PRIVATE ${MIDISCORERECSESSION_DEFINITIONS})

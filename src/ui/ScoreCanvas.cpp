@@ -378,6 +378,8 @@ void ScoreCanvas::paint (juce::Graphics& g)
         g.setColour (colours::accent.withAlpha (0.7f));
         g.drawRect (lasso, 1.0f);
     }
+
+    paintWheelHint (g);
 }
 
 //==============================================================================
@@ -1485,6 +1487,16 @@ void ScoreCanvas::mouseUp (const juce::MouseEvent& e)
 
 void ScoreCanvas::mouseMove (const juce::MouseEvent& e)
 {
+    // Resaltado y etiqueta de la rueda (solo con Alt, Ctrl o Mayús pulsado)
+    {
+        const bool hadHint = mouseInside && liveMods != 0;
+        hoverPos = e.position;
+        mouseInside = true;
+        liveMods = Shortcuts::modsOf (e.mods);
+        if (hadHint || liveMods != 0)
+            repaint();
+    }
+
     // Marca bajo el ratón (se resalta: la rueda la cambia, doble clic abre su menú)
     {
         auto mh = markAt (e.position);
@@ -1514,6 +1526,7 @@ void ScoreCanvas::mouseMove (const juce::MouseEvent& e)
 
 void ScoreCanvas::mouseExit (const juce::MouseEvent&)
 {
+    mouseInside = false;
     hoverTrack = -1;
     repaint();
 }
@@ -1541,131 +1554,166 @@ void ScoreCanvas::applyMeter (const PartHit& part, TimeSig ts)
     project.setMeterAt (part.header ? project.meterSegmentStart (part.measure) : part.measure, ts);
 }
 
-void ScoreCanvas::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
+const Shortcuts& ScoreCanvas::keys() const
 {
-    const float d = ! juce::exactlyEqual (wheel.deltaY, 0.0f) ? wheel.deltaY : wheel.deltaX;
+    static const Shortcuts factory;
+    return shortcuts != nullptr ? *shortcuts : factory;
+}
 
-    // Rueda sobre la clave, la armadura o el compás (en la cabecera o en un cambio a mitad)
-    if (! e.mods.isShiftDown() && ! juce::exactlyEqual (d, 0.0f))
+juce::Rectangle<float> ScoreCanvas::partBounds (const PartHit& part) const
+{
+    if (part.part == Part::None || part.track < 0)
+        return {};
+    const auto& song = project.song;
+    const auto& t = song.tracks[(size_t) part.track];
+    const auto pos = staffPos (part.track, part.staff, part.header ? -1 : part.measure);
+    const float top = pos.lineY (4), mid = pos.lineY (2), bottom = pos.bottomY;
+    auto vertical = [&] (float x, float w)
     {
-        const int dir = d > 0 ? 1 : -1;
-        if (const auto part = partAt (e.position); part.part != Part::None)
+        switch (part.part)
         {
-            const auto& song = project.song;
-            const auto& t = song.tracks[(size_t) part.track];
-            switch (part.part)
-            {
-                case Part::Clef:
-                {
-                    const Clef cur = t.clefFor (part.staff, part.measure);
-                    Clef next = cur;
-                    if (e.mods.isCommandDown())
-                    {
-                        // Ctrl: sol -> do (contralto) -> do (tenor) -> fa
-                        const bool octave = cur == Clef::Treble8va || cur == Clef::Bass8va;
-                        const Clef order[] = { Clef::Treble, Clef::Alto, Clef::Tenor, Clef::Bass };
-                        int idx = 0;
-                        for (int k = 0; k < 4; ++k)
-                            if (order[k] == cur || (k == 0 && cur == Clef::Treble8va) || (k == 3 && cur == Clef::Bass8va))
-                                idx = k;
-                        next = order[juce::jlimit (0, 3, idx - dir)];
-                        if (octave && next == Clef::Treble) next = Clef::Treble8va;
-                        if (octave && next == Clef::Bass) next = Clef::Bass8va;
-                    }
-                    else
-                    {
-                        // Rueda: con o sin el 8 de octava
-                        if (cur == Clef::Treble) next = Clef::Treble8va;
-                        else if (cur == Clef::Treble8va) next = Clef::Treble;
-                        else if (cur == Clef::Bass) next = Clef::Bass8va;
-                        else if (cur == Clef::Bass8va) next = Clef::Bass;
-                    }
-                    if (next != cur)
-                        applyClef (part, next);
-                    return;
-                }
-                case Part::Key:
-                    project.setKeySignature (juce::jlimit (-7, 7, song.keyFifths + dir));
-                    return;
-                case Part::TimeNum:
-                case Part::TimeDen:
-                {
-                    auto ts = song.timeSigAt (part.measure);
-                    if (part.part == Part::TimeNum) ts.num = juce::jlimit (1, 32, ts.num + dir);
-                    else                            ts.den = dir > 0 ? juce::jmin (32, ts.den * 2) : juce::jmax (1, ts.den / 2);
-                    applyMeter (part, ts);
-                    return;
-                }
-                case Part::None: break;
-            }
+            case Part::TimeNum: return juce::Rectangle<float> (x, top - 2.0f, w, mid - top + 2.0f);
+            case Part::TimeDen: return juce::Rectangle<float> (x, mid, w, bottom - mid + 2.0f);
+            case Part::Clef:    return juce::Rectangle<float> (x, top - sp * 1.6f, w, bottom - top + sp * 3.0f);
+            default:            return juce::Rectangle<float> (x, top - sp * 0.8f, w, bottom - top + sp * 1.6f);
+        }
+    };
+    if (part.header)
+    {
+        const auto h = headerLayout();
+        switch (part.part)
+        {
+            case Part::Clef: return vertical (h.clefX - 3.0f, h.keyX - h.clefX + 1.0f);
+            case Part::Key:  return vertical (h.keyX - 2.0f, juce::jmax (sp, h.timeX - h.keyX));
+            case Part::TimeNum:
+            case Part::TimeDen:
+                return vertical (h.timeX - 2.0f, timeSigWidth (song.timeSigAt (measureOf (scrollTick))) + 4.0f);
+            case Part::None: break;
+        }
+        return {};
+    }
+    const float barX = xForTick ((double) song.measureStart (part.measure));
+    float left = barX;
+    if (song.meterChanges.count (part.measure))
+        left = barX - timeSigWidth (song.timeSigAt (part.measure)) - sp * 0.4f;
+    if (part.part == Part::TimeNum || part.part == Part::TimeDen)
+        return vertical (left - 2.0f, barX - left + 2.0f);
+    const float w = music.width (clefGlyph (t.clefFor (part.staff, part.measure)), sp * 0.78f);
+    return vertical (left - w - sp * 0.6f, w + sp * 0.5f);
+}
+
+ScoreCanvas::WheelHit ScoreCanvas::wheelTargetAt (juce::Point<float> p) const
+{
+    WheelHit h;
+    if (const auto part = partAt (p); part.part != Part::None)
+    {
+        h.part = part;
+        h.target = part.part == Part::Clef ? WheelTarget::Clef
+                 : part.part == Part::Key  ? WheelTarget::Key
+                 : part.part == Part::TimeNum ? WheelTarget::MeterNum : WheelTarget::MeterDen;
+        h.bounds = partBounds (part);
+        return h;
+    }
+    if (const auto n = noteAt (p); n.noteId != 0)
+    {
+        const auto& t = project.song.tracks[(size_t) n.track];
+        if (const auto* note = t.findNote (n.noteId))
+        {
+            h.note = n;
+            h.target = WheelTarget::Note;
+            const auto pos = staffPos (n.track, t.staffForPitch (note->pitch), measureOf (note->start));
+            const float x = xForTick (note->start), y = pos.yForStep (displayStep (t, *note));
+            const float headW = music.width (glyph::headBlack, sp);
+            h.bounds = { x - 3.0f, y - sp * 0.8f, headW + 6.0f, sp * 1.6f };
+            return h;
         }
     }
-
-    if (e.mods.isCommandDown() && e.mods.isShiftDown())
+    if (const auto ph = programAt (p); ph.markId != 0)
     {
-        zoom (d > 0 ? 1.15 : 1.0 / 1.15, e.position.x); // solo a lo ancho
-        return;
+        for (auto& e : project.song.tracks[(size_t) ph.track].events)
+            if (e.id == ph.markId)
+                h.bounds = programBounds (ph.track, e).expanded (2.0f);
+        h.mark = ph;
+        h.target = WheelTarget::Program;
+        return h;
     }
-    if (e.mods.isCommandDown() && ! juce::exactlyEqual (d, 0.0f))
+    if (const auto mh = markAt (p); mh.markId != 0)
     {
-        // Ctrl + rueda sobre una nota: figura más larga / más corta (conserva el puntillo)
-        if (const auto hit = noteAt (e.position); hit.noteId != 0)
+        if (const auto* m = project.findMark (mh.track, mh.markId))
         {
-            auto& t = project.song.tracks[(size_t) hit.track];
-            if (auto* n = t.findNote (hit.noteId))
+            if (m->type == Mark::Type::Dynamic) h.target = WheelTarget::Dynamic;
+            else if (m->type == Mark::Type::Crescendo || m->type == Mark::Type::Decrescendo) h.target = WheelTarget::Hairpin;
+            else return {};
+            h.mark = mh;
+            h.bounds = markBounds (mh.track, *m).expanded (3.0f);
+        }
+    }
+    return h;
+}
+
+void ScoreCanvas::doWheel (WheelAction a, const WheelHit& hit, int dir, const juce::MouseEvent& e, float delta)
+{
+    const auto& song = project.song;
+    switch (a)
+    {
+        case WheelAction::ClefOctave:
+        case WheelAction::ClefType:
+        {
+            const auto& t = song.tracks[(size_t) hit.part.track];
+            const Clef cur = t.clefFor (hit.part.staff, hit.part.measure);
+            Clef next = cur;
+            if (a == WheelAction::ClefType)
             {
-                const int figures[] = { kPPQ * 4, kPPQ * 2, kPPQ, kPPQ / 2, kPPQ / 4, kPPQ / 8, kPPQ / 16 };
-                int idx = 6;
-                bool dotted = false;
-                for (int k = 0; k < 7; ++k)
-                {
-                    if (n->length == figures[k] + figures[k] / 2) { idx = k; dotted = true; break; }
-                    if (n->length >= figures[k]) { idx = k; break; }
-                }
-                const int next = juce::jlimit (0, 6, idx - (d > 0 ? 1 : -1));
-                const int length = figures[next] + (dotted ? figures[next] / 2 : 0);
-                if (length != n->length)
-                {
-                    project.checkpoint();
-                    n = t.findNote (hit.noteId);
-                    n->length = length;
-                    project.notifyChanged();
-                }
+                // sol -> do (contralto) -> do (tenor) -> fa (conserva el 8va)
+                const bool octave = cur == Clef::Treble8va || cur == Clef::Bass8va;
+                const Clef order[] = { Clef::Treble, Clef::Alto, Clef::Tenor, Clef::Bass };
+                int idx = 0;
+                for (int k = 0; k < 4; ++k)
+                    if (order[k] == cur || (k == 0 && cur == Clef::Treble8va) || (k == 3 && cur == Clef::Bass8va))
+                        idx = k;
+                next = order[juce::jlimit (0, 3, idx - dir)];
+                if (octave && next == Clef::Treble) next = Clef::Treble8va;
+                if (octave && next == Clef::Bass) next = Clef::Bass8va;
             }
+            else
+            {
+                if (cur == Clef::Treble) next = Clef::Treble8va;
+                else if (cur == Clef::Treble8va) next = Clef::Treble;
+                else if (cur == Clef::Bass) next = Clef::Bass8va;
+                else if (cur == Clef::Bass8va) next = Clef::Bass;
+            }
+            if (next != cur)
+                applyClef (hit.part, next);
             return;
         }
-    }
-    if (e.mods.isCommandDown())
-    {
-        // Tamaño de toda la partitura (pentagramas y separación)
-        const double factor = d > 0 ? 1.1 : 1.0 / 1.1;
-        const double before = scoreZoom;
-        setScoreZoom (scoreZoom * factor);
-        if (! juce::exactlyEqual (before, scoreZoom))
-            zoom (scoreZoom / before, e.position.x);
-        if (onViewChanged) onViewChanged();
-        return;
-    }
-
-    if (! e.mods.isAnyModifierKeyDown() && ! juce::exactlyEqual (d, 0.0f))
-    {
-        const int dir = d > 0 ? 1 : -1;
-        // Rueda sobre una nota: la misma nota con otra alteración (bb, b, becuadro, #, ##)
-        if (const auto hit = noteAt (e.position); hit.noteId != 0)
+        case WheelAction::KeyFifths:
+            project.setKeySignature (juce::jlimit (-7, 7, song.keyFifths + dir));
+            return;
+        case WheelAction::MeterNum:
+        case WheelAction::MeterDen:
         {
-            auto& t = project.song.tracks[(size_t) hit.track];
-            if (auto* n = t.findNote (hit.noteId))
+            auto ts = song.timeSigAt (hit.part.measure);
+            if (a == WheelAction::MeterNum) ts.num = juce::jlimit (1, 32, ts.num + dir);
+            else                            ts.den = dir > 0 ? juce::jmin (32, ts.den * 2) : juce::jmax (1, ts.den / 2);
+            applyMeter (hit.part, ts);
+            return;
+        }
+        case WheelAction::NoteAlter:
+        {
+            auto& t = project.song.tracks[(size_t) hit.note.track];
+            if (auto* n = t.findNote (hit.note.noteId))
             {
+                // La misma nota con otra alteración (bb, b, becuadro, #, ##)
                 const int offset = Track::displayOffsetFor (t.clefFor (t.staffForPitch (n->pitch), measureOf (n->start)));
-                const auto s = spell (n->pitch + offset, project.song.keyFifths, n->spelling);
-                const int alter = juce::jlimit (-2, 2, s.alter + dir);
-                if (alter == s.alter)
+                const auto sp_ = spell (n->pitch + offset, project.song.keyFifths, n->spelling);
+                const int alter = juce::jlimit (-2, 2, sp_.alter + dir);
+                if (alter == sp_.alter)
                     return;
-                const int pitch = midiFromStep (s.step(), alter) - offset;
+                const int pitch = midiFromStep (sp_.step(), alter) - offset;
                 if (pitch < 0 || pitch > 127)
                     return;
                 project.checkpoint();
-                n = t.findNote (hit.noteId);
+                n = t.findNote (hit.note.noteId);
                 n->pitch = pitch;
                 n->spelling = kExactAlterBase + alter;
                 t.sortNotes();
@@ -1674,48 +1722,176 @@ void ScoreCanvas::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWh
             }
             return;
         }
-        // Rueda sobre un cambio de instrumento: el programa siguiente / anterior
-        if (const auto ph = programAt (e.position); ph.markId != 0)
+        case WheelAction::NoteDuration:
         {
-            for (auto& ev : project.song.tracks[(size_t) ph.track].events)
-                if (ev.id == ph.markId)
+            auto& t = project.song.tracks[(size_t) hit.note.track];
+            if (auto* n = t.findNote (hit.note.noteId))
+            {
+                // Figura más larga / más corta (conserva el puntillo)
+                const int figures[] = { kPPQ * 4, kPPQ * 2, kPPQ, kPPQ / 2, kPPQ / 4, kPPQ / 8, kPPQ / 16 };
+                int idx = 6;
+                bool dotted = false;
+                for (int k = 0; k < 7; ++k)
                 {
-                    const int tick = ev.tick, prog = juce::jlimit (0, 127, ev.data1 + (dir > 0 ? 1 : -1));
-                    project.setProgramAt (ph.track, tick, prog);
-                    for (auto& ev2 : project.song.tracks[(size_t) ph.track].events)
+                    if (n->length == figures[k] + figures[k] / 2) { idx = k; dotted = true; break; }
+                    if (n->length >= figures[k]) { idx = k; break; }
+                }
+                const int next = juce::jlimit (0, 6, idx - dir);
+                const int length = figures[next] + (dotted ? figures[next] / 2 : 0);
+                if (length != n->length)
+                {
+                    project.checkpoint();
+                    n = t.findNote (hit.note.noteId);
+                    n->length = length;
+                    project.notifyChanged();
+                }
+            }
+            return;
+        }
+        case WheelAction::Program:
+            for (auto& ev : project.song.tracks[(size_t) hit.mark.track].events)
+                if (ev.id == hit.mark.markId)
+                {
+                    const int tick = ev.tick, prog = juce::jlimit (0, 127, ev.data1 + dir);
+                    project.setProgramAt (hit.mark.track, tick, prog);
+                    for (auto& ev2 : project.song.tracks[(size_t) hit.mark.track].events)
                         if (ev2.tick == tick && ev2.type == MidiEvent::Type::ProgramChange)
                             hoverMark = ev2.id;
                     break;
                 }
             return;
-        }
-        // Rueda sobre una dinámica: más fuerte / más suave; sobre un regulador: < o >
-        if (const auto mh = markAt (e.position); mh.markId != 0)
-        {
-            if (auto* m = project.findMark (mh.track, mh.markId))
+        case WheelAction::Dynamic:
+        case WheelAction::Hairpin:
+            if (auto* m = project.findMark (hit.mark.track, hit.mark.markId))
             {
                 if (m->type == Mark::Type::Dynamic)
-                    project.changeMark (mh.track, mh.markId, m->type, juce::jlimit (0, kNumDynamics - 1, m->value + dir));
-                else if (m->type == Mark::Type::Crescendo || m->type == Mark::Type::Decrescendo)
-                    project.changeMark (mh.track, mh.markId, dir > 0 ? Mark::Type::Crescendo : Mark::Type::Decrescendo, m->value);
+                    project.changeMark (hit.mark.track, hit.mark.markId, m->type, juce::jlimit (0, kNumDynamics - 1, m->value + dir));
+                else
+                    project.changeMark (hit.mark.track, hit.mark.markId, dir > 0 ? Mark::Type::Crescendo : Mark::Type::Decrescendo, m->value);
             }
             return;
+        case WheelAction::ZoomZone:
+        {
+            // Tamaño de toda la partitura (pentagramas y separación)
+            const double before = scoreZoom;
+            setScoreZoom (scoreZoom * (dir > 0 ? 1.1 : 1.0 / 1.1));
+            if (! juce::exactlyEqual (before, scoreZoom))
+                zoom (scoreZoom / before, e.position.x);
+            if (onViewChanged) onViewChanged();
+            return;
         }
+        case WheelAction::ZoomWidth:
+            zoom (dir > 0 ? 1.15 : 1.0 / 1.15, e.position.x);
+            return;
+        case WheelAction::ScrollSideways:
+            scrollTick = juce::jmax (0.0, scrollTick - delta * visibleTicks() * 0.3);
+            if (onViewChanged) onViewChanged();
+            repaint();
+            return;
+        case WheelAction::count: break;
+    }
+}
+
+void ScoreCanvas::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
+{
+    const float d = ! juce::exactlyEqual (wheel.deltaY, 0.0f) ? wheel.deltaY : wheel.deltaX;
+    const int mods = Shortcuts::modsOf (e.mods);
+
+    if (! juce::exactlyEqual (d, 0.0f))
+    {
+        const int dir = d > 0 ? 1 : -1;
+        // Sobre un elemento (nota, clave, armadura, compás, dinámica...) con su combinación
+        if (const auto hit = wheelTargetAt (e.position); hit.target != WheelTarget::None)
+            if (const auto a = keys().wheelFor (hit.target, mods))
+            {
+                doWheel (*a, hit, dir, e, d);
+                return;
+            }
+        // En cualquier sitio (zoom, desplazamiento)
+        if (mods != 0)
+            if (const auto a = keys().wheelFor (WheelTarget::Anywhere, mods))
+            {
+                doWheel (*a, {}, dir, e, d);
+                return;
+            }
     }
 
     auto* viewport = findParentComponentOfClass<juce::Viewport>();
     const bool canScrollVertically = viewport != nullptr && totalHeight() > viewport->getHeight();
 
-    if (! e.mods.isShiftDown() && juce::exactlyEqual (wheel.deltaX, 0.0f) && canScrollVertically)
+    if (juce::exactlyEqual (wheel.deltaX, 0.0f) && canScrollVertically && mods == 0)
     {
         juce::Component::mouseWheelMove (e, wheel);
         return;
     }
+    if (mods == 0 || ! juce::exactlyEqual (wheel.deltaX, 0.0f))
+    {
+        // Rueda sin modificadores sin nada que desplazar en vertical, o rueda horizontal
+        const float delta = ! juce::exactlyEqual (wheel.deltaX, 0.0f) ? wheel.deltaX : wheel.deltaY;
+        scrollTick = juce::jmax (0.0, scrollTick - delta * visibleTicks() * 0.3);
+        if (onViewChanged) onViewChanged();
+        repaint();
+    }
+}
 
-    const float delta = ! juce::exactlyEqual (wheel.deltaX, 0.0f) ? wheel.deltaX : wheel.deltaY;
-    scrollTick = juce::jmax (0.0, scrollTick - delta * visibleTicks() * 0.3);
-    if (onViewChanged) onViewChanged();
-    repaint();
+void ScoreCanvas::modifierKeysChanged (const juce::ModifierKeys& m)
+{
+    const int mods = Shortcuts::modsOf (m);
+    if (mods != liveMods)
+    {
+        liveMods = mods;
+        if (mouseInside)
+            repaint();
+    }
+}
+
+void ScoreCanvas::paintWheelHint (juce::Graphics& g)
+{
+    if (! mouseInside || liveMods == 0 || drag != Drag::None)
+        return;
+    const auto hit = wheelTargetAt (hoverPos);
+    if (hit.target == WheelTarget::None)
+        return;
+    const auto action = keys().wheelFor (hit.target, liveMods);
+    if (! action)
+        return;
+
+    // Con Ctrl, un color; con el resto (Alt, Mayús), otro
+    const auto colour = (liveMods & wheelmods::Ctrl) ? juce::Colour (0xffe8770b) : juce::Colour (0xff1a73e8);
+    const auto r = hit.bounds.isEmpty() ? juce::Rectangle<float> (hoverPos.x - 8, hoverPos.y - 8, 16, 16) : hit.bounds;
+    g.setColour (colour.withAlpha (0.16f));
+    g.fillRoundedRectangle (r, 3.0f);
+    g.setColour (colour.withAlpha (0.9f));
+    g.drawRoundedRectangle (r, 3.0f, 1.6f);
+
+    // Etiqueta: lo que hace ahora, y debajo lo que hace con las otras combinaciones
+    const auto& defs = Shortcuts::wheelDefs();
+    const juce::String main = Shortcuts::modsText (liveMods) + ": " + txt (defs[(size_t) *action].hint);
+    juce::StringArray others;
+    for (auto a : keys().wheelActionsOn (hit.target))
+        if (a != *action)
+            others.add (Shortcuts::modsText (keys().wheelMods (a)) + ": " + txt (defs[(size_t) a].hint));
+
+    const juce::Font f1 (juce::FontOptions (13.0f, juce::Font::bold)), f2 (juce::FontOptions (12.0f));
+    float w = juce::GlyphArrangement::getStringWidth (f1, main);
+    for (auto& o : others)
+        w = juce::jmax (w, juce::GlyphArrangement::getStringWidth (f2, o));
+    w += 16.0f;
+    const float h = 20.0f + 16.0f * (float) others.size() + 4.0f;
+    juce::Rectangle<float> box (hoverPos.x + 16.0f, hoverPos.y + 18.0f, w, h);
+    if (box.getRight() > (float) getWidth() - 4.0f) box.setX (hoverPos.x - w - 10.0f);
+    if (box.getBottom() > (float) getHeight() - 4.0f) box.setY (hoverPos.y - h - 10.0f);
+    g.setColour (juce::Colour (0xfffffff4));
+    g.fillRoundedRectangle (box, 4.0f);
+    g.setColour (colour);
+    g.drawRoundedRectangle (box, 4.0f, 1.4f);
+    g.setFont (f1);
+    g.drawText (main, box.withHeight (22.0f).reduced (8.0f, 0.0f), juce::Justification::centredLeft, false);
+    g.setFont (f2);
+    g.setColour (juce::Colour (0xff555555));
+    for (int i = 0; i < others.size(); ++i)
+        g.drawText (others[i], juce::Rectangle<float> (box.getX() + 8.0f, box.getY() + 20.0f + 16.0f * (float) i, w - 12.0f, 16.0f),
+                    juce::Justification::centredLeft, false);
 }
 
 //==============================================================================
@@ -1757,6 +1933,48 @@ bool ScoreCanvas::handlePianoKey (const juce::KeyPress& k)
 }
 
 bool ScoreCanvas::keyPressed (const juce::KeyPress& k)
+{
+    if (onShortcutKey && onShortcutKey (k))
+        return true;
+    return fixedKeyPressed (k);
+}
+
+bool ScoreCanvas::runAction (const juce::String& id)
+{
+    auto previewSelection = [this]
+    {
+        int pitch = -1;
+        project.forEachSelected ([&] (Track&, Note& n) { pitch = std::max (pitch, n.pitch); });
+        return pitch;
+    };
+    auto setTool = [this] (Tool t) { project.tool = t; project.notifyChanged (false); repaint(); return true; };
+    auto setFigure = [this] (int ticks) { project.setDuration (ticks); repaint(); return true; };
+    auto accidental = [&] (int a) { project.applyAccidentalToSelection (a); afterKeyboardEdit (previewSelection()); return true; };
+
+    if (id == "herramienta.seleccionar") return setTool (Tool::Select);
+    if (id == "herramienta.nota")        return setTool (Tool::Note);
+    if (id == "herramienta.goma")        return setTool (Tool::Eraser);
+    if (id == "herramienta.tijeras")     return setTool (Tool::Scissors);
+    if (id == "herramienta.pegamento")   return setTool (Tool::Glue);
+    if (id == "figura.redonda")     return setFigure (kPPQ * 4);
+    if (id == "figura.blanca")      return setFigure (kPPQ * 2);
+    if (id == "figura.negra")       return setFigure (kPPQ);
+    if (id == "figura.corchea")     return setFigure (kPPQ / 2);
+    if (id == "figura.semicorchea") return setFigure (kPPQ / 4);
+    if (id == "figura.fusa")        return setFigure (kPPQ / 8);
+    if (id == "figura.semifusa")    return setFigure (kPPQ / 16);
+    if (id == "figura.puntillo")    { project.toggleDot(); repaint(); return true; }
+    if (id == "figura.tresillo")    { project.toggleTriplet(); repaint(); return true; }
+    if (id == "nota.ligar")         { project.stepEntry.tieToLast = ! project.stepEntry.tieToLast; project.notifyChanged (false); repaint(); return true; }
+    if (id == "nota.silencio")      { project.enterRest(); afterKeyboardEdit (-1); return true; }
+    if (id == "alteracion.sostenido") return accidental (1);
+    if (id == "alteracion.bemol")     return accidental (-1);
+    if (id == "alteracion.becuadro")  return accidental (2);
+    if (id == "alteracion.enarmonico") { project.flipEnharmonicSelection(); repaint(); return true; }
+    return false;
+}
+
+bool ScoreCanvas::fixedKeyPressed (const juce::KeyPress& k)
 {
     const auto mods = k.getModifiers();
     const int code = k.getKeyCode();
@@ -1816,14 +2034,12 @@ bool ScoreCanvas::keyPressed (const juce::KeyPress& k)
         return true;
     }
 
-    if (code == juce::KeyPress::tabKey)
+    if (code == juce::KeyPress::tabKey && ! ctrl && ! alt)
     {
         project.setCurrentTrack (project.currentTrack + (shift ? -1 : 1));
         repaint();
         return true;
     }
-
-    if (code == juce::KeyPress::spaceKey) { if (onTogglePlay) onTogglePlay(); return true; }
 
     if (code == juce::KeyPress::escapeKey)
     {
@@ -1834,49 +2050,18 @@ bool ScoreCanvas::keyPressed (const juce::KeyPress& k)
         return true;
     }
 
-    // Supr y Retroceso (Mayús+Supr = Cortar, lo gestiona la ventana principal)
-    if (code == juce::KeyPress::deleteKey && ! shift)
-    {
-        if (project.measures.active()) project.cutMeasures();
-        else project.deleteSelection();
-        repaint();
-        return true;
-    }
-    if (code == juce::KeyPress::backspaceKey && ! k.getModifiers().isAltDown()) { project.backspace(); afterKeyboardEdit (-1); return true; }
+    if (code == juce::KeyPress::backspaceKey && ! ctrl && ! alt) { project.backspace(); afterKeyboardEdit (-1); return true; }
 
-    if (ctrl || (shift && (code == juce::KeyPress::deleteKey || code == juce::KeyPress::insertKey)))
-        return false; // atajos de menú: los gestiona la ventana principal
-
-    // Las teclas de función son del transporte (F2...F8, como en Midisoft): las gestiona la ventana principal
+    if (ctrl || alt)
+        return false; // el resto de combinaciones son atajos (personalizables)
     if (code >= juce::KeyPress::F1Key && code <= juce::KeyPress::F12Key)
         return false;
-
-    const std::pair<int, int> numpad[] = {
-        { juce::KeyPress::numberPad1, kPPQ * 4 }, { juce::KeyPress::numberPad2, kPPQ * 2 },
-        { juce::KeyPress::numberPad4, kPPQ },     { juce::KeyPress::numberPad8, kPPQ / 2 },
-        { juce::KeyPress::numberPad6, kPPQ / 4 }, { juce::KeyPress::numberPad3, kPPQ / 8 },
-        { juce::KeyPress::numberPad7, kPPQ / 16 } };
-    for (auto& [key, ticks] : numpad)
-        if (code == key) { project.setDuration (ticks); repaint(); return true; }
-    if (code == juce::KeyPress::numberPad0)            { project.enterRest(); afterKeyboardEdit (-1); return true; }
-    if (code == juce::KeyPress::numberPadDecimalPoint) { project.toggleDot(); repaint(); return true; }
-    if (code == juce::KeyPress::numberPadAdd)          { project.applyAccidentalToSelection (1); afterKeyboardEdit (previewSelection()); return true; }
-    if (code == juce::KeyPress::numberPadSubtract)     { project.applyAccidentalToSelection (-1); afterKeyboardEdit (previewSelection()); return true; }
 
     if (project.pianoMode)
         return handlePianoKey (k);
 
+    // Letras de las notas (Mayús = añadir al acorde)
     const auto ch = juce::CharacterFunctions::toLowerCase (k.getTextCharacter());
-
-    // Mayús + número: figura (para teclados sin teclado numérico). No pisa # + = de algunos teclados.
-    if (shift && code >= '1' && code <= '8' && ! juce::String ("#+=").containsChar (ch))
-    {
-        const std::pair<int, int> byDigit[] = { { '1', kPPQ * 4 }, { '2', kPPQ * 2 }, { '4', kPPQ }, { '8', kPPQ / 2 },
-                                                { '6', kPPQ / 4 }, { '3', kPPQ / 8 }, { '7', kPPQ / 16 } };
-        for (auto& [digit, ticks] : byDigit)
-            if (code == digit) { project.setDuration (ticks); repaint(); return true; }
-    }
-
     static const juce::String letters ("cdefgab");
     const int letter = ch != 0 ? letters.indexOfChar (ch) : -1;
     if (letter >= 0)
@@ -1884,37 +2069,7 @@ bool ScoreCanvas::keyPressed (const juce::KeyPress& k)
         afterKeyboardEdit (project.enterLetter (letter, shift));
         return true;
     }
-
-    switch (ch)
-    {
-        // 1...5: herramientas, en el orden de la paleta
-        case '1': project.tool = Tool::Select; project.notifyChanged (false); break;
-        case '2': project.tool = Tool::Note; project.notifyChanged (false); break;
-        case '3': project.tool = Tool::Eraser; project.notifyChanged (false); break;
-        case '4': project.tool = Tool::Scissors; project.notifyChanged (false); break;
-        case '5': project.tool = Tool::Glue; project.notifyChanged (false); break;
-        // Figuras que siguen en la fila de números (el resto, en el teclado numérico)
-        case '8': project.setDuration (kPPQ / 2); break;
-        case '6': project.setDuration (kPPQ / 4); break;
-        case '7': project.setDuration (kPPQ / 16); break;
-        case '.': project.toggleDot(); break;
-        case 't': project.toggleTriplet(); break;
-        case 'l': project.stepEntry.tieToLast = ! project.stepEntry.tieToLast; project.notifyChanged (false); break;
-        case '0': project.enterRest(); afterKeyboardEdit (-1); return true;
-        case '+':
-        case '#': project.applyAccidentalToSelection (1); afterKeyboardEdit (previewSelection()); return true;
-        case '-': project.applyAccidentalToSelection (-1); afterKeyboardEdit (previewSelection()); return true;
-        case '=': project.applyAccidentalToSelection (2); afterKeyboardEdit (previewSelection()); return true;
-        case 'j': project.flipEnharmonicSelection(); break;
-        case 'v': project.tool = Tool::Select; project.notifyChanged (false); break;
-        case 'n': project.tool = Tool::Note; project.notifyChanged (false); break;
-        case 'x': project.tool = Tool::Eraser; project.notifyChanged (false); break;
-        case 'k': project.tool = Tool::Scissors; project.notifyChanged (false); break;
-        case 'p': project.tool = Tool::Glue; project.notifyChanged (false); break;
-        default: return false;
-    }
-    repaint();
-    return true;
+    return false;
 }
 
 //==============================================================================

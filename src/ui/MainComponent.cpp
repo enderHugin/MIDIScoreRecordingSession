@@ -211,6 +211,9 @@ MainComponent::MainComponent()
     canvas.onTrackSettings = [this] (int i) { showTrackSettings (i); };
     canvas.onScoreZoomChanged = [this] (double) { saveOptions(); layoutTracks(); ruler.repaint(); };
     addMouseListener (this, true); // Ctrl+rueda en la barra superior y el mezclador
+    registerShortcuts();
+    canvas.shortcuts = &shortcuts;
+    canvas.onShortcutKey = [this] (const juce::KeyPress& k) { return handleShortcut (k); };
     canvas.onClefMenu = [this] (int ti, int staff, int measure) { showClefMenu (ti, staff, measure, nullptr); };
     canvas.onMeterMenu = [this] (int m) { showMeterMenu (m, nullptr); };
     canvas.onKeySignature = [this] { dialogKeySignature(); };
@@ -1019,7 +1022,7 @@ void MainComponent::mouseWheelMove (const juce::MouseEvent& e, const juce::Mouse
 {
     // Ctrl+rueda: tamaño de la zona que hay debajo del ratón (barra superior o mezclador).
     // La partitura lo gestiona ella misma.
-    if (! e.mods.isCommandDown() || e.eventComponent == nullptr)
+    if (e.eventComponent == nullptr || Shortcuts::modsOf (e.mods) != shortcuts.wheelMods (WheelAction::ZoomZone))
         return;
     const float d = ! juce::exactlyEqual (wheel.deltaY, 0.0f) ? wheel.deltaY : wheel.deltaX;
     const double factor = d > 0 ? 1.1 : 1.0 / 1.1;
@@ -1930,7 +1933,7 @@ void MainComponent::dialogTimeSignature()
     const juce::StringArray dens { "2", "4", "8", "16" };
     f->addCombo ("den", "Figura del pulso:", { "2 (blanca)", "4 (negra)", "8 (corchea)", "16 (semicorchea)" },
                  dens.indexOf (juce::String (project.song.timeSigDen)));
-    f->addNote (txt ("Este es el compás del principio. Para cambiarlo a mitad de la obra: rueda o doble clic sobre las cifras, o el botón Compás de la paleta."));
+    f->addNote (txt ("Este es el compás del principio. Para cambiarlo a mitad de la obra: Alt + rueda o doble clic sobre las cifras, o el botón Compás de la paleta."));
     Form::show (std::move (f), txt ("Compás"), [this] (Form& form)
     {
         static const int values[] = { 2, 4, 8, 16 };
@@ -2306,11 +2309,11 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
 {
     juce::PopupMenu m;
     const bool modern = project.options.modernClipboardKeys;
-    auto item = [&m] (int id, const char* text, const char* shortcut = "", bool enabled = true, bool ticked = false)
+    auto item = [&m, this] (int id, const char* text, const char* /*shortcut*/ = "", bool enabled = true, bool ticked = false)
     {
         juce::PopupMenu::Item it (txt (text));
         it.itemID = id;
-        it.shortcutKeyDescription = txt (shortcut);
+        it.shortcutKeyDescription = shortcuts.textForCommand (id); // los atajos personalizados
         it.isEnabled = enabled;
         it.isTicked = ticked;
         m.addItem (it);
@@ -2369,6 +2372,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addSeparator();
             item (cmdKeyboardMode, "Teclado del ordenador como piano", "F12", true, project.pianoMode);
             item (cmdFloatingPalette, "Paleta flotante", "", true, paletteWindow != nullptr);
+            m.addSeparator();
+            item (cmdShortcuts, "Atajos de teclado y rueda del ratón...");
             break;
         case 3: // Configuración
             item (cmdAudioSettings, "Dispositivos de audio y MIDI...");
@@ -2465,7 +2470,7 @@ void MainComponent::invoke (int command)
         case cmdPlayResume:   setPlayFrom (PlayFrom::Resume); break;
         case cmdPlaySongStart: setPlayFrom (PlayFrom::SongStart); break;
         case cmdPlayFollowsEdit: toggle (o.playFollowsEdit); break;
-        case cmdModernKeys: toggle (o.modernClipboardKeys); break;
+        case cmdModernKeys: toggle (o.modernClipboardKeys); applyClipboardDefaults (true); break;
         case cmdMetronome:    toggle (o.metronome); break;
         case cmdSplitInput:   toggle (o.splitAtMiddleC); break;
         case cmdShowStepEntry: toggle (o.showStepEntry); break;
@@ -2482,6 +2487,7 @@ void MainComponent::invoke (int command)
             break;
         case cmdKeyboardMode: project.pianoMode = ! project.pianoMode; project.notifyChanged (false); break;
         case cmdFloatingPalette: setPaletteFloating (paletteWindow == nullptr); break;
+        case cmdShortcuts:    showShortcutEditor(); break;
 
         case cmdAudioSettings: showAudioSettings(); break;
         case cmdScanPlugins:   plugins.showScanner(); break;
@@ -2549,79 +2555,14 @@ bool MainComponent::keyPressed (const juce::KeyPress& k)
     const auto mods = k.getModifiers();
     const int code = k.getKeyCode();
 
-    // Atajo secreto de las actualizaciones (el mismo en todos los programas)
+    // Atajo secreto de las actualizaciones (el mismo en todos los programas; no se puede cambiar)
     if (code == juce::KeyPress::F12Key && mods.isCtrlDown() && mods.isShiftDown() && mods.isAltDown())
     {
         updates->secret();
         return true;
     }
-    if (code == juce::KeyPress::F1Key && mods.isCtrlDown()) { engine.midiReset(); return true; } // Ctrl+F1: MIDI Reset
-    if (code == juce::KeyPress::F1Key) { invoke (cmdHelp); return true; }
-
-    // Teclas de función del transporte de Midisoft Recording Session
-    if (code == juce::KeyPress::F2Key) { stopPlayback(); return true; }
-    if (code == juce::KeyPress::F3Key) { if (mods.isShiftDown()) rewindToStart(); else moveByMeasures (-1); return true; }
-    if (code == juce::KeyPress::F4Key && mods.isAltDown()) { invoke (cmdQuit); return true; } // Alt+F4: salir
-    if (code == juce::KeyPress::F4Key) { moveByMeasures (1); return true; }
-    if (code == juce::KeyPress::F5Key) { if (! engine.isPlaying()) startPlayback(); return true; }
-    if (code == juce::KeyPress::F6Key) { toggleRecord(); return true; }
-    if (code == juce::KeyPress::F7Key) { pausePlayback(); return true; }
-    if (code == juce::KeyPress::F8Key) { toggleStep(); return true; }
-    if (code == juce::KeyPress::F12Key && ! mods.isAnyModifierKeyDown()) { invoke (cmdKeyboardMode); return true; }
-
-    // Alt+Retroceso: Deshacer (atajo original)
-    if (mods.isAltDown() && code == juce::KeyPress::backspaceKey) { invoke (cmdUndo); return true; }
-
-    // Atajos originales de Midisoft para cortar/copiar/pegar (funcionan siempre)
-    if (mods.isShiftDown() && code == juce::KeyPress::deleteKey) { invoke (cmdCut); return true; }
-    if (mods.isCtrlDown() && code == juce::KeyPress::insertKey)  { invoke (cmdCopy); return true; }
-    if (mods.isShiftDown() && code == juce::KeyPress::insertKey) { invoke (cmdPaste); return true; }
-
-    if (mods.isCommandDown())
-    {
-        const auto ch = juce::CharacterFunctions::toLowerCase ((juce::juce_wchar) code);
-        if (project.options.modernClipboardKeys)
-        {
-            // Como en Windows: Ctrl+X/C/V; Clave y Escalar velocidad pasan a Ctrl+Mayús+C / V
-            switch (ch)
-            {
-                case 'x': if (! mods.isShiftDown()) { invoke (cmdCut); return true; } break;
-                case 'c': invoke (mods.isShiftDown() ? cmdClef : cmdCopy); return true;
-                case 'v': invoke (mods.isShiftDown() ? cmdScaleVelocity : cmdPaste); return true;
-                default: break;
-            }
-        }
-        switch (ch)
-        {
-            case 'n': invoke (cmdNew); return true;
-            case 'o': invoke (cmdOpen); return true;
-            case 's': invoke (mods.isShiftDown() ? cmdSaveAs : cmdSave); return true;
-            case 'x': invoke (cmdQuit); return true;
-            case 'z': invoke (mods.isShiftDown() ? cmdRedo : cmdUndo); return true;
-            case 'y': invoke (cmdRedo); return true;
-            case 'a': invoke (cmdSelectAll); return true;
-            case 'w': invoke (cmdAutoRewind); return true;
-            case 'm': invoke (cmdMetronome); return true;
-            case 'b': invoke (cmdSplitInput); return true;
-            case '1': invoke (cmdViewScore); return true;
-            case '2': invoke (cmdViewMixer); return true;
-            case '3': invoke (cmdViewMidiList); return true;
-            case 'i': invoke (cmdTrackInsert); return true;
-            case 'd': invoke (cmdTrackDelete); return true;
-            case 'c': invoke (cmdClef); return true;
-            case 'g': invoke (cmdTimeSignature); return true;
-            case 'k': invoke (cmdKeySignature); return true;
-            case 'e': invoke (cmdTempo); return true;
-            case 'v': invoke (cmdScaleVelocity); return true;
-            case 't': invoke (cmdTranspose); return true;
-            case 'q': invoke (cmdQuantize); return true;
-            default: break;
-        }
-        return false;
-    }
-
-    if (! canvas.hasKeyboardFocus (false))
-        return canvas.keyPressed (k);
-    return false;
+    if (handleShortcut (k))
+        return true;
+    return canvas.fixedKeyPressed (k);
 }
 } // namespace ss

@@ -247,8 +247,8 @@ juce::String noteName (int midi, int fifths, int preference)
     static const char* names[7] = { "Do", "Re", "Mi", "Fa", "Sol", "La", "Si" };
     const auto s = spell (midi, fifths, preference);
     juce::String text (names[s.letter]);
-    if (s.alter > 0) text << "#";
-    if (s.alter < 0) text << "b";
+    for (int i = 0; i < s.alter; ++i) text << "#";
+    for (int i = 0; i > s.alter; --i) text << "b";
     return text + juce::String (s.octave);
 }
 

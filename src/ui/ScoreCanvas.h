@@ -3,6 +3,7 @@
 #include "../model/Project.h"
 #include "../model/Notation.h"
 #include "MusicFont.h"
+#include "Shortcuts.h"
 #include <functional>
 
 namespace ss
@@ -53,6 +54,15 @@ public:
     std::function<void()> onKeySignature;
     std::function<juce::String (int program)> programName;
 
+    /** Atajos (teclado y rueda) personalizables; si no hay, los de fábrica. */
+    const Shortcuts* shortcuts = nullptr;
+    /** Atajos personalizables: los resuelve la ventana principal (devuelve true si era uno). */
+    std::function<bool (const juce::KeyPress&)> onShortcutKey;
+    /** Acciones de edición del teclado (figuras, alteraciones, herramientas...). */
+    bool runAction (const juce::String& id);
+    /** Teclas fijas (letras de las notas, flechas, Inicio/Fin...). */
+    bool fixedKeyPressed (const juce::KeyPress&);
+
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
@@ -62,6 +72,7 @@ public:
     void mouseDoubleClick (const juce::MouseEvent&) override;
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     bool keyPressed (const juce::KeyPress&) override;
+    void modifierKeysChanged (const juce::ModifierKeys&) override;
     juce::MouseCursor getMouseCursor() override;
 
 private:
@@ -125,6 +136,24 @@ private:
     void paintLedgerLines (juce::Graphics&, const StaffPos&, float x, float width, int step);
     void paintMeasureSelection (juce::Graphics&);
     void paintGhost (juce::Graphics&);
+
+    // Rueda del ratón: sobre qué está, qué hace y la etiqueta con el resaltado
+    struct WheelHit
+    {
+        WheelTarget target = WheelTarget::None;
+        PartHit part;
+        Hit note;
+        MarkHit mark;
+        juce::Rectangle<float> bounds;
+    };
+    WheelHit wheelTargetAt (juce::Point<float> p) const;
+    juce::Rectangle<float> partBounds (const PartHit& part) const;
+    void doWheel (WheelAction a, const WheelHit& hit, int dir, const juce::MouseEvent& e, float delta);
+    void paintWheelHint (juce::Graphics&);
+    const Shortcuts& keys() const;
+    juce::Point<float> hoverPos;
+    bool mouseInside = false;
+    int liveMods = 0;
 
     bool handlePianoKey (const juce::KeyPress&);
     void afterKeyboardEdit (int previewPitch);

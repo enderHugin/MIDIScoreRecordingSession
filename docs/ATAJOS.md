@@ -4,6 +4,9 @@
 El mismo texto aparece en el programa con `F1`.
 
 ```text
+Estos son los atajos de fábrica. Todos (teclado y rueda) se pueden cambiar en
+Opciones > Atajos de teclado y rueda del ratón, y guardar como esquemas.
+
 ESCRIBIR NOTAS CON EL TECLADO (modo "letras")
   C D E F G A B ....... Do Re Mi Fa Sol La Si, en la octava más cercana
                         a la nota anterior. Se aplica la armadura.
@@ -88,17 +91,18 @@ RATÓN
   Clic en el instrumento del mezclador ... elegir plugin (Pianoteq, Philharmonik, Iconica...)
   Clic en FX del mezclador ............. efectos de inserción (hasta 4 por pista)
   Clic derecho .................... menú con más opciones
-  Rueda sobre una nota ............ su alteración: bb  b  (natural)  #  x  (mantiene el nombre de la nota)
+  RUEDA DEL RATÓN (al pulsar Alt o Ctrl, se resalta lo que va a cambiar y sale una etiqueta)
+  Alt + rueda sobre una nota ...... su alteración: bb  b  becuadro  #  x  (mantiene el nombre)
   Ctrl + rueda sobre una nota ..... más larga / más corta (redonda ... semifusa; conserva el puntillo)
-  Rueda sobre la clave ............ con o sin 8va       Ctrl + rueda: sol, do en 3.ª, do en 4.ª, fa
-  Rueda sobre la armadura ......... un sostenido más / un bemol más (Re, La... / Fa, Sib...)
-  Rueda sobre las cifras del compás ... la de arriba sube o baja de una en una;
+  Alt + rueda sobre la clave ...... con o sin 8va     Ctrl + rueda: sol, do en 3.ª, do en 4.ª, fa
+  Alt + rueda sobre la armadura ... un sostenido más / un bemol más
+  Alt + rueda sobre las cifras del compás ... la de arriba sube o baja de una en una;
                                     la de abajo se dobla o se parte (2, 4, 8, 16...)
-  Doble clic en clave, armadura o compás ... su menú (vale también en los cambios a mitad)
-  Rueda sobre una dinámica ........ más fuerte / más suave; sobre un regulador: < o >
-  Rueda sobre un cambio de instrumento ... el programa siguiente / anterior
+  Alt + rueda sobre una dinámica .. más fuerte / más suave; sobre un regulador: < o >
+  Alt + rueda sobre un cambio de instrumento ... el programa siguiente / anterior
   Ctrl + rueda .... tamaño de la zona que hay debajo (partitura, mezclador o barra superior)
   Ctrl + Mayús + rueda ... zoom solo a lo ancho      Mayús + rueda ... desplazamiento horizontal
+  Doble clic en clave, armadura o compás ... su menú (vale también en los cambios a mitad)
 
 MARCAS (tercera columna de la paleta; se ponen donde está el cursor)
   Clave ......... cambio de clave desde el compás del cursor (sol, fa, sol 8va, fa 8va,

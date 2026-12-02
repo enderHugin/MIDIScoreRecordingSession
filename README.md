@@ -39,7 +39,7 @@ Reproduce el diseño de Midisoft Recording Session / Studio (ver [docs/REFERENCI
 - **Grabación** en tiempo real desde un teclado MIDI (con metrónomo y compás de entrada) y entrada paso a paso.
 - **Archivos**: proyectos `.sesion` (guardan también el sonido elegido en cada plugin) y MIDI estándar.
 
-Todos los atajos: [docs/ATAJOS.md](docs/ATAJOS.md) (o `F1` dentro del programa).
+Todos los atajos: [docs/ATAJOS.md](docs/ATAJOS.md) (o `F1` dentro del programa). Se pueden cambiar todos, también los de la rueda del ratón, en Opciones > Atajos de teclado y rueda del ratón.
 
 ## Descargar e instalar
 

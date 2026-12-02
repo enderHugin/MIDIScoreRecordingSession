@@ -4,6 +4,7 @@
 #include "model/Project.h"
 #include "model/SongIO.h"
 #include "ui/ScoreCanvas.h"
+#include "ui/Shortcuts.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <iostream>
 
@@ -241,6 +242,50 @@ int main (int argc, char** argv)
             check (dd.letter == 0 && dd.alter == 2 && bb.letter == 6 && bb.alter == -2, "doble sostenido y doble bemol");
             check (bottomLineStep (Clef::Alto, 0) == 3 * 7 + 3 && bottomLineStep (Clef::Tenor, 0) == 3 * 7 + 1, "claves de do");
         }
+    }
+
+    // Atajos personalizables
+    {
+        auto check = [] (bool ok, const char* what) { std::cout << what << ": " << (ok ? "ok" : "FALLO") << std::endl; };
+        using KP = juce::KeyPress;
+        Shortcuts sc;
+        int ran = 0;
+        auto add = [&] (const char* id, juce::Array<KP> keys)
+        {
+            Shortcuts::KeyAction a;
+            a.id = id; a.name = id; a.category = "x"; a.defaults = keys; a.run = [&ran] { ++ran; };
+            sc.actions.push_back (a);
+        };
+        const juce::ModifierKeys ctrl (juce::ModifierKeys::commandModifier), shift (juce::ModifierKeys::shiftModifier),
+            cs (juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier);
+        add ("guardar_como", { KP ('S', cs, 0) });
+        add ("sostenido", { KP ('+', {}, '+'), KP ('#', {}, '#') });
+        add ("fusa", { KP ('3', shift, 0) });
+        add ("redonda", { KP (KP::numberPad1) });
+        bool roundTrip = true;
+        for (auto& a : sc.actions)
+            for (auto& k : a.defaults)
+                roundTrip = roundTrip && Shortcuts::loadKey (Shortcuts::storeKey (k)) == k;
+        check (roundTrip, "atajos: guardar y leer teclas");
+        auto* f1 = sc.find (KP ('s', cs, 0));
+        auto* f2 = sc.find (KP ('3', shift, '#'));        // Mayús+3 en un teclado inglés = #
+        auto* f3 = sc.find (KP ('3', shift, (juce::juce_wchar) 0xb7)); // en uno español = ·
+        check (f1 != nullptr && f1->id == "guardar_como" && f2 != nullptr && f2->id == "sostenido"
+               && f3 != nullptr && f3->id == "fusa" && sc.find (KP ('S', ctrl, 0)) == nullptr, "atajos: buscar");
+        check (sc.conflicts().isEmpty(), "atajos: sin conflictos");
+        sc.setKeys ("redonda", { KP ('S', cs, 0) });
+        check (sc.conflicts().size() == 1 && sc.whoUses (KP ('S', cs, 0), "redonda") == "guardar_como", "atajos: conflicto");
+        sc.setWheelMods (WheelAction::NoteAlter, wheelmods::Shift);
+        auto file = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("atajos-prueba.json");
+        sc.saveTo (file, true);
+        Shortcuts back;
+        back.actions = sc.actions;
+        back.loadFrom (file);
+        check (back.keysFor ("redonda").size() == 1 && back.keysFor ("redonda")[0] == KP ('S', cs, 0)
+               && back.wheelMods (WheelAction::NoteAlter) == wheelmods::Shift
+               && back.wheelFor (WheelTarget::Note, wheelmods::Ctrl) == WheelAction::NoteDuration
+               && back.wheelFor (WheelTarget::Clef, wheelmods::Alt) == WheelAction::ClefOctave
+               && ! back.wheelFor (WheelTarget::Note, wheelmods::None), "atajos: esquema y rueda");
     }
 
     // Para ver en la imagen: un cambio de compás, una clave de do y un doble sostenido
