@@ -110,6 +110,7 @@ struct Track
     // Solo se usan al guardar/abrir. El instrumento "vivo" está en el motor de audio.
     juce::String pluginXml;
     juce::MemoryBlock pluginState;
+    juce::String synthPatch;  // sonido del sintetizador interno (JSON), si lo usa
 
     /** Efectos de inserción (plugins VST3 de efecto tras el instrumento), también solo al guardar/abrir. */
     struct InsertEffect
@@ -163,6 +164,7 @@ struct Song
     int keyFifths = 0; // -7..7 (bemoles negativos, sostenidos positivos)
     std::vector<Track> tracks;
     std::map<int, Barline> barlines; // clave: compás que empieza en esa barra (0 = la primera)
+    juce::String themeJson;          // tema con el que se guardó la obra (JSON, con su imagen)
     uint32_t nextId = 1;
 
     uint32_t newId() noexcept { return nextId++; }

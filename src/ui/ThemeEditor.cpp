@@ -208,6 +208,17 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
         addAndMakeVisible (s);
     }
 
+    // Iconos de la barra superior
+    plain (iconsLabel, txt ("Iconos de arriba"));
+    iconSet.addItemList ({ txt ("Clásicos (Midisoft)"), txt ("De línea"), txt ("Botones redondos") }, 1);
+    iconSet.onChange = [this] { if (! updating) { theme.icons.set = iconSet.getSelectedItemIndex(); changed(); } };
+    addAndMakeVisible (iconSet);
+    iconSwatch = std::make_unique<Swatch> ([this] { return theme.icons.colour; }, [this] (juce::Colour c) { theme.icons.colour = c; changed(); });
+    addAndMakeVisible (*iconSwatch);
+    iconLabels.setButtonText (txt ("Con texto debajo"));
+    iconLabels.onClick = [this] { if (! updating) { theme.icons.labels = iconLabels.getToggleState(); changed(); } };
+    addAndMakeVisible (iconLabels);
+
     windowSwatch = std::make_unique<Swatch> ([this] { return theme.window; }, [this] (juce::Colour c) { theme.window = c; changed(); });
     paperSwatch = std::make_unique<Swatch> ([this] { return theme.paper; }, [this] (juce::Colour c) { theme.paper = c; changed(); });
     addAndMakeVisible (*windowSwatch);
@@ -300,6 +311,15 @@ void ThemeEditor::resized()
             shapeSliders[i + 1].setBounds (line.reduced (4, 4));
         }
     }
+    {
+        auto line = r.removeFromTop (32);
+        iconsLabel.setBounds (line.removeFromLeft (130));
+        iconSet.setBounds (line.removeFromLeft (190).reduced (0, 3));
+        line.removeFromLeft (10);
+        iconSwatch->setBounds (line.removeFromLeft (50).reduced (2, 4));
+        line.removeFromLeft (14);
+        iconLabels.setBounds (line.removeFromLeft (180));
+    }
     r.removeFromTop (6);
     backTitle.setBounds (r.removeFromTop (24));
     auto colourLine = r.removeFromTop (32);
@@ -340,6 +360,9 @@ void ThemeEditor::refreshControls()
     const float shapeValues[] = { theme.shape.roundness, theme.shape.gloss, theme.shape.hardness, theme.shape.shadow, theme.shape.depth };
     for (size_t i = 0; i < shapeSliders.size(); ++i)
         shapeSliders[i].setValue (shapeValues[i] * 100.0, juce::dontSendNotification);
+    iconSet.setSelectedItemIndex (theme.icons.set, juce::dontSendNotification);
+    iconLabels.setToggleState (theme.icons.labels, juce::dontSendNotification);
+    iconSwatch->setEnabled (theme.icons.set != style::Icons::Classic);
     opacity.setValue (theme.imageOpacity * 100.0, juce::dontSendNotification);
     mode.setSelectedItemIndex (theme.imageMode, juce::dontSendNotification);
     const bool hasImage = theme.imageFile.isNotEmpty();

@@ -34,6 +34,7 @@ struct Theme
     enum ImageMode { Fill, Fit, Tile, Centre };
     int imageMode = Fill;
     style::Shape shape;                   // forma de las piezas con relieve
+    style::Icons icons;                   // iconos de la barra superior
 
     ZoneTint& zone (ThemeZone z) { return zones[(size_t) z]; }
     const ZoneTint& zone (ThemeZone z) const { return zones[(size_t) z]; }

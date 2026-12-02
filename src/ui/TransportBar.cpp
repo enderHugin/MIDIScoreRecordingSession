@@ -8,7 +8,7 @@ namespace
 {
 enum Icon { iconNew, iconOpen, iconSave, iconPrint, iconStop, iconPause, iconRewind, iconPlay, iconForward, iconRecord, iconStep };
 
-void drawIcon (juce::Graphics& g, int icon, juce::Rectangle<float> r)
+void drawClassicIcon (juce::Graphics& g, int icon, juce::Rectangle<float> r)
 {
     const auto c = r.getCentre();
     juce::Path p;
@@ -61,6 +61,98 @@ void drawIcon (juce::Graphics& g, int icon, juce::Rectangle<float> r)
     }
     g.fillPath (p);
 }
+
+/** Iconos de línea: trazos finos de un solo color (el del tema); grabar sigue en rojo. */
+void drawLineIcon (juce::Graphics& g, int icon, juce::Rectangle<float> r, juce::Colour colour, float stroke)
+{
+    const auto c = r.getCentre();
+    juce::Path p;
+    switch (icon)
+    {
+        case iconNew:
+            p.startNewSubPath (c.x - 6, c.y - 8); p.lineTo (c.x + 2, c.y - 8); p.lineTo (c.x + 6, c.y - 4);
+            p.lineTo (c.x + 6, c.y + 8); p.lineTo (c.x - 6, c.y + 8); p.closeSubPath();
+            p.startNewSubPath (c.x + 2, c.y - 8); p.lineTo (c.x + 2, c.y - 4); p.lineTo (c.x + 6, c.y - 4);
+            break;
+        case iconOpen:
+            p.startNewSubPath (c.x - 8, c.y + 7); p.lineTo (c.x - 8, c.y - 6); p.lineTo (c.x - 3, c.y - 6); p.lineTo (c.x - 1, c.y - 4);
+            p.lineTo (c.x + 7, c.y - 4); p.lineTo (c.x + 7, c.y - 1);
+            p.startNewSubPath (c.x - 8, c.y + 7); p.lineTo (c.x - 5, c.y - 1); p.lineTo (c.x + 9, c.y - 1); p.lineTo (c.x + 6, c.y + 7); p.closeSubPath();
+            break;
+        case iconSave:
+            p.addRoundedRectangle (c.x - 7, c.y - 7, 14, 14, 2);
+            p.addRectangle (c.x - 4, c.y - 7, 8, 5);
+            p.addRectangle (c.x - 4, c.y + 2, 8, 5);
+            break;
+        case iconPrint:
+            p.addRectangle (c.x - 5, c.y - 8, 10, 6);
+            p.addRoundedRectangle (c.x - 8, c.y - 2, 16, 8, 2);
+            p.addRectangle (c.x - 5, c.y + 3, 10, 6);
+            break;
+        case iconStop:    p.addRoundedRectangle (c.x - 6, c.y - 6, 12, 12, 2); break;
+        case iconPause:   p.addRoundedRectangle (c.x - 6, c.y - 7, 4, 14, 1.5f); p.addRoundedRectangle (c.x + 2, c.y - 7, 4, 14, 1.5f); break;
+        case iconRewind:  p.startNewSubPath (c.x, c.y - 6); p.lineTo (c.x - 6, c.y); p.lineTo (c.x, c.y + 6);
+                          p.startNewSubPath (c.x + 7, c.y - 6); p.lineTo (c.x + 1, c.y); p.lineTo (c.x + 7, c.y + 6); break;
+        case iconForward: p.startNewSubPath (c.x, c.y - 6); p.lineTo (c.x + 6, c.y); p.lineTo (c.x, c.y + 6);
+                          p.startNewSubPath (c.x - 7, c.y - 6); p.lineTo (c.x - 1, c.y); p.lineTo (c.x - 7, c.y + 6); break;
+        case iconPlay:    p.addTriangle (c.x - 5, c.y - 7, c.x - 5, c.y + 7, c.x + 7, c.y); break;
+        case iconRecord:
+            g.setColour (juce::Colour (0xffd01010));
+            g.drawEllipse (c.x - 7, c.y - 7, 14, 14, stroke);
+            g.fillEllipse (c.x - 3.5f, c.y - 3.5f, 7, 7);
+            return;
+        case iconStep:
+            p.startNewSubPath (c.x - 8, c.y + 7); p.lineTo (c.x - 8, c.y + 2); p.lineTo (c.x - 3, c.y + 2); p.lineTo (c.x - 3, c.y - 2);
+            p.lineTo (c.x + 2, c.y - 2); p.lineTo (c.x + 2, c.y - 6); p.lineTo (c.x + 8, c.y - 6); p.lineTo (c.x + 8, c.y + 7); p.closeSubPath();
+            break;
+        default: break;
+    }
+    g.setColour (colour);
+    g.strokePath (p, juce::PathStrokeType (stroke, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+}
+
+/** Botones redondos: un disco de color con el icono en blanco. */
+void drawRoundIcon (juce::Graphics& g, int icon, juce::Rectangle<float> r, juce::Colour colour)
+{
+    const float d = juce::jmin (r.getWidth(), r.getHeight()) - 2.0f;
+    const auto disc = juce::Rectangle<float> (d, d).withCentre (r.getCentre());
+    const auto fill = icon == iconRecord ? juce::Colour (0xffd01010) : icon == iconPlay ? juce::Colour (0xff1b8a3a) : colour;
+    juce::Path circle;
+    circle.addEllipse (disc);
+    juce::DropShadow (juce::Colours::black.withAlpha (0.3f), 3, { 0, 1 }).drawForPath (g, circle);
+    g.setGradientFill (juce::ColourGradient (fill.brighter (0.25f), disc.getCentreX(), disc.getY(), fill.darker (0.2f), disc.getCentreX(), disc.getBottom(), false));
+    g.fillPath (circle);
+    // El icono, en blanco y algo más pequeño
+    juce::Graphics::ScopedSaveState save (g);
+    const auto inner = disc.reduced (d * 0.12f);
+    g.addTransform (juce::AffineTransform::scale (0.78f, 0.78f, inner.getCentreX(), inner.getCentreY()));
+    if (icon == iconRecord)
+    {
+        g.setColour (juce::Colours::white);
+        g.fillEllipse (juce::Rectangle<float> (8, 8).withCentre (inner.getCentre()));
+        return;
+    }
+    drawLineIcon (g, icon, inner, juce::Colours::white, 2.0f);
+    if (icon == iconPlay || icon == iconStop || icon == iconPause)
+    {
+        // Los de transporte, rellenos
+        g.setColour (juce::Colours::white);
+        const auto c = inner.getCentre();
+        juce::Path p;
+        if (icon == iconPlay) p.addTriangle (c.x - 5, c.y - 7, c.x - 5, c.y + 7, c.x + 7, c.y);
+        if (icon == iconStop) p.addRoundedRectangle (c.x - 6, c.y - 6, 12, 12, 2);
+        if (icon == iconPause) { p.addRoundedRectangle (c.x - 6, c.y - 7, 4, 14, 1.5f); p.addRoundedRectangle (c.x + 2, c.y - 7, 4, 14, 1.5f); }
+        g.fillPath (p);
+    }
+}
+
+void drawIcon (juce::Graphics& g, int icon, juce::Rectangle<float> r)
+{
+    const auto& set = style::icons();
+    if (set.set == style::Icons::Lines)      drawLineIcon (g, icon, r, set.colour, 1.6f);
+    else if (set.set == style::Icons::Round) drawRoundIcon (g, icon, r, set.colour);
+    else                                     drawClassicIcon (g, icon, r);
+}
 } // namespace
 
 class TransportBar::ToolButton : public juce::Button
@@ -89,8 +181,11 @@ public:
         else
             style::toolButton (g, r, latched ? juce::Colour (0xffe8e4dc) : style::face, over, pressed, false);
         const float shift = pressed ? 1.0f : 0.0f;
-        auto iconArea = r.removeFromTop (r.getHeight() - 13).translated (style::relief() ? 0.0f : shift, shift);
+        const bool labels = style::icons().labels;
+        auto iconArea = (labels ? r.removeFromTop (r.getHeight() - 13) : r).translated (style::relief() ? 0.0f : shift, shift);
         drawIcon (g, icon, iconArea);
+        if (! labels)
+            return;
         g.setColour (juce::Colours::black);
         g.setFont (juce::FontOptions (11.0f));
         g.drawText (getName(), r, juce::Justification::centred);

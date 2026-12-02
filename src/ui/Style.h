@@ -25,6 +25,18 @@ struct Shape
 const Shape& shape();
 void setShape (const Shape&);
 
+/** Iconos de la barra superior (parte del tema). */
+struct Icons
+{
+    enum Set { Classic, Lines, Round };
+    int set = Classic;
+    juce::Colour colour { 0xff2b3a55 };  // color de los iconos de línea y de los botones redondos
+    bool labels = true;                  // texto bajo cada icono
+    bool operator== (const Icons& o) const noexcept { return set == o.set && colour == o.colour && labels == o.labels; }
+};
+const Icons& icons();
+void setIcons (const Icons&);
+
 const juce::Colour face { 0xffd4d0c8 };
 
 /** Marco en relieve (o hundido). Con relieve: degradado suave y bordes redondeados. */

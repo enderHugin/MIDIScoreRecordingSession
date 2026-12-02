@@ -11,7 +11,7 @@ Prioridad: primero Windows. Linux y macOS vendrán después, en actualizaciones 
 - [x] Plugins VST3 por pista con ventana propia y estado guardado en el proyecto
 - [x] Mezclador: canal, panorama, mute/solo, volumen y medidores
 - [x] Teclado MIDI: sonido en directo y entrada paso a paso
-- [x] Abrir/guardar `.sesion`, importar/exportar MIDI
+- [x] Abrir/guardar `.session`, importar/exportar MIDI
 - [x] Compilación automática para Windows (GitHub Actions)
 
 ## 0.2 (actual)

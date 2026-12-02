@@ -67,7 +67,7 @@ jobs:
           $v = (Get-ItemProperty $key).DisplayVersion
           if ($v -ne (Get-Content VERSION -Raw).Trim()) { throw "versión registrada: $v" }
           if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'MIDI Score Recording Session.lnk'))) { throw 'falta el acceso del menú Inicio' }
-          $cmd = (Get-Item 'HKCU:\Software\Classes\MIDIScoreRecordingSession.sesion\shell\open\command').GetValue('')
+          $cmd = (Get-Item 'HKCU:\Software\Classes\MIDIScoreRecordingSession.session\shell\open\command').GetValue('')
           if ($cmd -notmatch 'MIDIScoreRecordingSession\.exe" "%1"') { throw "orden mal: $cmd" }
           $ow = Get-Item 'HKCU:\Software\Classes\.mid\OpenWithProgids'
           if ($null -eq $ow.GetValue('MIDIScoreRecordingSession.mid', $null)) { throw 'MIDI Score Recording Session no aparece en Abrir con de .mid' }
@@ -138,6 +138,7 @@ jobs:
           Start-Sleep -Seconds 6
           if (Test-Path (Join-Path $env:LOCALAPPDATA 'Programs\MIDIScoreRecordingSession')) { throw 'el programa sigue ahí' }
           if (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\MIDIScoreRecordingSession') { throw 'sigue en Aplicaciones instaladas' }
+          if (Test-Path 'HKCU:\Software\Classes\MIDIScoreRecordingSession.session') { throw 'sigue la asociación de .session' }
           if (Test-Path 'HKCU:\Software\Classes\MIDIScoreRecordingSession.sesion') { throw 'sigue la asociación de .sesion' }
           'desinstalación correcta'
       - name: Registro (si algo falla)

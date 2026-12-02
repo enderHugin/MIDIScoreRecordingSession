@@ -108,6 +108,9 @@ juce::Rectangle<float> rubber (juce::Graphics& g, juce::Rectangle<float> r, juce
 bool relief() { return reliefOn; }
 void setRelief (bool on) { reliefOn = on; }
 const Shape& shape() { return currentShape; }
+namespace { Icons currentIcons; }
+const Icons& icons() { return currentIcons; }
+void setIcons (const Icons& i) { currentIcons = i; }
 void setShape (const Shape& s) { currentShape = s; }
 
 void bevel (juce::Graphics& g, juce::Rectangle<float> r, bool sunken)

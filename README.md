@@ -37,11 +37,13 @@ Reproduce el diseño de Midisoft Recording Session / Studio (ver [docs/REFERENCI
   canal, banco, descripción y clave.
 - **Lista MIDI** editable con inserción de notas, controladores, cambios de programa, aftertouch y pitch bend.
 - **Grabación** en tiempo real desde un teclado MIDI (con metrónomo y compás de entrada) y entrada paso a paso.
-- **Archivos**: proyectos `.sesion` (guardan también el sonido elegido en cada plugin) y MIDI estándar.
+- **Archivos**: obras `.session` (guardan también el sonido de cada plugin, los sonidos del sintetizador interno y el tema con que se guardaron; los `.sesion` de versiones anteriores se siguen abriendo) y MIDI estándar.
 
 Todos los atajos: [docs/ATAJOS.md](docs/ATAJOS.md) (o `F1` dentro del programa). Se pueden cambiar todos, también los de la rueda del ratón, en Opciones > Atajos de teclado y rueda del ratón.
 
-Temas: en Ver > Temas se elige el color de las paletas, el mezclador, el menú y los botones superiores (tono, saturación y brillo), el fondo de la ventana, el papel de la partitura y una imagen detrás de ella. Los temas se guardan, se exportan y se importan como archivos .json (con la imagen dentro).
+Temas: en Ver > Temas se elige el color de las paletas, el mezclador, el menú y los botones superiores (tono, saturación y brillo), el fondo de la ventana, el papel de la partitura y una imagen detrás de ella. Los temas se guardan, se exportan y se importan como archivos .json (con la imagen dentro). También cambian la forma (redondeo, brillo, sombras) y los iconos de la barra superior.
+
+Sintetizador interno: suena sin plugins. Doble clic en su recuadro del mezclador abre su ventana: sonidos de fábrica (piano eléctrico, piano FM, campana, órgano, clarinete, flauta, cuerdas, clavecín, marimba, bajo FM), timbre (armónicos, hueco, coro), FM de dos operadores y envolvente ADSR. Los sonidos se guardan, se exportan y se importan (.json).
 
 ## Descargar e instalar
 
@@ -51,7 +53,7 @@ Temas: en Ver > Temas se elige el color de las paletas, el mezclador, el menú y
 
 - Se instala solo para tu usuario, **sin permisos de administrador** y sin instalar nada más.
 - Crea accesos en el menú Inicio y el escritorio, y aparece en **Aplicaciones instaladas** (desde ahí se desinstala).
-- Los proyectos `.sesion` se abren con doble clic, y los `.mid` tienen MIDI Score Recording Session en «Abrir con».
+- Las obras `.session` (y las `.sesion` antiguas) se abren con doble clic, y los `.mid` tienen MIDI Score Recording Session en «Abrir con».
 - **Volver a ejecutar el instalador actualiza** el programa sin tocar tus canciones ni tus ajustes.
 - Opciones (con `set` en una ventana de comandos antes de ejecutarlo): `MSRS_INSTALL_DIR=D:\carpeta`
   para instalar en otra unidad, `MSRS_NO_LAUNCH=1` para no abrirlo al terminar.

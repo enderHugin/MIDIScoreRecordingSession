@@ -6,6 +6,7 @@
 #include "ui/ScoreCanvas.h"
 #include "ui/Shortcuts.h"
 #include "ui/Theme.h"
+#include "audio/BasicSynth.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <iostream>
 
@@ -311,8 +312,55 @@ int main (int argc, char** argv)
         const auto f = dir.getChildFile ("sepia.json");
         Theme back;
         const bool ok = t.saveTo (f, true, images) && Theme::loadFrom (f, other, back);
-        check (ok && back.name == t.name && back.zones == t.zones && back.paper == t.paper && back.imageMode == Theme::Tile && back.shape == t.shape
+        check (ok && back.name == t.name && back.zones == t.zones && back.paper == t.paper && back.imageMode == Theme::Tile && back.shape == t.shape && back.icons == t.icons
                && other.getChildFile ("fondo.png").existsAsFile(), "temas: exportar e importar");
+    }
+
+    // Sintetizador interno: sonidos, que suene, y que se guarde con la obra (y el tema)
+    {
+        auto check = [] (bool ok, const char* what) { std::cout << what << ": " << (ok ? "ok" : "FALLO") << std::endl; };
+        const auto& bell = SynthPatch::builtIns()[2];
+        const auto back = SynthPatch::fromJson (bell.toJson());
+        check (back.name == bell.name && back.fmRatio == bell.fmRatio && back.fmDepth == bell.fmDepth && back.decay == bell.decay,
+               "sintetizador: sonido a JSON y vuelta");
+        auto rms = [] (const SynthPatch& p)
+        {
+            BasicSynth synth;
+            synth.setPatch (p);
+            synth.prepareToPlay (48000.0, 512);
+            juce::AudioBuffer<float> buf (2, 512);
+            juce::MidiBuffer midi;
+            midi.addEvent (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 100), 0);
+            double sum = 0;
+            for (int block = 0; block < 20; ++block)
+            {
+                synth.processBlock (buf, midi);
+                midi.clear();
+                sum += buf.getRMSLevel (0, 0, 512);
+            }
+            return sum / 20;
+        };
+        const double piano = rms (SynthPatch::builtIns()[0]), fmBell = rms (bell), organ = rms (SynthPatch::builtIns()[3]);
+        check (piano > 0.01 && fmBell > 0.005 && organ > 0.01, "sintetizador: suena (piano, campana FM, órgano)");
+        BasicSynth a, b;
+        a.setPatch (bell);
+        juce::MemoryBlock state;
+        a.getStateInformation (state);
+        b.setStateInformation (state.getData(), (int) state.getSize());
+        check (b.getPatch().name == bell.name, "sintetizador: estado");
+
+        Song song;
+        song.tracks.emplace_back();
+        song.tracks[0].id = song.newId();
+        song.tracks[0].synthPatch = bell.toJson();
+        song.themeJson = juce::JSON::toString (Theme::builtIns()[3].toVar (false, {}));
+        const auto f = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("sinte.session");
+        juce::String err2;
+        Song again;
+        const bool ok = io::saveProject (song, f, err2) && io::loadProject (f, again, err2);
+        check (ok && SynthPatch::fromJson (again.tracks[0].synthPatch).name == bell.name
+               && Theme::fromVar (juce::JSON::parse (again.themeJson), {}).name == Theme::builtIns()[3].name,
+               "obra .session: sonido y tema");
     }
 
     // Para ver en la imagen: un cambio de compás, una clave de do y un doble sostenido

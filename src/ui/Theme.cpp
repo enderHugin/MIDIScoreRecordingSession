@@ -160,6 +160,12 @@ juce::var Theme::toVar (bool embedImage, const juce::File& imagesDir) const
     form->setProperty ("sombra", juce::roundToInt (shape.shadow * 100.0f));
     form->setProperty ("volumen", juce::roundToInt (shape.depth * 100.0f));
     root->setProperty ("forma", juce::var (form));
+    auto* ic = new juce::DynamicObject();
+    static const char* sets[] = { "clasicos", "lineas", "redondos" };
+    ic->setProperty ("estilo", sets[juce::jlimit (0, 2, icons.set)]);
+    ic->setProperty ("color", "#" + icons.colour.toDisplayString (false));
+    ic->setProperty ("texto", icons.labels);
+    root->setProperty ("iconos", juce::var (ic));
     root->setProperty ("fondoVentana", "#" + window.toDisplayString (false));
     root->setProperty ("papel", "#" + paper.toDisplayString (false));
     if (imageFile.isNotEmpty())
@@ -208,6 +214,14 @@ Theme Theme::fromVar (const juce::var& v, const juce::File& imagesDir)
         t.shape.hardness = pct ("dureza", 0.0f, 0.0f, 1.0f);
         t.shape.shadow = pct ("sombra", 1.0f, 0.0f, 2.0f);
         t.shape.depth = pct ("volumen", 1.0f, 0.0f, 2.0f);
+    }
+    if (const auto ic = v["iconos"]; ic.isObject())
+    {
+        const auto set = ic.getProperty ("estilo", {}).toString();
+        t.icons.set = set == "lineas" ? style::Icons::Lines : set == "redondos" ? style::Icons::Round : style::Icons::Classic;
+        const auto c = ic.getProperty ("color", {}).toString().trimCharactersAtStart ("#");
+        if (c.length() == 6) t.icons.colour = juce::Colour::fromString ("ff" + c);
+        t.icons.labels = (bool) ic.getProperty ("texto", true);
     }
     t.window = colour ("fondoVentana", t.window);
     t.paper = colour ("papel", t.paper);
@@ -276,6 +290,16 @@ const std::vector<Theme>& Theme::builtIns()
         make ("Lavanda", 265.0f, 0.24f, 0.04f, juce::Colour (0xff7d7690), juce::Colour (0xfffcfbff), style::Shape { 2.0f, 0.6f, 0.0f, 0.7f, 0.9f });
         make ("Coral", 12.0f, 0.30f, 0.03f, juce::Colour (0xff92766e), juce::Colour (0xfffffaf8), style::Shape { 1.4f, 0.75f, 0.9f, 1.3f, 1.4f });
         make ("Grafito", 220.0f, 0.10f, -0.20f, juce::Colour (0xff3a3d42), juce::Colour (0xfff4f4f2), style::Shape { 0.0f, 0.8f, 1.0f, 1.4f, 1.3f });
+        auto icons = [&list] (const char* name, int set, juce::Colour colour, bool labels)
+        {
+            for (auto& t : list)
+                if (t.name == juce::String::fromUTF8 (name))
+                    t.icons = { set, colour, labels };
+        };
+        icons ("Pizarra", style::Icons::Lines, juce::Colour (0xff2c3e57), true);
+        icons ("Menta", style::Icons::Round, juce::Colour (0xff2f7d62), true);
+        icons ("Lavanda", style::Icons::Round, juce::Colour (0xff6a5a9a), true);
+        icons ("Grafito", style::Icons::Lines, juce::Colour (0xff20242a), false);
         return list;
     }();
     return themes;

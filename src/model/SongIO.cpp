@@ -60,6 +60,9 @@ bool saveProject (const Song& song, const juce::File& file, juce::String& error)
             inst->createNewChildElement ("State")->addTextElement (t.pluginState.toBase64Encoding());
         }
 
+        if (t.synthPatch.isNotEmpty() && t.pluginXml.isEmpty())
+            xt->createNewChildElement ("Synth")->addTextElement (t.synthPatch);
+
         for (auto& fx : t.inserts)
         {
             auto* xi = xt->createNewChildElement ("Insert");
@@ -124,6 +127,9 @@ bool saveProject (const Song& song, const juce::File& file, juce::String& error)
         xb->setAttribute ("type", (int) bar);
     }
 
+    if (song.themeJson.isNotEmpty())
+        root.createNewChildElement ("Theme")->addTextElement (song.themeJson);
+
     if (! root.writeTo (file))
     {
         error = "No se pudo escribir " + file.getFullPathName();
@@ -182,6 +188,9 @@ bool loadProject (const juce::File& file, Song& song, juce::String& error)
             if (auto* st = inst->getChildByName ("State"))
                 t.pluginState.fromBase64Encoding (st->getAllSubText().trim());
         }
+
+        if (auto* xs = xt->getChildByName ("Synth"))
+            t.synthPatch = xs->getAllSubText().trim();
 
         for (auto* xi : xt->getChildWithTagNameIterator ("Insert"))
         {
@@ -253,6 +262,9 @@ bool loadProject (const juce::File& file, Song& song, juce::String& error)
     }
     for (auto* xb : root->getChildWithTagNameIterator ("Barline"))
         s.barlines[juce::jmax (0, xb->getIntAttribute ("measure"))] = (Barline) juce::jlimit (0, 6, xb->getIntAttribute ("type"));
+
+    if (auto* xtheme = root->getChildByName ("Theme"))
+        s.themeJson = xtheme->getAllSubText().trim();
 
     song = std::move (s);
     return true;

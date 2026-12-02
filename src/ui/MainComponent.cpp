@@ -1,6 +1,7 @@
 // MainComponent.cpp
 #include "MainComponent.h"
 #include "ThemeEditor.h"
+#include "../audio/BasicSynth.h"
 #include "Style.h"
 #include "../model/Notation.h"
 #include "../model/SongIO.h"
@@ -39,7 +40,8 @@ juce::PropertiesFile& initSettings (juce::ApplicationProperties& props)
     return *props.getUserSettings();
 }
 
-const juce::String projectExtension = ".sesion";
+const juce::String projectExtension = ".session";
+const juce::String oldProjectExtension = ".sesion"; // hasta la 0.11: se siguen abriendo
 const juce::Colour face { 0xffd4d0c8 };
 const juce::Colour titleActive { 0xff008080 };   // barra de título verde azulado de Windows 3.1
 constexpr int titleHeight = 18;
@@ -214,6 +216,22 @@ MainComponent::MainComponent()
     canvas.onTrackSettings = [this] (int i) { showTrackSettings (i); };
     canvas.onScoreZoomChanged = [this] (double) { saveOptions(); layoutTracks(); ruler.repaint(); };
     addMouseListener (this, true); // Ctrl+rueda en la barra superior y el mezclador
+    // Sintetizador interno: dónde se guardan sus sonidos y qué hacen sus botones
+    BasicSynth::soundsFolder() = stateFile ("sonidos");
+    BasicSynth::onPatchEdited() = [this] (BasicSynth&)
+    {
+        project.dirty = true;
+        project.notifyChanged (false);
+    };
+    BasicSynth::onChooseOtherInstrument() = [this] (BasicSynth& synth)
+    {
+        for (int i = 0; i < (int) project.song.tracks.size(); ++i)
+            if (engine.getProcessor (project.song.tracks[(size_t) i].id) == &synth)
+            {
+                showTrackSettings (i);
+                return;
+            }
+    };
     registerShortcuts();
     Theme::loadFrom (stateFile ("tema.json"), themeImagesFolder(), theme);
     applyTheme();
@@ -377,7 +395,7 @@ void MainComponent::autosaveIfNeeded()
     Song copy = project.song;
     storeSongForSaving (copy);
     juce::String error;
-    if (io::saveProject (copy, stateFile ("autoguardado.sesion"), error))
+    if (io::saveProject (copy, stateFile ("autoguardado.session"), error))
     {
         autosavedChangeCount = changeCount;
         writeSessionMarker();
@@ -393,7 +411,7 @@ void MainComponent::emergencySave (std::function<void()> afterNotesSaved)
     if (self != nullptr)
     {
         juce::String error;
-        io::saveProject (self->project.song, self->stateFile ("autoguardado-emergencia.sesion"), error);
+        io::saveProject (self->project.song, self->stateFile ("autoguardado-emergencia.session"), error);
     }
     if (afterNotesSaved)
         afterNotesSaved();
@@ -404,7 +422,7 @@ void MainComponent::emergencySave (std::function<void()> afterNotesSaved)
         juce::String error;
         auto tmp = self->stateFile ("autoguardado-emergencia-completo.tmp");
         if (io::saveProject (copy, tmp, error))
-            tmp.moveFileTo (self->stateFile ("autoguardado-emergencia-completo.sesion"));
+            tmp.moveFileTo (self->stateFile ("autoguardado-emergencia-completo.session"));
     }
 }
 
@@ -425,7 +443,10 @@ void MainComponent::checkRecoveryAtStartup (bool restartedAfterCrash)
 
     // El guardado más reciente que se pueda abrir: el de emergencia completo, el de emergencia (solo notas)
     // o el automático (con plugins)
-    juce::Array<juce::File> candidates { stateFile ("autoguardado-emergencia-completo.sesion"),
+    juce::Array<juce::File> candidates { stateFile ("autoguardado-emergencia-completo.session"),
+                                         stateFile ("autoguardado-emergencia.session"), stateFile ("autoguardado.session"),
+                                         // los de antes de la 0.12 (.sesion)
+                                         stateFile ("autoguardado-emergencia-completo.sesion"),
                                          stateFile ("autoguardado-emergencia.sesion"), stateFile ("autoguardado.sesion") };
     std::stable_sort (candidates.begin(), candidates.end(), [] (const juce::File& a, const juce::File& b)
     {
@@ -493,7 +514,8 @@ void MainComponent::checkRecoveryAtStartup (bool restartedAfterCrash)
         }
         else
         {
-            for (auto* name : { "autoguardado.sesion", "autoguardado-emergencia.sesion", "autoguardado-emergencia-completo.sesion" })
+            for (auto* name : { "autoguardado.session", "autoguardado-emergencia.session", "autoguardado-emergencia-completo.session",
+                                "autoguardado.sesion", "autoguardado-emergencia.sesion", "autoguardado-emergencia-completo.sesion" })
                 self->stateFile (name).deleteFile();
         }
         self->writeSessionMarker();
@@ -834,9 +856,9 @@ MainComponent::~MainComponent()
     stopTimer();
     // Cierre normal: ya no hace falta recuperar nada
     stateFile ("sesion-abierta.json").deleteFile();
-    stateFile ("autoguardado" ".sesion").deleteFile();
-    stateFile ("autoguardado-emergencia.sesion").deleteFile();
-    stateFile ("autoguardado-emergencia-completo.sesion").deleteFile();
+    for (auto* name : { "autoguardado.session", "autoguardado-emergencia.session", "autoguardado-emergencia-completo.session",
+                        "autoguardado.sesion", "autoguardado-emergencia.sesion", "autoguardado-emergencia-completo.sesion" })
+        stateFile (name).deleteFile();
     instance = nullptr;
     saveOptions();
     project.removeChangeListener (this);
@@ -915,6 +937,7 @@ void MainComponent::restoreFloatingWindows()
 void MainComponent::applyTheme()
 {
     style::setShape (theme.shape);
+    style::setIcons (theme.icons);
     for (int i = juce::Desktop::getInstance().getNumComponents(); --i >= 0;)
         juce::Desktop::getInstance().getComponent (i)->repaint(); // ventanas flotantes incluidas
     auto set = [] (juce::Component& c, TintEffect& effect, const ZoneTint& z)
@@ -955,7 +978,7 @@ void MainComponent::showThemeEditor()
         applyTheme();
         theme.saveTo (stateFile ("tema.json"), false, themeImagesFolder());
     });
-    editor->setSize (860, 690);
+    editor->setSize (860, 724);
     juce::DialogWindow::LaunchOptions options;
     options.content.setOwned (editor);
     options.dialogTitle = txt ("Temas");
@@ -1565,6 +1588,8 @@ juce::String MainComponent::instrumentLabel (int trackIndex) const
     const auto& t = project.song.tracks[(size_t) trackIndex];
     if (t.usesMidiOutput())
         return t.program >= 0 ? juce::String (gmInstrumentName (t.program)) : t.midiOutputName;
+    if (auto* synth = dynamic_cast<BasicSynth*> (const_cast<AudioEngine&> (engine).getProcessor (t.id)))
+        return synth->getPatch().name; // el sonido del sintetizador interno
     return engine.instrumentName (t.id);
 }
 
@@ -1734,12 +1759,25 @@ void MainComponent::showInstrumentMenu (int trackIndex, bool selector)
     });
 
     const bool usesPlugin = ! track.usesMidiOutput() && engine.hasPlugin (trackId);
+    auto* currentSynth = track.usesMidiOutput() ? nullptr : dynamic_cast<BasicSynth*> (engine.getProcessor (trackId));
+    const auto currentSound = currentSynth != nullptr ? currentSynth->getPatch().name : juce::String();
+    auto savedSounds = BasicSynth::soundsFolder().findChildFiles (juce::File::findFiles, false, "*.json");
+    savedSounds.sort();
+    const int numBuiltInSounds = (int) SynthPatch::builtIns().size();
     const auto current = engine.instrumentName (trackId);
 
     // La lista para elegir instrumento (clic derecho, o "Cambiar de instrumento" en las opciones)
     auto fillSelector = [&] (juce::PopupMenu& m)
     {
-        m.addItem (2, txt ("Sintetizador interno"), true, ! track.usesMidiOutput() && ! engine.hasPlugin (trackId));
+        juce::PopupMenu sounds;
+        for (int i = 0; i < numBuiltInSounds; ++i)
+            sounds.addItem (300 + i, SynthPatch::builtIns()[(size_t) i].name, true, currentSynth != nullptr && currentSound == SynthPatch::builtIns()[(size_t) i].name);
+        if (! savedSounds.isEmpty())
+            sounds.addSeparator();
+        for (int i = 0; i < savedSounds.size(); ++i)
+            sounds.addItem (300 + numBuiltInSounds + i, savedSounds[i].getFileNameWithoutExtension(), true,
+                            currentSynth != nullptr && currentSound == savedSounds[i].getFileNameWithoutExtension());
+        m.addSubMenu (txt ("Sintetizador interno"), sounds, true, nullptr, currentSynth != nullptr);
         for (int i = 0; i < instruments.size(); ++i)
             m.addItem (100 + i, pluginLabel (instruments[i]), true, usesPlugin && instruments[i].name == current);
         if (instruments.isEmpty())
@@ -1759,7 +1797,7 @@ void MainComponent::showInstrumentMenu (int trackIndex, bool selector)
     {
         m.addSectionHeader (txt ("Pista ") + juce::String (trackIndex + 1) + ": "
                             + (track.usesMidiOutput() ? track.midiOutputName : current.isNotEmpty() ? current : txt ("Sintetizador interno")));
-        m.addItem (1, txt ("Abrir la ventana del instrumento (doble clic)"), usesPlugin);
+        m.addItem (1, txt ("Abrir la ventana del instrumento (doble clic)"), usesPlugin || currentSynth != nullptr);
         juce::PopupMenu change;
         fillSelector (change);
         m.addSubMenu (txt ("Cambiar de instrumento (clic derecho)"), change);
@@ -1775,11 +1813,28 @@ void MainComponent::showInstrumentMenu (int trackIndex, bool selector)
     }
 
     m.showMenuAsync (juce::PopupMenu::Options().withMousePosition(),
-        [this, trackId, instruments] (int result)
+        [this, trackId, instruments, savedSounds, numBuiltInSounds] (int result)
         {
             const int index = project.song.indexOfTrack (trackId);
             if (result == 0 || index < 0)
                 return;
+            if (result >= 300 && result < 300 + numBuiltInSounds + savedSounds.size())
+            {
+                // Un sonido del sintetizador interno (si la pista tenía otro instrumento, se cambia)
+                SynthPatch patch;
+                if (result - 300 < numBuiltInSounds) patch = SynthPatch::builtIns()[(size_t) (result - 300)];
+                else if (! SynthPatch::loadFrom (savedSounds[result - 300 - numBuiltInSounds], patch)) return;
+                if (dynamic_cast<BasicSynth*> (engine.getProcessor (trackId)) == nullptr || project.song.tracks[(size_t) index].usesMidiOutput())
+                    loadInstrument (trackId, nullptr);
+                if (auto* synth = dynamic_cast<BasicSynth*> (engine.getProcessor (trackId)))
+                {
+                    synth->setPatch (patch);
+                    synth->auditionNote (60);
+                }
+                project.dirty = true;
+                project.notifyChanged();
+                return;
+            }
             if (result == 1) openEditor (index);
             else if (result == 2) loadInstrument (trackId, nullptr);
             else if (result == 3 || result == 5) showTrackSettings (index);
@@ -1956,6 +2011,11 @@ void MainComponent::openAllInserts (int trackIndex)
 void MainComponent::loadInstrumentsFromSong()
 {
     engine.syncTracks (project.song);
+    // Sonidos del sintetizador interno guardados con la obra
+    for (auto& t : project.song.tracks)
+        if (t.pluginXml.isEmpty() && t.synthPatch.isNotEmpty())
+            if (auto* synth = dynamic_cast<BasicSynth*> (engine.getProcessor (t.id)))
+                synth->setPatch (SynthPatch::fromJson (t.synthPatch));
     auto missing = std::make_shared<juce::StringArray>();
 
     for (auto& t : project.song.tracks)
@@ -2310,9 +2370,21 @@ void MainComponent::openFile (const juce::File& file)
     stopPlayback();
     editorWindows.clear();
     insertWindows.clear();
+    const auto songTheme = song.themeJson;
     project.setSong (std::move (song), isMidi ? juce::File() : file);
     canvas.scrollTick = 0;
     loadInstrumentsFromSong();
+    // El tema con el que se guardó la obra (si la opción está activada)
+    if (songTheme.isNotEmpty() && settings.getUserSettings()->getBoolValue ("useSongTheme", true))
+    {
+        const auto v = juce::JSON::parse (songTheme);
+        if (v.isObject())
+        {
+            theme = Theme::fromVar (v, themeImagesFolder());
+            applyTheme();
+            theme.saveTo (stateFile ("tema.json"), false, themeImagesFolder());
+        }
+    }
     settings.getUserSettings()->setValue ("lastFolder", file.getParentDirectory().getFullPathName());
     focusScore();
 }
@@ -2322,7 +2394,7 @@ void MainComponent::openDialog()
     maybeSave ([this]
     {
         chooser = std::make_unique<juce::FileChooser> ("Abrir",
-            juce::File (settings.getUserSettings()->getValue ("lastFolder")), "*.sesion;*.mid;*.midi;*.kar;*.rmi");
+            juce::File (settings.getUserSettings()->getValue ("lastFolder")), "*.session;*.sesion;*.mid;*.midi;*.kar;*.rmi");
         chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
                               [this] (const juce::FileChooser& fc)
                               {
@@ -2335,6 +2407,9 @@ void MainComponent::openDialog()
 
 void MainComponent::save (std::function<void (bool)> done)
 {
+    // Obras de antes (.sesion): se guardan al lado con la extensión nueva (.session); la vieja no se toca
+    if (project.file.getFullPathName().endsWith (oldProjectExtension))
+        project.file = project.file.withFileExtension (projectExtension);
     if (! project.file.getFullPathName().endsWith (projectExtension))
     {
         saveAs (std::move (done));
@@ -2342,6 +2417,8 @@ void MainComponent::save (std::function<void (bool)> done)
     }
 
     storeSongForSaving (project.song);
+    // El tema va con la obra (con su imagen), para verla igual en otro ordenador
+    project.song.themeJson = juce::JSON::toString (theme.toVar (true, themeImagesFolder()), true);
     juce::String error;
     const bool ok = io::saveProject (project.song, project.file, error);
     if (ok)
@@ -2528,7 +2605,9 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdViewMidiList, "Lista MIDI", "Ctrl+3", true, showMidiList);
             m.addSeparator();
             item (cmdRelief, "Aspecto con relieve (3D)", "", true, style::relief());
-            item (cmdThemes, "Temas (colores y fondo)...");
+            item (cmdThemes, "Temas (colores, forma y fondo)...");
+            item (cmdSongTheme, "Al abrir una obra, usar el tema con que se guardó", "", true,
+                  settings.getUserSettings()->getBoolValue ("useSongTheme", true));
             break;
         case 5: // Pista
             item (cmdTrackInsert, "Insertar nueva...", "Ctrl+I");
@@ -2634,6 +2713,10 @@ void MainComponent::invoke (int command)
         case cmdFloatingPalette: setPaletteFloating (paletteWindow == nullptr); break;
         case cmdShortcuts:    showShortcutEditor(); break;
         case cmdThemes:       showThemeEditor(); break;
+        case cmdSongTheme:
+            settings.getUserSettings()->setValue ("useSongTheme", ! settings.getUserSettings()->getBoolValue ("useSongTheme", true));
+            menuItemsChanged();
+            break;
 
         case cmdAudioSettings: showAudioSettings(); break;
         case cmdScanPlugins:   plugins.showScanner(); break;

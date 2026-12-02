@@ -1,0 +1,338 @@
+// SynthEditor.cpp
+#include "SynthEditor.h"
+
+namespace ss
+{
+namespace
+{
+const juce::Colour faceColour { 0xffd4d0c8 }, screen { 0xff10241a }, trace { 0xff3dff6a };
+const char* groupNames[] = { "Timbre", "FM (frecuencia modulada)", "Envolvente", "Salida" };
+
+struct KnobDef { const char* name; const char* tip; float SynthPatch::* member; double lo, hi, step, skewMid; const char* suffix; int group; };
+const KnobDef defs[] = {
+    { "Brillo", "Cuánto suenan los armónicos agudos (0 = onda senoidal pura)", &SynthPatch::brightness, 0, 1, 0.01, 0, "", 0 },
+    { "Hueco", "Quita los armónicos pares: sonido hueco, como un clarinete", &SynthPatch::hollow, 0, 1, 0.01, 0, "", 0 },
+    { "Coro", "Una segunda onda un poco desafinada (en cents): sonido más ancho", &SynthPatch::detune, 0, 25, 0.1, 0, " ct", 0 },
+    { "Relación", "Frecuencia del modulador respecto a la nota (1 = igual; 3,5 = campana)", &SynthPatch::fmRatio, 0.5, 8, 0.5, 0, "", 1 },
+    { "Profundidad", "Cuánta FM: 0 = nada; más = sonido metálico", &SynthPatch::fmDepth, 0, 10, 0.05, 0, "", 1 },
+    { "Caída FM", "Segundos que tarda la FM en apagarse (0 = no se apaga)", &SynthPatch::fmDecay, 0, 5, 0.01, 0.6, " s", 1 },
+    { "Ataque", "Tiempo hasta el volumen máximo", &SynthPatch::attack, 0.001, 3, 0.001, 0.15, " s", 2 },
+    { "Caída", "Tiempo que tarda en bajar hasta el sostenido", &SynthPatch::decay, 0.02, 8, 0.01, 1.2, " s", 2 },
+    { "Sostenido", "Nivel mientras la tecla sigue pulsada (0 = se apaga sola, como un piano)", &SynthPatch::sustain, 0, 1, 0.01, 0, "", 2 },
+    { "Relajación", "Tiempo que suena al soltar la tecla", &SynthPatch::release, 0.01, 5, 0.01, 0.4, " s", 2 },
+    { "Según altura", "Las notas agudas caen antes, como en un piano", &SynthPatch::keyTrack, 0, 1, 0.01, 0, "", 2 },
+    { "Volumen", "", &SynthPatch::volume, 0, 1, 0.01, 0, "", 3 },
+    { "Velocidad", "Cuánto cambia el volumen con la fuerza de la nota (0 = siempre igual)", &SynthPatch::velocity, 0, 1, 0.01, 0, "", 3 },
+};
+} // namespace
+
+SynthEditor::SynthEditor (BasicSynth& s) : juce::AudioProcessorEditor (s), synth (s), patch (s.getPatch())
+{
+    sounds.onChange = [this] { if (! updating) chooseSound (sounds.getSelectedItemIndex()); };
+    sounds.setTooltip (txt ("Sonidos de fábrica y los que guardes"));
+    addAndMakeVisible (sounds);
+    auto button = [this] (juce::TextButton& b, const juce::String& text, std::function<void()> fn, const juce::String& tip)
+    {
+        b.setButtonText (text);
+        b.onClick = std::move (fn);
+        b.setTooltip (tip);
+        addAndMakeVisible (b);
+    };
+    button (saveAsButton, txt ("Guardar como..."), [this] { saveAs(); }, txt ("Guardar este sonido con un nombre"));
+    button (remove, "Eliminar", [this] { deleteSound(); }, txt ("Eliminar el sonido guardado elegido"));
+    button (import, txt ("Importar..."), [this] { importSound(); }, txt ("Añadir un sonido desde un archivo .json"));
+    button (exportButton, txt ("Exportar..."), [this] { exportSound(); }, txt ("Guardar este sonido en un archivo .json"));
+    button (test, "Probar", [this] { synth.auditionNote (60); }, txt ("Toca un Do central"));
+    button (other, txt ("Otros instrumentos..."), [this]
+    {
+        if (auto& f = BasicSynth::onChooseOtherInstrument()) f (synth);
+    }, txt ("Plugins y los 128 instrumentos General MIDI"));
+
+    for (auto& d : defs)
+    {
+        auto* k = knobs.add (new Knob());
+        k->member = d.member;
+        k->slider.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+        k->slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 66, 18);
+        k->slider.setRange (d.lo, d.hi, d.step);
+        if (d.skewMid > 0)
+            k->slider.setSkewFactorFromMidPoint (d.skewMid);
+        k->slider.setTextValueSuffix (d.suffix);
+        k->slider.setTooltip (txt (d.tip));
+        k->slider.setColour (juce::Slider::textBoxTextColourId, juce::Colours::black);
+        k->slider.setColour (juce::Slider::textBoxBackgroundColourId, juce::Colours::white);
+        k->slider.setColour (juce::Slider::rotarySliderFillColourId, juce::Colour (0xff1c3f8c));
+        k->slider.onValueChange = [this, k] { if (! updating) { patch.*(k->member) = (float) k->slider.getValue(); pushToSynth(); } };
+        k->label.setText (txt (d.name), juce::dontSendNotification);
+        k->label.setJustificationType (juce::Justification::centred);
+        k->label.setFont (juce::FontOptions (13.0f));
+        addAndMakeVisible (k->slider);
+        addAndMakeVisible (k->label);
+    }
+    fillSounds();
+    refreshKnobs();
+    setSize (870, 470);
+}
+
+SynthEditor::~SynthEditor() = default;
+
+void SynthEditor::fillSounds()
+{
+    const juce::ScopedValueSetter<bool> svs (updating, true);
+    saved = BasicSynth::soundsFolder().findChildFiles (juce::File::findFiles, false, "*.json");
+    saved.sort();
+    sounds.clear (juce::dontSendNotification);
+    int id = 1;
+    for (auto& p : SynthPatch::builtIns())
+        sounds.addItem (p.name, id++);
+    if (! saved.isEmpty())
+        sounds.addSeparator();
+    for (auto& f : saved)
+        sounds.addItem (f.getFileNameWithoutExtension(), id++);
+    sounds.setText (patch.name.isNotEmpty() ? patch.name : txt ("(sin nombre)"), juce::dontSendNotification);
+    for (int i = 0; i < sounds.getNumItems(); ++i)
+        if (sounds.getItemText (i) == patch.name)
+            sounds.setSelectedItemIndex (i, juce::dontSendNotification);
+}
+
+void SynthEditor::chooseSound (int index)
+{
+    const int builtIn = (int) SynthPatch::builtIns().size();
+    if (index < 0)
+        return;
+    if (index < builtIn)
+        patch = SynthPatch::builtIns()[(size_t) index];
+    else if (index - builtIn < saved.size())
+    {
+        SynthPatch p;
+        if (! SynthPatch::loadFrom (saved[index - builtIn], p))
+            return;
+        patch = p;
+    }
+    pushToSynth();
+    refreshKnobs();
+    synth.auditionNote (60);
+}
+
+void SynthEditor::pushToSynth()
+{
+    synth.setPatch (patch);
+    if (auto& f = BasicSynth::onPatchEdited()) f (synth); // la obra queda con cambios
+    repaint (waveArea);
+    repaint (envArea);
+}
+
+void SynthEditor::refreshKnobs()
+{
+    const juce::ScopedValueSetter<bool> svs (updating, true);
+    for (auto* k : knobs)
+        k->slider.setValue (patch.*(k->member), juce::dontSendNotification);
+    remove.setEnabled (sounds.getSelectedItemIndex() >= (int) SynthPatch::builtIns().size());
+    repaint();
+}
+
+void SynthEditor::paint (juce::Graphics& g)
+{
+    g.fillAll (faceColour);
+    // Recuadros de cada grupo
+    g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
+    for (int i = 0; i < 4; ++i)
+    {
+        const auto r = groups[(size_t) i].toFloat();
+        g.setColour (juce::Colour (0xffe6e3dc));
+        g.fillRoundedRectangle (r, 6.0f);
+        g.setColour (juce::Colour (0xff9a968e));
+        g.drawRoundedRectangle (r, 6.0f, 1.0f);
+        g.setColour (juce::Colours::black);
+        g.drawText (txt (groupNames[i]), groups[(size_t) i].withHeight (22).withTrimmedLeft (10), juce::Justification::centredLeft);
+    }
+
+    // Un ciclo de la onda (con la FM del principio de la nota)
+    auto drawScreen = [&g] (juce::Rectangle<int> area)
+    {
+        g.setColour (screen);
+        g.fillRoundedRectangle (area.toFloat(), 5.0f);
+    };
+    drawScreen (waveArea);
+    {
+        const auto table = patch.buildTable (512);
+        juce::Path wave;
+        const auto r = waveArea.toFloat().reduced (8.0f, 10.0f);
+        for (int i = 0; i <= 256; ++i)
+        {
+            const double ph = (double) i / 256.0 * 2.0; // dos ciclos
+            const double mod = std::sin (juce::MathConstants<double>::twoPi * ph * patch.fmRatio) * patch.fmDepth / juce::MathConstants<double>::twoPi;
+            double p = ph + mod;
+            p -= std::floor (p);
+            const float v = table[(size_t) ((int) (p * 512) & 511)];
+            const float x = r.getX() + r.getWidth() * (float) i / 256.0f, y = r.getCentreY() - v * r.getHeight() * 0.48f;
+            if (i == 0) wave.startNewSubPath (x, y); else wave.lineTo (x, y);
+        }
+        g.setColour (trace);
+        g.strokePath (wave, juce::PathStrokeType (1.6f));
+        g.setColour (trace.withAlpha (0.6f));
+        g.setFont (juce::FontOptions (11.0f));
+        g.drawText ("Onda", waveArea.reduced (8, 4), juce::Justification::topLeft);
+    }
+
+    // La envolvente ADSR
+    drawScreen (envArea);
+    {
+        const auto r = envArea.toFloat().reduced (8.0f, 10.0f);
+        const float a = std::sqrt (patch.attack), d = std::sqrt (patch.decay), rel = std::sqrt (patch.release), hold = 0.7f;
+        const float total = a + d + hold + rel;
+        const float sx = r.getWidth() / total, top = r.getY(), bottom = r.getBottom();
+        const float sy = bottom - (bottom - top) * patch.sustain;
+        juce::Path env;
+        float x = r.getX();
+        env.startNewSubPath (x, bottom);
+        x += a * sx; env.lineTo (x, top);
+        // caída exponencial
+        for (int i = 1; i <= 20; ++i)
+        {
+            const float t = (float) i / 20.0f;
+            env.lineTo (x + d * sx * t, sy + (top - sy) * std::pow (0.001f, t));
+        }
+        x += d * sx;
+        env.lineTo (x + hold * sx, patch.sustain > 0.0f ? sy : bottom);
+        x += hold * sx;
+        env.lineTo (x + rel * sx, bottom);
+        g.setColour (trace);
+        g.strokePath (env, juce::PathStrokeType (1.6f));
+        g.setColour (trace.withAlpha (0.6f));
+        g.setFont (juce::FontOptions (11.0f));
+        g.drawText ("Envolvente", envArea.reduced (8, 4), juce::Justification::topLeft);
+    }
+}
+
+void SynthEditor::resized()
+{
+    auto r = getLocalBounds().reduced (12);
+    auto top = r.removeFromTop (28);
+    sounds.setBounds (top.removeFromLeft (220));
+    top.removeFromLeft (8);
+    for (auto* b : { &saveAsButton, &remove, &import, &exportButton })
+    {
+        b->setBounds (top.removeFromLeft (juce::GlyphArrangement::getStringWidthInt (juce::FontOptions (15.0f), b->getButtonText()) + 20));
+        top.removeFromLeft (4);
+    }
+    other.setBounds (top.removeFromRight (150));
+    top.removeFromRight (6);
+    test.setBounds (top.removeFromRight (78));
+    r.removeFromTop (10);
+
+    auto screens = r.removeFromTop (90);
+    waveArea = screens.removeFromLeft (screens.getWidth() / 2 - 5);
+    screens.removeFromLeft (10);
+    envArea = screens;
+    r.removeFromTop (10);
+
+    // Grupos: Timbre (3), FM (3) arriba; Envolvente (5) y Salida (2) abajo
+    const int knobW = 76, knobH = 108;
+    auto row1 = r.removeFromTop (knobH + 30);
+    r.removeFromTop (8);
+    auto row2 = r.removeFromTop (knobH + 30);
+    groups[0] = row1.removeFromLeft (row1.getWidth() / 2 - 5);
+    row1.removeFromLeft (10);
+    groups[1] = row1;
+    groups[2] = row2.removeFromLeft ((row2.getWidth() - 10) * 5 / 7);
+    row2.removeFromLeft (10);
+    groups[3] = row2;
+
+    std::array<int, 4> used {};
+    for (int i = 0; i < knobs.size(); ++i)
+    {
+        const int gIndex = defs[i].group;
+        auto area = groups[(size_t) gIndex].withTrimmedTop (24).reduced (6, 2);
+        int count = 0;
+        for (auto& d : defs) if (d.group == gIndex) ++count;
+        const int w = juce::jmin (knobW + 30, area.getWidth() / count);
+        auto cell = juce::Rectangle<int> (area.getX() + (area.getWidth() - w * count) / 2 + w * used[(size_t) gIndex]++, area.getY(), w, area.getHeight());
+        knobs[i]->label.setBounds (cell.removeFromTop (18));
+        knobs[i]->slider.setBounds (cell.reduced (4, 0));
+    }
+}
+
+//==============================================================================
+void SynthEditor::saveAs()
+{
+    auto* w = new juce::AlertWindow (txt ("Guardar sonido"), txt ("Nombre del sonido:"), juce::MessageBoxIconType::NoIcon);
+    w->addTextEditor ("name", patch.name);
+    w->addButton ("Guardar", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton ("Cancelar", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([this, w] (int r)
+    {
+        const auto name = w->getTextEditorContents ("name").trim();
+        const auto fileName = juce::File::createLegalFileName (name);
+        if (r != 1 || fileName.isEmpty())
+            return;
+        BasicSynth::soundsFolder().createDirectory();
+        patch.name = name;
+        patch.saveTo (BasicSynth::soundsFolder().getChildFile (fileName + ".json"));
+        pushToSynth();
+        fillSounds();
+        refreshKnobs();
+    }), true);
+}
+
+void SynthEditor::deleteSound()
+{
+    const int i = sounds.getSelectedItemIndex() - (int) SynthPatch::builtIns().size();
+    if (i < 0 || i >= saved.size())
+        return;
+    const auto file = saved[i];
+    juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, txt ("Eliminar sonido"),
+        txt ("¿Eliminar el sonido «") + file.getFileNameWithoutExtension() + txt ("»?\n(Las pistas que lo usan lo conservan.)"),
+        "Eliminar", "Cancelar", nullptr,
+        juce::ModalCallbackFunction::create ([this, file] (int r)
+        {
+            if (r == 1)
+            {
+                file.deleteFile();
+                fillSounds();
+                refreshKnobs();
+            }
+        }));
+}
+
+void SynthEditor::importSound()
+{
+    chooser = std::make_unique<juce::FileChooser> (txt ("Importar sonido"), juce::File(), "*.json");
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                          [this] (const juce::FileChooser& fc)
+    {
+        const auto f = fc.getResult();
+        SynthPatch p;
+        if (! f.existsAsFile())
+            return;
+        if (! SynthPatch::loadFrom (f, p))
+        {
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, txt ("Importar"), txt ("Ese archivo no es un sonido."));
+            return;
+        }
+        BasicSynth::soundsFolder().createDirectory();
+        auto target = BasicSynth::soundsFolder().getChildFile (juce::File::createLegalFileName (p.name) + ".json");
+        if (target.existsAsFile())
+            target = target.getNonexistentSibling (false);
+        p.saveTo (target);
+        patch = p;
+        pushToSynth();
+        fillSounds();
+        refreshKnobs();
+    });
+}
+
+void SynthEditor::exportSound()
+{
+    const auto name = juce::File::createLegalFileName (patch.name.isNotEmpty() ? patch.name : "sonido");
+    chooser = std::make_unique<juce::FileChooser> (txt ("Exportar sonido"),
+                                                   juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile (name + ".json"), "*.json");
+    chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting,
+                          [this] (const juce::FileChooser& fc)
+    {
+        const auto f = fc.getResult();
+        if (f != juce::File())
+            patch.saveTo (f.withFileExtension (".json"));
+    });
+}
+} // namespace ss

@@ -31,9 +31,11 @@ REPO = "https://github.com/enderHugin/MIDIScoreRecordingSession"
 ZIP_NAME = "MIDIScoreRecordingSession-windows-x64.zip"
 INSTALLER_NAME = "midi-score-recording-session-instalar.cmd"
 
-# Tipos de archivo: los .sesion son nuestros (doble clic); los MIDI aparecen en "Abrir con".
+# Tipos de archivo: los .session son nuestros (doble clic; y los .sesion de antes de la 0.12);
+# los MIDI aparecen en "Abrir con".
 ASSOCIATIONS = [
-    {"progid": "MIDIScoreRecordingSession.sesion", "exts": [".sesion"], "desc": "Proyecto de MIDI Score Recording Session", "own": True},
+    {"progid": "MIDIScoreRecordingSession.session", "exts": [".session"], "desc": "Obra de MIDI Score Recording Session", "own": True},
+    {"progid": "MIDIScoreRecordingSession.sesion", "exts": [".sesion"], "desc": "Obra de MIDI Score Recording Session (antigua)", "own": True},
     {"progid": "MIDIScoreRecordingSession.mid", "exts": [".mid", ".midi", ".kar", ".rmi"], "desc": "Archivo MIDI", "own": False},
 ]
 

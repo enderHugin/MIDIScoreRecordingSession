@@ -479,6 +479,7 @@ void AudioEngine::storeInstrumentStates (Song& song)
     {
         t.pluginXml.clear();
         t.pluginState.reset();
+        t.synthPatch.clear();
         t.inserts.clear();
 
         const juce::ScopedLock sl (lock);
@@ -489,6 +490,8 @@ void AudioEngine::storeInstrumentStates (Song& song)
                 t.pluginXml = s->descriptionXml;
                 s->processor->getStateInformation (t.pluginState);
             }
+            else if (auto* synth = dynamic_cast<BasicSynth*> (s->processor.get()))
+                t.synthPatch = synth->getPatch().toJson();
             for (int i = 0; i < Track::numInserts; ++i)
             {
                 auto& fx = s->inserts[(size_t) i];

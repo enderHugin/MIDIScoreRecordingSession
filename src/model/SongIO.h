@@ -3,7 +3,7 @@
 #include "Song.h"
 #include <juce_audio_basics/juce_audio_basics.h>
 
-/** Guardar/abrir proyectos (.sesion, XML) e importar/exportar archivos MIDI estándar. */
+/** Guardar/abrir proyectos (.session, XML; también los .sesion de antes) e importar/exportar archivos MIDI estándar. */
 namespace ss::io
 {
 bool saveProject (const Song& song, const juce::File& file, juce::String& error);

@@ -1,6 +1,18 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.12.0 — 2026-12-03
+- **Sintetizador interno con su propia ventana** (doble clic en el instrumento, en el mezclador):
+  - timbre: brillo (armónicos), hueco (sin armónicos pares, tipo clarinete) y coro (una segunda onda desafinada);
+  - **FM** de dos operadores: relación, profundidad y cuánto tarda en apagarse;
+  - **envolvente ADSR**: ataque, caída, sostenido y relajación, más «según altura» (los agudos caen antes, como en un piano);
+  - volumen y sensibilidad a la velocidad; dibujo de la onda y de la envolvente;
+  - sonidos de fábrica: piano eléctrico, piano FM, campana FM, órgano, clarinete, flauta, cuerdas, clavecín, marimba y bajo FM;
+  - **guardar, eliminar, importar y exportar sonidos** (.json), igual que los temas; también se eligen desde el menú del instrumento;
+  - botón «Probar» y «Otros instrumentos...» (plugins y General MIDI).
+- **Las obras se guardan como `.session`** (antes `.sesion`, que se siguen abriendo; al guardar una antigua se crea la `.session` al lado). Guardan el **tema** con que se guardaron (con su imagen) y los **sonidos del sintetizador interno** de cada pista. Al abrir una obra se usa su tema (se puede desactivar en Ver).
+- **Iconos de la barra superior en los temas**: clásicos, de línea o botones redondos, con su color y con o sin texto debajo.
+
 ## 0.11.0 — 2026-12-02
 - **Los temas también cambian la forma** (con Ver > Aspecto con relieve): redondeo (de esquinas rectas a muy redondo), intensidad del brillo, dureza del brillo (de difuminado a borde nítido, como charol), sombras y volumen. Cada tema de fábrica tiene la suya (Grafito: recto y brillo duro; Lavanda: muy redondo y suave...), y se guarda, exporta e importa con el tema.
 - **Ajustes de la pista: una sola lista de instrumentos**, con el sintetizador interno, los plugins y los 128 instrumentos General MIDI (por el sintetizador GS de Windows u otro puerto MIDI). Elegir uno cambia la salida sola. La salida «Instrumento de la pista (plugin o interno)» se llama ahora «Dentro del programa (sintetizador interno o plugin)».
