@@ -1592,11 +1592,16 @@ void MainComponent::openEditor (int trackIndex)
     }
 
     auto* processor = engine.getProcessor (track.id);
-    if (track.usesMidiOutput() || processor == nullptr || ! processor->hasEditor())
+    if (track.usesMidiOutput())
     {
-        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Instrumento",
-            txt ("Esta pista no tiene ventana de instrumento.\nPara usar un plugin (Pianoteq, Philharmonik, Iconica...), haz clic "
-                 "derecho en el recuadro del instrumento, en el mezclador, y elígelo de la lista."));
+        // Puerto MIDI (p. ej. el GS Wavetable de Windows): su "instrumento" es la lista General MIDI
+        showTrackSettings (trackIndex);
+        return;
+    }
+    if (processor == nullptr || ! processor->hasEditor())
+    {
+        // Sintetizador interno (o un plugin sin ventana): la lista para elegir instrumento
+        showInstrumentMenu (trackIndex, true);
         return;
     }
 

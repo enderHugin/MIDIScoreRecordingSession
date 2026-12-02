@@ -106,27 +106,47 @@ class TransportBar::Counter : public juce::Component
 public:
     juce::String text { "1:1:0" };
 
+    /** Cada campo con un número fijo de dígitos (los que sobran, apagados), como un display real:
+        los dígitos no cambian de sitio al pasar de 9 a 10 o de 0 a 120. */
+    juce::String fixedWidth() const
+    {
+        static const int widths[] = { 3, 2, 3 };
+        auto parts = juce::StringArray::fromTokens (text, ":", {});
+        juce::String out;
+        for (int i = 0; i < parts.size(); ++i)
+        {
+            auto field = parts[i].trim();
+            const int w = i < 3 ? widths[i] : 1;
+            while (field.length() < w)
+                field = " " + field;
+            out << (i > 0 ? ":" : "") << field;
+        }
+        return out;
+    }
+
     void paint (juce::Graphics& g) override
     {
         auto r = getLocalBounds().toFloat();
         style::lcd (g, r);
+        const auto shown = fixedWidth();
         if (style::relief())
         {
             // Números de display de LEDs (segmentos), con resplandor
-            style::sevenSegment (g, text, r.withTrimmedBottom (14).reduced (8.0f, 5.0f), juce::Colour (0xff3dff6a));
+            style::sevenSegment (g, shown, r.withTrimmedBottom (14).reduced (8.0f, 5.0f), juce::Colour (0xff3dff6a));
         }
         else
         {
-            g.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 22.0f, juce::Font::bold));
+            g.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 20.0f, juce::Font::bold));
             g.setColour (juce::Colour (0xff20ff40));
-            g.drawText (text, r.withTrimmedBottom (13), juce::Justification::centred);
+            g.drawText (shown, r.withTrimmedBottom (13), juce::Justification::centred);
         }
         g.setFont (juce::FontOptions (10.0f));
         g.setColour (juce::Colour (0xffc0c0c0));
-        auto labels = r.removeFromBottom (13);
-        const float w = labels.getWidth() / 3.0f;
-        g.drawText (txt ("Compás"), labels.removeFromLeft (w), juce::Justification::centred);
-        g.drawText ("Tiempo", labels.removeFromLeft (w), juce::Justification::centred);
+        // Las etiquetas, bajo cada grupo de dígitos (3 : 2 : 3)
+        auto labels = r.removeFromBottom (13).reduced (8.0f, 0.0f);
+        const float w = labels.getWidth();
+        g.drawText (txt ("Compás"), labels.removeFromLeft (w * 0.40f), juce::Justification::centred);
+        g.drawText ("Tiempo", labels.removeFromLeft (w * 0.27f), juce::Justification::centred);
         g.drawText ("Tick", labels, juce::Justification::centred);
     }
 };
@@ -249,8 +269,8 @@ void TransportBar::resized()
         x += w + 1;
     }
     x += 12;
-    counter->setBounds (x, 4, 150, getHeight() - 9);
-    x += 162;
+    counter->setBounds (x, 4, 172, getHeight() - 9);
+    x += 184;
     tempoPercent.setBounds (x, 2, 140, 14);
     tempoScale.setBounds (x, 15, 140, 20);
     tempoValue.setBounds (x, 33, 140, 14);

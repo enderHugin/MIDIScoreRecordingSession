@@ -1,6 +1,10 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.9.3 — 2026-12-02
+- **Contador de LEDs**: cada cifra tiene ya su sitio fijo (3 dígitos para el compás, 2 para el tiempo, 3 para el tick, los que sobran apagados), como en un display de verdad; los números ya no bailan al cambiar.
+- **Doble clic en el instrumento** de una pista sin ventana de plugin: en vez del aviso, sale la lista para elegir instrumento (sintetizador interno) o los ajustes de la pista con la lista General MIDI (puerto MIDI, p. ej. Microsoft GS Wavetable).
+
 ## 0.9.2 — 2026-12-02
 - Las ventanas pequeñas (paleta, parámetros de entrada por pasos, lista MIDI) ya no se quedan con el foco al aparecer: se puede seguir escribiendo en la partitura sin hacer clic.
 
