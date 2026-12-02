@@ -949,10 +949,14 @@ void MainComponent::applyTheme()
     auto& pal = tints[(size_t) ThemeZone::Palettes];
     set (palette, pal, theme.zone (ThemeZone::Palettes));
     set (stepPanel, pal, theme.zone (ThemeZone::Palettes));
-    auto& mix = tints[(size_t) ThemeZone::Mixer];
-    set (mixerViewport, mix, theme.zone (ThemeZone::Mixer));
-    set (master, mix, theme.zone (ThemeZone::Mixer));
-    set (transport, tints[(size_t) ThemeZone::Toolbar], theme.zone (ThemeZone::Toolbar));
+    // Mezclador: cada franja por separado (así el vúmetro de una no obliga a volver a teñir todo el mezclador)
+    applyMixerTint();
+    {
+        auto& tb = tints[(size_t) ThemeZone::Toolbar];
+        tb.tint = theme.zone (ThemeZone::Toolbar);
+        const auto z = tb.tint;
+        transport.setTint (z.isNeutral() ? nullptr : &tb, [z] (juce::Colour c) { return z.apply (c); });
+    }
     const auto& menuTint = theme.zone (ThemeZone::Menu);
     if (auto* window = findParentComponentOfClass<juce::DocumentWindow>())
         if (auto* bar = window->getMenuBarComponent())
@@ -969,6 +973,19 @@ void MainComponent::applyTheme()
     }
     canvas.setBackground (theme.paper, loadedImage, theme.imageOpacity, theme.imageMode);
     repaint();
+}
+
+void MainComponent::applyMixerTint()
+{
+    auto& mix = tints[(size_t) ThemeZone::Mixer];
+    mix.tint = theme.zone (ThemeZone::Mixer);
+    auto* effect = mix.tint.isNeutral() ? nullptr : &mix;
+    for (auto* s : strips)
+        s->setComponentEffect (effect);
+    master.setComponentEffect (effect);
+    mixerViewport.setComponentEffect (nullptr);
+    mixerContent.repaint();
+    master.repaint();
 }
 
 void MainComponent::showThemeEditor()
@@ -1252,6 +1269,7 @@ void MainComponent::rebuildTrackPanels()
     strips.clear();
     for (int i = 0; i < (int) project.song.tracks.size(); ++i)
         mixerContent.addAndMakeVisible (strips.add (new MixerStrip (project, actions, i)));
+    applyMixerTint();
     layoutTracks();
 }
 
@@ -1341,8 +1359,10 @@ void MainComponent::timerCallback()
         {
             canvas.scrollTick = juce::jmax (0.0, pos - canvas.visibleTicks() * 0.05);
             updateScrollBar();
+            canvas.repaint();
         }
-        canvas.repaint();
+        else
+            canvas.repaintPlayhead (pos); // solo la franja que cambia (cursor y notas que suenan)
         ruler.repaint();
 
         // Fin de la canción (al grabar se sigue hasta que se pulse Parar)

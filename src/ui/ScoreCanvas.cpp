@@ -245,6 +245,33 @@ void ScoreCanvas::setBackground (juce::Colour paper, const juce::Image& image, f
     repaint();
 }
 
+void ScoreCanvas::repaintPlayhead (double tick)
+{
+    // Desde el principio de la nota más antigua que suena (se pinta en rojo) hasta el cursor
+    double from = tick;
+    for (auto& t : project.song.tracks)
+        for (auto& n : t.notes)
+        {
+            if (n.start > tick)
+                break; // ordenadas por inicio
+            if (tick < n.start + n.soundingLength())
+                from = std::min (from, (double) n.start);
+        }
+    double lo = from, hi = tick;
+    if (lastPlayhead >= 0.0)
+    {
+        lo = std::min ({ lo, lastPlayhead, lastSoundingFrom });
+        hi = std::max (hi, lastPlayhead);
+    }
+    lastPlayhead = tick;
+    lastSoundingFrom = from;
+    const float x0 = xForTick (lo) - sp * 3.0f, x1 = xForTick (hi) + sp * 3.0f;
+    if (x1 < 0.0f || x0 > (float) getWidth())
+        return;
+    repaint (juce::Rectangle<float> (x0, 0.0f, x1 - x0, (float) getHeight()).getSmallestIntegerContainer()
+                 .getIntersection (getLocalBounds()));
+}
+
 juce::Colour ScoreCanvas::rowColour() const
 {
     // La franja de la pista actual: un velo azulado sobre el papel (y la imagen)

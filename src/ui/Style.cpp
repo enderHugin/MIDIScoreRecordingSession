@@ -1,5 +1,7 @@
 // Style.cpp
 #include "Style.h"
+#include <map>
+#include <functional>
 
 namespace ss::style
 {
@@ -9,6 +11,34 @@ bool reliefOn = false;
 Shape currentShape;
 
 float rounded (float r) { return juce::jmax (0.0f, r * currentShape.roundness); }
+
+/** Imágenes ya dibujadas (LEDs, cifras del contador): las sombras y resplandores difuminados son
+    caros, y estas piezas se repintan muchas veces por segundo. */
+juce::Image cachedImage (juce::Graphics& g, const juce::String& key, float w, float h, const std::function<void (juce::Graphics&)>& draw)
+{
+    static std::map<juce::String, juce::Image> cache;
+    const float scale = juce::jmax (1.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
+    const auto fullKey = key + "@" + juce::String (scale, 2);
+    if (auto it = cache.find (fullKey); it != cache.end())
+        return it->second;
+    if (cache.size() > 600)
+        cache.clear();
+    juce::Image img (juce::Image::ARGB, juce::jmax (1, juce::roundToInt (w * scale)), juce::jmax (1, juce::roundToInt (h * scale)), true);
+    {
+        juce::Graphics ig (img);
+        ig.addTransform (juce::AffineTransform::scale (scale));
+        draw (ig);
+    }
+    cache[fullKey] = img;
+    return img;
+}
+
+juce::String shapeKey()
+{
+    const auto& s = currentShape;
+    return juce::String (s.roundness, 2) + "," + juce::String (s.gloss, 2) + "," + juce::String (s.hardness, 2) + ","
+           + juce::String (s.shadow, 2) + "," + juce::String (s.depth, 2);
+}
 
 void flatBevel (juce::Graphics& g, juce::Rectangle<float> r, bool sunken, juce::Colour dark = juce::Colour (0xff808080))
 {
@@ -162,7 +192,7 @@ void panel (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour base)
     g.fillRect (r);
 }
 
-void led (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour colour, bool lit)
+void ledUncached (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour colour, bool lit)
 {
     if (! reliefOn)
     {
@@ -195,6 +225,24 @@ void led (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour colour, bool
     // Reflejo
     g.setColour (juce::Colours::white.withAlpha (juce::jmin (1.0f, (lit ? 0.55f : 0.18f) * currentShape.gloss * 2.0f)));
     g.fillRoundedRectangle (r.reduced (1.0f).withHeight (juce::jmax (1.0f, r.getHeight() * 0.35f)), c);
+}
+
+void led (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour colour, bool lit)
+{
+    if (! reliefOn)
+    {
+        ledUncached (g, r, colour, lit);
+        return;
+    }
+    // Con relieve (sombra y halo difuminados): de la caché
+    constexpr float pad = 4.0f;
+    const juce::String key = "led" + juce::String (r.getWidth(), 2) + "x" + juce::String (r.getHeight(), 2) + colour.toString()
+                             + (lit ? "1" : "0") + shapeKey();
+    const auto image = cachedImage (g, key, r.getWidth() + pad * 2.0f, r.getHeight() + pad * 2.0f, [=] (juce::Graphics& ig)
+    {
+        ledUncached (ig, juce::Rectangle<float> (pad, pad, r.getWidth(), r.getHeight()), colour, lit);
+    });
+    g.drawImage (image, r.expanded (pad));
 }
 
 void colourButton (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour colour, bool on, bool down)
@@ -344,40 +392,52 @@ void sevenSegment (juce::Graphics& g, const juce::String& text, juce::Rectangle<
     const float digitW = juce::jmin (digitH * 0.56f, area.getWidth() / juce::jmax (1.0f, units));
     const float t = juce::jmax (1.5f, digitW * 0.19f);
     const float totalW = digitW * units;
+    const float pad = t * 3.0f;
     float x = area.getCentreX() - totalW * 0.5f;
 
-    juce::Path lit, ghost;
+    // Cada carácter (con su resplandor) se dibuja una vez y se guarda: al reproducir, el contador
+    // cambia 30 veces por segundo y el resplandor es lo más costoso
     for (auto c : text)
     {
-        if (c == ':')
+        const bool colon = c == ':';
+        const float cw = colon ? digitW * 0.35f : digitW;
+        const juce::String key = "7seg" + juce::String::charToString (c) + "/" + juce::String (digitW, 2) + "/" + juce::String (digitH, 2)
+                                 + "/" + colour.toString();
+        const auto image = cachedImage (g, key, cw + pad * 2.0f, digitH + pad * 2.0f, [=] (juce::Graphics& ig)
         {
-            const float cw = digitW * 0.35f, cx = x + cw * 0.5f, d = t * 1.05f;
-            lit.addEllipse (cx - d / 2, area.getY() + digitH * 0.3f - d / 2, d, d);
-            lit.addEllipse (cx - d / 2, area.getY() + digitH * 0.72f - d / 2, d, d);
-            x += cw + digitW * 0.22f;
-            continue;
-        }
-        const auto cell = juce::Rectangle<float> (x, area.getY(), digitW, digitH);
-        const int mask = juce::CharacterFunctions::isDigit (c) ? kDigitSegments[c - '0'] : (c == '-' ? 0x40 : 0);
-        for (int sgm = 0; sgm < 7; ++sgm)
-            ((mask >> sgm) & 1 ? lit : ghost).addPath (segmentPath (sgm, cell, t));
-        x += digitW * 1.22f;
+            juce::Path lit, ghost;
+            if (colon)
+            {
+                const float cx = pad + cw * 0.5f, d = t * 1.05f;
+                lit.addEllipse (cx - d / 2, pad + digitH * 0.3f - d / 2, d, d);
+                lit.addEllipse (cx - d / 2, pad + digitH * 0.72f - d / 2, d, d);
+            }
+            else
+            {
+                const auto cell = juce::Rectangle<float> (pad, pad, digitW, digitH);
+                const int mask = juce::CharacterFunctions::isDigit (c) ? kDigitSegments[c - '0'] : (c == '-' ? 0x40 : 0);
+                for (int sgm = 0; sgm < 7; ++sgm)
+                    ((mask >> sgm) & 1 ? lit : ghost).addPath (segmentPath (sgm, cell, t));
+            }
+            // Ligeramente inclinados, como los displays reales
+            const auto lean = juce::AffineTransform::shear (-0.08f, 0.0f).translated ((pad + digitH) * 0.08f, 0.0f);
+            lit.applyTransform (lean);
+            ghost.applyTransform (lean);
+            ig.setColour (colour.withAlpha (0.09f));
+            ig.fillPath (ghost);
+            if (! lit.isEmpty())
+            {
+                juce::DropShadow (colour.withAlpha (0.85f), juce::roundToInt (t * 2.2f), {}).drawForPath (ig, lit);
+                ig.setColour (colour);
+                ig.fillPath (lit);
+                // Centro más claro, como si la luz saliera de dentro
+                ig.setColour (colour.interpolatedWith (juce::Colours::white, 0.45f).withAlpha (0.55f));
+                ig.strokePath (lit, juce::PathStrokeType (t * 0.12f));
+            }
+        });
+        g.drawImage (image, juce::Rectangle<float> (x - pad, area.getY() - pad, cw + pad * 2.0f, digitH + pad * 2.0f));
+        x += cw + digitW * 0.22f;
     }
-    // Ligeramente inclinados, como los displays reales
-    const auto lean = juce::AffineTransform::shear (-0.08f, 0.0f).translated (area.getBottom() * 0.08f, 0.0f);
-    lit.applyTransform (lean);
-    ghost.applyTransform (lean);
-
-    g.setColour (colour.withAlpha (0.09f));
-    g.fillPath (ghost);
-    juce::DropShadow (colour.withAlpha (0.85f), juce::roundToInt (t * 2.2f), {}).drawForPath (g, lit);
-    g.setColour (colour);
-    g.fillPath (lit);
-    // Centro más claro, como si la luz saliera de dentro
-    g.setColour (colour.interpolatedWith (juce::Colours::white, 0.45f).withAlpha (0.55f));
-    juce::Path core (lit);
-    core.applyTransform (juce::AffineTransform::scale (1.0f, 0.985f, 0.0f, area.getCentreY()));
-    g.strokePath (core, juce::PathStrokeType (t * 0.12f));
 }
 
 void dropShadow (juce::Graphics& g, juce::Rectangle<float> r, float radius)

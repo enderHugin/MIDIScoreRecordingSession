@@ -1,6 +1,12 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.12.1 — 2026-12-03
+- **Más fluido en portátiles**:
+  - al reproducir, la partitura ya no se vuelve a pintar entera 30 veces por segundo: solo la franja del cursor y de las notas que suenan;
+  - con un tema de color, el mezclador se tiñe franja a franja y el contador queda fuera del tinte (antes, cada cambio del contador o de un vúmetro obligaba a volver a teñir toda la zona);
+  - los LEDs de los vúmetros y las cifras del contador (con su resplandor) se dibujan una vez y se reutilizan.
+
 ## 0.12.0 — 2026-12-03
 - **Sintetizador interno con su propia ventana** (doble clic en el instrumento, en el mezclador):
   - timbre: brillo (armónicos), hueco (sin armónicos pares, tipo clarinete) y coro (una segunda onda desafinada);

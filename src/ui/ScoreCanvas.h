@@ -54,6 +54,9 @@ public:
     std::function<void()> onKeySignature;
     std::function<juce::String (int program)> programName;
 
+    /** Al reproducir: vuelve a pintar solo la franja que cambia (el cursor y las notas que suenan). */
+    void repaintPlayhead (double tick);
+
     /** Fondo (del tema): color del papel e imagen detrás de la partitura. */
     void setBackground (juce::Colour paper, const juce::Image& image, float opacity, int mode);
 
@@ -154,6 +157,7 @@ private:
     void doWheel (WheelAction a, const WheelHit& hit, int dir, const juce::MouseEvent& e, float delta);
     void paintWheelHint (juce::Graphics&);
     const Shortcuts& keys() const;
+    double lastPlayhead = -1.0, lastSoundingFrom = -1.0;
     juce::Colour paperColour { juce::Colours::white };
     juce::Image backgroundImage, scaledBackground;
     juce::Rectangle<int> scaledFor;
