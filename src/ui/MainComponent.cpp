@@ -914,6 +914,9 @@ void MainComponent::restoreFloatingWindows()
 
 void MainComponent::applyTheme()
 {
+    style::setShape (theme.shape);
+    for (int i = juce::Desktop::getInstance().getNumComponents(); --i >= 0;)
+        juce::Desktop::getInstance().getComponent (i)->repaint(); // ventanas flotantes incluidas
     auto set = [] (juce::Component& c, TintEffect& effect, const ZoneTint& z)
     {
         effect.tint = z;
@@ -952,7 +955,7 @@ void MainComponent::showThemeEditor()
         applyTheme();
         theme.saveTo (stateFile ("tema.json"), false, themeImagesFolder());
     });
-    editor->setSize (860, 560);
+    editor->setSize (860, 690);
     juce::DialogWindow::LaunchOptions options;
     options.content.setOwned (editor);
     options.dialogTitle = txt ("Temas");
@@ -1656,8 +1659,9 @@ void MainComponent::openEditor (int trackIndex)
     }
     if (processor == nullptr || ! processor->hasEditor())
     {
-        // Sintetizador interno (o un plugin sin ventana): la lista para elegir instrumento
-        showInstrumentMenu (trackIndex, true);
+        // Sintetizador interno (o un plugin sin ventana): los ajustes, con la lista de instrumentos
+        // (plugins y los 128 de General MIDI)
+        showTrackSettings (trackIndex);
         return;
     }
 

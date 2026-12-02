@@ -51,6 +51,9 @@ private:
     juce::TextButton use, saveAsButton, remove, import, exportButton, chooseImageButton, clearImage, classic;
     std::array<ZoneRow, kNumThemeZones> rows;
     std::unique_ptr<Swatch> windowSwatch, paperSwatch;
+    juce::Label shapeTitle;
+    std::array<juce::Label, 5> shapeLabels;
+    std::array<juce::Slider, 5> shapeSliders;
     juce::Slider opacity;
     juce::ComboBox mode;
     std::unique_ptr<juce::FileChooser> chooser;

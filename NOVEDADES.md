@@ -1,6 +1,12 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.11.0 — 2026-12-02
+- **Los temas también cambian la forma** (con Ver > Aspecto con relieve): redondeo (de esquinas rectas a muy redondo), intensidad del brillo, dureza del brillo (de difuminado a borde nítido, como charol), sombras y volumen. Cada tema de fábrica tiene la suya (Grafito: recto y brillo duro; Lavanda: muy redondo y suave...), y se guarda, exporta e importa con el tema.
+- **Ajustes de la pista: una sola lista de instrumentos**, con el sintetizador interno, los plugins y los 128 instrumentos General MIDI (por el sintetizador GS de Windows u otro puerto MIDI). Elegir uno cambia la salida sola. La salida «Instrumento de la pista (plugin o interno)» se llama ahora «Dentro del programa (sintetizador interno o plugin)».
+- **Doble clic en el instrumento** de una pista sin ventana de plugin: abre esos ajustes, con la lista.
+- En los ajustes de la pista también se pueden elegir las claves de do.
+
 ## 0.10.0 — 2026-12-02
 - **Temas** (Ver > Temas):
   - color de cada zona por separado —paletas, mezclador, menú y botones superiores— con **tono, saturación y brillo**; los grises toman el color, y lo que ya tiene color (LEDs, iconos) y el texto se respetan;

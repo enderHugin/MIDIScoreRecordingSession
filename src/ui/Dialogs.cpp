@@ -279,7 +279,7 @@ TrackSettingsPanel::TrackSettingsPanel (const Track& track, const juce::String& 
 {
     program = juce::jmax (0, track.program);
 
-    instrumentTitle.setText ("Instrumento", juce::dontSendNotification);
+    instrumentTitle.setText (txt ("Instrumento (elígelo de la lista)"), juce::dontSendNotification);
     instrumentTitle.setFont (juce::FontOptions (13.0f, juce::Font::bold));
     addAndMakeVisible (instrumentTitle);
     currentLabel.setText ("Ahora: " + currentInstrument, juce::dontSendNotification);
@@ -298,7 +298,7 @@ TrackSettingsPanel::TrackSettingsPanel (const Track& track, const juce::String& 
     for (auto* l : { &outputLabel, &channelLabel, &bankLabel, &nameLabel, &clefLabel })
         addAndMakeVisible (l);
 
-    output.addItem ("Instrumento de la pista (plugin o interno)", 1);
+    output.addItem (txt ("Dentro del programa (sintetizador interno o plugin)"), 1);
     for (int i = 0; i < outputs.size(); ++i)
         output.addItem ("Puerto MIDI: " + outputs[i].name, i + 2);
     int selectedOutput = 1;
@@ -306,7 +306,12 @@ TrackSettingsPanel::TrackSettingsPanel (const Track& track, const juce::String& 
         if (outputs[i].identifier == track.midiOutput || (track.midiOutput.isNotEmpty() && outputs[i].name == track.midiOutputName))
             selectedOutput = i + 2;
     output.setSelectedId (selectedOutput, juce::dontSendNotification);
+    startedOnPort = selectedOutput > 1;
     output.onChange = [this] { updateList(); };
+    // Qué fila es el instrumento de ahora (sintetizador interno o uno de los plugins)
+    for (int i = 0; i < pluginNames.size(); ++i)
+        if (currentInstrument.isNotEmpty() && pluginNames[i].startsWith (currentInstrument))
+            currentPluginRow = pluginRow (i + 1);
     addAndMakeVisible (output);
 
     for (int c = 1; c <= 16; ++c)
@@ -334,6 +339,8 @@ TrackSettingsPanel::TrackSettingsPanel (const Track& track, const juce::String& 
     clef.addItem ("Piano (sol + fa)", 3);
     clef.addItem ("Clave de sol 8va", 4);
     clef.addItem ("Clave de fa 8va", 5);
+    clef.addItem (txt ("Clave de do en 3.ª (contralto)"), 6);
+    clef.addItem (txt ("Clave de do en 4.ª (tenor)"), 7);
     clef.setSelectedId ((int) track.clef + 1, juce::dontSendNotification);
     addAndMakeVisible (clef);
 
@@ -355,7 +362,8 @@ TrackSettingsPanel::TrackSettingsPanel (const Track& track, const juce::String& 
         r.program = program;
         r.bank = (int) bank.getValue();
         r.gsBankSelect = gsBank.getToggleState();
-        r.pluginChoice = pluginChoice;
+        // Elegir el mismo instrumento que ya tenía no lo vuelve a cargar (se perderían sus ajustes)
+        r.pluginChoice = (pluginChoice >= 0 && pluginRow (pluginChoice) == currentPluginRow && ! startedOnPort) ? -1 : pluginChoice;
         if (onOk) onOk (r);
         closeDialog (this);
     };
@@ -377,48 +385,98 @@ bool TrackSettingsPanel::usingMidiPort() const
     return output.getSelectedId() > 1;
 }
 
+int TrackSettingsPanel::gmPort() const
+{
+    if (usingMidiPort())
+        return output.getSelectedId() - 2;
+    // El sintetizador General MIDI de Windows, si está; si no, el primer puerto
+    for (int i = 0; i < outputs.size(); ++i)
+        if (outputs[i].name.containsIgnoreCase ("GS Wavetable"))
+            return i;
+    return 0;
+}
+
+void TrackSettingsPanel::selectQuietly (int row)
+{
+    const juce::ScopedValueSetter<bool> svs (quiet, true);
+    list.selectRow (row, false, true);
+    list.scrollToEnsureRowIsOnscreen (row);
+}
+
 void TrackSettingsPanel::updateList()
 {
-    listShowsPlugins = ! usingMidiPort();
+    const bool port = usingMidiPort();
     list.updateContent();
-    list.deselectAllRows();
-    if (! listShowsPlugins)
-        list.selectRow (program, true, true);
-    gsBank.setEnabled (! listShowsPlugins);
-    bank.setEnabled (! listShowsPlugins);
-    gmNames.setEnabled (! listShowsPlugins);
-    instrumentTitle.setText (listShowsPlugins ? "Instrumento (plugin)" : "Instrumento (General MIDI)", juce::dontSendNotification);
-    scan.setVisible (listShowsPlugins);
-    currentLabel.setVisible (listShowsPlugins);
-    repaint();
+    if (port) selectQuietly (gmRow (program));
+    else      selectQuietly (pluginChoice >= 0 ? pluginRow (pluginChoice) : currentPluginRow);
+    gsBank.setEnabled (port);
+    bank.setEnabled (port);
+    list.repaint();
 }
 
 int TrackSettingsPanel::getNumRows()
 {
-    return listShowsPlugins ? pluginNames.size() + 1 : 128;
+    return hasGm() ? gmRow (127) + 1 : pluginRow (pluginNames.size()) + 1;
 }
 
 void TrackSettingsPanel::paintListBoxItem (int row, juce::Graphics& g, int width, int height, bool selected)
 {
+    const bool header = row == 0 || (hasGm() && row == gmHeaderRow());
+    if (header)
+    {
+        g.fillAll (juce::Colour (0xffe4e2dc));
+        g.setColour (juce::Colour (0xff303030));
+        g.setFont (juce::FontOptions (12.5f, juce::Font::bold));
+        const auto text = row == 0 ? txt ("Dentro del programa")
+                                   : txt ("General MIDI (") + outputs[gmPort()].name + ")";
+        g.drawText (text, 4, 0, width - 8, height, juce::Justification::centredLeft, true);
+        return;
+    }
     g.fillAll (selected ? juce::Colour (0xff000080) : juce::Colours::white);
     g.setColour (selected ? juce::Colours::white : juce::Colours::black);
     g.setFont (juce::FontOptions (13.0f));
     juce::String text;
-    if (listShowsPlugins)
-        text = row == 0 ? txt ("Sintetizador básico (interno)") : pluginNames[row - 1];
+    if (row < gmHeaderRow() || ! hasGm())
+        text = row == 1 ? txt ("Sintetizador interno (sonido sencillo)") : pluginNames[row - 2];
     else
-        text = juce::String (row) + (gmNames.getToggleState() ? " - " + juce::String (gmInstrumentName (row)) : juce::String());
-    g.drawText (text, 4, 0, width - 8, height, juce::Justification::centredLeft, true);
+    {
+        const int prog = row - gmHeaderRow() - 1;
+        text = juce::String (prog) + (gmNames.getToggleState() ? " - " + juce::String (gmInstrumentName (prog)) : juce::String());
+    }
+    g.drawText (text, 12, 0, width - 16, height, juce::Justification::centredLeft, true);
 }
 
-void TrackSettingsPanel::selectedRowsChanged (int lastRowSelected)
+void TrackSettingsPanel::selectedRowsChanged (int row)
 {
-    if (lastRowSelected < 0)
+    if (quiet || row < 0)
         return;
-    if (listShowsPlugins)
-        pluginChoice = lastRowSelected;
-    else
-        program = lastRowSelected;
+    if (row == 0 || (hasGm() && row == gmHeaderRow()))
+    {
+        updateList(); // los títulos no se eligen
+        return;
+    }
+    if (! hasGm() || row < gmHeaderRow())
+    {
+        // Sintetizador interno o un plugin: suena dentro del programa
+        pluginChoice = row - 1;
+        if (usingMidiPort())
+        {
+            output.setSelectedId (1, juce::dontSendNotification);
+            gsBank.setEnabled (false);
+            bank.setEnabled (false);
+            list.repaint();
+        }
+        return;
+    }
+    // Un instrumento General MIDI: por el puerto MIDI
+    program = row - gmHeaderRow() - 1;
+    if (! usingMidiPort())
+    {
+        output.setSelectedId (gmPort() + 2, juce::dontSendNotification);
+        gsBank.setEnabled (true);
+        bank.setEnabled (true);
+        list.repaint();
+    }
 }
 
 void TrackSettingsPanel::paint (juce::Graphics& g)

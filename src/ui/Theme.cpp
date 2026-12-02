@@ -153,6 +153,13 @@ juce::var Theme::toVar (bool embedImage, const juce::File& imagesDir) const
         zonesObj->setProperty (zoneId ((ThemeZone) i), juce::var (o));
     }
     root->setProperty ("zonas", juce::var (zonesObj));
+    auto* form = new juce::DynamicObject();
+    form->setProperty ("redondeo", juce::roundToInt (shape.roundness * 100.0f));
+    form->setProperty ("brillo", juce::roundToInt (shape.gloss * 100.0f));
+    form->setProperty ("dureza", juce::roundToInt (shape.hardness * 100.0f));
+    form->setProperty ("sombra", juce::roundToInt (shape.shadow * 100.0f));
+    form->setProperty ("volumen", juce::roundToInt (shape.depth * 100.0f));
+    root->setProperty ("forma", juce::var (form));
     root->setProperty ("fondoVentana", "#" + window.toDisplayString (false));
     root->setProperty ("papel", "#" + paper.toDisplayString (false));
     if (imageFile.isNotEmpty())
@@ -190,6 +197,18 @@ Theme Theme::fromVar (const juce::var& v, const juce::File& imagesDir)
         const auto s = v.getProperty (key, {}).toString().trimCharactersAtStart ("#");
         return s.length() == 6 ? juce::Colour::fromString ("ff" + s) : fallback;
     };
+    if (const auto form = v["forma"]; form.isObject())
+    {
+        auto pct = [&form] (const char* key, float def, float lo, float hi)
+        {
+            return juce::jlimit (lo, hi, (float) (double) form.getProperty (key, def * 100.0f) / 100.0f);
+        };
+        t.shape.roundness = pct ("redondeo", 1.0f, 0.0f, 3.0f);
+        t.shape.gloss = pct ("brillo", 0.5f, 0.0f, 1.0f);
+        t.shape.hardness = pct ("dureza", 0.0f, 0.0f, 1.0f);
+        t.shape.shadow = pct ("sombra", 1.0f, 0.0f, 2.0f);
+        t.shape.depth = pct ("volumen", 1.0f, 0.0f, 2.0f);
+    }
     t.window = colour ("fondoVentana", t.window);
     t.paper = colour ("papel", t.paper);
     if (const auto img = v["imagen"]; img.isObject())
@@ -237,7 +256,8 @@ const std::vector<Theme>& Theme::builtIns()
     static const std::vector<Theme> themes = []
     {
         std::vector<Theme> list;
-        auto make = [&list] (const char* name, float hue, float sat, float bri, juce::Colour window, juce::Colour paper)
+        auto make = [&list] (const char* name, float hue, float sat, float bri, juce::Colour window, juce::Colour paper,
+                             style::Shape shape)
         {
             Theme t;
             t.name = juce::String::fromUTF8 (name);
@@ -245,15 +265,17 @@ const std::vector<Theme>& Theme::builtIns()
                 z = { hue, sat, bri };
             t.window = window;
             t.paper = paper;
+            t.shape = shape;
             list.push_back (t);
         };
+        //               redondeo brillo dureza sombra volumen
         list.push_back (Theme());   // Clásico: los grises de Midisoft
-        make ("Pizarra", 210.0f, 0.30f, -0.08f, juce::Colour (0xff5a6470), juce::Colour (0xfffbfcfe));
-        make ("Sepia", 35.0f, 0.38f, 0.02f, juce::Colour (0xff8a7a62), juce::Colour (0xfffbf5e8));
-        make ("Menta", 150.0f, 0.26f, 0.04f, juce::Colour (0xff6f8a7c), juce::Colour (0xfff9fdfa));
-        make ("Lavanda", 265.0f, 0.24f, 0.04f, juce::Colour (0xff7d7690), juce::Colour (0xfffcfbff));
-        make ("Coral", 12.0f, 0.30f, 0.03f, juce::Colour (0xff92766e), juce::Colour (0xfffffaf8));
-        make ("Grafito", 220.0f, 0.10f, -0.35f, juce::Colour (0xff3a3d42), juce::Colour (0xfff4f4f2));
+        make ("Pizarra", 210.0f, 0.30f, -0.08f, juce::Colour (0xff5a6470), juce::Colour (0xfffbfcfe), style::Shape { 0.35f, 0.35f, 0.0f, 0.8f, 0.7f });
+        make ("Sepia", 35.0f, 0.38f, 0.02f, juce::Colour (0xff8a7a62), juce::Colour (0xfffbf5e8), style::Shape { 1.2f, 0.4f, 0.0f, 1.0f, 1.0f });
+        make ("Menta", 150.0f, 0.26f, 0.04f, juce::Colour (0xff6f8a7c), juce::Colour (0xfff9fdfa), style::Shape { 1.8f, 0.55f, 0.2f, 0.8f, 1.1f });
+        make ("Lavanda", 265.0f, 0.24f, 0.04f, juce::Colour (0xff7d7690), juce::Colour (0xfffcfbff), style::Shape { 2.0f, 0.6f, 0.0f, 0.7f, 0.9f });
+        make ("Coral", 12.0f, 0.30f, 0.03f, juce::Colour (0xff92766e), juce::Colour (0xfffffaf8), style::Shape { 1.4f, 0.75f, 0.9f, 1.3f, 1.4f });
+        make ("Grafito", 220.0f, 0.10f, -0.20f, juce::Colour (0xff3a3d42), juce::Colour (0xfff4f4f2), style::Shape { 0.0f, 0.8f, 1.0f, 1.4f, 1.3f });
         return list;
     }();
     return themes;

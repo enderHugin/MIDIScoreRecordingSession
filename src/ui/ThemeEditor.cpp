@@ -178,6 +178,36 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
         row.bri.onValueChange = onValue;
     }
 
+    // Forma (con el aspecto con relieve)
+    title (shapeTitle, txt ("Forma (se ve con Ver > Aspecto con relieve)"));
+    static const char* shapeNames[] = { "Redondeo", "Brillo", "Dureza del brillo", "Sombra", "Volumen" };
+    static const char* shapeTips[] = { "0 = esquinas rectas; 100 = normal; 300 = muy redondo",
+                                       "Cuánto brillo tienen botones, LEDs y mandos (0 = mate)",
+                                       "0 = brillo difuminado; 100 = borde nítido, como charol",
+                                       "Sombras bajo las piezas (0 = ninguna; 200 = el doble)",
+                                       "Degradado de claro arriba a oscuro abajo (0 = plano; 200 = el doble)" };
+    static const double maxima[] = { 300, 100, 100, 200, 200 };
+    for (size_t i = 0; i < shapeSliders.size(); ++i)
+    {
+        plain (shapeLabels[i], txt (shapeNames[i]));
+        auto& s = shapeSliders[i];
+        s.setSliderStyle (juce::Slider::LinearHorizontal);
+        s.setTextBoxStyle (juce::Slider::TextBoxRight, false, 46, 20);
+        s.setRange (0, maxima[i], 1);
+        s.setTooltip (txt (shapeTips[i]));
+        s.onValueChange = [this]
+        {
+            if (updating) return;
+            theme.shape.roundness = (float) shapeSliders[0].getValue() / 100.0f;
+            theme.shape.gloss = (float) shapeSliders[1].getValue() / 100.0f;
+            theme.shape.hardness = (float) shapeSliders[2].getValue() / 100.0f;
+            theme.shape.shadow = (float) shapeSliders[3].getValue() / 100.0f;
+            theme.shape.depth = (float) shapeSliders[4].getValue() / 100.0f;
+            changed();
+        };
+        addAndMakeVisible (s);
+    }
+
     windowSwatch = std::make_unique<Swatch> ([this] { return theme.window; }, [this] (juce::Colour c) { theme.window = c; changed(); });
     paperSwatch = std::make_unique<Swatch> ([this] { return theme.paper; }, [this] (juce::Colour c) { theme.paper = c; changed(); });
     addAndMakeVisible (*windowSwatch);
@@ -256,7 +286,21 @@ void ThemeEditor::resized()
         row.sat.setBounds (line.removeFromLeft (colW).reduced (4, 6));
         row.bri.setBounds (line.reduced (4, 6));
     }
-    r.removeFromTop (8);
+    r.removeFromTop (6);
+    shapeTitle.setBounds (r.removeFromTop (24));
+    for (size_t i = 0; i < shapeSliders.size(); i += 2)
+    {
+        auto line = r.removeFromTop (30);
+        auto half = line.removeFromLeft (line.getWidth() / 2);
+        shapeLabels[i].setBounds (half.removeFromLeft (130));
+        shapeSliders[i].setBounds (half.reduced (4, 4).withTrimmedRight (14));
+        if (i + 1 < shapeSliders.size())
+        {
+            shapeLabels[i + 1].setBounds (line.removeFromLeft (130));
+            shapeSliders[i + 1].setBounds (line.reduced (4, 4));
+        }
+    }
+    r.removeFromTop (6);
     backTitle.setBounds (r.removeFromTop (24));
     auto colourLine = r.removeFromTop (32);
     windowLabel.setBounds (colourLine.removeFromLeft (150));
@@ -293,6 +337,9 @@ void ThemeEditor::refreshControls()
         rows[(size_t) i].sat.setValue (z.sat * 100.0, juce::dontSendNotification);
         rows[(size_t) i].bri.setValue (z.bri * 100.0, juce::dontSendNotification);
     }
+    const float shapeValues[] = { theme.shape.roundness, theme.shape.gloss, theme.shape.hardness, theme.shape.shadow, theme.shape.depth };
+    for (size_t i = 0; i < shapeSliders.size(); ++i)
+        shapeSliders[i].setValue (shapeValues[i] * 100.0, juce::dontSendNotification);
     opacity.setValue (theme.imageOpacity * 100.0, juce::dontSendNotification);
     mode.setSelectedItemIndex (theme.imageMode, juce::dontSendNotification);
     const bool hasImage = theme.imageFile.isNotEmpty();

@@ -1,6 +1,7 @@
 // Theme.h
 #pragma once
 #include <juce_gui_basics/juce_gui_basics.h>
+#include "Style.h"
 #include <array>
 #include <vector>
 
@@ -32,6 +33,7 @@ struct Theme
     float imageOpacity = 0.35f;
     enum ImageMode { Fill, Fit, Tile, Centre };
     int imageMode = Fill;
+    style::Shape shape;                   // forma de las piezas con relieve
 
     ZoneTint& zone (ThemeZone z) { return zones[(size_t) z]; }
     const ZoneTint& zone (ThemeZone z) const { return zones[(size_t) z]; }

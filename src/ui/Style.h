@@ -9,6 +9,22 @@ namespace ss::style
 bool relief();
 void setRelief (bool on);
 
+/** Forma de las piezas con relieve (parte del tema). */
+struct Shape
+{
+    float roundness = 1.0f;  // redondeo: 0 = esquinas rectas, 1 = normal, 2 = muy redondo
+    float gloss = 0.5f;      // intensidad del brillo: 0 = mate, 1 = mucho
+    float hardness = 0.0f;   // dureza del brillo: 0 = difuminado, 1 = borde nítido (charol)
+    float shadow = 1.0f;     // sombras: 0 = ninguna, 2 = el doble
+    float depth = 1.0f;      // volumen (degradado de arriba abajo): 0 = plano, 2 = el doble
+    bool operator== (const Shape& o) const noexcept
+    {
+        return roundness == o.roundness && gloss == o.gloss && hardness == o.hardness && shadow == o.shadow && depth == o.depth;
+    }
+};
+const Shape& shape();
+void setShape (const Shape&);
+
 const juce::Colour face { 0xffd4d0c8 };
 
 /** Marco en relieve (o hundido). Con relieve: degradado suave y bordes redondeados. */

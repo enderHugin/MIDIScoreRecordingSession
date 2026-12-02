@@ -91,6 +91,13 @@ private:
     void selectedRowsChanged (int lastRowSelected) override;
     void updateList();
     bool usingMidiPort() const;
+    // La lista junta todo: dentro del programa (sintetizador interno y plugins) y General MIDI (puerto)
+    int pluginRow (int choice) const { return 1 + choice; }            // choice 0 = sintetizador interno
+    int gmHeaderRow() const { return pluginNames.size() + 2; }
+    int gmRow (int prog) const { return gmHeaderRow() + 1 + prog; }
+    bool hasGm() const { return ! outputs.isEmpty(); }
+    int gmPort() const;
+    void selectQuietly (int row);
 
     juce::StringArray pluginNames;
     juce::Array<juce::MidiDeviceInfo> outputs;
@@ -103,8 +110,8 @@ private:
     juce::TextButton scan { "Buscar plugins..." }, ok { "Aceptar" }, cancel { "Cancelar" };
     juce::Rectangle<int> outputGroup;
     int program = 0;
-    int pluginChoice = -1;
-    bool listShowsPlugins = true;
+    int pluginChoice = -1, currentPluginRow = 1;
+    bool quiet = false, startedOnPort = false;
 };
 
 /** Ventana "Lista MIDI": todos los eventos de una pista, editables. */
