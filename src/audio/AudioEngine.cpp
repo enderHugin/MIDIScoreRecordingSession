@@ -231,6 +231,30 @@ void AudioEngine::updateSequence (const Song& song)
                                : segments.back().perfStart + (segments.back().scoreEnd - segments.back().scoreStart);
     ticksPerBeat = song.ticksPerBeat();
     ticksPerMeasure = song.ticksPerMeasure();
+
+    // Clics del metrónomo, compás a compás (los compases pueden cambiar; las repeticiones repiten)
+    std::vector<std::pair<double, bool>> newClicks;
+    double perfEnd = 0.0;
+    for (auto& seg : segments)
+    {
+        for (int m = song.measureAt (seg.scoreStart); song.measureStart (m) < seg.scoreEnd; ++m)
+        {
+            const int start = song.measureStart (m), beat = song.timeSigAt (m).beat(), end = song.measureStart (m + 1);
+            for (int t = start; t < end && t < seg.scoreEnd; t += beat)
+                newClicks.push_back ({ (double) (seg.perfStart + t - seg.scoreStart), t == start });
+        }
+        perfEnd = seg.perfStart + (seg.scoreEnd - seg.scoreStart);
+    }
+    {
+        // Después del final (grabando se sigue), con el último compás
+        const auto last = song.timeSigAt (song.numMeasures());
+        for (int k = 0; k < 400 * last.num; ++k)
+            newClicks.push_back ({ perfEnd + (double) k * last.beat(), k % last.num == 0 });
+    }
+    {
+        const juce::ScopedLock sl (lock);
+        clicks = std::move (newClicks);
+    }
     for (auto& p : prepared)
         if (auto* s = findSlot (p.id))
         {
@@ -611,12 +635,30 @@ void AudioEngine::renderMetronome (float* const* outputs, int numOutputs, int nu
     {
         const double t0 = startTick + i * ticksPerSample;
         const double t1 = t0 + ticksPerSample;
-        const double nextBeat = std::ceil (t0 / ticksPerBeat) * ticksPerBeat;
-        if (nextBeat >= t0 && nextBeat < t1)
+        bool click = false, downbeat = false;
+        if (t1 <= 0.0 || clicks.empty())
         {
-            const long beatIndex = (long) std::llround (nextBeat / ticksPerBeat);
-            const long beatsPerMeasure = juce::jmax (1, ticksPerMeasure / ticksPerBeat);
-            const bool downbeat = ((beatIndex % beatsPerMeasure) + beatsPerMeasure) % beatsPerMeasure == 0;
+            // Compás de entrada (antes del principio): con el compás del principio
+            const double nextBeat = std::ceil (t0 / ticksPerBeat) * ticksPerBeat;
+            if (nextBeat >= t0 && nextBeat < t1)
+            {
+                const long beatIndex = (long) std::llround (nextBeat / ticksPerBeat);
+                const long beatsPerMeasure = juce::jmax (1, ticksPerMeasure / ticksPerBeat);
+                click = true;
+                downbeat = ((beatIndex % beatsPerMeasure) + beatsPerMeasure) % beatsPerMeasure == 0;
+            }
+        }
+        else
+        {
+            auto it = std::lower_bound (clicks.begin(), clicks.end(), std::make_pair (t0, false));
+            if (it != clicks.end() && it->first < t1)
+            {
+                click = true;
+                downbeat = it->second;
+            }
+        }
+        if (click)
+        {
             clickFrequency = downbeat ? 1600.0 : 1000.0;
             clickEnvelope = downbeat ? 0.5 : 0.35;
             clickPhase = 0.0;

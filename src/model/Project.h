@@ -167,6 +167,13 @@ public:
     /** Programa que suena en ese punto (el último cambio antes, o el de la pista). */
     int programAt (int trackIndex, int tick) const;
     void setTimeSignature (int num, int den);
+    /** Compás desde un compás (0 = el del principio). Si coincide con el anterior, el cambio se quita. */
+    void setMeterAt (int measure, TimeSig ts);
+    void removeMeterChange (int measure);
+    /** El compás donde empieza el tramo con el mismo compás que contiene "measure" (0 o un cambio). */
+    int meterSegmentStart (int measure) const;
+    /** Igual para la clave de un pentagrama (-1 si no hay cambios antes: rige la clave de la pista). */
+    int clefSegmentStart (int trackIndex, int staff, int measure) const;
     void setKeySignature (int fifths);
     void setTempo (double bpm);
     std::vector<Note*> notesInScope (Scope scope);
@@ -213,6 +220,7 @@ private:
     struct MeasureClip
     {
         int measures = 0;
+        int length = 0;                        // en ticks (los compases pueden ser de distinta longitud)
         std::vector<std::vector<Note>> tracks; // notas relativas al primer compás, por pista
     } measureClip;
 };

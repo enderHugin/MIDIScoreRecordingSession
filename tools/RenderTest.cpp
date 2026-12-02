@@ -207,7 +207,52 @@ int main (int argc, char** argv)
         check (project.song.barlineAt (2) == Barline::RepeatStart && project.song.tracks[0].clefFor (0, 3) == Clef::Bass,
                "insertar compases mueve marcas");
         project.undo();
+
+        // Cambios de compás a mitad de la obra
+        {
+            auto& song = project.song;
+            const int base = song.ticksPerMeasure();
+            project.setMeterAt (2, TimeSig { 3, 8 });
+            const int t38 = TimeSig { 3, 8 }.ticks();
+            check (song.measureStart (2) == 2 * base && song.measureStart (3) == 2 * base + t38
+                   && song.measureAt (2 * base + t38 - 1) == 2 && song.measureAt (2 * base + t38) == 3
+                   && song.timeSigAt (1) == song.baseTimeSig() && song.timeSigAt (5) == (TimeSig { 3, 8 }), "mapa de compases");
+            project.setMeterAt (4, TimeSig { 3, 8 }); // redundante: no se guarda
+            check (song.meterChanges.size() == 1, "cambio redundante");
+            {
+                auto f = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("compases.sesion");
+                juce::String err;
+                Song back;
+                const bool ok = io::saveProject (song, f, err) && io::loadProject (f, back, err);
+                check (ok && back.meterChanges == song.meterChanges, "guardar cambios de compás");
+            }
+            project.insertMeasures (0, 1);
+            check (song.meterChanges.count (3) == 1 && song.timeSigAt (2) == song.baseTimeSig(), "insertar compases mueve el compás");
+            project.undo();
+            project.removeMeterChange (2);
+            check (song.meterChanges.empty() && song.measureStart (3) == 3 * base, "quitar cambio de compás");
+        }
+
+        // Alteraciones exactas y claves de do
+        {
+            using namespace notation;
+            const auto dd = spell (62, 0, kExactAlterBase + 2);   // Re = Do doble sostenido
+            const auto bb = spell (57, 0, kExactAlterBase - 2);   // La = Si doble bemol
+            check (dd.letter == 0 && dd.alter == 2 && bb.letter == 6 && bb.alter == -2, "doble sostenido y doble bemol");
+            check (bottomLineStep (Clef::Alto, 0) == 3 * 7 + 3 && bottomLineStep (Clef::Tenor, 0) == 3 * 7 + 1, "claves de do");
+        }
     }
+
+    // Para ver en la imagen: un cambio de compás, una clave de do y un doble sostenido
+    project.setMeterAt (2, TimeSig { 3, 8 });
+    if (! project.song.tracks.empty() && ! project.song.tracks[0].notes.empty())
+    {
+        for (auto& n : project.song.tracks[0].notes)
+            if (n.start == kPPQ) { n.pitch = 74; n.spelling = notation::kExactAlterBase + 2; }  // Do## 5
+            else if (n.start == 0 && n.length == 4 * kPPQ) { n.pitch = 62; n.spelling = notation::kExactAlterBase + 2; }
+    }
+    if (project.song.tracks.size() > 1)
+        project.setClef (1, Clef::Alto);
 
     MusicFont font;
     ScoreCanvas canvas (project, font);

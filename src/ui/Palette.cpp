@@ -184,6 +184,15 @@ Palette::Palette (Project& p, const MusicFont& f) : project (p), music (f)
                  g.fillRect (kb.getX() + x, kb.getY(), 2.2f, 7.0f);
          },
          txt ("Instrumento: cambiar de instrumento (programa) en el cursor, con su nombre ▸"), menuButton (ProgramMenu), [] { return false; });
+    add (2, 6, [this] (juce::Graphics& g, juce::Rectangle<float> r)
+         {
+             // Un 3/4 pequeño con las cifras de la fuente musical
+             const float sp = 4.6f * r.getHeight() / 28.0f;
+             auto top = r.withTrimmedBottom (r.getHeight() * 0.5f), bottom = r.withTrimmedTop (r.getHeight() * 0.5f);
+             music.drawFitted (g, (juce::juce_wchar) (glyph::timeSig0 + 3), top.translated (0, top.getHeight() * 0.18f), sp, 0.9f);
+             music.drawFitted (g, (juce::juce_wchar) (glyph::timeSig0 + 4), bottom.translated (0, -bottom.getHeight() * 0.18f), sp, 0.9f);
+         },
+         txt ("Compás: 3/4, 6/8... desde el compás del cursor (rueda sobre las cifras de la partitura) ▸"), menuButton (MeterMenu), [] { return false; });
 }
 
 Palette::~Palette() = default;

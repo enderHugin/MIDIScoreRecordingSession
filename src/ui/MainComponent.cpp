@@ -212,6 +212,8 @@ MainComponent::MainComponent()
     canvas.onScoreZoomChanged = [this] (double) { saveOptions(); layoutTracks(); ruler.repaint(); };
     addMouseListener (this, true); // Ctrl+rueda en la barra superior y el mezclador
     canvas.onClefMenu = [this] (int ti, int staff, int measure) { showClefMenu (ti, staff, measure, nullptr); };
+    canvas.onMeterMenu = [this] (int m) { showMeterMenu (m, nullptr); };
+    canvas.onKeySignature = [this] { dialogKeySignature(); };
     canvas.onMarkMenu = [this] (int ti, uint32_t id) { showMarkMenu (ti, id); };
     canvas.onBarlineMenu = [this] (int m) { showBarlineMenu (m, nullptr); };
     canvas.onProgramMenu = [this] (int ti, uint32_t id) { showProgramMenu (ti, id, nullptr); };
@@ -219,15 +221,16 @@ MainComponent::MainComponent()
     palette.onMarksButton = [this] (int which, juce::Component* button)
     {
         const int ti = project.currentTrack;
-        const int tpm = project.song.ticksPerMeasure();
+        const auto& song = project.song;
         switch (which)
         {
-            case Palette::ClefMenu:    showClefMenu (ti, -1, project.cursorTick / tpm, button); break;
+            case Palette::ClefMenu:    showClefMenu (ti, -1, song.measureAt (project.cursorTick), button); break;
             case Palette::DynamicMenu: showDynamicMenu (ti, 0, button); break;
             case Palette::HairpinMenu: showHairpinMenu (ti, 0, button); break;
             case Palette::PedalMenu:   showPedalMenu (ti, 0, button); break;
-            case Palette::BarlineMenu: showBarlineMenu ((int) std::lround ((double) project.cursorTick / tpm), button); break;
+            case Palette::BarlineMenu: showBarlineMenu (song.nearestBarline (project.cursorTick), button); break;
             case Palette::ProgramMenu: showProgramMenu (ti, 0, button); break;
+            case Palette::MeterMenu:   showMeterMenu (song.measureAt (project.cursorTick), button); break;
             default: break;
         }
     };
@@ -517,26 +520,28 @@ void MainComponent::showClefMenu (int ti, int staff, int measure, juce::Componen
     const auto& t = project.song.tracks[(size_t) ti];
     struct C { Clef clef; const char* name; juce::juce_wchar sym; };
     const C clefs[] = { { Clef::Treble, "Clave de sol", glyph::gClef }, { Clef::Bass, "Clave de fa", glyph::fClef },
-                        { Clef::Treble8va, "Clave de sol 8va", glyph::gClef8va }, { Clef::Bass8va, "Clave de fa 8va", glyph::fClef8va } };
+                        { Clef::Treble8va, "Clave de sol 8va", glyph::gClef8va }, { Clef::Bass8va, "Clave de fa 8va", glyph::fClef8va },
+                        { Clef::Alto, "Clave de do en 3.\xc2\xaa (contralto)", glyph::cClef }, { Clef::Tenor, "Clave de do en 4.\xc2\xaa (tenor)", glyph::cClef } };
+    constexpr int numSimple = 6;
     juce::PopupMenu m;
 
     if (measure < 0)
     {
         // La clave del principio de la pista
         m.addSectionHeader (txt ("Clave de la pista ") + juce::String (ti + 1));
-        for (int i = 0; i < 4; ++i)
+        for (int i = 0; i < numSimple; ++i)
         {
             juce::PopupMenu::Item it (txt (clefs[i].name));
             it.setID (1 + i).setTicked (t.clef == clefs[i].clef).setImage (glyphIcon (clefs[i].sym, 7.0f));
             m.addItem (std::move (it));
         }
         juce::PopupMenu::Item grand (txt ("Gran pentagrama (piano)"));
-        grand.setID (5).setTicked (t.clef == Clef::Grand).setImage (glyphIcon (glyph::gClef, 7.0f));
+        grand.setID (1 + numSimple).setTicked (t.clef == Clef::Grand).setImage (glyphIcon (glyph::gClef, 7.0f));
         m.addItem (std::move (grand));
         m.showMenuAsync (menuOptions (target), [this, ti] (int r)
         {
-            const Clef choice[] = { Clef::Treble, Clef::Bass, Clef::Treble8va, Clef::Bass8va, Clef::Grand };
-            if (r >= 1 && r <= 5) project.setClef (ti, choice[r - 1]);
+            const Clef choice[] = { Clef::Treble, Clef::Bass, Clef::Treble8va, Clef::Bass8va, Clef::Alto, Clef::Tenor, Clef::Grand };
+            if (r >= 1 && r <= 7) project.setClef (ti, choice[r - 1]);
         });
         return;
     }
@@ -546,7 +551,7 @@ void MainComponent::showClefMenu (int ti, int staff, int measure, juce::Componen
     {
         const bool exists = std::any_of (t.clefChanges.begin(), t.clefChanges.end(),
                                          [&] (const ClefChange& c) { return c.staff == st && c.measure == measure; });
-        for (int i = 0; i < 4; ++i)
+        for (int i = 0; i < numSimple; ++i)
         {
             juce::PopupMenu::Item it (txt (clefs[i].name));
             it.setID (100 * (st + 1) + i).setTicked (t.clefFor (st, measure) == clefs[i].clef).setImage (glyphIcon (clefs[i].sym, 7.0f));
@@ -571,9 +576,43 @@ void MainComponent::showClefMenu (int ti, int staff, int measure, juce::Componen
     {
         if (r < 100) return;
         const int st = r / 100 - 1, i = r % 100;
-        const Clef choice[] = { Clef::Treble, Clef::Bass, Clef::Treble8va, Clef::Bass8va };
+        const Clef choice[] = { Clef::Treble, Clef::Bass, Clef::Treble8va, Clef::Bass8va, Clef::Alto, Clef::Tenor };
         if (i == 9) project.removeClefChange (ti, st, measure);
-        else if (i < 4) project.setClefChange (ti, st, measure, choice[i]);
+        else if (i < 6) project.setClefChange (ti, st, measure, choice[i]);
+    });
+}
+
+void MainComponent::showMeterMenu (int measure, juce::Component* target)
+{
+    const auto& song = project.song;
+    const int m = juce::jmax (0, measure);
+    const TimeSig current = song.timeSigAt (m);
+    const bool exists = m > 0 && song.meterChanges.count (m) > 0;
+    static const TimeSig common[] = { { 2, 4 }, { 3, 4 }, { 4, 4 }, { 5, 4 }, { 6, 4 }, { 2, 2 }, { 3, 2 },
+                                      { 3, 8 }, { 5, 8 }, { 6, 8 }, { 7, 8 }, { 9, 8 }, { 12, 8 } };
+    juce::PopupMenu menu;
+    menu.addSectionHeader (m == 0 ? txt ("Compás del principio")
+                                  : txt ("Cambio de compás desde el compás ") + juce::String (m + 1));
+    for (int i = 0; i < (int) std::size (common); ++i)
+        menu.addItem (juce::PopupMenu::Item (juce::String (common[i].num) + "/" + juce::String (common[i].den))
+                          .setID (1 + i).setTicked (common[i] == current));
+    menu.addSeparator();
+    menu.addItem (50, txt ("Otro..."));
+    if (exists)
+        menu.addItem (99, txt ("Quitar este cambio de compás"));
+    menu.showMenuAsync (menuOptions (target), [this, m, current] (int r)
+    {
+        if (r == 99) { project.removeMeterChange (m); return; }
+        if (r >= 1 && r <= (int) std::size (common)) { project.setMeterAt (m, common[r - 1]); return; }
+        if (r != 50) return;
+        auto f = std::make_unique<Form>();
+        f->addNumber ("num", txt ("Tiempos (arriba):"), 1, 32, current.num);
+        static const juce::StringArray dens { "1", "2", "4", "8", "16", "32" };
+        f->addCombo ("den", txt ("Figura (abajo):"), dens, juce::jmax (0, dens.indexOf (juce::String (current.den))));
+        Form::show (std::move (f), txt ("Compás"), [this, m] (Form& form)
+        {
+            project.setMeterAt (m, TimeSig { form.getInt ("num"), 1 << juce::jlimit (0, 5, form.getInt ("den")) });
+        });
     });
 }
 
@@ -610,7 +649,7 @@ void MainComponent::showHairpinMenu (int ti, uint32_t markId, juce::Component* t
 {
     if (ti < 0) return;
     const auto* existing = markId != 0 ? project.findMark (ti, markId) : nullptr;
-    const int beat = project.song.ticksPerBeat();
+    const int beat = project.song.beatAt (project.cursorTick);
     juce::PopupMenu m;
     m.addSectionHeader (existing != nullptr ? txt ("Regulador") : txt ("Regulador desde el cursor (un compás; o lo seleccionado)"));
     m.addItem (1, txt ("<  crescendo (cada vez más fuerte)"), true, existing != nullptr && existing->type == Mark::Type::Crescendo);
@@ -636,7 +675,7 @@ void MainComponent::showHairpinMenu (int ti, uint32_t markId, juce::Component* t
             return;
         }
         // Nuevo: sobre las notas seleccionadas, o un compás desde el cursor
-        int from = project.cursorTick, to = project.cursorTick + project.song.ticksPerMeasure();
+        int from = project.cursorTick, to = project.cursorTick + project.song.measureLength (project.song.measureAt (project.cursorTick));
         if (! project.selection.empty())
         {
             from = std::numeric_limits<int>::max(); to = 0;
@@ -1281,7 +1320,7 @@ void MainComponent::stopPlayback()
 
     if (wasRunning || paused)
     {
-        const int beat = project.song.ticksPerBeat();
+        const int beat = project.song.beatAt ((int) pos);
         const double stoppedAt = paused && pausedAt >= 0 ? pausedAt : pos;
         switch (project.options.playFrom)
         {
@@ -1343,19 +1382,19 @@ void MainComponent::rewindToStart()
 
 void MainComponent::moveByMeasures (int delta)
 {
-    const int tpm = project.song.ticksPerMeasure();
+    const auto& song = project.song;
     if (engine.isPlaying())
     {
         const int now = (int) engine.positionTicks();
-        const int target = juce::jmax (0, (now / tpm + delta) * tpm);
+        const int target = song.measureStart (juce::jmax (0, song.measureAt (now) + delta));
         engine.stop();
         engine.play (target);
         return;
     }
     // Parado: Rebobinar / Avanzar mueven el cursor de reproducción (como en Midisoft)
-    const int current = project.playTick / tpm;
-    const int target = delta < 0 && project.playTick % tpm != 0 ? current : current + delta;
-    setPlayTick (juce::jmax (0, target * tpm));
+    const int current = song.measureAt (project.playTick);
+    const int target = delta < 0 && project.playTick != song.measureStart (current) ? current : current + delta;
+    setPlayTick (song.measureStart (juce::jmax (0, target)));
 }
 
 void MainComponent::toggleRecord()
@@ -1373,7 +1412,7 @@ void MainComponent::toggleRecord()
     pendingNotes.clear();
     playStartTick = project.playTick;
     engine.updateSequence (project.song);
-    engine.play (playStartTick, project.options.leadIn ? project.song.ticksPerMeasure() : 0);
+    engine.play (playStartTick, project.options.leadIn ? project.song.measureLength (project.song.measureAt (playStartTick)) : 0);
     transport.refresh (transportState());
     updateStatus();
 }
@@ -1843,7 +1882,7 @@ void MainComponent::dialogSelectMeasures()
 {
     auto f = std::make_unique<Form>();
     const int last = project.song.numMeasures();
-    const int cur = project.cursorTick / project.song.ticksPerMeasure() + 1;
+    const int cur = project.song.measureAt (project.cursorTick) + 1;
     f->addNumber ("from", "Del compás:", 1, 9999, cur);
     f->addNumber ("to", "Al compás:", 1, 9999, juce::jmin (cur, last));
     f->addRadio ("mode", "", { txt ("Nueva selección"), txt ("Añadir a la selección") }, 0);
@@ -1891,7 +1930,7 @@ void MainComponent::dialogTimeSignature()
     const juce::StringArray dens { "2", "4", "8", "16" };
     f->addCombo ("den", "Figura del pulso:", { "2 (blanca)", "4 (negra)", "8 (corchea)", "16 (semicorchea)" },
                  dens.indexOf (juce::String (project.song.timeSigDen)));
-    f->addNote (txt ("El compás se aplica a toda la canción."));
+    f->addNote (txt ("Este es el compás del principio. Para cambiarlo a mitad de la obra: rueda o doble clic sobre las cifras, o el botón Compás de la paleta."));
     Form::show (std::move (f), txt ("Compás"), [this] (Form& form)
     {
         static const int values[] = { 2, 4, 8, 16 };
@@ -1964,7 +2003,7 @@ void MainComponent::dialogQuantize()
 void MainComponent::dialogInsertMeasure()
 {
     auto f = std::make_unique<Form>();
-    f->addNumber ("at", txt ("Antes del compás:"), 1, 9999, project.cursorTick / project.song.ticksPerMeasure() + 1);
+    f->addNumber ("at", txt ("Antes del compás:"), 1, 9999, project.song.measureAt (project.cursorTick) + 1);
     f->addNumber ("count", txt ("Número de compases:"), 1, 999, 1);
     Form::show (std::move (f), txt ("Insertar compás"), [this] (Form& form)
     {
@@ -1975,7 +2014,7 @@ void MainComponent::dialogInsertMeasure()
 void MainComponent::dialogDeleteMeasure()
 {
     auto f = std::make_unique<Form>();
-    const int cur = project.cursorTick / project.song.ticksPerMeasure() + 1;
+    const int cur = project.song.measureAt (project.cursorTick) + 1;
     f->addNumber ("from", txt ("Del compás:"), 1, 9999, project.measures.active() ? project.measures.from + 1 : cur);
     f->addNumber ("to", txt ("Al compás:"), 1, 9999, project.measures.active() ? project.measures.to + 1 : cur);
     f->addNote (txt ("Se borran los compases en todas las pistas y la música posterior se adelanta."));

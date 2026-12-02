@@ -29,6 +29,8 @@ public:
     // Vista horizontal
     double pxPerTick = 0.13;
     double scrollTick = 0.0;
+    /** Hueco tras la cabecera: cabe la alteración (o el doble sostenido) de la primera nota. */
+    float leftPad() const noexcept { return 6.0f + sp * 2.4f; }
     int clefZoneWidth() const noexcept;
     float xForTick (double tick) const noexcept;
     double tickForX (float x) const noexcept;
@@ -47,6 +49,8 @@ public:
     std::function<void (int trackIndex, uint32_t markId)> onMarkMenu;
     std::function<void (int barlineMeasure)> onBarlineMenu;
     std::function<void (int trackIndex, uint32_t eventId)> onProgramMenu;
+    std::function<void (int measure)> onMeterMenu;     // -1 = el compás del principio
+    std::function<void()> onKeySignature;
     std::function<juce::String (int program)> programName;
 
     void paint (juce::Graphics&) override;
@@ -81,7 +85,7 @@ private:
 
     /** measure < 0: la clave en la posición de desplazamiento (la que se ve a la izquierda). */
     StaffPos staffPos (int trackIndex, int staff, int measure = -1) const noexcept;
-    int measureOf (double tick) const noexcept { return juce::jmax (0, (int) (tick / project.song.ticksPerMeasure())); }
+    int measureOf (double tick) const noexcept { return project.song.measureAt ((int) tick); }
     struct MarkHit { int track = -1; uint32_t markId = 0; };
     MarkHit markAt (juce::Point<float> p) const;
     juce::Rectangle<float> markBounds (int trackIndex, const Mark& m) const;
@@ -90,6 +94,19 @@ private:
     void paintBarlines (juce::Graphics&, int trackIndex, int firstTick, int lastTick);
     void paintClefChanges (juce::Graphics&, int trackIndex, int firstTick, int lastTick);
     void paintProgramChanges (juce::Graphics&, int trackIndex, int firstTick, int lastTick);
+    void paintMeterChanges (juce::Graphics&, int trackIndex, int firstTick, int lastTick);
+    void paintKeySignature (juce::Graphics&, const StaffPos&, float x, float step);
+    void paintTimeSig (juce::Graphics&, const StaffPos&, TimeSig ts, float x);
+    float timeSigWidth (TimeSig ts) const;
+    struct HeaderLayout { float clefX, keyX, keyStep, timeX; };
+    HeaderLayout headerLayout() const noexcept;
+
+    /** Qué hay bajo el ratón en la cabecera o en un cambio a mitad de partitura. */
+    enum class Part { None, Clef, Key, TimeNum, TimeDen };
+    struct PartHit { Part part = Part::None; int track = -1, staff = 0, measure = 0; bool header = false; };
+    void applyClef (const PartHit& part, Clef c);
+    void applyMeter (const PartHit& part, TimeSig ts);
+    PartHit partAt (juce::Point<float> p) const;
     juce::Rectangle<float> programBounds (int trackIndex, const MidiEvent& e) const;
     MarkHit programAt (juce::Point<float> p) const; // markId = id del evento
     int staffAtY (int trackIndex, float y) const noexcept;

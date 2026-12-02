@@ -110,6 +110,13 @@ bool saveProject (const Song& song, const juce::File& file, juce::String& error)
         }
     }
 
+    for (auto& [measure, ts] : song.meterChanges)
+    {
+        auto* xm = root.createNewChildElement ("TimeSig");
+        xm->setAttribute ("measure", measure);
+        xm->setAttribute ("num", ts.num);
+        xm->setAttribute ("den", ts.den);
+    }
     for (auto& [measure, bar] : song.barlines)
     {
         auto* xb = root.createNewChildElement ("Barline");
@@ -154,7 +161,7 @@ bool loadProject (const juce::File& file, Song& song, juce::String& error)
         t.id = (uint32_t) xt->getIntAttribute ("id");
         if (t.id == 0) t.id = s.newId();
         t.name = xt->getStringAttribute ("name", "Pista");
-        t.clef = (Clef) juce::jlimit (0, 2, xt->getIntAttribute ("clef", 0));
+        t.clef = (Clef) juce::jlimit (0, kNumClefs - 1, xt->getIntAttribute ("clef", 0));
         t.channel = juce::jlimit (1, 16, xt->getIntAttribute ("channel", 1));
         t.volume = (float) xt->getDoubleAttribute ("volume", 0.8);
         t.pan = (float) xt->getDoubleAttribute ("pan", 0.0);
@@ -218,7 +225,7 @@ bool loadProject (const juce::File& file, Song& song, juce::String& error)
 
         for (auto* xc : xt->getChildWithTagNameIterator ("ClefChange"))
         {
-            const auto c = (Clef) juce::jlimit (0, 4, xc->getIntAttribute ("clef"));
+            const auto c = (Clef) juce::jlimit (0, kNumClefs - 1, xc->getIntAttribute ("clef"));
             if (c != Clef::Grand)
                 t.clefChanges.push_back ({ juce::jmax (0, xc->getIntAttribute ("measure")),
                                            juce::jlimit (0, 1, xc->getIntAttribute ("staff")), c });
@@ -238,6 +245,12 @@ bool loadProject (const juce::File& file, Song& song, juce::String& error)
         s.tracks.push_back (std::move (t));
     }
 
+    for (auto* xm : root->getChildWithTagNameIterator ("TimeSig"))
+    {
+        const TimeSig ts { juce::jlimit (1, 32, xm->getIntAttribute ("num", 4)), juce::jlimit (1, 32, xm->getIntAttribute ("den", 4)) };
+        if (xm->getIntAttribute ("measure") > 0)
+            s.meterChanges[xm->getIntAttribute ("measure")] = ts;
+    }
     for (auto* xb : root->getChildWithTagNameIterator ("Barline"))
         s.barlines[juce::jmax (0, xb->getIntAttribute ("measure"))] = (Barline) juce::jlimit (0, 6, xb->getIntAttribute ("type"));
 
@@ -254,6 +267,8 @@ bool exportMidi (const Song& song, const juce::File& file, juce::String& error)
     juce::MidiMessageSequence conductor;
     conductor.addEvent (juce::MidiMessage::tempoMetaEvent (juce::roundToInt (60000000.0 / song.tempo)), 0);
     conductor.addEvent (juce::MidiMessage::timeSignatureMetaEvent (song.timeSigNum, song.timeSigDen), 0);
+    for (auto& [measure, ts] : song.meterChanges)
+        conductor.addEvent (juce::MidiMessage::timeSignatureMetaEvent (ts.num, ts.den), song.measureStart (measure));
     conductor.addEvent (juce::MidiMessage::keySignatureMetaEvent (song.keyFifths, false), 0);
     midi.addTrack (conductor);
 
@@ -350,10 +365,19 @@ bool importMidi (const juce::File& file, Song& song, juce::String& error)
                 s.tempo = 60.0 / m.getTempoSecondsPerQuarterNote();
                 haveTempo = true;
             }
-            else if (m.isTimeSignatureMetaEvent() && ! haveTimeSig)
+            else if (m.isTimeSignatureMetaEvent() && (! haveTimeSig || time * scale < 1.0))
             {
                 m.getTimeSignatureInfo (s.timeSigNum, s.timeSigDen);
                 haveTimeSig = true;
+            }
+            else if (m.isTimeSignatureMetaEvent())
+            {
+                // Cambio de compás a mitad (se coloca en el compás que empieza ahí)
+                TimeSig ts;
+                m.getTimeSignatureInfo (ts.num, ts.den);
+                const int measure = s.nearestBarline (juce::roundToInt (time * scale));
+                if (ts.num > 0 && ts.den > 0 && measure > 0 && s.timeSigAt (measure) != ts)
+                    s.meterChanges[measure] = ts;
             }
             else if (m.isKeySignatureMetaEvent() && ! haveKey)
             {

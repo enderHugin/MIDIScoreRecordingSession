@@ -642,11 +642,12 @@ void MidiListPanel::setCellText (int row, int column, const juce::String& text)
     auto parseTick = [this] (const juce::String& s)
     {
         auto parts = juce::StringArray::fromTokens (s, ":", "");
-        const int tpm = project.song.ticksPerMeasure(), beat = project.song.ticksPerBeat();
+        const auto& song = project.song;
         const int m = parts.size() > 0 ? parts[0].getIntValue() : 1;
         const int b = parts.size() > 1 ? parts[1].getIntValue() : 1;
         const int k = parts.size() > 2 ? parts[2].getIntValue() : 0;
-        return juce::jmax (0, (m - 1) * tpm + (b - 1) * beat + k);
+        const int measure = juce::jmax (0, m - 1);
+        return juce::jmax (0, song.measureStart (measure) + (b - 1) * song.timeSigAt (measure).beat() + k);
     };
     auto parsePitch = [] (const juce::String& s)
     {

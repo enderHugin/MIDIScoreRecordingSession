@@ -15,7 +15,8 @@ namespace glyph
     constexpr juce::juce_wchar flag64Up = 0xE246, flag64Down = 0xE247;
     constexpr juce::juce_wchar restWhole = 0xE4E3, restHalf = 0xE4E4, restQuarter = 0xE4E5;
     constexpr juce::juce_wchar rest8 = 0xE4E6, rest16 = 0xE4E7, rest32 = 0xE4E8, rest64 = 0xE4E9;
-    constexpr juce::juce_wchar flat = 0xE260, natural = 0xE261, sharp = 0xE262;
+    constexpr juce::juce_wchar flat = 0xE260, natural = 0xE261, sharp = 0xE262, doubleSharp = 0xE263, doubleFlat = 0xE264;
+    constexpr juce::juce_wchar cClef = 0xE05C;
     constexpr juce::juce_wchar dot = 0xE1E7;
     constexpr juce::juce_wchar timeSig0 = 0xE080;
     constexpr juce::juce_wchar tuplet3 = 0xE883;

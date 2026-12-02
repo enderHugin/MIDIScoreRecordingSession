@@ -33,6 +33,22 @@ Spelled spell (int midi, int fifths, int preference)
 {
     const int pc = ((midi % 12) + 12) % 12;
 
+    // Alteración exacta (8 = doble bemol ... 10 = becuadro ... 12 = doble sostenido): se respeta la letra
+    if (preference >= kExactAlterBase - 2 && preference <= kExactAlterBase + 2)
+    {
+        const int alter = preference - kExactAlterBase;
+        for (int letter = 0; letter < 7; ++letter)
+            if (((naturalPc (letter) + alter) % 12 + 12) % 12 == pc)
+            {
+                Spelled s;
+                s.letter = letter;
+                s.alter = alter;
+                s.octave = floorDiv (midi - alter - naturalPc (letter), 12) - 1;
+                return s;
+            }
+        preference = 0;
+    }
+
     Spelled candidates[3];
     int count = 0;
 
@@ -84,6 +100,8 @@ int midiFromStep (int step, int alter) noexcept
 
 int bottomLineStep (Clef clef, int staff) noexcept
 {
+    if (clef == Clef::Alto)  return 3 * 7 + 3; // Fa3 (do central en la tercera línea)
+    if (clef == Clef::Tenor) return 3 * 7 + 1; // Re3 (do central en la cuarta línea)
     if (isBassLike (clef, staff))
         return 2 * 7 + 4; // Sol2
     return 4 * 7 + 2;     // Mi4
@@ -170,12 +188,17 @@ bool isExactFigure (int ticks) noexcept
 
 void splitForDisplay (int start, int length, int tpm, std::vector<Segment>& out)
 {
+    splitForDisplay (start, length, [tpm] (int t) { const int a = (t / tpm) * tpm; return std::make_pair (a, a + tpm); }, out);
+}
+
+void splitForDisplay (int start, int length, const std::function<std::pair<int, int> (int)>& measureOf, std::vector<Segment>& out)
+{
     out.clear();
     const int end = start + juce::jmax (1, length);
     const int smallest = ticksOf (Dur::SixtyFourth);
 
     // Una figura exacta que no cruza la barra se dibuja tal cual (incluye tresillos y puntillos).
-    if (isExactFigure (length) && start / tpm == (end - 1) / tpm)
+    if (isExactFigure (length) && measureOf (start).first == measureOf (end - 1).first)
     {
         out.push_back ({ start, length, glyphFor (length) });
         return;
@@ -184,8 +207,9 @@ void splitForDisplay (int start, int length, int tpm, std::vector<Segment>& out)
     int t = start;
     while (end - t >= smallest || (out.empty() && t < end))
     {
-        const int measureStart = (t / tpm) * tpm;
-        const int limit = juce::jmin (end, measureStart + tpm);
+        const auto bounds = measureOf (t);
+        const int measureStart = bounds.first;
+        const int limit = juce::jmin (end, bounds.second);
         int chosen = 0;
         Glyph glyph;
 

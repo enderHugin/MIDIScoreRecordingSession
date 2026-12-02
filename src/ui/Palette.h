@@ -25,7 +25,7 @@ public:
     static constexpr int columns = 3;
     static constexpr int preferredWidth = buttonSize * columns + 8;
     /** Tercera columna (marcas): abre su submenú junto al botón. 0 clave, 1 dinámica, 2 regulador, 3 pedal, 4 barra. */
-    enum MarkButton { ClefMenu = 0, DynamicMenu, HairpinMenu, PedalMenu, BarlineMenu, ProgramMenu };
+    enum MarkButton { ClefMenu = 0, DynamicMenu, HairpinMenu, PedalMenu, BarlineMenu, ProgramMenu, MeterMenu };
     std::function<void (int which, juce::Component* button)> onMarksButton;
     static constexpr int preferredHeight = rows * buttonSize + 8;
 

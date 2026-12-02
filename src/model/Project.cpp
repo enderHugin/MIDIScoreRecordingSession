@@ -577,7 +577,7 @@ void Project::paste()
 {
     if (measureClip.measures > 0)
     {
-        pasteMeasuresAt (cursorTick / song.ticksPerMeasure(), currentTrack);
+        pasteMeasuresAt (song.measureAt (cursorTick), currentTrack);
         return;
     }
     if (clipboard.empty() || track() == nullptr)
@@ -624,8 +624,7 @@ void Project::selectMeasures (int from, int to, bool addToSelection, const std::
         measures.trackIds = trackIds;
     }
 
-    const int tpm = song.ticksPerMeasure();
-    const int a = measures.from * tpm, b = (measures.to + 1) * tpm;
+    const int a = song.measureStart (measures.from), b = song.measureStart (measures.to + 1);
     for (auto& t : song.tracks)
         if (measures.includes (t.id))
             for (auto& n : t.notes)
@@ -651,10 +650,10 @@ void Project::copyMeasures()
     if (! measures.active())
         return;
 
-    const int tpm = song.ticksPerMeasure();
-    const int a = measures.from * tpm, b = (measures.to + 1) * tpm;
+    const int a = song.measureStart (measures.from), b = song.measureStart (measures.to + 1);
     measureClip = {};
     measureClip.measures = measures.to - measures.from + 1;
+    measureClip.length = b - a;
 
     for (auto& t : song.tracks)
     {
@@ -678,8 +677,7 @@ void Project::cutMeasures()
 
     copyMeasures();
     checkpoint();
-    const int tpm = song.ticksPerMeasure();
-    const int a = measures.from * tpm, b = (measures.to + 1) * tpm;
+    const int a = song.measureStart (measures.from), b = song.measureStart (measures.to + 1);
     for (auto& t : song.tracks)
         if (measures.includes (t.id))
             t.notes.erase (std::remove_if (t.notes.begin(), t.notes.end(),
@@ -695,8 +693,7 @@ void Project::pasteMeasuresAt (int measure, int trackIndex)
         return;
 
     checkpoint();
-    const int tpm = song.ticksPerMeasure();
-    const int a = measure * tpm, b = (measure + measureClip.measures) * tpm;
+    const int a = song.measureStart (measure), b = a + measureClip.length;
     selection.clear();
 
     for (size_t k = 0; k < measureClip.tracks.size(); ++k)
@@ -728,24 +725,29 @@ void Project::insertMeasures (int atMeasure, int count)
     if (count <= 0)
         return;
     checkpoint();
-    const int tpm = song.ticksPerMeasure();
-    const int at = juce::jmax (0, atMeasure) * tpm;
+    atMeasure = juce::jmax (0, atMeasure);
+    const int at = song.measureStart (atMeasure);
+    const int added = count * song.timeSigAt (atMeasure).ticks(); // los nuevos llevan el compás de ese punto
     for (auto& t : song.tracks)
     {
         for (auto& n : t.notes)
-            if (n.start >= at) n.start += count * tpm;
+            if (n.start >= at) n.start += added;
         for (auto& e : t.events)
-            if (e.tick >= at) e.tick += count * tpm;
+            if (e.tick >= at) e.tick += added;
         for (auto& mk : t.marks)
-            if (mk.tick >= at) mk.tick += count * tpm;
+            if (mk.tick >= at) mk.tick += added;
         for (auto& c : t.clefChanges)
             if (c.measure >= atMeasure && c.measure > 0) c.measure += count;
     }
     // Las barras especiales se mueven con su compás
     std::map<int, Barline> moved;
     for (auto& [m, b] : song.barlines)
-        moved[m > juce::jmax (0, atMeasure) ? m + count : m] = b;
+        moved[m > atMeasure ? m + count : m] = b;
     song.barlines = moved;
+    std::map<int, TimeSig> meters;
+    for (auto& [m, ts] : song.meterChanges)
+        meters[m > atMeasure || (m == atMeasure && m > 0) ? m + count : m] = ts;
+    song.meterChanges = meters;
     notifyChanged();
 }
 
@@ -754,8 +756,8 @@ void Project::deleteMeasures (int from, int to)
     if (to < from || from < 0)
         return;
     checkpoint();
-    const int tpm = song.ticksPerMeasure();
-    const int a = from * tpm, b = (to + 1) * tpm;
+    const int a = song.measureStart (from), b = song.measureStart (to + 1);
+    const TimeSig afterMeter = song.timeSigAt (to + 1); // lo que venga detrás conserva su compás
     for (auto& t : song.tracks)
     {
         t.notes.erase (std::remove_if (t.notes.begin(), t.notes.end(),
@@ -786,6 +788,20 @@ void Project::deleteMeasures (int from, int to)
         kept[m > to ? m - (to - from + 1) : m] = bl;
     }
     song.barlines = kept;
+    std::map<int, TimeSig> meters;
+    for (auto& [m, ts] : song.meterChanges)
+    {
+        if (m >= from && m <= to) continue;
+        meters[m > to ? m - (to - from + 1) : m] = ts;
+    }
+    song.meterChanges = meters;
+    if (from > 0 && song.timeSigAt (from) != afterMeter)
+        song.meterChanges[from] = afterMeter;
+    else if (from == 0 && afterMeter != song.baseTimeSig())
+    {
+        song.timeSigNum = afterMeter.num;
+        song.timeSigDen = afterMeter.den;
+    }
     clearSelection();
     notifyChanged();
 }
@@ -934,6 +950,52 @@ void Project::setTimeSignature (int num, int den)
     song.timeSigNum = juce::jlimit (1, 32, num);
     song.timeSigDen = den;
     notifyChanged();
+}
+
+void Project::setMeterAt (int measure, TimeSig ts)
+{
+    ts.num = juce::jlimit (1, 32, ts.num);
+    ts.den = juce::jlimit (1, 32, ts.den);
+    if (measure <= 0)
+    {
+        setTimeSignature (ts.num, ts.den);
+        return;
+    }
+    checkpoint();
+    song.meterChanges.erase (measure);
+    if (song.timeSigAt (measure) != ts)
+        song.meterChanges[measure] = ts;
+    // Un cambio igual al compás anterior sobra
+    if (auto next = song.meterChanges.upper_bound (measure); next != song.meterChanges.end() && song.timeSigAt (next->first - 1) == next->second)
+        song.meterChanges.erase (next);
+    notifyChanged();
+}
+
+void Project::removeMeterChange (int measure)
+{
+    if (song.meterChanges.count (measure) == 0)
+        return;
+    checkpoint();
+    song.meterChanges.erase (measure);
+    notifyChanged();
+}
+
+int Project::meterSegmentStart (int measure) const
+{
+    int start = 0;
+    for (auto& [m, ts] : song.meterChanges)
+        if (m <= measure) start = m;
+    return start;
+}
+
+int Project::clefSegmentStart (int trackIndex, int staff, int measure) const
+{
+    if (trackIndex < 0 || trackIndex >= (int) song.tracks.size())
+        return -1;
+    int start = -1;
+    for (auto& c : song.tracks[(size_t) trackIndex].clefChanges)
+        if (c.staff == staff && c.measure <= measure) start = c.measure;
+    return start;
 }
 
 void Project::setKeySignature (int fifths)

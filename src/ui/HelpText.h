@@ -90,14 +90,21 @@ RATÓN
   Clic en el instrumento del mezclador ... elegir plugin (Pianoteq, Philharmonik, Iconica...)
   Clic en FX del mezclador ............. efectos de inserción (hasta 4 por pista)
   Clic derecho .................... menú con más opciones
-  Rueda sobre una nota ............ subirla (#) o bajarla (b) un semitono
+  Rueda sobre una nota ............ su alteración: bb  b  (natural)  #  x  (mantiene el nombre de la nota)
+  Ctrl + rueda sobre una nota ..... más larga / más corta (redonda ... semifusa; conserva el puntillo)
+  Rueda sobre la clave ............ con o sin 8va       Ctrl + rueda: sol, do en 3.ª, do en 4.ª, fa
+  Rueda sobre la armadura ......... un sostenido más / un bemol más (Re, La... / Fa, Sib...)
+  Rueda sobre las cifras del compás ... la de arriba sube o baja de una en una;
+                                    la de abajo se dobla o se parte (2, 4, 8, 16...)
+  Doble clic en clave, armadura o compás ... su menú (vale también en los cambios a mitad)
   Rueda sobre una dinámica ........ más fuerte / más suave; sobre un regulador: < o >
   Rueda sobre un cambio de instrumento ... el programa siguiente / anterior
   Ctrl + rueda .... tamaño de la zona que hay debajo (partitura, mezclador o barra superior)
   Ctrl + Mayús + rueda ... zoom solo a lo ancho      Mayús + rueda ... desplazamiento horizontal
 
 MARCAS (tercera columna de la paleta; se ponen donde está el cursor)
-  Clave ......... cambio de clave desde el compás del cursor (sol, fa, sol 8va, fa 8va)
+  Clave ......... cambio de clave desde el compás del cursor (sol, fa, sol 8va, fa 8va,
+                  do en 3.ª -contralto- y do en 4.ª -tenor-)
                   Doble clic en la clave del principio: la clave de la pista.
                   Doble clic en un cambio de clave: cambiarlo o quitarlo.
   Dinámica ...... ppp pp p mp mf f ff fff: cambian de verdad lo fuerte que suena
@@ -108,6 +115,8 @@ MARCAS (tercera columna de la paleta; se ponen donde está el cursor)
                   Las repeticiones se tocan de verdad. Doble clic junto a una barra: cambiarla.
   Instrumento ... cambio de programa en el cursor, con su nombre (General MIDI);
                   se ve encima del pentagrama. Doble clic o clic: cambiarlo; goma: borrarlo.
+  Compás ........ 3/4, 6/8... desde el compás del cursor (o Otro... con cualquier cifra).
+                  Los compases de después se ajustan solos; el metrónomo lo sigue.
   En cualquier marca: doble clic o clic derecho = su menú; goma = borrarla; arrastrar = moverla.
 
 GRABAR CON UN TECLADO MIDI

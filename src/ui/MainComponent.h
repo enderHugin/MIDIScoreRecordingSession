@@ -139,6 +139,7 @@ private:
     void showHairpinMenu (int trackIndex, uint32_t markId, juce::Component* target);
     void showPedalMenu (int trackIndex, uint32_t markId, juce::Component* target);
     void showBarlineMenu (int measure, juce::Component* target);
+    void showMeterMenu (int measure, juce::Component* target);
     void showMarkMenu (int trackIndex, uint32_t markId);
     void showProgramMenu (int trackIndex, uint32_t eventId, juce::Component* target);
     void showInstrumentMenu (int trackIndex);

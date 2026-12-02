@@ -1,6 +1,18 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.8.0 — 2026-12-02
+- **Cambios de compás a mitad de la obra** (3/4, 6/8, 5/8, lo que haga falta), con el botón **Compás** de la paleta o el menú del compás. Las barras, el metrónomo, la regla, el contador y el MIDI exportado los siguen. Al abrir un MIDI con varios compases, se conservan.
+- **La rueda del ratón encima de la cabecera** (y de los cambios a mitad):
+  - **clave**: con o sin 8va; con **Ctrl**, pasa por sol → do en 3.ª → do en 4.ª → fa;
+  - **armadura**: un sostenido más o un bemol más;
+  - **cifras del compás**, cada una por separado: la de arriba sube o baja de una en una; la de abajo se dobla o se parte (2, 4, 8, 16…).
+- **Doble clic** en la clave, la armadura o el compás abre su menú.
+- **Claves de do**: contralto (do en 3.ª) y tenor (do en 4.ª), para la pista o como cambio de clave.
+- **Rueda sobre una nota**: ahora elige la alteración exacta, sin cambiar el nombre de la nota: doble bemol, bemol, natural, sostenido y doble sostenido.
+- **Ctrl + rueda sobre una nota**: más larga o más corta (de redonda a semifusa), conservando el puntillo.
+- La alteración de la primera nota ya no queda tapada por la cabecera.
+
 ## 0.7.0 — 2026-12-02
 - **Marcas en la paleta.** Hay una tercera columna con submenús, cada uno con sus símbolos, y las marcas se ponen en el cursor:
   - **Clave**: cambio de clave a partir de un compás (sol, fa, sol 8va, fa 8va; en el gran pentagrama, el pentagrama de arriba o el de abajo). Doble clic en la clave del principio para cambiar la clave de la pista.

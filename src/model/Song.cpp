@@ -131,7 +131,6 @@ Barline Song::barlineAt (int measure) const noexcept
 
 std::vector<PlaySegment> Song::playOrder() const
 {
-    const int tpm = ticksPerMeasure();
     const int measures = numMeasures();
     std::vector<PlaySegment> out;
     std::set<int> usedEnds;
@@ -145,17 +144,16 @@ std::vector<PlaySegment> Song::playOrder() const
         const auto after = barlineAt (m + 1);
         if ((after == Barline::RepeatEnd || after == Barline::RepeatBoth) && usedEnds.insert (m + 1).second)
         {
-            const int end = (m + 1) * tpm;
-            out.push_back ({ segStart * tpm, end, perf, true });
-            perf += end - segStart * tpm;
+            const int end = measureStart (m + 1);
+            out.push_back ({ measureStart (segStart), end, perf, true });
+            perf += end - measureStart (segStart);
             segStart = lastStart;
             m = lastStart;
             continue;
         }
         ++m;
     }
-    const int end = juce::jmax (endTick(), segStart * tpm);
-    out.push_back ({ segStart * tpm, juce::jmax (end, measures * tpm), perf, false });
+    out.push_back ({ measureStart (segStart), juce::jmax (endTick(), measureStart (measures)), perf, false });
     return out;
 }
 
@@ -204,13 +202,63 @@ Track& Song::addTrack (const juce::String& name, Clef clef)
 
 juce::String Song::formatPosition (int tick) const
 {
-    const int tpm = ticksPerMeasure();
-    const int beat = ticksPerBeat();
     const bool negative = tick < 0;
     const int t = std::abs (tick);
+    const int m = measureAt (t);
+    const int beat = timeSigAt (m).beat();
+    const int inMeasure = t - measureStart (m);
     juce::String s;
     if (negative) s << "-";
-    s << (t / tpm + 1) << ":" << ((t % tpm) / beat + 1) << ":" << (t % beat);
+    s << (m + 1) << ":" << (inMeasure / beat + 1) << ":" << (inMeasure % beat);
     return s;
+}
+
+TimeSig Song::timeSigAt (int measure) const noexcept
+{
+    TimeSig ts = baseTimeSig();
+    for (auto& [m, change] : meterChanges)
+    {
+        if (m > measure) break;
+        ts = change;
+    }
+    return ts;
+}
+
+int Song::measureStart (int measure) const noexcept
+{
+    int pos = 0, from = 0;
+    TimeSig ts = baseTimeSig();
+    for (auto& [m, change] : meterChanges)
+    {
+        if (m > measure) break;
+        pos += (m - from) * ts.ticks();
+        from = m;
+        ts = change;
+    }
+    return pos + (measure - from) * ts.ticks();
+}
+
+int Song::measureAt (int tick) const noexcept
+{
+    if (tick < 0)
+        return 0;
+    int pos = 0, from = 0;
+    TimeSig ts = baseTimeSig();
+    for (auto& [m, change] : meterChanges)
+    {
+        const int changeTick = pos + (m - from) * ts.ticks();
+        if (changeTick > tick) break;
+        pos = changeTick;
+        from = m;
+        ts = change;
+    }
+    return from + (tick - pos) / juce::jmax (1, ts.ticks());
+}
+
+int Song::nearestBarline (int tick) const noexcept
+{
+    const int m = measureAt (tick);
+    const int a = measureStart (m), b = measureStart (m + 1);
+    return tick - a <= b - tick ? m : m + 1;
 }
 } // namespace ss

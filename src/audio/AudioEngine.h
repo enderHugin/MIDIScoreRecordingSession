@@ -149,6 +149,7 @@ private:
     double playTick = 0.0;
     int ticksPerBeat = kPPQ;
     int ticksPerMeasure = kPPQ * 4;
+    std::vector<std::pair<double, bool>> clicks; // metrónomo: (tick de interpretación, tiempo fuerte)
 
     std::atomic<bool> playing { false };
     std::atomic<double> position { 0.0 };

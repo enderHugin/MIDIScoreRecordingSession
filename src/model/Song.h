@@ -14,7 +14,18 @@ inline juce::String txt (const char* utf8) { return juce::String::fromUTF8 (utf8
 constexpr int kPPQ = 480;
 
 /** Claves como en Midisoft (sol, fa, sol 8va, fa 8va) más el gran pentagrama de piano. */
-enum class Clef { Treble = 0, Bass = 1, Grand = 2, Treble8va = 3, Bass8va = 4 };
+enum class Clef { Treble = 0, Bass = 1, Grand = 2, Treble8va = 3, Bass8va = 4, Alto = 5, Tenor = 6 };
+inline constexpr int kNumClefs = 7;
+
+/** Compás (2/4, 3/4, 6/8...). */
+struct TimeSig
+{
+    int num = 4, den = 4;
+    int ticks() const noexcept { return num * kPPQ * 4 / den; }
+    int beat() const noexcept { return kPPQ * 4 / den; }
+    bool operator== (const TimeSig& o) const noexcept { return num == o.num && den == o.den; }
+    bool operator!= (const TimeSig& o) const noexcept { return ! (*this == o); }
+};
 
 struct Note
 {
@@ -25,7 +36,7 @@ struct Note
     int velocity = 90;   // velocidad de ataque (note on)
     int velocityOff = 64;
     int fill = 100;      // % de la duración que suena (staccato < 100 <= legato)
-    int spelling = 0;    // 0 = automática, +1 = con sostenidos, -1 = con bemoles
+    int spelling = 0;    // 0 = automática, +1 = con sostenidos, -1 = con bemoles; 8...12 = alteración exacta (bb ... ##)
 
     int end() const noexcept { return start + length; }
     int soundingLength() const noexcept { return juce::jmax (1, length * fill / 100); }
@@ -155,10 +166,27 @@ struct Song
     uint32_t nextId = 1;
 
     uint32_t newId() noexcept { return nextId++; }
+    // --- Compases (el del principio, más los cambios de compás a mitad de la partitura) ---
+    std::map<int, TimeSig> meterChanges; // clave: compás (>0) desde el que rige
+    TimeSig baseTimeSig() const noexcept { return { timeSigNum, timeSigDen }; }
+    TimeSig timeSigAt (int measure) const noexcept;
+    int measureStart (int measure) const noexcept;               // tick donde empieza
+    int measureLength (int measure) const noexcept { return timeSigAt (measure).ticks(); }
+    int measureAt (int tick) const noexcept;                      // compás que contiene el tick
+    int beatAt (int tick) const noexcept { return timeSigAt (measureAt (tick)).beat(); }
+    /** Ajusta al principio del compás más cercano. */
+    int nearestBarline (int tick) const noexcept;
+
+    // Atajos para el compás del principio (o el que rige en un tick)
     int ticksPerMeasure() const noexcept { return timeSigNum * kPPQ * 4 / timeSigDen; }
     int ticksPerBeat() const noexcept { return kPPQ * 4 / timeSigDen; }
     int endTick() const;
-    int numMeasures() const noexcept { return juce::jmax (1, (endTick() + ticksPerMeasure() - 1) / ticksPerMeasure()); }
+    int numMeasures() const noexcept
+    {
+        const int end = endTick();
+        const int m = measureAt (juce::jmax (0, end - 1));
+        return juce::jmax (1, end > measureStart (m) ? m + 1 : m);
+    }
 
     Track* findTrack (uint32_t trackId);
     int indexOfTrack (uint32_t trackId) const;

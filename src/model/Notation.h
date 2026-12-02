@@ -1,5 +1,6 @@
 // Notation.h
 #pragma once
+#include <functional>
 #include "Song.h"
 
 /** Utilidades de teoría musical: nombres de notas, posiciones en el pentagrama y figuras. */
@@ -18,6 +19,8 @@ int floorDiv (int a, int b) noexcept;
 int naturalPc (int letter) noexcept;
 /** Alteración que la armadura aplica a una letra. */
 int keyAlter (int fifths, int letter) noexcept;
+/** Valor de Note::spelling para una alteración exacta: kExactAlterBase + alteración (-2 ... +2). */
+inline constexpr int kExactAlterBase = 10;
 Spelled spell (int midi, int fifths, int preference);
 int midiFromStep (int step, int alter) noexcept;
 int letterOfStep (int step) noexcept;
@@ -49,6 +52,8 @@ struct Segment
 };
 /** Divide una nota en figuras dibujables (ligadas entre sí). */
 void splitForDisplay (int start, int length, int ticksPerMeasure, std::vector<Segment>& out);
+/** Igual, con compases de distinta longitud: measureOf (tick) devuelve {inicio, fin} del compás que lo contiene. */
+void splitForDisplay (int start, int length, const std::function<std::pair<int, int> (int)>& measureOf, std::vector<Segment>& out);
 /** true si la duración corresponde exactamente a una figura (con puntillo o de tresillo). */
 bool isExactFigure (int ticks) noexcept;
 bool isBassLike (Clef clef, int staff) noexcept;
