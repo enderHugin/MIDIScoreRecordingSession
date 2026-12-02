@@ -122,6 +122,7 @@ void MainComponent::registerShortcuts()
     cmd (view, "ver.mezclador", cmdViewMixer, "Mezclador", { key ('2', ctrl) });
     cmd (view, "ver.lista_midi", cmdViewMidiList, "Lista MIDI", { key ('3', ctrl) });
     cmd (view, "ver.relieve", cmdRelief, "Aspecto con relieve (3D)");
+    cmd (view, "ver.temas", cmdThemes, "Temas (colores y fondo)...");
     cmd (view, "ver.audio", cmdAudioSettings, "Dispositivos de audio y MIDI...");
     cmd (view, "ver.plugins", cmdScanPlugins, "Plugins VST3...");
 

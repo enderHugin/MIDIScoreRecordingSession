@@ -1,0 +1,487 @@
+// ThemeEditor.cpp
+#include "ThemeEditor.h"
+#include "../model/Song.h"
+#include <juce_gui_extra/juce_gui_extra.h>
+
+namespace ss
+{
+namespace
+{
+const juce::Colour faceColour { 0xffd4d0c8 };
+
+/** Pista del deslizador de tono pintada con el arco iris. */
+class HueLook : public juce::LookAndFeel_V4
+{
+public:
+    HueLook()
+    {
+        setColourScheme (getLightColourScheme());
+        setColour (juce::Slider::textBoxTextColourId, juce::Colours::black);
+        setColour (juce::Slider::textBoxBackgroundColourId, juce::Colours::white);
+        setColour (juce::Slider::textBoxOutlineColourId, juce::Colour (0xff808080));
+    }
+
+    void drawLinearSlider (juce::Graphics& g, int x, int y, int w, int h, float pos, float, float,
+                           juce::Slider::SliderStyle, juce::Slider&) override
+    {
+        auto track = juce::Rectangle<float> ((float) x, (float) y + (float) h * 0.5f - 4.0f, (float) w, 8.0f);
+        juce::ColourGradient grad (juce::Colours::red, track.getX(), 0.0f, juce::Colours::red, track.getRight(), 0.0f, false);
+        for (int i = 1; i < 6; ++i)
+            grad.addColour (i / 6.0, juce::Colour::fromHSV ((float) i / 6.0f, 0.75f, 0.95f, 1.0f));
+        g.setGradientFill (grad);
+        g.fillRoundedRectangle (track, 4.0f);
+        g.setColour (juce::Colours::white);
+        g.fillEllipse (pos - 6.0f, track.getCentreY() - 6.0f, 12.0f, 12.0f);
+        g.setColour (juce::Colour (0xff404040));
+        g.drawEllipse (pos - 6.0f, track.getCentreY() - 6.0f, 12.0f, 12.0f, 1.5f);
+    }
+};
+HueLook& hueLook()
+{
+    static HueLook l;
+    return l;
+}
+} // namespace
+
+//==============================================================================
+/** Cuadro de color: clic para elegir con el selector de colores. */
+class ThemeEditor::Swatch : public juce::Component, private juce::ChangeListener
+{
+public:
+    Swatch (std::function<juce::Colour()> getter, std::function<void (juce::Colour)> setter)
+        : get (std::move (getter)), set (std::move (setter))
+    {
+        setMouseCursor (juce::MouseCursor::PointingHandCursor);
+        setTooltip (txt ("Clic: elegir color"));
+    }
+    void paint (juce::Graphics& g) override
+    {
+        auto r = getLocalBounds().toFloat().reduced (1.0f);
+        g.setColour (get());
+        g.fillRoundedRectangle (r, 4.0f);
+        g.setColour (juce::Colour (0xff606060));
+        g.drawRoundedRectangle (r, 4.0f, 1.2f);
+    }
+    void mouseUp (const juce::MouseEvent&) override
+    {
+        auto selector = std::make_unique<juce::ColourSelector> (juce::ColourSelector::showColourAtTop | juce::ColourSelector::showSliders
+                                                                | juce::ColourSelector::showColourspace | juce::ColourSelector::editableColour);
+        selector->setName (txt ("Color"));
+        selector->setCurrentColour (get(), juce::dontSendNotification);
+        selector->addChangeListener (this);
+        selector->setSize (300, 380);
+        juce::CallOutBox::launchAsynchronously (std::move (selector), getScreenBounds(), nullptr);
+    }
+    void setTooltip (const juce::String& t) { tip = t; }
+
+private:
+    void changeListenerCallback (juce::ChangeBroadcaster* source) override
+    {
+        if (auto* cs = dynamic_cast<juce::ColourSelector*> (source))
+        {
+            set (cs->getCurrentColour().withAlpha (1.0f));
+            repaint();
+        }
+    }
+    std::function<juce::Colour()> get;
+    std::function<void (juce::Colour)> set;
+    juce::String tip;
+};
+
+//==============================================================================
+ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFolder, std::function<void()> change)
+    : theme (t), folder (std::move (themesFolder)), images (std::move (imagesFolder)), onChange (std::move (change))
+{
+    auto title = [this] (juce::Label& l, const juce::String& text)
+    {
+        l.setText (text, juce::dontSendNotification);
+        l.setFont (juce::FontOptions (15.0f, juce::Font::bold));
+        addAndMakeVisible (l);
+    };
+    auto plain = [this] (juce::Label& l, const juce::String& text)
+    {
+        l.setText (text, juce::dontSendNotification);
+        l.setFont (juce::FontOptions (14.0f));
+        addAndMakeVisible (l);
+    };
+    title (listTitle, txt ("Temas"));
+    title (zonesTitle, txt ("Color de cada zona"));
+    title (backTitle, txt ("Fondo"));
+    plain (hueHead, "Tono");
+    plain (satHead, txt ("Saturación"));
+    plain (briHead, "Brillo");
+    for (auto* l : { &hueHead, &satHead, &briHead })
+        l->setJustificationType (juce::Justification::centred);
+    plain (windowLabel, txt ("Fondo de la ventana"));
+    plain (paperLabel, txt ("Papel de la partitura"));
+    plain (imageLabel, txt ("Imagen tras la partitura"));
+    plain (imageName, {});
+    imageName.setColour (juce::Label::textColourId, juce::Colour (0xff505050));
+    plain (opacityLabel, txt ("Opacidad de la imagen"));
+    plain (modeLabel, txt ("Cómo se coloca"));
+    plain (hint, txt ("Tono: qué color. Saturación: cuánto color toman los grises (0 = ninguno). "
+                      "Brillo: más claro o más oscuro. Los cambios se ven al momento y se guardan solos."));
+    hint.setFont (juce::FontOptions (13.0f));
+    hint.setColour (juce::Label::textColourId, juce::Colour (0xff505050));
+    hint.setJustificationType (juce::Justification::topLeft);
+    hint.setMinimumHorizontalScale (1.0f);
+
+    list.setModel (this);
+    list.setRowHeight (24);
+    list.setColour (juce::ListBox::backgroundColourId, juce::Colours::white);
+    list.setOutlineThickness (1);
+    addAndMakeVisible (list);
+
+    auto button = [this] (juce::TextButton& b, const juce::String& text, std::function<void()> fn, const juce::String& tip = {})
+    {
+        b.setButtonText (text);
+        b.onClick = std::move (fn);
+        if (tip.isNotEmpty()) b.setTooltip (tip);
+        addAndMakeVisible (b);
+    };
+    button (use, "Usar", [this] { useSelected(); }, txt ("Usar el tema elegido (también con doble clic)"));
+    button (saveAsButton, txt ("Guardar como..."), [this] { saveAs(); }, txt ("Guardar el tema actual con un nombre"));
+    button (remove, "Eliminar", [this] { deleteSelected(); });
+    button (import, txt ("Importar..."), [this] { importTheme(); }, txt ("Añadir un tema desde un archivo .json"));
+    button (exportButton, txt ("Exportar..."), [this] { exportTheme(); }, txt ("Guardar el tema actual en un archivo .json (con la imagen dentro)"));
+    button (chooseImageButton, txt ("Elegir..."), [this] { chooseImage(); });
+    button (clearImage, "Quitar", [this] { theme.imageFile = {}; changed(); });
+    button (classic, txt ("Volver al Clásico"), [this] { theme = Theme(); changed(); });
+
+    for (int i = 0; i < kNumThemeZones; ++i)
+    {
+        auto& row = rows[(size_t) i];
+        plain (row.label, txt (Theme::zoneName ((ThemeZone) i)));
+        auto setup = [this] (juce::Slider& s, double lo, double hi, const juce::String& suffix)
+        {
+            s.setSliderStyle (juce::Slider::LinearHorizontal);
+            s.setTextBoxStyle (juce::Slider::TextBoxRight, false, 46, 20);
+            s.setRange (lo, hi, 1.0);
+            s.setTextValueSuffix (suffix);
+            addAndMakeVisible (s);
+        };
+        setup (row.hue, 0, 360, txt ("°"));
+        setup (row.sat, 0, 100, "%");
+        setup (row.bri, -100, 100, "");
+        row.hue.setLookAndFeel (&hueLook());
+        auto onValue = [this, i]
+        {
+            if (updating) return;
+            auto& z = theme.zones[(size_t) i];
+            z.hue = (float) rows[(size_t) i].hue.getValue();
+            z.sat = (float) rows[(size_t) i].sat.getValue() / 100.0f;
+            z.bri = (float) rows[(size_t) i].bri.getValue() / 100.0f;
+            changed();
+        };
+        row.hue.onValueChange = onValue;
+        row.sat.onValueChange = onValue;
+        row.bri.onValueChange = onValue;
+    }
+
+    windowSwatch = std::make_unique<Swatch> ([this] { return theme.window; }, [this] (juce::Colour c) { theme.window = c; changed(); });
+    paperSwatch = std::make_unique<Swatch> ([this] { return theme.paper; }, [this] (juce::Colour c) { theme.paper = c; changed(); });
+    addAndMakeVisible (*windowSwatch);
+    addAndMakeVisible (*paperSwatch);
+
+    opacity.setSliderStyle (juce::Slider::LinearHorizontal);
+    opacity.setTextBoxStyle (juce::Slider::TextBoxRight, false, 46, 20);
+    opacity.setRange (0, 100, 1);
+    opacity.setTextValueSuffix ("%");
+    opacity.onValueChange = [this] { if (! updating) { theme.imageOpacity = (float) opacity.getValue() / 100.0f; changed(); } };
+    addAndMakeVisible (opacity);
+    mode.addItemList ({ txt ("Rellenar (recorta)"), txt ("Ajustar (entera)"), txt ("Mosaico"), txt ("Centrada") }, 1);
+    mode.onChange = [this] { if (! updating) { theme.imageMode = mode.getSelectedItemIndex(); changed(); } };
+    addAndMakeVisible (mode);
+
+    fillList();
+    refreshControls();
+}
+
+ThemeEditor::~ThemeEditor()
+{
+    for (auto& row : rows)
+        row.hue.setLookAndFeel (nullptr);
+    list.setModel (nullptr);
+}
+
+void ThemeEditor::paint (juce::Graphics& g)
+{
+    g.fillAll (faceColour);
+    // Muestra del color de cada zona, sobre el gris de siempre
+    for (int i = 0; i < kNumThemeZones; ++i)
+    {
+        const auto& row = rows[(size_t) i];
+        const auto r = juce::Rectangle<float> ((float) row.label.getRight() + 4.0f, (float) row.label.getY() + 3.0f, 22.0f, (float) row.label.getHeight() - 6.0f);
+        g.setColour (theme.zones[(size_t) i].apply (faceColour));
+        g.fillRoundedRectangle (r, 3.0f);
+        g.setColour (juce::Colour (0xff707070));
+        g.drawRoundedRectangle (r, 3.0f, 1.0f);
+    }
+}
+
+void ThemeEditor::resized()
+{
+    auto r = getLocalBounds().reduced (12);
+    auto left = r.removeFromLeft (220);
+    r.removeFromLeft (16);
+
+    listTitle.setBounds (left.removeFromTop (24));
+    auto buttons = left.removeFromBottom (92);
+    list.setBounds (left.withTrimmedBottom (6));
+    auto line1 = buttons.removeFromTop (28);
+    use.setBounds (line1.removeFromLeft (70));
+    line1.removeFromLeft (4);
+    saveAsButton.setBounds (line1);
+    buttons.removeFromTop (4);
+    auto line2 = buttons.removeFromTop (28);
+    remove.setBounds (line2.removeFromLeft (80));
+    line2.removeFromLeft (4);
+    import.setBounds (line2);
+    buttons.removeFromTop (4);
+    exportButton.setBounds (buttons.removeFromTop (28));
+
+    zonesTitle.setBounds (r.removeFromTop (24));
+    auto head = r.removeFromTop (20);
+    const int labelW = 150, swatchW = 30, colW = (head.getWidth() - labelW - swatchW) / 3;
+    head.removeFromLeft (labelW + swatchW);
+    hueHead.setBounds (head.removeFromLeft (colW));
+    satHead.setBounds (head.removeFromLeft (colW));
+    briHead.setBounds (head);
+    for (auto& row : rows)
+    {
+        auto line = r.removeFromTop (34);
+        row.label.setBounds (line.removeFromLeft (labelW));
+        line.removeFromLeft (swatchW);
+        row.hue.setBounds (line.removeFromLeft (colW).reduced (4, 6));
+        row.sat.setBounds (line.removeFromLeft (colW).reduced (4, 6));
+        row.bri.setBounds (line.reduced (4, 6));
+    }
+    r.removeFromTop (8);
+    backTitle.setBounds (r.removeFromTop (24));
+    auto colourLine = r.removeFromTop (32);
+    windowLabel.setBounds (colourLine.removeFromLeft (150));
+    windowSwatch->setBounds (colourLine.removeFromLeft (60).reduced (2, 4));
+    colourLine.removeFromLeft (30);
+    paperLabel.setBounds (colourLine.removeFromLeft (160));
+    paperSwatch->setBounds (colourLine.removeFromLeft (60).reduced (2, 4));
+    auto imageLine = r.removeFromTop (32);
+    imageLabel.setBounds (imageLine.removeFromLeft (170));
+    chooseImageButton.setBounds (imageLine.removeFromLeft (90).reduced (0, 2));
+    imageLine.removeFromLeft (6);
+    clearImage.setBounds (imageLine.removeFromLeft (70).reduced (0, 2));
+    imageLine.removeFromLeft (8);
+    imageName.setBounds (imageLine);
+    auto opacityLine = r.removeFromTop (32);
+    opacityLabel.setBounds (opacityLine.removeFromLeft (170));
+    opacity.setBounds (opacityLine.removeFromLeft (180).reduced (0, 5));
+    opacityLine.removeFromLeft (14);
+    modeLabel.setBounds (opacityLine.removeFromLeft (104));
+    mode.setBounds (opacityLine.reduced (0, 3));
+    r.removeFromTop (8);
+    auto bottom = r.removeFromBottom (30);
+    classic.setBounds (bottom.removeFromRight (150));
+    hint.setBounds (r);
+}
+
+void ThemeEditor::refreshControls()
+{
+    const juce::ScopedValueSetter<bool> svs (updating, true);
+    for (int i = 0; i < kNumThemeZones; ++i)
+    {
+        const auto& z = theme.zones[(size_t) i];
+        rows[(size_t) i].hue.setValue (z.hue, juce::dontSendNotification);
+        rows[(size_t) i].sat.setValue (z.sat * 100.0, juce::dontSendNotification);
+        rows[(size_t) i].bri.setValue (z.bri * 100.0, juce::dontSendNotification);
+    }
+    opacity.setValue (theme.imageOpacity * 100.0, juce::dontSendNotification);
+    mode.setSelectedItemIndex (theme.imageMode, juce::dontSendNotification);
+    const bool hasImage = theme.imageFile.isNotEmpty();
+    imageName.setText (hasImage ? theme.imageFile : txt ("(ninguna)"), juce::dontSendNotification);
+    clearImage.setEnabled (hasImage);
+    opacity.setEnabled (hasImage);
+    mode.setEnabled (hasImage);
+    repaint();
+}
+
+void ThemeEditor::changed()
+{
+    refreshControls();
+    if (onChange)
+        onChange();
+}
+
+//==============================================================================
+void ThemeEditor::fillList()
+{
+    saved = folder.findChildFiles (juce::File::findFiles, false, "*.json");
+    saved.sort();
+    list.updateContent();
+    list.repaint();
+}
+
+int ThemeEditor::getNumRows()
+{
+    return (int) Theme::builtIns().size() + saved.size();
+}
+
+void ThemeEditor::paintListBoxItem (int row, juce::Graphics& g, int width, int height, bool selected)
+{
+    if (selected)
+        g.fillAll (juce::Colour (0xff000080));
+    juce::String name;
+    if (isBuiltIn (row))
+        name = Theme::builtIns()[(size_t) row].name;
+    else if (row - (int) Theme::builtIns().size() < saved.size())
+        name = saved[row - (int) Theme::builtIns().size()].getFileNameWithoutExtension();
+    g.setColour (selected ? juce::Colours::white : juce::Colours::black);
+    g.setFont (juce::FontOptions (14.0f, isBuiltIn (row) ? juce::Font::plain : juce::Font::bold));
+    g.drawText (name, 8, 0, width - 8, height, juce::Justification::centredLeft, true);
+    if (isBuiltIn (row))
+    {
+        g.setColour (selected ? juce::Colours::white.withAlpha (0.7f) : juce::Colour (0xff808080));
+        g.setFont (juce::FontOptions (12.0f));
+        g.drawText (txt ("de fábrica"), 0, 0, width - 6, height, juce::Justification::centredRight);
+    }
+}
+
+void ThemeEditor::listBoxItemDoubleClicked (int, const juce::MouseEvent&) { useSelected(); }
+
+void ThemeEditor::selectedRowsChanged (int row)
+{
+    remove.setEnabled (row >= 0 && ! isBuiltIn (row));
+}
+
+void ThemeEditor::useSelected()
+{
+    const int row = list.getSelectedRow();
+    if (isBuiltIn (row))
+    {
+        theme = Theme::builtIns()[(size_t) row];
+        changed();
+        return;
+    }
+    const int i = row - (int) Theme::builtIns().size();
+    if (i >= 0 && i < saved.size())
+    {
+        Theme t;
+        if (Theme::loadFrom (saved[i], images, t))
+        {
+            theme = t;
+            changed();
+        }
+        else
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Tema", txt ("No se pudo leer ese tema."));
+    }
+}
+
+void ThemeEditor::saveAs()
+{
+    auto* w = new juce::AlertWindow (txt ("Guardar tema"), txt ("Nombre del tema:"), juce::MessageBoxIconType::NoIcon);
+    w->addTextEditor ("name", theme.name);
+    w->addButton ("Guardar", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton ("Cancelar", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([this, w] (int r)
+    {
+        const auto name = w->getTextEditorContents ("name").trim();
+        const auto fileName = juce::File::createLegalFileName (name);
+        if (r != 1 || fileName.isEmpty())
+            return;
+        folder.createDirectory();
+        theme.name = name;
+        theme.saveTo (folder.getChildFile (fileName + ".json"), false, images);
+        fillList();
+        for (int i = 0; i < saved.size(); ++i)
+            if (saved[i].getFileNameWithoutExtension() == fileName)
+                list.selectRow ((int) Theme::builtIns().size() + i);
+        changed();
+    }), true);
+}
+
+void ThemeEditor::deleteSelected()
+{
+    const int i = list.getSelectedRow() - (int) Theme::builtIns().size();
+    if (i < 0 || i >= saved.size())
+        return;
+    const auto file = saved[i];
+    juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, txt ("Eliminar tema"),
+        txt ("¿Eliminar el tema «") + file.getFileNameWithoutExtension() + txt ("»?\n(El aspecto actual no cambia.)"),
+        "Eliminar", "Cancelar", nullptr,
+        juce::ModalCallbackFunction::create ([this, file] (int r)
+        {
+            if (r == 1)
+            {
+                file.deleteFile();
+                fillList();
+            }
+        }));
+}
+
+void ThemeEditor::importTheme()
+{
+    chooser = std::make_unique<juce::FileChooser> (txt ("Importar tema"), juce::File(), "*.json");
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                          [this] (const juce::FileChooser& fc)
+    {
+        const auto f = fc.getResult();
+        if (! f.existsAsFile())
+            return;
+        Theme t;
+        if (! Theme::loadFrom (f, images, t))
+        {
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, txt ("Importar"),
+                                                    txt ("Ese archivo no es un tema."));
+            return;
+        }
+        folder.createDirectory();
+        auto target = folder.getChildFile (juce::File::createLegalFileName (t.name.isNotEmpty() ? t.name : f.getFileNameWithoutExtension()) + ".json");
+        if (target.existsAsFile())
+            target = target.getNonexistentSibling (false);
+        t.saveTo (target, false, images); // la imagen ya está en la carpeta de imágenes
+        theme = t;
+        fillList();
+        changed();
+    });
+}
+
+void ThemeEditor::exportTheme()
+{
+    const auto name = juce::File::createLegalFileName (theme.name.isNotEmpty() ? theme.name : "tema");
+    chooser = std::make_unique<juce::FileChooser> (txt ("Exportar tema"),
+                                                   juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile (name + ".json"),
+                                                   "*.json");
+    chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting,
+                          [this] (const juce::FileChooser& fc)
+    {
+        const auto f = fc.getResult();
+        if (f != juce::File())
+            theme.saveTo (f.withFileExtension (".json"), true, images);
+    });
+}
+
+void ThemeEditor::chooseImage()
+{
+    chooser = std::make_unique<juce::FileChooser> (txt ("Imagen tras la partitura"), juce::File::getSpecialLocation (juce::File::userPicturesDirectory),
+                                                   "*.png;*.jpg;*.jpeg;*.gif;*.bmp");
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                          [this] (const juce::FileChooser& fc)
+    {
+        const auto f = fc.getResult();
+        if (! f.existsAsFile())
+            return;
+        if (! juce::ImageFileFormat::loadFrom (f).isValid())
+        {
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, txt ("Imagen"), txt ("No se pudo abrir esa imagen."));
+            return;
+        }
+        // Se guarda una copia junto a los temas (así el tema no depende de dónde estaba)
+        images.createDirectory();
+        auto target = images.getChildFile (juce::File::createLegalFileName (f.getFileName()));
+        if (target.existsAsFile() && target.getSize() != f.getSize())
+            target = target.getNonexistentSibling (false);
+        if (! target.existsAsFile())
+            f.copyFileTo (target);
+        theme.imageFile = target.getFileName();
+        changed();
+    });
+}
+} // namespace ss

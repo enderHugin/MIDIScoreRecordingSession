@@ -10,8 +10,6 @@ using namespace notation;
 
 namespace colours
 {
-    const juce::Colour paper   { 0xffffffff };
-    const juce::Colour row     { 0xfff4f8fb };
     const juce::Colour line    { 0xff505050 };
     const juce::Colour ink     { 0xff000000 };
     const juce::Colour rest    { 0xff202020 };
@@ -236,9 +234,73 @@ ScoreCanvas::Hit ScoreCanvas::noteAt (juce::Point<float> p) const
 }
 
 //==============================================================================
+void ScoreCanvas::setBackground (juce::Colour paper, const juce::Image& image, float opacity, int mode)
+{
+    paperColour = paper;
+    backgroundImage = image;
+    backgroundOpacity = opacity;
+    backgroundMode = mode;
+    scaledBackground = {};
+    scaledFor = {};
+    repaint();
+}
+
+juce::Colour ScoreCanvas::rowColour() const
+{
+    // La franja de la pista actual: un velo azulado sobre el papel (y la imagen)
+    return backgroundImage.isValid() ? juce::Colour (0x220a5fd0) : paperColour.interpolatedWith (colours::accent, 0.045f);
+}
+
+void ScoreCanvas::paintBackdrop (juce::Graphics& g, juce::Rectangle<int> area, bool currentRow)
+{
+    g.setColour (paperColour);
+    g.fillRect (area);
+    if (backgroundImage.isValid() && backgroundOpacity > 0.0f)
+    {
+        // La imagen ocupa lo que se ve de la partitura y no se mueve al desplazar en vertical
+        auto view = getLocalBounds();
+        if (auto* vp = findParentComponentOfClass<juce::Viewport>())
+            view = vp->getViewArea();
+        if (view != scaledFor || ! scaledBackground.isValid())
+        {
+            scaledFor = view;
+            const int w = juce::jmax (1, view.getWidth()), h = juce::jmax (1, view.getHeight());
+            scaledBackground = juce::Image (juce::Image::ARGB, w, h, true);
+            juce::Graphics ig (scaledBackground);
+            const auto src = backgroundImage.getBounds().toFloat();
+            const juce::Rectangle<float> dst (0.0f, 0.0f, (float) w, (float) h);
+            switch (backgroundMode)
+            {
+                case 0: // rellenar
+                    ig.drawImage (backgroundImage, dst, juce::RectanglePlacement::fillDestination);
+                    break;
+                case 1: // ajustar
+                    ig.drawImage (backgroundImage, dst, juce::RectanglePlacement::centred);
+                    break;
+                case 2: // mosaico
+                    ig.setTiledImageFill (backgroundImage, 0, 0, 1.0f);
+                    ig.fillAll();
+                    break;
+                default: // centrada, a su tamaño
+                    ig.drawImageAt (backgroundImage, (int) ((w - src.getWidth()) / 2), (int) ((h - src.getHeight()) / 2));
+                    break;
+            }
+        }
+        juce::Graphics::ScopedSaveState save (g);
+        g.reduceClipRegion (area);
+        g.setOpacity (backgroundOpacity);
+        g.drawImageAt (scaledBackground, view.getX(), view.getY());
+    }
+    if (currentRow)
+    {
+        g.setColour (rowColour());
+        g.fillRect (area);
+    }
+}
+
 void ScoreCanvas::paint (juce::Graphics& g)
 {
-    g.fillAll (colours::paper);
+    paintBackdrop (g, getLocalBounds(), false);
 
     const auto& song = project.song;
     const int firstTick = juce::jmax (0, (int) scrollTick - kPPQ * 4);
@@ -256,7 +318,7 @@ void ScoreCanvas::paint (juce::Graphics& g)
 
         if (i == project.currentTrack)
         {
-            g.setColour (colours::row);
+            g.setColour (rowColour());
             g.fillRect (row);
         }
 
@@ -333,8 +395,7 @@ void ScoreCanvas::paint (juce::Graphics& g)
         }
 
         // Zona fija: claves, armadura y compás
-        g.setColour (i == project.currentTrack ? colours::row : colours::paper);
-        g.fillRect (juce::Rectangle<int> (6, row.getY() + 20, zone - 6, row.getHeight() - 21));
+        paintBackdrop (g, juce::Rectangle<int> (6, row.getY() + 20, zone - 6, row.getHeight() - 21), i == project.currentTrack);
         g.setColour (colours::line);
         for (int staff = 0; staff < t.numStaves(); ++staff)
         {

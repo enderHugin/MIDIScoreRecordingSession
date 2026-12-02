@@ -9,6 +9,7 @@
 #include "PluginWindow.h"
 #include "ScoreCanvas.h"
 #include "Shortcuts.h"
+#include "Theme.h"
 #include "TrackPanels.h"
 #include "TransportBar.h"
 #include "../update/UpdateUI.h"
@@ -62,7 +63,7 @@ private:
         cmdUndo, cmdRedo, cmdSelectAll, cmdSelectMeasures, cmdSelectTracks, cmdCut, cmdCopy, cmdPaste, cmdDelete,
         // Opciones
         cmdAutoRewind, cmdPlayResume, cmdPlaySongStart, cmdPlayFollowsEdit, cmdModernKeys, cmdMetronome, cmdSplitInput, cmdShowStepEntry, cmdMidiThru, cmdLeadIn, cmdMemory,
-        cmdFollowNotes, cmdShowMeters, cmdRelief, cmdKeyboardMode, cmdFloatingPalette, cmdShortcuts, cmdOwnChannel1,
+        cmdFollowNotes, cmdShowMeters, cmdRelief, cmdKeyboardMode, cmdFloatingPalette, cmdShortcuts, cmdOwnChannel1, cmdThemes,
         // Configuración
         cmdAudioSettings, cmdScanPlugins,
         // Ver
@@ -148,6 +149,16 @@ private:
     void applyClipboardDefaults (bool dropOverrides);
     bool handleShortcut (const juce::KeyPress&);
     void showShortcutEditor();
+
+    // Temas (colores de las zonas, fondo e imagen tras la partitura)
+    Theme theme;
+    std::array<TintEffect, kNumThemeZones> tints;
+    juce::String loadedImageName;
+    juce::Image loadedImage;
+    juce::File themesFolder() const { return stateFile ("temas"); }
+    juce::File themeImagesFolder() const { return themesFolder().getChildFile ("imagenes"); }
+    void applyTheme();
+    void showThemeEditor();
     void showMarkMenu (int trackIndex, uint32_t markId);
     void showProgramMenu (int trackIndex, uint32_t eventId, juce::Component* target);
     /** selector = false: opciones del instrumento; true: elegir otro (clic derecho). */

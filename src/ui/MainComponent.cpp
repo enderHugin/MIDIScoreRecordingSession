@@ -1,5 +1,6 @@
 // MainComponent.cpp
 #include "MainComponent.h"
+#include "ThemeEditor.h"
 #include "Style.h"
 #include "../model/Notation.h"
 #include "../model/SongIO.h"
@@ -214,6 +215,8 @@ MainComponent::MainComponent()
     canvas.onScoreZoomChanged = [this] (double) { saveOptions(); layoutTracks(); ruler.repaint(); };
     addMouseListener (this, true); // Ctrl+rueda en la barra superior y el mezclador
     registerShortcuts();
+    Theme::loadFrom (stateFile ("tema.json"), themeImagesFolder(), theme);
+    applyTheme();
     canvas.shortcuts = &shortcuts;
     canvas.onShortcutKey = [this] (const juce::KeyPress& k) { return handleShortcut (k); };
     canvas.onClefMenu = [this] (int ti, int staff, int measure) { showClefMenu (ti, staff, measure, nullptr); };
@@ -906,6 +909,58 @@ void MainComponent::restoreFloatingWindows()
 {
     setPaletteFloating (settings.getUserSettings()->getBoolValue ("paletteFloating", true));
     updateFloatingWindows();
+    applyTheme(); // ahora ya existe la barra de menús
+}
+
+void MainComponent::applyTheme()
+{
+    auto set = [] (juce::Component& c, TintEffect& effect, const ZoneTint& z)
+    {
+        effect.tint = z;
+        c.setComponentEffect (z.isNeutral() ? nullptr : &effect);
+        c.repaint();
+    };
+    auto& pal = tints[(size_t) ThemeZone::Palettes];
+    set (palette, pal, theme.zone (ThemeZone::Palettes));
+    set (stepPanel, pal, theme.zone (ThemeZone::Palettes));
+    auto& mix = tints[(size_t) ThemeZone::Mixer];
+    set (mixerViewport, mix, theme.zone (ThemeZone::Mixer));
+    set (master, mix, theme.zone (ThemeZone::Mixer));
+    set (transport, tints[(size_t) ThemeZone::Toolbar], theme.zone (ThemeZone::Toolbar));
+    const auto& menuTint = theme.zone (ThemeZone::Menu);
+    if (auto* window = findParentComponentOfClass<juce::DocumentWindow>())
+        if (auto* bar = window->getMenuBarComponent())
+            set (*bar, tints[(size_t) ThemeZone::Menu], menuTint);
+    look.setColour (juce::PopupMenu::backgroundColourId, menuTint.isNeutral() ? juce::Colours::white : menuTint.apply (juce::Colour (0xfff0f0f0)));
+    look.setColour (juce::PopupMenu::highlightedBackgroundColourId, menuTint.apply (juce::Colour (0xff000080)));
+
+    // Imagen tras la partitura
+    if (theme.imageFile != loadedImageName)
+    {
+        loadedImageName = theme.imageFile;
+        loadedImage = theme.imageFile.isNotEmpty() ? juce::ImageFileFormat::loadFrom (themeImagesFolder().getChildFile (theme.imageFile))
+                                                   : juce::Image();
+    }
+    canvas.setBackground (theme.paper, loadedImage, theme.imageOpacity, theme.imageMode);
+    repaint();
+}
+
+void MainComponent::showThemeEditor()
+{
+    auto* editor = new ThemeEditor (theme, themesFolder(), themeImagesFolder(), [this]
+    {
+        applyTheme();
+        theme.saveTo (stateFile ("tema.json"), false, themeImagesFolder());
+    });
+    editor->setSize (860, 560);
+    juce::DialogWindow::LaunchOptions options;
+    options.content.setOwned (editor);
+    options.dialogTitle = txt ("Temas");
+    options.dialogBackgroundColour = face;
+    options.escapeKeyTriggersCloseButton = true;
+    options.useNativeTitleBar = true;
+    options.resizable = false;
+    options.launchAsync();
 }
 
 void MainComponent::setPaletteFloating (bool shouldFloat)
@@ -1005,12 +1060,13 @@ void MainComponent::updateFloatingWindows()
 
 void MainComponent::paint (juce::Graphics& g)
 {
-    g.fillAll (juce::Colour (0xff808080));
+    g.fillAll (theme.window);
+    const auto titleFace = theme.zone (ThemeZone::Toolbar).apply (face);
 
     auto drawTitle = [&] (juce::Rectangle<int> r, const juce::String& text)
     {
         if (r.isEmpty()) return;
-        g.setColour (face);
+        g.setColour (titleFace);
         g.fillRect (r);
         g.setColour (juce::Colour (0xff808080));
         g.drawHorizontalLine (r.getBottom() - 1, (float) r.getX(), (float) r.getRight());
@@ -2468,6 +2524,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdViewMidiList, "Lista MIDI", "Ctrl+3", true, showMidiList);
             m.addSeparator();
             item (cmdRelief, "Aspecto con relieve (3D)", "", true, style::relief());
+            item (cmdThemes, "Temas (colores y fondo)...");
             break;
         case 5: // Pista
             item (cmdTrackInsert, "Insertar nueva...", "Ctrl+I");
@@ -2572,6 +2629,7 @@ void MainComponent::invoke (int command)
         case cmdKeyboardMode: project.pianoMode = ! project.pianoMode; project.notifyChanged (false); break;
         case cmdFloatingPalette: setPaletteFloating (paletteWindow == nullptr); break;
         case cmdShortcuts:    showShortcutEditor(); break;
+        case cmdThemes:       showThemeEditor(); break;
 
         case cmdAudioSettings: showAudioSettings(); break;
         case cmdScanPlugins:   plugins.showScanner(); break;

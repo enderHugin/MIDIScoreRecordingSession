@@ -1,6 +1,14 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.10.0 — 2026-12-02
+- **Temas** (Ver > Temas):
+  - color de cada zona por separado —paletas, mezclador, menú y botones superiores— con **tono, saturación y brillo**; los grises toman el color, y lo que ya tiene color (LEDs, iconos) y el texto se respetan;
+  - **fondo de la ventana** y **papel de la partitura**, con selector de color;
+  - **imagen tras la partitura**, con opacidad y modo (rellenar, ajustar, mosaico o centrada); se queda quieta al desplazar;
+  - temas de fábrica (Clásico, Pizarra, Sepia, Menta, Lavanda, Coral, Grafito) y los tuyos: guardar con nombre, eliminar, **importar y exportar** (.json, con la imagen dentro);
+  - los cambios se ven al momento y se guardan solos.
+
 ## 0.9.3 — 2026-12-02
 - **Contador de LEDs**: cada cifra tiene ya su sitio fijo (3 dígitos para el compás, 2 para el tiempo, 3 para el tick, los que sobran apagados), como en un display de verdad; los números ya no bailan al cambiar.
 - **Doble clic en el instrumento** de una pista sin ventana de plugin: en vez del aviso, sale la lista para elegir instrumento (sintetizador interno) o los ajustes de la pista con la lista General MIDI (puerto MIDI, p. ej. Microsoft GS Wavetable).

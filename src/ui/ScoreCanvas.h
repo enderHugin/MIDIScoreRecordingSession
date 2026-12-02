@@ -54,6 +54,9 @@ public:
     std::function<void()> onKeySignature;
     std::function<juce::String (int program)> programName;
 
+    /** Fondo (del tema): color del papel e imagen detrás de la partitura. */
+    void setBackground (juce::Colour paper, const juce::Image& image, float opacity, int mode);
+
     /** Atajos (teclado y rueda) personalizables; si no hay, los de fábrica. */
     const Shortcuts* shortcuts = nullptr;
     /** Atajos personalizables: los resuelve la ventana principal (devuelve true si era uno). */
@@ -151,6 +154,14 @@ private:
     void doWheel (WheelAction a, const WheelHit& hit, int dir, const juce::MouseEvent& e, float delta);
     void paintWheelHint (juce::Graphics&);
     const Shortcuts& keys() const;
+    juce::Colour paperColour { juce::Colours::white };
+    juce::Image backgroundImage, scaledBackground;
+    juce::Rectangle<int> scaledFor;
+    float backgroundOpacity = 0.35f;
+    int backgroundMode = 0;
+    juce::Colour rowColour() const;
+    /** Papel + imagen (fija respecto a lo visible) + franja de la pista actual. */
+    void paintBackdrop (juce::Graphics& g, juce::Rectangle<int> area, bool currentRow);
     juce::Point<float> hoverPos;
     bool mouseInside = false;
     int liveMods = 0;

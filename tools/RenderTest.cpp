@@ -5,6 +5,7 @@
 #include "model/SongIO.h"
 #include "ui/ScoreCanvas.h"
 #include "ui/Shortcuts.h"
+#include "ui/Theme.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <iostream>
 
@@ -286,6 +287,32 @@ int main (int argc, char** argv)
                && back.wheelFor (WheelTarget::Note, wheelmods::Ctrl) == WheelAction::NoteDuration
                && back.wheelFor (WheelTarget::Clef, wheelmods::Alt) == WheelAction::ClefOctave
                && ! back.wheelFor (WheelTarget::Note, wheelmods::None), "atajos: esquema y rueda");
+    }
+
+    // Temas: tinte y exportar / importar con la imagen dentro
+    {
+        auto check = [] (bool ok, const char* what) { std::cout << what << ": " << (ok ? "ok" : "FALLO") << std::endl; };
+        ZoneTint blue { 210.0f, 0.5f, 0.0f };
+        const auto grey = blue.apply (juce::Colour (0xffd4d0c8));
+        check (grey.getBlue() > grey.getRed() + 20 && blue.apply (juce::Colours::white) == juce::Colours::white
+               && blue.apply (juce::Colours::black) == juce::Colours::black, "temas: tinte");
+        const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("temas-prueba");
+        dir.deleteRecursively();
+        const auto images = dir.getChildFile ("imagenes"), other = dir.getChildFile ("otra");
+        images.createDirectory();
+        juce::Image img (juce::Image::RGB, 4, 4, true);
+        juce::FileOutputStream os (images.getChildFile ("fondo.png"));
+        juce::PNGImageFormat().writeImageToStream (img, os);
+        os.flush();
+        Theme t = Theme::builtIns()[2];
+        t.imageFile = "fondo.png";
+        t.imageOpacity = 0.5f;
+        t.imageMode = Theme::Tile;
+        const auto f = dir.getChildFile ("sepia.json");
+        Theme back;
+        const bool ok = t.saveTo (f, true, images) && Theme::loadFrom (f, other, back);
+        check (ok && back.name == t.name && back.zones == t.zones && back.paper == t.paper && back.imageMode == Theme::Tile
+               && other.getChildFile ("fondo.png").existsAsFile(), "temas: exportar e importar");
     }
 
     // Para ver en la imagen: un cambio de compás, una clave de do y un doble sostenido

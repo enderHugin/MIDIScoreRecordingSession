@@ -41,6 +41,8 @@ Reproduce el diseño de Midisoft Recording Session / Studio (ver [docs/REFERENCI
 
 Todos los atajos: [docs/ATAJOS.md](docs/ATAJOS.md) (o `F1` dentro del programa). Se pueden cambiar todos, también los de la rueda del ratón, en Opciones > Atajos de teclado y rueda del ratón.
 
+Temas: en Ver > Temas se elige el color de las paletas, el mezclador, el menú y los botones superiores (tono, saturación y brillo), el fondo de la ventana, el papel de la partitura y una imagen detrás de ella. Los temas se guardan, se exportan y se importan como archivos .json (con la imagen dentro).
+
 ## Descargar e instalar
 
 **https://enderhugin.github.io/MIDIScoreRecordingSession/** → «Descargar para Windows» y abre el archivo
