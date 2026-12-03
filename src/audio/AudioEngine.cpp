@@ -601,6 +601,11 @@ void AudioEngine::audioDeviceAboutToStart (juce::AudioIODevice* device)
     const juce::ScopedLock sl (lock);
     sampleRate = device->getCurrentSampleRate();
     blockSize = device->getCurrentBufferSizeSamples();
+    prepareAll();
+}
+
+void AudioEngine::prepareAll()
+{
     collector.reset (sampleRate);
     liveMidi.ensureSize (2048);
     trackMidi.ensureSize (4096);
@@ -693,6 +698,13 @@ void AudioEngine::audioDeviceIOCallbackWithContext (const float* const*, int,
     collector.removeNextBlockOfMessages (liveMidi, numSamples);
 
     const juce::ScopedLock sl (lock);
+    if (offline)
+        return;
+    processBlock (outputs, numOutputs, numSamples);
+}
+
+void AudioEngine::processBlock (float* const* outputs, int numOutputs, int numSamples)
+{
 
     if (numSamples > scratch.getNumSamples())
         return;
@@ -704,7 +716,7 @@ void AudioEngine::audioDeviceIOCallbackWithContext (const float* const*, int,
     const double ticksPerSample = tempo * tempoScale.load() * kPPQ / (60.0 * sampleRate);
     const double startTick = playTick;
     const double stopTick = startTick + numSamples * ticksPerSample;
-    const uint32_t live = liveTrack.load();
+    const uint32_t live = offline ? 0u : liveTrack.load();
     const int channel = liveChannel.load();
     const double blockMs = 1000.0 * numSamples / sampleRate;
     float masterMax = 0.0f;
@@ -757,7 +769,7 @@ void AudioEngine::audioDeviceIOCallbackWithContext (const float* const*, int,
         // Pista que suena por un puerto MIDI (por ejemplo, el sintetizador GS de Windows)
         if (slot.output != nullptr)
         {
-            if (! trackMidi.isEmpty())
+            if (! trackMidi.isEmpty() && ! offline)
                 slot.output->sendBlockOfMessages (trackMidi, juce::Time::getMillisecondCounterHiRes() + blockMs, sampleRate);
             slot.peak.store (0.0f);
             continue;
@@ -833,7 +845,7 @@ void AudioEngine::audioDeviceIOCallbackWithContext (const float* const*, int,
         }
     }
 
-    if (isPlaying && metronome.load())
+    if (isPlaying && metronome.load() && ! offline)
         renderMetronome (outputs, numOutputs, numSamples, startTick, ticksPerSample);
 
     const float master = masterVolume.load();
@@ -851,5 +863,106 @@ void AudioEngine::audioDeviceIOCallbackWithContext (const float* const*, int,
         playTick = stopTick;
         position.store (playTick);
     }
+}
+
+//==============================================================================
+int AudioEngine::tracksOnMidiPorts() const
+{
+    const juce::ScopedLock sl (lock);
+    int n = 0;
+    for (auto& s : slots)
+        if (s->output != nullptr && s->audible && ! s->events.empty())
+            ++n;
+    return n;
+}
+
+void AudioEngine::beginOfflineRender (double rate, int block)
+{
+    stop();
+    deviceManager.removeAudioCallback (this); // suelta los instrumentos de la tarjeta
+    const juce::ScopedLock sl (lock);
+    offlineSavedRate = sampleRate;
+    offlineSavedBlock = blockSize;
+    offline = true;
+    sampleRate = rate;
+    blockSize = block;
+    for (auto& s : slots)
+    {
+        if (s->processor != nullptr) s->processor->setNonRealtime (true);
+        for (auto& fx : s->inserts)
+            if (fx.processor != nullptr) fx.processor->setNonRealtime (true);
+    }
+    prepareAll();
+    liveMidi.clear();
+    playTick = perfTickFor (0);
+    position.store (playTick);
+    offlineEnd = endTick;
+    offlineSilentSamples = 0;
+    offlineTailSamples = 0;
+    for (auto& s : slots)
+    {
+        s->needsAllNotesOff = true;
+        s->setupPending = true;
+    }
+    playing.store (true);
+}
+
+int AudioEngine::renderOfflineBlock (float* left, float* right)
+{
+    const juce::ScopedLock sl (lock);
+    if (! offline)
+        return 0;
+
+    const bool inTail = playTick >= offlineEnd;
+    if (inTail)
+    {
+        // Tras la última nota: se deja sonar (relajación, reverb) hasta medio segundo de silencio, 10 s como mucho
+        if (offlineSilentSamples >= (int) (sampleRate * 0.5) || offlineTailSamples >= (juce::int64) (sampleRate * 10.0))
+            return 0;
+        playing.store (false);
+    }
+
+    juce::FloatVectorOperations::clear (left, blockSize);
+    juce::FloatVectorOperations::clear (right, blockSize);
+    float* outs[2] = { left, right };
+    processBlock (outs, 2, blockSize);
+    if (inTail)
+    {
+        offlineTailSamples += blockSize;
+        const auto l = juce::FloatVectorOperations::findMinAndMax (left, blockSize);
+        const auto r = juce::FloatVectorOperations::findMinAndMax (right, blockSize);
+        const float peak = juce::jmax (std::abs (l.getStart()), std::abs (l.getEnd()), std::abs (r.getStart()), std::abs (r.getEnd()));
+        offlineSilentSamples = peak < 0.0005f ? offlineSilentSamples + blockSize : 0;
+    }
+    return blockSize;
+}
+
+double AudioEngine::offlineProgress() const
+{
+    const juce::ScopedLock sl (lock);
+    if (offlineEnd <= 0.0)
+        return 1.0;
+    return juce::jlimit (0.0, 1.0, playTick / offlineEnd);
+}
+
+void AudioEngine::endOfflineRender()
+{
+    {
+        const juce::ScopedLock sl (lock);
+        playing.store (false);
+        offline = false;
+        for (auto& s : slots)
+        {
+            s->needsAllNotesOff = true;
+            if (s->processor != nullptr) s->processor->setNonRealtime (false);
+            for (auto& fx : s->inserts)
+                if (fx.processor != nullptr) fx.processor->setNonRealtime (false);
+        }
+        sampleRate = offlineSavedRate;
+        blockSize = offlineSavedBlock;
+        prepareAll();
+    }
+    position.store (perfTickFor (0));
+    deviceManager.addAudioCallback (this); // vuelve a preparar todo a la frecuencia de la tarjeta
 }
 } // namespace ss

@@ -1,6 +1,15 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.14.0 — 2026-12-03
+- **Exportar audio** (Archivo › Exportar audio...): la obra entera, desde el principio, con el sintetizador interno, los plugins, los efectos y el mezclador (las pistas mudas no suenan).
+  - **WAV** de 16 bits (calidad CD) o 24 bits, o **MP3** de 128, 192, 256 o 320 kbps;
+  - 44100 o 48000 Hz;
+  - no hace falta esperar a que suene: se calcula más rápido que el tiempo real, con barra de progreso y botón para cancelar;
+  - al final deja sonar las colas (relajación de las notas, reverb) hasta el silencio;
+  - **sin recortes**: si los picos pasan del máximo, se baja el volumen lo justo y se dice cuánto (se puede desactivar).
+  - Las pistas que suenan por un puerto MIDI (como el sintetizador GS de Windows) no se pueden grabar: la ventana avisa de cuántas son.
+
 ## 0.13.0 — 2026-12-03
 - **General MIDI completo en el sintetizador interno**: los 128 instrumentos GM tienen su propio sonido (familias de pianos, órganos, guitarras, cuerdas, metales, maderas, sintes, efectos...), y el **canal 10 suena como batería** (bombo, caja, charles, platos, toms, percusión latina), sintetizada aquí mismo. Los cambios de programa del archivo se respetan.
 - **Al importar un MIDI, todas las pistas van al mismo sintetizador** (el GM interno), así todas responden con la misma latencia. Si se prefiere el sintetizador GS de Windows: Opciones › «Importar MIDI al puerto GS».

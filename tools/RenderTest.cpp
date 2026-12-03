@@ -7,6 +7,7 @@
 #include "ui/Shortcuts.h"
 #include "ui/Theme.h"
 #include "audio/BasicSynth.h"
+#include "audio/AudioExport.h"
 #include "model/GeneralMidi.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <iostream>
@@ -412,6 +413,44 @@ int main (int argc, char** argv)
         const int steel = guessProgramFromName ("Steel Drums", drums);
         check (f1 && f2 && horn == 60 && cello == 42 && steel == 114 && ! drums && validDrumKit (118) == 0 && validDrumKit (25) == 25,
                "General MIDI: instrumento por el nombre y juegos de batería");
+    }
+
+    // Exportar audio: WAV y MP3
+    {
+        auto check = [] (bool ok, const char* what) { std::cout << what << ": " << (ok ? "ok" : "FALLO") << std::endl; };
+        auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("ss_audio_export");
+        dir.createDirectory();
+        auto writeTone = [] (const juce::File& f, ss::AudioFileSink::Format fmt, int kbps, double seconds, float amp)
+        {
+            ss::AudioFileSink sink;
+            juce::String err;
+            if (! sink.open (f, fmt, 44100.0, kbps, err)) return juce::int64 (-1);
+            std::vector<float> l (500), r (500);
+            double ph = 0.0;
+            for (int done = 0; done < (int) (44100 * seconds); done += 500)
+            {
+                for (int i = 0; i < 500; ++i, ph += 440.0 / 44100.0)
+                    l[(size_t) i] = r[(size_t) i] = amp * (float) std::sin (ph * juce::MathConstants<double>::twoPi);
+                sink.write (l.data(), r.data(), 500);
+            }
+            sink.close();
+            return sink.clippedSamples();
+        };
+        auto wav = dir.getChildFile ("t.wav");
+        const bool clipOk = writeTone (wav, ss::AudioFileSink::Format::wav16, 0, 2.0, 1.2f) > 0;
+        juce::WavAudioFormat wf;
+        std::unique_ptr<juce::AudioFormatReader> reader (wf.createReaderFor (wav.createInputStream().release(), true));
+        check (reader != nullptr && reader->numChannels == 2 && reader->lengthInSamples == 88500 && reader->bitsPerSample == 16 && clipOk,
+               "Exportar audio: WAV de 16 bits (y avisa de los recortes)");
+        auto mp3 = dir.getChildFile ("t.mp3");
+        writeTone (mp3, ss::AudioFileSink::Format::mp3, 192, 2.0, 0.5f);
+        juce::MemoryBlock data;
+        mp3.loadFileAsData (data);
+        const auto* b = (const juce::uint8*) data.getData();
+        // 2 s a 192 kbps = unos 48 KB; cabecera MPEG-1 capa III: FF FB
+        check (data.getSize() > 40000 && data.getSize() < 56000 && b[0] == 0xFF && (b[1] & 0xFE) == 0xFA,
+               "Exportar audio: MP3 de 192 kbps");
+        dir.deleteRecursively();
     }
 
     // Importar MIDI: notas de duración cero escritas al revés (note-off antes que note-on)

@@ -2,6 +2,7 @@
 #include "MainComponent.h"
 #include "ThemeEditor.h"
 #include "../audio/BasicSynth.h"
+#include "../audio/AudioExport.h"
 #include "Style.h"
 #include "../model/Notation.h"
 #include "../model/SongIO.h"
@@ -2591,6 +2592,219 @@ void MainComponent::exportMidiDialog()
                           });
 }
 
+namespace
+{
+struct AudioExportChoice { const char* label; ss::AudioFileSink::Format format; int kbps; const char* ext; };
+const AudioExportChoice audioExportChoices[] = {
+    { "WAV, 16 bits (calidad CD)", ss::AudioFileSink::Format::wav16, 0, ".wav" },
+    { "WAV, 24 bits", ss::AudioFileSink::Format::wav24, 0, ".wav" },
+    { "MP3, 128 kbps (pequeño)", ss::AudioFileSink::Format::mp3, 128, ".mp3" },
+    { "MP3, 192 kbps", ss::AudioFileSink::Format::mp3, 192, ".mp3" },
+    { "MP3, 256 kbps", ss::AudioFileSink::Format::mp3, 256, ".mp3" },
+    { "MP3, 320 kbps (máxima calidad)", ss::AudioFileSink::Format::mp3, 320, ".mp3" },
+};
+
+/** Interpreta la obra fuera de tiempo real y la escribe al archivo, con una barra de progreso. */
+class AudioExportJob : public juce::ThreadWithProgressWindow
+{
+public:
+    AudioExportJob (ss::AudioEngine& e, const juce::File& f, const AudioExportChoice& c, double r,
+                    std::function<void (bool ok, bool cancelled, juce::String message)> d)
+        : juce::ThreadWithProgressWindow ("Exportando audio...", true, true),
+          engine (e), file (f), choice (c), rate (r), done (std::move (d))
+    {
+        setStatusMessage (f.getFileName());
+    }
+
+    bool avoidClipping = true;
+
+    void run() override
+    {
+        constexpr int block = 512;
+        std::vector<float> left (block), right (block);
+        // Para no recortar: primero a un archivo intermedio sin límite, luego se baja el volumen lo justo
+        juce::TemporaryFile temp (file.withFileExtension (".tmp.wav"));
+        ss::AudioFileSink sink; // después de temp: se cierra antes de que temp borre el archivo
+        const auto& first = avoidClipping ? temp.getFile() : file;
+        if (! sink.open (first, avoidClipping ? ss::AudioFileSink::Format::wavFloat : choice.format, rate, choice.kbps, error))
+            return;
+        const double share = avoidClipping ? 0.8 : 1.0;
+        juce::int64 total = 0;
+        float peak = 0.0f;
+        for (;;)
+        {
+            if (threadShouldExit())
+                return;
+            const int n = engine.renderOfflineBlock (left.data(), right.data());
+            if (n <= 0)
+                break;
+            if (avoidClipping)
+                for (int i = 0; i < n; ++i)
+                    peak = juce::jmax (peak, std::abs (left[(size_t) i]), std::abs (right[(size_t) i]));
+            if (! sink.write (left.data(), right.data(), n))
+            {
+                error = "No se pudo escribir en " + first.getFullPathName();
+                return;
+            }
+            total += n;
+            setProgress (engine.offlineProgress() * share);
+        }
+        if (! sink.close())
+        {
+            error = txt ("No se pudo terminar el archivo.");
+            return;
+        }
+
+        if (avoidClipping)
+        {
+            // -1 dB (en MP3, -1,5 dB: al codificar, los picos suben un poco)
+            const float ceiling = choice.format == ss::AudioFileSink::Format::mp3 ? 0.84f : 0.891f;
+            gainDb = peak > ceiling ? juce::Decibels::gainToDecibels (ceiling / peak) : 0.0f;
+            const float gain = peak > ceiling ? ceiling / peak : 1.0f;
+            juce::WavAudioFormat wav;
+            std::unique_ptr<juce::AudioFormatReader> reader (wav.createReaderFor (temp.getFile().createInputStream().release(), true));
+            if (reader == nullptr || ! sink.open (file, choice.format, rate, choice.kbps, error))
+            {
+                if (error.isEmpty()) error = txt ("No se pudo leer el archivo intermedio.");
+                return;
+            }
+            juce::AudioBuffer<float> buffer (2, 8192);
+            for (juce::int64 pos = 0; pos < reader->lengthInSamples; pos += buffer.getNumSamples())
+            {
+                if (threadShouldExit())
+                    return;
+                const int n = (int) juce::jmin ((juce::int64) buffer.getNumSamples(), reader->lengthInSamples - pos);
+                reader->read (&buffer, 0, n, pos, true, true);
+                buffer.applyGain (0, n, gain);
+                if (! sink.write (buffer.getReadPointer (0), buffer.getReadPointer (1), n))
+                {
+                    error = "No se pudo escribir en " + file.getFullPathName();
+                    return;
+                }
+                setProgress (share + (1.0 - share) * (double) pos / (double) juce::jmax ((juce::int64) 1, reader->lengthInSamples));
+            }
+            reader.reset();
+            if (! sink.close())
+            {
+                error = txt ("No se pudo terminar el archivo.");
+                return;
+            }
+        }
+        clipped = sink.clippedSamples();
+        seconds = (double) total / rate;
+        finished = true;
+    }
+
+    void threadComplete (bool userPressedCancel) override
+    {
+        engine.endOfflineRender();
+        if (! finished)
+            file.deleteFile();
+        juce::String message;
+        if (finished)
+        {
+            const int secs = juce::roundToInt (seconds);
+            message = file.getFileName() + "\n" + juce::String (secs / 60) + ":" + juce::String (secs % 60).paddedLeft ('0', 2)
+                    + ", " + juce::File::descriptionOfSizeInBytes (file.getSize());
+            if (gainDb < -0.05f)
+                message << txt ("\n\nSe ha bajado el volumen ") << juce::String (-gainDb, 1)
+                        << txt (" dB para que los picos no se recorten.");
+            if (clipped > 0)
+                message << txt ("\n\nAlgunos picos pasaban del máximo y se han recortado (") << juce::String (clipped)
+                        << txt (" muestras). Si se oye distorsión, baja el volumen general o el de las pistas más fuertes y vuelve a exportar.");
+        }
+        else
+            message = error;
+        auto d = std::move (done);
+        d (finished, userPressedCancel && ! finished, message);
+        delete this;
+    }
+
+private:
+    ss::AudioEngine& engine;
+    juce::File file;
+    AudioExportChoice choice;
+    double rate;
+    std::function<void (bool, bool, juce::String)> done;
+    juce::String error;
+    juce::int64 clipped = 0;
+    float gainDb = 0.0f;
+    double seconds = 0.0;
+    bool finished = false;
+};
+} // namespace
+
+void MainComponent::exportAudioDialog()
+{
+    engine.stop();
+    auto* props = settings.getUserSettings();
+    auto* box = new juce::AlertWindow (txt ("Exportar audio"),
+                                       txt ("Se graba la obra entera, desde el principio, con los instrumentos del programa "
+                                            "(sintetizador interno y plugins), los efectos y el mezclador. Las pistas mudas no suenan."),
+                                       juce::MessageBoxIconType::NoIcon, this);
+    juce::StringArray formats;
+    for (auto& c : audioExportChoices)
+        formats.add (txt (c.label));
+    box->addComboBox ("formato", formats, txt ("Formato"));
+    box->getComboBoxComponent ("formato")->setSelectedItemIndex (juce::jlimit (0, formats.size() - 1, props->getIntValue ("audioExportFormat", 0)));
+    box->addComboBox ("frecuencia", { "44100 Hz", "48000 Hz" }, txt ("Frecuencia"));
+    box->getComboBoxComponent ("frecuencia")->setSelectedItemIndex (props->getIntValue ("audioExportRate", 44100) == 48000 ? 1 : 0);
+    box->addComboBox ("picos", { txt ("Bajar el volumen lo justo para que no se recorte"), txt ("Tal cual (los picos se recortan)") },
+                      txt ("Volumen"));
+    box->getComboBoxComponent ("picos")->setSelectedItemIndex (props->getBoolValue ("audioExportAvoidClip", true) ? 0 : 1);
+
+    if (const int onPorts = engine.tracksOnMidiPorts(); onPorts > 0)
+        box->addTextBlock (juce::String (onPorts) + (onPorts == 1 ? " pista suena" : " pistas suenan")
+                           + txt (" por un puerto MIDI (por ejemplo, el sintetizador GS de Windows): ese sonido no se puede grabar "
+                                  "y no estará en el archivo. Para incluirla, elige en sus ajustes el General MIDI interno o un plugin."));
+
+    box->addButton (txt ("Exportar..."), 1, juce::KeyPress (juce::KeyPress::returnKey));
+    box->addButton (txt ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    box->enterModalState (true, juce::ModalCallbackFunction::create ([this, box] (int result)
+    {
+        const int formatIndex = box->getComboBoxComponent ("formato")->getSelectedItemIndex();
+        const double rate = box->getComboBoxComponent ("frecuencia")->getSelectedItemIndex() == 1 ? 48000.0 : 44100.0;
+        const bool avoidClip = box->getComboBoxComponent ("picos")->getSelectedItemIndex() == 0;
+        if (result != 1 || formatIndex < 0)
+            return;
+        auto* p = settings.getUserSettings();
+        p->setValue ("audioExportFormat", formatIndex);
+        p->setValue ("audioExportRate", (int) rate);
+        p->setValue ("audioExportAvoidClip", avoidClip);
+
+        const auto& choice = audioExportChoices[formatIndex];
+        auto start = juce::File (p->getValue ("lastFolder"))
+                         .getChildFile ((project.file.existsAsFile() ? project.file.getFileNameWithoutExtension() : "cancion") + choice.ext);
+        chooser = std::make_unique<juce::FileChooser> (txt ("Exportar audio"), start, juce::String ("*") + choice.ext);
+        chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting,
+                              [this, formatIndex, rate, avoidClip] (const juce::FileChooser& fc)
+                              {
+                                  auto file = fc.getResult();
+                                  if (file == juce::File()) return;
+                                  exportAudio (file.withFileExtension (audioExportChoices[formatIndex].ext), formatIndex, rate, avoidClip);
+                              });
+    }), true);
+}
+
+void MainComponent::exportAudio (const juce::File& file, int formatIndex, double rate, bool avoidClipping)
+{
+    engine.updateSequence (project.song);
+    engine.beginOfflineRender (rate);
+    auto* job = new AudioExportJob (engine, file, audioExportChoices[formatIndex], rate,
+                                    [this] (bool ok, bool cancelled, juce::String message)
+                                    {
+                                        if (cancelled)
+                                            return;
+                                        if (ok)
+                                            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon,
+                                                                                    txt ("Audio exportado"), message, {}, this);
+                                        else
+                                            showError (txt ("No se pudo exportar el audio"), message);
+                                    });
+    job->avoidClipping = avoidClipping;
+    job->launchThread();
+}
+
 void MainComponent::showAudioSettings()
 {
     auto* selector = new juce::AudioDeviceSelectorComponent (engine.deviceManager, 0, 0, 2, 2, true, true, true, false);
@@ -2662,6 +2876,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addSeparator();
             item (cmdImportMidi, "Importar MIDI...");
             item (cmdExportMidi, "Exportar MIDI...");
+            item (cmdExportAudio, "Exportar audio...");
             item (cmdPrint, "Imprimir...");
             m.addSeparator();
             item (cmdQuit, "Salir", modern ? "Alt+F4" : "Ctrl+X");
@@ -2782,6 +2997,7 @@ void MainComponent::invoke (int command)
         case cmdSave:         save(); break;
         case cmdSaveAs:       saveAs(); break;
         case cmdExportMidi:   exportMidiDialog(); break;
+        case cmdExportAudio:  exportAudioDialog(); break;
         case cmdPrint:
             juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Imprimir",
                 txt ("La impresión de la partitura todavía no está disponible.\n"
@@ -2881,7 +3097,7 @@ void MainComponent::invoke (int command)
                                .withMessage (txt ("Secuenciador MIDI con partitura, inspirado en los clásicos Midisoft\n"
                                                   "Recording Session y Studio.\n\n"
                                                   "MIDI Score Recording Session es gratis y sin anuncios. Si te resulta útil, puedes invitarme a un café.\n\n"
-                                                  "Notación: fuente Bravura (SIL Open Font License). Audio y plugins: JUCE."))
+                                                  "Notación: fuente Bravura (SIL Open Font License). Audio y plugins: JUCE. MP3: shine (LGPL)."))
                                .withButton (txt ("Invítame a un café en Ko-fi"))
                                .withButton ("Cerrar")
                                .withAssociatedComponent (this);

@@ -92,6 +92,19 @@ public:
         (se llama en el hilo de mensajes). */
     std::function<void (const juce::MidiMessage& message, double tick)> onMidiInput;
 
+    // --- Exportar audio (sin tiempo real) ---
+    /** Cuántas pistas suenan por un puerto MIDI (no se pueden grabar a un archivo). */
+    int tracksOnMidiPorts() const;
+    /** Prepara la interpretación fuera de tiempo real, desde el principio. Hilo de mensajes. */
+    void beginOfflineRender (double rate, int block = 512);
+    /** Calcula el siguiente bloque (left/right de 'block' muestras). Devuelve las muestras válidas,
+        0 cuando ya terminó (tras el final, deja sonar las colas hasta que hay silencio). */
+    int renderOfflineBlock (float* left, float* right);
+    /** Progreso de 0 a 1 de la interpretación fuera de tiempo real. */
+    double offlineProgress() const;
+    /** Vuelve a la tarjeta de sonido. Hilo de mensajes. */
+    void endOfflineRender();
+
 private:
     struct Event
     {
@@ -140,6 +153,8 @@ private:
                            const juce::String& name, const juce::String& descXml);
     Slot* findSlot (uint32_t trackId) const;
     juce::MidiOutput* openOutput (const juce::String& identifier);
+    void processBlock (float* const* outputs, int numOutputs, int numSamples);
+    void prepareAll();
     void renderMetronome (float* const* outputs, int numOutputs, int numSamples, double startTick, double ticksPerSample);
 
     PluginManager& plugins;
@@ -159,6 +174,14 @@ private:
     std::vector<std::pair<double, bool>> clicks; // metrónomo: (tick de interpretación, tiempo fuerte)
 
     std::atomic<bool> playing { false };
+    bool offline = false;
+    bool offlineMetronome = false;
+    double offlineSavedRate = 44100.0;
+    int offlineSavedBlock = 512;
+    double offlineEnd = 0.0;
+    int offlineSilentSamples = 0;
+    juce::int64 offlineTailSamples = 0;
+
     std::atomic<double> position { 0.0 };
     std::atomic<double> tempoScale { 1.0 };
     std::atomic<bool> metronome { false };

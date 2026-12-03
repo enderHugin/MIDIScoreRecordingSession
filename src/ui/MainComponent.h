@@ -58,7 +58,7 @@ private:
     enum Command
     {
         // Archivo
-        cmdNew = 1, cmdOpen, cmdSave, cmdSaveAs, cmdImportMidi, cmdExportMidi, cmdPrint, cmdQuit,
+        cmdNew = 1, cmdOpen, cmdSave, cmdSaveAs, cmdImportMidi, cmdExportMidi, cmdExportAudio, cmdPrint, cmdQuit,
         // Edición
         cmdUndo, cmdRedo, cmdSelectAll, cmdSelectMeasures, cmdSelectTracks, cmdCut, cmdCopy, cmdPaste, cmdDelete,
         // Opciones
@@ -200,6 +200,8 @@ private:
     void save (std::function<void (bool)> done = {});
     void saveAs (std::function<void (bool)> done = {});
     void exportMidiDialog();
+    void exportAudioDialog();
+    void exportAudio (const juce::File& file, int formatIndex, double rate, bool avoidClipping);
     void showAudioSettings();
     void showHelp();
     void invoke (int command);

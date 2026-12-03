@@ -38,6 +38,7 @@ Reproduce el diseño de Midisoft Recording Session / Studio (ver [docs/REFERENCI
 - **Lista MIDI** editable con inserción de notas, controladores, cambios de programa, aftertouch y pitch bend.
 - **Grabación** en tiempo real desde un teclado MIDI (con metrónomo y compás de entrada) y entrada paso a paso.
 - **Archivos**: obras `.session` (guardan también el sonido de cada plugin, los sonidos del sintetizador interno y el tema con que se guardaron; los `.sesion` de versiones anteriores se siguen abriendo) y MIDI estándar.
+- **Exportar audio** a WAV (16 o 24 bits) o MP3 (128 a 320 kbps, con el codificador [shine](https://github.com/toots/shine), LGPL), sin tiempo real y sin recortes.
 
 Todos los atajos: [docs/ATAJOS.md](docs/ATAJOS.md) (o `F1` dentro del programa). Se pueden cambiar todos, también los de la rueda del ratón, en Opciones > Atajos de teclado y rueda del ratón.
 
@@ -133,4 +134,5 @@ También está dentro del programa, en *Ayuda ▸ Acerca de MIDI Score Recording
 
 - Código: **AGPL-3.0** (ver `LICENSE`). Usa [JUCE](https://juce.com), disponible bajo AGPLv3.
 - Fuente musical **Bravura** © Steinberg Media Technologies, bajo SIL Open Font License (`resources/fonts/OFL.txt`).
+- Codificador MP3 **shine** 3.1.1 (https://github.com/toots/shine), bajo GNU LGPL 2; se descarga al compilar.
 - VST es una marca registrada de Steinberg Media Technologies GmbH.

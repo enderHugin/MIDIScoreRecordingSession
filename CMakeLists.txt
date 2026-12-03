@@ -27,6 +27,30 @@ else()
     FetchContent_MakeAvailable(JUCE)
 endif()
 
+# Shine: codificador MP3 (LGPL) para «Exportar audio» en MP3. Se descarga, o -DSHINE_DIR=ruta
+set(SHINE_DIR "" CACHE PATH "Ruta a una copia local de shine 3.1.1 (opcional)")
+if(NOT SHINE_DIR)
+    include(FetchContent)
+    FetchContent_Declare(shine
+        GIT_REPOSITORY https://github.com/toots/shine.git
+        GIT_TAG 3.1.1
+        GIT_SHALLOW TRUE)
+    FetchContent_MakeAvailable(shine)
+    set(SHINE_DIR ${shine_SOURCE_DIR})
+endif()
+add_library(shine STATIC
+    ${SHINE_DIR}/src/lib/bitstream.c ${SHINE_DIR}/src/lib/huffman.c ${SHINE_DIR}/src/lib/l3bitstream.c
+    ${SHINE_DIR}/src/lib/l3loop.c ${SHINE_DIR}/src/lib/l3mdct.c ${SHINE_DIR}/src/lib/l3subband.c
+    ${SHINE_DIR}/src/lib/layer3.c ${SHINE_DIR}/src/lib/reservoir.c ${SHINE_DIR}/src/lib/tables.c)
+target_include_directories(shine PUBLIC ${SHINE_DIR}/src/lib)
+if(MSVC)
+    target_compile_definitions(shine PRIVATE "__attribute__(x)=" _CRT_SECURE_NO_WARNINGS)
+    target_compile_options(shine PRIVATE /w)
+else()
+    target_compile_options(shine PRIVATE -w)
+endif()
+set_target_properties(shine PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 juce_add_binary_data(MIDIScoreRecordingSessionData SOURCES resources/fonts/Bravura.otf)
 
 juce_add_gui_app(MIDIScoreRecordingSession
@@ -51,6 +75,7 @@ target_compile_options(MIDIScoreRecordingSession PRIVATE $<$<CXX_COMPILER_ID:MSV
 
 set(MIDISCORERECSESSION_LIBS
     MIDIScoreRecordingSessionData
+    shine
     juce::juce_audio_utils
     juce::juce_cryptography
     juce::juce_audio_processors
@@ -65,7 +90,7 @@ target_link_libraries(MIDIScoreRecordingSession PRIVATE ${MIDISCORERECSESSION_LI
 option(MIDISCORERECSESSION_BUILD_TOOLS "Compilar herramientas de prueba" OFF)
 if(MIDISCORERECSESSION_BUILD_TOOLS)
     juce_add_console_app(RenderTest PRODUCT_NAME "RenderTest")
-    file(GLOB TOOL_SOURCES src/model/*.cpp src/ui/ScoreCanvas.cpp src/ui/MusicFont.cpp src/ui/Shortcuts.cpp src/ui/Theme.cpp src/ui/Style.cpp src/audio/SynthPatch.cpp src/audio/BasicSynth.cpp src/ui/SynthEditor.cpp)
+    file(GLOB TOOL_SOURCES src/model/*.cpp src/ui/ScoreCanvas.cpp src/ui/MusicFont.cpp src/ui/Shortcuts.cpp src/ui/Theme.cpp src/ui/Style.cpp src/audio/SynthPatch.cpp src/audio/BasicSynth.cpp src/audio/AudioExport.cpp src/ui/SynthEditor.cpp)
     target_sources(RenderTest PRIVATE tools/RenderTest.cpp ${TOOL_SOURCES})
     target_include_directories(RenderTest PRIVATE src)
     target_compile_definitions(RenderTest PRIVATE ${MIDISCORERECSESSION_DEFINITIONS})
