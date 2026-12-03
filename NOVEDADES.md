@@ -1,6 +1,12 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.26.0 — 2026-12-03
+- **Notas sin duración en un MIDI importado** (las que no tienen final o lo tienen antes que el principio, como en los MIDI de Online Sequencer): al abrirlo, el aviso deja elegir:
+  - **Revisar una a una**: una ventana con la lista de esas notas. Para cada una ofrece duraciones que salen del propio archivo (como la toca un reproductor, hasta la siguiente nota de su pista, como las otras notas de su acorde) y las figuras habituales. **Se escucha en su contexto**: un compás antes y medio después, con ella más fuerte que lo demás. Teclas: ↑ ↓ nota, 1-9 elegir y escuchar, Espacio escuchar, Intro usar y pasar a la siguiente. La partitura va mostrando la nota.
+  - **Corte automático**: todas a la vez, cada una hasta que empieza la siguiente nota de su pista (también desde la ventana de revisión, para las que queden). Se deshace con Ctrl+Z.
+  - **Dejarlas así**: quedan seleccionadas, y Edición › Revisar las notas de duración dudosa sirve para más tarde.
+
 ## 0.25.0 — 2026-12-03
 - **Doble clic en una nota: sus características**, en una ventana: nota (con su nombre y número MIDI), con qué alteración se escribe, dónde empieza (compás:tiempo:tick), duración (por figura o en ticks), fuerza (velocidad) al pulsar y al soltar, cuánto suena, articulaciones (staccato, staccatissimo, tenuto, acento, marcato), glissando y su sílaba de la letra. Si la nota está en una selección de varias, la fuerza, cuánto suena y la articulación se pueden aplicar a todas a la vez. Se deshace con Ctrl+Z.
 

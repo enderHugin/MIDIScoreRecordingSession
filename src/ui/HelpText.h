@@ -156,6 +156,15 @@ GRABAR CON UN TECLADO MIDI
              Con "Compás de entrada", suena un compás de metrónomo antes.
              Después puedes ajustar las notas con Música > Cuantizar (Ctrl+Q).
   Paso ..... entrada paso a paso: cada nota (o acorde) se escribe en el cursor
-             con la figura elegida.)";
+             con la figura elegida.
+
+MIDI CON NOTAS SIN DURACIÓN
+  Algunos MIDI (por ejemplo los de Online Sequencer) traen notas sin final o con el final
+  antes que el principio. Al abrirlos se avisa y se puede elegir:
+  Revisar una a una ... Edición > Revisar las notas de duración dudosa: una lista; la nota
+             elegida suena más fuerte que lo demás, en su contexto, con cada duración posible
+             (1-9 elegir y escuchar, Espacio escuchar, Intro usar y pasar a la siguiente).
+  Corte automático .... cada una dura hasta que empieza la siguiente nota de su pista
+             (sale del propio archivo, pero es una suposición; Ctrl+Z lo deshace).)";
 }
 } // namespace ss

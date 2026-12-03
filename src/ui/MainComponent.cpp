@@ -5,6 +5,7 @@
 #include "../audio/AudioExport.h"
 #include "ScorePrint.h"
 #include "FileAssociations.h"
+#include "UnsureReview.h"
 #include "../audio/GmMap.h"
 #include "../model/Hyphenation.h"
 #include "Style.h"
@@ -972,6 +973,7 @@ MainComponent::~MainComponent()
     if (themeSaveDue != 0)
         theme.saveTo (stateFile ("tema.json"), false, themeImagesFolder());
     themeWindow.reset();
+    reviewWindow.reset();
     // Cierre normal: ya no hace falta recuperar nada
     stateFile ("sesion-abierta.json").deleteFile();
     for (auto* name : { "autoguardado.session", "autoguardado-emergencia.session", "autoguardado-emergencia-completo.session",
@@ -2824,6 +2826,7 @@ void MainComponent::newProject()
 
 void MainComponent::openFile (const juce::File& file)
 {
+    reviewWindow.reset(); // era de la obra anterior
     Song song;
     juce::String error;
     const bool isMidi = file.hasFileExtension ("mid;midi;kar;rmi");
@@ -2887,13 +2890,37 @@ void MainComponent::openFile (const juce::File& file)
         if (unsure > 0)
         {
             project.notifyChanged (false);
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Notas sin duración en el archivo"),
+            auto* box = new juce::AlertWindow (txt ("Notas sin duración en el archivo"),
                 juce::String (unsure) + txt (" notas no traen su duración en el archivo: su final está antes que su principio, "
-                                             "o no tienen final (pasa, por ejemplo, con los MIDI exportados de Online Sequencer).\n\n"
-                                             "Se han leído como las toca un reproductor: cada una dura hasta el siguiente final "
-                                             "de esa tecla. No se ha inventado ninguna duración.\n\n"
-                                             "Esas notas quedan seleccionadas (en azul) para revisarlas; para ver otra vez cuáles son, "
-                                             "Edición > Seleccionar notas de duración dudosa."), {}, this);
+                                             "o no tienen final (pasa, por ejemplo, con los MIDI exportados de Online Sequencer). "
+                                             "Ahora suenan como en un reproductor: cada una hasta el siguiente final de esa tecla "
+                                             "(a veces muchos compases).\n\n"
+                                             "· Revisar una a una: escuchas cada nota en su contexto, con cada duración posible, y eliges.\n"
+                                             "· Corte automático: cada una dura hasta que empieza la siguiente nota de su pista "
+                                             "(sale del propio archivo, pero es una suposición; se deshace con Ctrl+Z).\n"
+                                             "· Dejarlas así: quedan seleccionadas; Edición > Revisar las notas de duración dudosa, para más tarde."),
+                juce::MessageBoxIconType::InfoIcon, this);
+            box->addButton (txt ("Revisar una a una..."), 1);
+            box->addButton (txt ("Corte automático"), 2);
+            box->addButton (txt ("Dejarlas así"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+            box->enterModalState (true, juce::ModalCallbackFunction::create ([this] (int r)
+            {
+                if (r == 1)
+                    showUnsureReview();
+                else if (r == 2)
+                {
+                    project.checkpoint();
+                    for (auto& t : project.song.tracks)
+                        for (auto& n : t.notes)
+                            if (n.unsure)
+                            {
+                                n.length = UnsureReview::untilNextOnset (t, n);
+                                n.unsure = false;
+                            }
+                    project.clearSelection();
+                    project.notifyChanged();
+                }
+            }), true);
         }
     }
 }
@@ -3224,6 +3251,44 @@ public:
     juce::ToggleButton stacc, staccis, ten, acc, marc, gliss, allSelected;
 };
 } // namespace
+
+void MainComponent::showUnsureReview()
+{
+    if (reviewWindow != nullptr)
+    {
+        reviewWindow->toFront (true);
+        return;
+    }
+    auto* review = new UnsureReview (project, engine);
+    review->onShowNote = [this] (int ti, uint32_t noteId)
+    {
+        if (ti != project.currentTrack)
+            project.setCurrentTrack (ti);
+        project.clearSelection();
+        project.selection.insert (noteId);
+        if (const auto* n = project.song.tracks[(size_t) ti].findNote (noteId))
+        {
+            project.setCursor (n->start);
+            canvas.ensureTickVisible (n->start);
+        }
+        project.notifyChanged (false);
+        canvas.repaint();
+    };
+    struct Window : public juce::DocumentWindow
+    {
+        Window() : juce::DocumentWindow (txt ("Notas de duración dudosa"), juce::Colour (0xffd4d0c8), juce::DocumentWindow::closeButton) {}
+        std::function<void()> onClose;
+        void closeButtonPressed() override { if (onClose) onClose(); }
+    };
+    auto window = std::make_unique<Window>();
+    window->setUsingNativeTitleBar (true);
+    window->setContentOwned (review, true);
+    window->setResizable (true, false);
+    window->onClose = [this] { juce::MessageManager::callAsync ([this] { reviewWindow.reset(); focusScore(); }); };
+    window->centreWithSize (review->getWidth(), review->getHeight());
+    window->setVisible (true);
+    reviewWindow = std::move (window);
+}
 
 void MainComponent::showNoteProperties (int ti, uint32_t noteId)
 {
@@ -3944,7 +4009,10 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
                     for (auto& n : t.notes)
                         any = any || n.unsure;
                 if (any)
+                {
+                    item (cmdReviewUnsure, "Revisar las notas de duración dudosa (escucharlas una a una)...");
                     item (cmdSelectUnsure, "Seleccionar notas de duración dudosa (del MIDI importado)");
+                }
             }
             item (cmdSelectMeasures, "Seleccionar compases...");
             item (cmdSelectTracks, "Seleccionar pistas...");
@@ -4080,6 +4148,7 @@ void MainComponent::invoke (int command)
             project.clearSelection();
             project.selectMeasures (0, project.song.numMeasures() - 1, false);
             break;
+        case cmdReviewUnsure: showUnsureReview(); break;
         case cmdSelectUnsure:
             project.clearSelection();
             for (auto& t : project.song.tracks)

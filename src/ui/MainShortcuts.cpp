@@ -58,6 +58,7 @@ void MainComponent::registerShortcuts()
     cmd (editM, "edicion.deshacer", cmdUndo, "Deshacer", { key ('Z', ctrl), key (KP::backspaceKey, alt) });
     cmd (editM, "edicion.rehacer", cmdRedo, "Rehacer", { key ('Y', ctrl), key ('Z', ctrlShift) });
     cmd (editM, "edicion.seleccionar_todo", cmdSelectAll, "Seleccionar todo", { key ('A', ctrl) });
+    cmd (editM, "edicion.revisar_dudosas", cmdReviewUnsure, "Revisar las notas de duraci\xc3\xb3n dudosa...");
     cmd (editM, "edicion.seleccionar_dudosas", cmdSelectUnsure, "Seleccionar notas de duraci\xc3\xb3n dudosa");
     cmd (editM, "edicion.seleccionar_compases", cmdSelectMeasures, "Seleccionar compases...");
     cmd (editM, "edicion.seleccionar_pistas", cmdSelectTracks, "Seleccionar pistas...");

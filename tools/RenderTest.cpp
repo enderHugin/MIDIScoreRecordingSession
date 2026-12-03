@@ -13,6 +13,7 @@
 #include "model/Hyphenation.h"
 #include "model/GeneralMidi.h"
 #include <juce_gui_basics/juce_gui_basics.h>
+#include "ui/UnsureReview.h"
 #include <iostream>
 #include <set>
 
@@ -761,6 +762,32 @@ int main (int argc, char** argv)
                && lengthOf (67, 38400) == 2900 && unsureAt (67, 38400) && lengthOf (72, 40000) == 1300 && unsureAt (72, 40000)
                && lengthOf (50, 41000) == 100 && lengthOf (50, 41100) == 200 && ! unsureAt (50, 41000),
                "importar MIDI: como un reproductor, sin duraciones inventadas");
+    }
+
+    {
+        // Notas dudosas: el corte automático y las opciones de la revisión salen del propio archivo
+        auto check = [] (bool ok, const char* what) { std::cout << what << ": " << (ok ? "ok" : "FALLO") << std::endl; };
+        Song s;
+        s.tracks.emplace_back();
+        auto& t = s.tracks.back();
+        auto mk = [&] (int pitch, int start, int length, bool unsure)
+        {
+            Note n; n.id = s.newId(); n.pitch = pitch; n.start = start; n.length = length; n.unsure = unsure;
+            t.notes.push_back (n);
+            return n;
+        };
+        const Note a = mk (60, 0, kPPQ * 20, true);      // dudosa, en acorde con una de negra
+        mk (64, 0, kPPQ, false);
+        mk (67, 0, kPPQ * 3, false);
+        mk (62, kPPQ * 2, kPPQ, false);                   // siguiente comienzo: 2 negras después
+        const Note last = mk (65, kPPQ * 8, kPPQ * 5, true); // la última: no hay siguiente
+        const auto opts = UnsureReview::optionsFor (s, t, a, a.length);
+        std::set<int> lens;
+        for (auto& o : opts) lens.insert (o.length);
+        check (UnsureReview::untilNextOnset (t, a) == kPPQ * 2 && UnsureReview::untilNextOnset (t, last) == kPPQ * 5
+               && opts.size() == lens.size() && opts[0].length == kPPQ * 20 && opts[1].length == kPPQ * 2
+               && opts[2].length == kPPQ * 3 && lens.count (kPPQ / 4) == 1,
+               "notas dudosas: corte hasta la siguiente nota y opciones sin repetir");
     }
 
     // Para ver en la imagen: un cambio de compás, una clave de do y un doble sostenido

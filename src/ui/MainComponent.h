@@ -43,6 +43,8 @@ public:
     void openDroppedFile (const juce::File& file);
     void showFileAssociations();
     void showNoteProperties (int trackIndex, uint32_t noteId);
+    void showUnsureReview();
+    std::unique_ptr<juce::DocumentWindow> reviewWindow;
     /** Mapa General MIDI: sonidos propios por instrumento, exportar/importar, SoundFont (.sf2). */
     void showGmMapMenu (juce::Component* target, const struct SynthPatch* shown, int shownProgram);
     /** Pregunta si hay que guardar y, si se puede continuar, llama a then(). */
@@ -75,7 +77,7 @@ private:
         // Archivo
         cmdNew = 1, cmdOpen, cmdSave, cmdSaveAs, cmdImportMidi, cmdExportMidi, cmdExportAudio, cmdExportPdf, cmdPrint, cmdQuit,
         // Edición
-        cmdUndo, cmdRedo, cmdSelectAll, cmdSelectUnsure, cmdSelectMeasures, cmdSelectTracks, cmdCut, cmdCopy, cmdPaste, cmdDelete,
+        cmdUndo, cmdRedo, cmdSelectAll, cmdSelectUnsure, cmdReviewUnsure, cmdSelectMeasures, cmdSelectTracks, cmdCut, cmdCopy, cmdPaste, cmdDelete,
         // Opciones
         cmdAutoRewind, cmdPlayResume, cmdPlaySongStart, cmdPlayFollowsEdit, cmdModernKeys, cmdMetronome, cmdSplitInput, cmdShowStepEntry, cmdMidiThru, cmdLeadIn, cmdMemory,
         cmdFollowNotes, cmdShowMeters, cmdRelief, cmdKeyboardMode, cmdFloatingPalette, cmdShortcuts, cmdOwnChannel1, cmdThemes, cmdSongTheme, cmdMidiImportPort,
