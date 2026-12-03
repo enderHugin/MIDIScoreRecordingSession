@@ -42,6 +42,7 @@ public:
     bool dropHover = false;
     void openDroppedFile (const juce::File& file);
     void showFileAssociations();
+    void showNoteProperties (int trackIndex, uint32_t noteId);
     /** Mapa General MIDI: sonidos propios por instrumento, exportar/importar, SoundFont (.sf2). */
     void showGmMapMenu (juce::Component* target, const struct SynthPatch* shown, int shownProgram);
     /** Pregunta si hay que guardar y, si se puede continuar, llama a then(). */

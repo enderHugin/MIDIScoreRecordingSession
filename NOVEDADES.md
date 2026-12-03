@@ -1,6 +1,9 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.25.0 — 2026-12-03
+- **Doble clic en una nota: sus características**, en una ventana: nota (con su nombre y número MIDI), con qué alteración se escribe, dónde empieza (compás:tiempo:tick), duración (por figura o en ticks), fuerza (velocidad) al pulsar y al soltar, cuánto suena, articulaciones (staccato, staccatissimo, tenuto, acento, marcato), glissando y su sílaba de la letra. Si la nota está en una selección de varias, la fuerza, cuánto suena y la articulación se pueden aplicar a todas a la vez. Se deshace con Ctrl+Z.
+
 ## 0.24.0 — 2026-12-03
 - **Mapa General MIDI propio, para intercambiar** (Configuración › Sonidos General MIDI..., o el botón «Mapa GM ▾» del sintetizador interno):
   - eliges un instrumento en «General MIDI: un instrumento», lo retocas y «Usar este sonido para "41: Violin" en el mapa»: a partir de ahí, todas las pistas GM que tocan ese instrumento suenan así (y «Volver al sonido de fábrica» lo deshace);

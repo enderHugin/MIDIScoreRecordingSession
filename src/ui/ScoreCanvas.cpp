@@ -1278,6 +1278,12 @@ void ScoreCanvas::mouseDoubleClick (const juce::MouseEvent& e)
         if (onClefMenu) onClefMenu (ti, staff, -1);
         return;
     }
+    // ...en una nota: sus características
+    if (const auto hit = noteAt (e.position); hit.noteId != 0 && onNoteProperties)
+    {
+        onNoteProperties (hit.track, hit.noteId);
+        return;
+    }
     // ...en una marca: su menú
     if (const auto mh = markAt (e.position); mh.markId != 0)
     {

@@ -242,6 +242,7 @@ MainComponent::MainComponent()
     canvas.onTogglePlay = [this] { togglePlay(); };
     canvas.onViewChanged = [this] { updateScrollBar(); ruler.repaint(); };
     canvas.onLayoutChanged = [this] { layoutTracks(); };
+    canvas.onNoteProperties = [this] (int ti, uint32_t id) { showNoteProperties (ti, id); };
     canvas.onFullLyrics = [this] (int trackIndex, int tick) { dialogFullLyrics (trackIndex, tick); };
     canvas.onTrackSettings = [this] (int i) { showTrackSettings (i); };
     canvas.onScoreZoomChanged = [this] (double) { saveOptions(); layoutTracks(); ruler.repaint(); };
@@ -3114,6 +3115,187 @@ void MainComponent::showGmMapMenu (juce::Component* target, const SynthPatch* sh
             default: break;
         }
     });
+}
+
+namespace
+{
+/** Las características de una nota (doble clic en ella). */
+class NotePanel : public juce::Component
+{
+public:
+    NotePanel (const Song& song, const Track& t, const Note& n, int selectedCount) : count (selectedCount)
+    {
+        auto label = [this] (juce::Label& l, const juce::String& text)
+        {
+            l.setText (text, juce::dontSendNotification);
+            l.setJustificationType (juce::Justification::centredRight);
+            addAndMakeVisible (l);
+        };
+        label (pitchL, txt ("Nota"));
+        label (spellL, txt ("Se escribe con"));
+        label (startL, txt ("Empieza (compás:tiempo:tick)"));
+        label (lengthL, txt ("Duración"));
+        label (velL, txt ("Fuerza (velocidad)"));
+        label (offL, txt ("Velocidad al soltar"));
+        label (fillL, txt ("Cuánto suena"));
+        label (artL, txt ("Articulación"));
+        label (lyricL, txt ("Sílaba de la letra"));
+        for (int p = 0; p < 128; ++p)
+            pitch.addItem (notation::noteName (p, song.keyFifths, n.spelling) + "  (" + juce::String (p) + ")", p + 1);
+        pitch.setSelectedId (n.pitch + 1, juce::dontSendNotification);
+        spell.addItemList ({ txt ("Automático"), txt ("Sostenidos"), txt ("Bemoles") }, 1);
+        spell.setSelectedItemIndex (n.spelling == 1 ? 1 : n.spelling == -1 ? 2 : 0, juce::dontSendNotification);
+        start.setText (song.formatPosition (n.start));
+        static const std::pair<int, const char*> figs[] = { { kPPQ * 4, "Redonda" }, { kPPQ * 3, "Blanca con puntillo" }, { kPPQ * 2, "Blanca" },
+                                                             { kPPQ * 3 / 2, "Negra con puntillo" }, { kPPQ, "Negra" }, { kPPQ * 3 / 4, "Corchea con puntillo" },
+                                                             { kPPQ / 2, "Corchea" }, { kPPQ / 3, "Corchea de tresillo" }, { kPPQ / 4, "Semicorchea" },
+                                                             { kPPQ / 8, "Fusa" }, { kPPQ / 16, "Semifusa" } };
+        figure.addItem (txt ("Otra (en ticks)"), 1);
+        for (int i = 0; i < 11; ++i)
+            figure.addItem (txt (figs[i].second), figs[i].first + 1000);
+        figure.setSelectedId (n.length + 1000, juce::dontSendNotification);
+        if (figure.getSelectedId() == 0) figure.setSelectedId (1, juce::dontSendNotification);
+        figure.onChange = [this] { if (figure.getSelectedId() > 1000) ticks.setValue (figure.getSelectedId() - 1000); };
+        ticks.setRange (1, kPPQ * 64, 1);
+        ticks.setValue (n.length, juce::dontSendNotification);
+        ticks.setSliderStyle (juce::Slider::IncDecButtons);
+        ticks.setTextBoxStyle (juce::Slider::TextBoxLeft, false, 70, 22);
+        ticks.setTextValueSuffix (" ticks");
+        for (auto* s : { &velocity, &velocityOff, &fill })
+        {
+            s->setSliderStyle (juce::Slider::LinearHorizontal);
+            s->setTextBoxStyle (juce::Slider::TextBoxRight, false, 56, 20);
+            addAndMakeVisible (s);
+        }
+        velocity.setRange (1, 127, 1);  velocity.setValue (n.velocity, juce::dontSendNotification);
+        velocityOff.setRange (0, 127, 1); velocityOff.setValue (n.velocityOff, juce::dontSendNotification);
+        fill.setRange (10, 100, 1); fill.setValue (n.fill, juce::dontSendNotification); fill.setTextValueSuffix (" %");
+        const std::pair<juce::ToggleButton*, const char*> arts[] = { { &stacc, "Staccato" }, { &staccis, "Staccatissimo" }, { &ten, "Tenuto" },
+                                                                     { &acc, "Acento" }, { &marc, "Marcato" }, { &gliss, "Glissando" } };
+        for (auto& [b, name] : arts)
+        {
+            b->setButtonText (txt (name));
+            addAndMakeVisible (b);
+        }
+        stacc.setToggleState ((n.articulation & art::Staccato) != 0, juce::dontSendNotification);
+        staccis.setToggleState ((n.articulation & art::Staccatissimo) != 0, juce::dontSendNotification);
+        ten.setToggleState ((n.articulation & art::Tenuto) != 0, juce::dontSendNotification);
+        acc.setToggleState ((n.articulation & art::Accent) != 0, juce::dontSendNotification);
+        marc.setToggleState ((n.articulation & art::Marcato) != 0, juce::dontSendNotification);
+        gliss.setToggleState (n.gliss, juce::dontSendNotification);
+        if (const auto* l = t.lyricAt (n.start))
+            lyric.setText (l->text);
+        allSelected.setButtonText (txt ("Fuerza, cuánto suena y articulación también a las ") + juce::String (count) + txt (" notas seleccionadas"));
+        allSelected.setToggleState (count > 1, juce::dontSendNotification);
+        for (auto* c : std::initializer_list<juce::Component*> { &pitch, &spell, &start, &figure, &ticks, &lyric, &allSelected })
+            addAndMakeVisible (c);
+        allSelected.setVisible (count > 1);
+        setSize (560, 10 * 30 + 70 + (count > 1 ? 28 : 0));
+    }
+
+    void resized() override
+    {
+        auto r = getLocalBounds();
+        auto row = [&r] (juce::Label& l) { auto line = r.removeFromTop (28); r.removeFromTop (2); l.setBounds (line.removeFromLeft (170)); line.removeFromLeft (8); return line; };
+        pitch.setBounds (row (pitchL).removeFromLeft (200));
+        spell.setBounds (row (spellL).removeFromLeft (200));
+        start.setBounds (row (startL).removeFromLeft (120));
+        { auto line = row (lengthL); figure.setBounds (line.removeFromLeft (190)); line.removeFromLeft (6); ticks.setBounds (line); }
+        velocity.setBounds (row (velL));
+        velocityOff.setBounds (row (offL));
+        fill.setBounds (row (fillL));
+        {
+            auto line = row (artL);
+            const int w = line.getWidth() / 3;
+            stacc.setBounds (line.removeFromLeft (w)); staccis.setBounds (line.removeFromLeft (w)); ten.setBounds (line);
+            auto line2 = r.removeFromTop (28).withTrimmedLeft (178);
+            acc.setBounds (line2.removeFromLeft (w)); marc.setBounds (line2.removeFromLeft (w)); gliss.setBounds (line2);
+            r.removeFromTop (2);
+        }
+        lyric.setBounds (row (lyricL).removeFromLeft (200));
+        allSelected.setBounds (r.removeFromTop (26));
+    }
+
+    int count;
+    juce::Label pitchL, spellL, startL, lengthL, velL, offL, fillL, artL, lyricL;
+    juce::ComboBox pitch, spell, figure;
+    juce::TextEditor start, lyric;
+    juce::Slider ticks, velocity, velocityOff, fill;
+    juce::ToggleButton stacc, staccis, ten, acc, marc, gliss, allSelected;
+};
+} // namespace
+
+void MainComponent::showNoteProperties (int ti, uint32_t noteId)
+{
+    if (ti < 0 || ti >= (int) project.song.tracks.size()) return;
+    const auto* n = project.song.tracks[(size_t) ti].findNote (noteId);
+    if (n == nullptr) return;
+    const int selected = project.selection.count (noteId) > 0 ? (int) project.selection.size() : 1;
+    auto* box = new juce::AlertWindow (txt ("Nota"), txt ("Pista ") + juce::String (ti + 1) + ": " + project.song.tracks[(size_t) ti].name,
+                                       juce::MessageBoxIconType::NoIcon, this);
+    auto panel = std::make_shared<NotePanel> (project.song, project.song.tracks[(size_t) ti], *n, selected);
+    box->addCustomComponent (panel.get());
+    box->addButton ("Aceptar", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    box->addButton ("Cancelar", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    box->enterModalState (true, juce::ModalCallbackFunction::create ([this, panel, ti, noteId] (int result)
+    {
+        if (result != 1) return;
+        auto& song = project.song;
+        auto& t = song.tracks[(size_t) ti];
+        auto* note = t.findNote (noteId);
+        if (note == nullptr) return;
+        project.checkpoint();
+        // Posición escrita como "compás:tiempo:tick"
+        int start = note->start;
+        {
+            auto parts = juce::StringArray::fromTokens (panel->start.getText(), ":", {});
+            if (parts.size() >= 1)
+            {
+                const int m = juce::jmax (0, parts[0].getIntValue() - 1);
+                const int beat = song.timeSigAt (m).beat();
+                start = song.measureStart (m) + juce::jmax (0, (parts.size() > 1 ? parts[1].getIntValue() : 1) - 1) * beat
+                        + (parts.size() > 2 ? parts[2].getIntValue() : 0);
+            }
+        }
+        const int oldStart = note->start;
+        int art = 0;
+        if (panel->stacc.getToggleState()) art |= art::Staccato;
+        if (panel->staccis.getToggleState()) art |= art::Staccatissimo;
+        if (panel->ten.getToggleState()) art |= art::Tenuto;
+        if (panel->acc.getToggleState()) art |= art::Accent;
+        if (panel->marc.getToggleState()) art |= art::Marcato;
+        auto common = [&] (Note& x)
+        {
+            x.velocity = (int) panel->velocity.getValue();
+            x.velocityOff = (int) panel->velocityOff.getValue();
+            x.fill = (int) panel->fill.getValue();
+            x.articulation = art;
+            x.gliss = panel->gliss.getToggleState();
+        };
+        if (panel->allSelected.getToggleState() && panel->allSelected.isVisible())
+            project.forEachSelected ([&] (Track&, Note& x) { common (x); });
+        note = t.findNote (noteId);
+        common (*note);
+        note->pitch = panel->pitch.getSelectedId() - 1;
+        const int sp = panel->spell.getSelectedItemIndex();
+        note->spelling = sp == 1 ? 1 : sp == 2 ? -1 : 0;
+        if ((int) panel->ticks.getValue() != note->length)
+        {
+            note->length = (int) panel->ticks.getValue();
+            note->unsure = false;
+        }
+        note->start = start;
+        // La sílaba va con la nota
+        const auto syllable = panel->lyric.getText().trim();
+        const auto* old = t.lyricAt (oldStart);
+        if (start != oldStart && old != nullptr && syllable == old->text)
+            t.setLyric (oldStart, {}, 0);
+        if (syllable.isNotEmpty() || old != nullptr)
+            t.setLyric (start, syllable, song.newId());
+        t.sortNotes();
+        project.notifyChanged();
+        layoutTracks();
+    }), true);
 }
 
 void MainComponent::showFileAssociations()

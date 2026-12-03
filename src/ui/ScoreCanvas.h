@@ -47,6 +47,7 @@ public:
     std::function<void()> onViewChanged;      // desplazamiento o zoom
     std::function<void()> onLayoutChanged;    // cambia el alto de alguna pista (p. ej., al escribir letra)
     std::function<void (int trackIndex)> onTrackSettings;
+    std::function<void (int trackIndex, uint32_t noteId)> onNoteProperties; // doble clic en una nota
     /** Menús de las marcas (claves, dinámicas, pedal, barras); los pone la ventana principal. */
     std::function<void (int trackIndex, int staff, int measure)> onClefMenu;
     std::function<void (int trackIndex, uint32_t markId)> onMarkMenu;
