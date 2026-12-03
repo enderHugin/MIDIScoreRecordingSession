@@ -174,6 +174,7 @@ public:
 
     void paintButton (juce::Graphics& g, bool over, bool down) override
     {
+        const style::TintScope scope (*this);
         auto r = getLocalBounds().toFloat();
         const bool pressed = down || latched;
         if (style::relief() && ! (over || pressed))
@@ -186,7 +187,7 @@ public:
         drawIcon (g, icon, iconArea);
         if (! labels)
             return;
-        g.setColour (juce::Colours::black);
+        g.setColour (style::ink());
         g.setFont (juce::FontOptions (11.0f));
         g.drawText (getName(), r, juce::Justification::centred);
     }
@@ -324,31 +325,22 @@ void TransportBar::setPosition (double ticks)
     }
 }
 
-void TransportBar::setTint (juce::ImageEffectFilter* effect, std::function<juce::Colour (juce::Colour)> colourTint)
-{
-    tint = std::move (colourTint);
-    for (auto* c : getChildren())
-        if (c != counter.get())
-            c->setComponentEffect (effect);
-    repaint();
-}
-
 void TransportBar::paint (juce::Graphics& g)
 {
-    auto T = [this] (juce::Colour c) { return tint ? tint (c) : c; };
-    style::panel (g, getLocalBounds().toFloat(), T (style::face));
-    g.setColour (T (juce::Colour (0xff808080)));
+    const style::TintScope scope (*this);
+    style::panel (g, getLocalBounds().toFloat(), style::face);
+    g.setColour (style::bg (juce::Colour (0xff808080)));
     g.drawHorizontalLine (getHeight() - 2, 0.0f, (float) getWidth());
-    g.setColour (juce::Colours::white);
+    g.setColour (style::bg (juce::Colours::white));
     g.drawHorizontalLine (getHeight() - 1, 0.0f, (float) getWidth());
 
     for (int index : separators)
         if (index > 0 && index <= buttons.size())
         {
             const int x = buttons[index - 1]->getRight() + 4;
-            g.setColour (T (juce::Colour (0xff808080)));
+            g.setColour (style::bg (juce::Colour (0xff808080)));
             g.drawVerticalLine (x, 4.0f, (float) getHeight() - 6);
-            g.setColour (juce::Colours::white);
+            g.setColour (style::bg (juce::Colours::white));
             g.drawVerticalLine (x + 1, 4.0f, (float) getHeight() - 6);
         }
 }

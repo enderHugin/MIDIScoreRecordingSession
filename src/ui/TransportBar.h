@@ -33,7 +33,6 @@ public:
 
     /** Tinte del tema. El contador queda fuera del efecto: cambia 30 veces por segundo al reproducir,
         y con el efecto en toda la barra se volvería a teñir entera cada vez (va lento en portátiles). */
-    void setTint (juce::ImageEffectFilter* effect, std::function<juce::Colour (juce::Colour)> colourTint);
 
 private:
     class ToolButton;
@@ -50,7 +49,6 @@ private:
     juce::Slider tempoScale;
     juce::Label tempoPercent, tempoValue;
     std::vector<int> separators;
-    std::function<juce::Colour (juce::Colour)> tint;
 
     ToolButton* add (int icon, const juce::String& caption, const juce::String& tip, std::function<void()> action);
 };

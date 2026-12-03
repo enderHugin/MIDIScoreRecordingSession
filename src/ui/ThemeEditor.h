@@ -21,7 +21,7 @@ private:
     struct ZoneRow
     {
         juce::Label label;
-        juce::Slider hue, sat, bri;
+        juce::Slider hue, sat, bri, con;
         std::unique_ptr<juce::Button> link;
     };
 
@@ -48,7 +48,7 @@ private:
     juce::Array<juce::File> saved;
 
     juce::Label linkHead;
-    juce::Label listTitle, zonesTitle, hueHead, satHead, briHead, backTitle, windowLabel, paperLabel, imageLabel, imageName,
+    juce::Label listTitle, zonesTitle, hueHead, satHead, briHead, conHead, backTitle, windowLabel, paperLabel, imageLabel, imageName,
         opacityLabel, modeLabel, hint;
     juce::ListBox list;
     juce::TextButton use, saveAsButton, remove, import, exportButton, chooseImageButton, clearImage, classic;

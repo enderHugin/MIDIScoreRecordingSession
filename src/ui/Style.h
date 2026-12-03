@@ -39,6 +39,55 @@ void setIcons (const Icons&);
 
 const juce::Colour face { 0xffd4d0c8 };
 
+/** Tinte de una zona del tema. Se aplica al dibujar los FONDOS (paneles, botones, marcos, mandos),
+    no al contenido (textos, iconos, notas), que se dibuja con sus colores y se mantiene legible:
+    sobre un fondo oscuro, el texto pasa a claro (ink).
+    tono 0-360; saturación 0-1 (cuánto color toman los grises); brillo -1..1;
+    contraste -1..1 (cuánto se separan luces y sombras del relieve y los bordes respecto al fondo). */
+struct Tint
+{
+    float hue = 0.0f, sat = 0.0f, bri = 0.0f, con = 0.0f;
+
+    bool isNeutral() const noexcept { return sat < 0.005f && std::abs (bri) < 0.005f && std::abs (con) < 0.005f; }
+    /** Color de fondo teñido (con el contraste aplicado alrededor del color de fondo base). */
+    juce::Colour apply (juce::Colour c) const noexcept;
+    /** Solo tono, saturación y brillo (sin contraste). */
+    juce::Colour applyHsb (juce::Colour c) const noexcept;
+    /** Factor para la opacidad de luces y sombras dibujadas encima (1 = sin cambio). */
+    float contrastFactor() const noexcept { return juce::jlimit (0.0f, 2.0f, 1.0f + con); }
+    /** El fondo de la zona es oscuro: el texto va en claro. */
+    bool darkBackground() const noexcept;
+    /** Color de texto legible sobre el fondo de la zona: el normal si el fondo es claro;
+        si es oscuro, el mismo con el brillo invertido (negro -> casi blanco). */
+    juce::Colour ink (juce::Colour normal = juce::Colours::black) const noexcept;
+    bool operator== (const Tint& o) const noexcept { return hue == o.hue && sat == o.sat && bri == o.bri && con == o.con; }
+};
+
+/** Un LookAndFeel que lleva el tinte de su zona (el de las zonas lo es; los hijos lo heredan). */
+struct TintedLook
+{
+    Tint tint;
+    virtual ~TintedLook() = default;
+};
+
+/** Mientras existe, las funciones de dibujo de abajo tiñen los fondos con el tinte de la zona
+    de ese componente (el de su LookAndFeel, si es un TintedLook). Ponerlo al principio de paint(). */
+class TintScope
+{
+public:
+    explicit TintScope (const juce::Component& c);
+    explicit TintScope (const Tint& t);
+    ~TintScope();
+private:
+    const Tint* previous;
+    JUCE_DECLARE_NON_COPYABLE (TintScope)
+};
+const Tint& currentTint();
+/** Fondo teñido con el tinte actual. */
+inline juce::Colour bg (juce::Colour c) { return currentTint().apply (c); }
+/** Texto legible sobre el fondo actual. */
+inline juce::Colour ink (juce::Colour normal = juce::Colours::black) { return currentTint().ink (normal); }
+
 /** Marco en relieve (o hundido). Con relieve: degradado suave y bordes redondeados. */
 void bevel (juce::Graphics& g, juce::Rectangle<float> r, bool sunken);
 /** Fondo de un panel (franja del mezclador, barra de herramientas). */

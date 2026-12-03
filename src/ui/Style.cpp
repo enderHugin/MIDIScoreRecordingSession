@@ -12,6 +12,10 @@ Shape currentShape;
 
 float rounded (float r) { return juce::jmax (0.0f, r * currentShape.roundness); }
 
+/** Opacidad de una luz o sombra dibujada encima, según el contraste de la zona. */
+float ca (float alpha) { return juce::jlimit (0.0f, 1.0f, alpha * currentTint().contrastFactor()); }
+float ck() { return currentTint().contrastFactor(); }
+
 /** Imágenes ya dibujadas (LEDs, cifras del contador): las sombras y resplandores difuminados son
     caros, y estas piezas se repintan muchas veces por segundo. */
 juce::Image cachedImage (juce::Graphics& g, const juce::String& key, float w, float h, const std::function<void (juce::Graphics&)>& draw)
@@ -42,10 +46,12 @@ juce::String shapeKey()
 
 void flatBevel (juce::Graphics& g, juce::Rectangle<float> r, bool sunken, juce::Colour dark = juce::Colour (0xff808080))
 {
-    g.setColour (sunken ? dark : juce::Colours::white);
+    dark = bg (dark);
+    const auto light = bg (juce::Colours::white);
+    g.setColour (sunken ? dark : light);
     g.fillRect (r.getX(), r.getY(), r.getWidth(), 1.0f);
     g.fillRect (r.getX(), r.getY(), 1.0f, r.getHeight());
-    g.setColour (sunken ? juce::Colours::white : dark);
+    g.setColour (sunken ? light : dark);
     g.fillRect (r.getX(), r.getBottom() - 1.0f, r.getWidth(), 1.0f);
     g.fillRect (r.getRight() - 1.0f, r.getY(), 1.0f, r.getHeight());
 }
@@ -61,14 +67,14 @@ void softShadow (juce::Graphics& g, const juce::Path& shape, float alpha, int bl
     const float k = currentShape.shadow;
     if (k <= 0.01f)
         return;
-    juce::DropShadow (juce::Colours::black.withAlpha (juce::jmin (1.0f, alpha * k)), juce::jmax (1, juce::roundToInt ((float) blur * juce::jmax (0.6f, k))),
+    juce::DropShadow (juce::Colours::black.withAlpha (ca (juce::jmin (1.0f, alpha * k))), juce::jmax (1, juce::roundToInt ((float) blur * juce::jmax (0.6f, k))),
                       offset).drawForPath (g, shape);
 }
 
 /** Brillo de arriba: con dureza, el borde de abajo es nítido (charol); sin ella, se difumina. */
 juce::ColourGradient sheenGradient (juce::Rectangle<float> r, float alpha)
 {
-    const float a = juce::jlimit (0.0f, 1.0f, alpha * currentShape.gloss * 2.0f);
+    const float a = ca (juce::jlimit (0.0f, 1.0f, alpha * currentShape.gloss * 2.0f));
     juce::ColourGradient grad (juce::Colours::white.withAlpha (a), r.getX(), r.getY(), juce::Colours::white.withAlpha (0.0f), r.getX(), r.getBottom(), false);
     const float h = currentShape.hardness;
     if (h > 0.01f)
@@ -87,7 +93,7 @@ juce::Rectangle<float> rubber (juce::Graphics& g, juce::Rectangle<float> r, juce
     if (pressed)
         body = body.translated (0.0f, 1.0f);
     radius = juce::jmin (rounded (radius), body.getHeight() * 0.5f, body.getWidth() * 0.5f);
-    const float d = currentShape.depth;
+    const float d = currentShape.depth * ck();
     juce::Path shape;
     shape.addRoundedRectangle (body, radius);
 
@@ -110,7 +116,7 @@ juce::Rectangle<float> rubber (juce::Graphics& g, juce::Rectangle<float> r, juce
         // Hundido: sombra interior arriba
         juce::Graphics::ScopedSaveState save (g);
         g.reduceClipRegion (shape);
-        g.setGradientFill (vertical (body.withHeight (body.getHeight() * 0.45f), juce::Colours::black.withAlpha (0.22f),
+        g.setGradientFill (vertical (body.withHeight (body.getHeight() * 0.45f), juce::Colours::black.withAlpha (ca (0.22f)),
                                      juce::Colours::transparentBlack));
         g.fillRect (body);
     }
@@ -128,12 +134,93 @@ juce::Rectangle<float> rubber (juce::Graphics& g, juce::Rectangle<float> r, juce
         juce::Graphics::ScopedSaveState save (g);
         g.reduceClipRegion (shape);
         auto bottom = body.withTrimmedTop (body.getHeight() * 0.75f);
-        g.setGradientFill (vertical (bottom, juce::Colours::transparentBlack, juce::Colours::black.withAlpha (0.10f)));
+        g.setGradientFill (vertical (bottom, juce::Colours::transparentBlack, juce::Colours::black.withAlpha (ca (0.10f))));
         g.fillRect (bottom);
     }
     return body;
 }
 } // namespace
+
+//==============================================================================
+namespace
+{
+const Tint neutralTint;
+const Tint* activeTint = &neutralTint;
+
+void hsbTint (const Tint& t, float& r, float& g, float& b) noexcept
+{
+    const float sat = juce::jlimit (0.0f, 1.0f, t.sat), bri = juce::jlimit (-1.0f, 1.0f, t.bri);
+    const float mx = juce::jmax (r, g, b), mn = juce::jmin (r, g, b);
+    const float origSat = mx > 0.0f ? (mx - mn) / mx : 0.0f;
+    // Brillo
+    if (bri >= 0.0f) { r += (1.0f - r) * bri; g += (1.0f - g) * bri; b += (1.0f - b) * bri; }
+    else             { r *= 1.0f + bri; g *= 1.0f + bri; b *= 1.0f + bri; }
+    if (sat <= 0.0f)
+        return;
+    // Color: los grises lo toman (lo que ya tiene color, casi no cambia)
+    const auto hc = juce::Colour::fromHSV (std::fmod (t.hue / 360.0f + 1.0f, 1.0f), 1.0f, 1.0f, 1.0f);
+    const float hr = hc.getFloatRed(), hg = hc.getFloatGreen(), hb = hc.getFloatBlue();
+    const float hl = 0.299f * hr + 0.587f * hg + 0.114f * hb;
+    const float l = 0.299f * r + 0.587f * g + 0.114f * b;
+    const float room = 2.0f * juce::jmin (l, 1.0f - l);
+    const float tr = l + sat * (hr - hl) * room, tg = l + sat * (hg - hl) * room, tb = l + sat * (hb - hl) * room;
+    const float w = (1.0f - origSat) * (1.0f - origSat);
+    r = juce::jlimit (0.0f, 1.0f, r + (tr - r) * w);
+    g = juce::jlimit (0.0f, 1.0f, g + (tg - g) * w);
+    b = juce::jlimit (0.0f, 1.0f, b + (tb - b) * w);
+}
+
+float luminance (juce::Colour c) noexcept
+{
+    return 0.299f * c.getFloatRed() + 0.587f * c.getFloatGreen() + 0.114f * c.getFloatBlue();
+}
+} // namespace
+
+juce::Colour Tint::applyHsb (juce::Colour c) const noexcept
+{
+    if (sat < 0.005f && std::abs (bri) < 0.005f)
+        return c;
+    float r = c.getFloatRed(), g = c.getFloatGreen(), b = c.getFloatBlue();
+    hsbTint (*this, r, g, b);
+    return juce::Colour::fromFloatRGBA (r, g, b, c.getFloatAlpha());
+}
+
+juce::Colour Tint::apply (juce::Colour c) const noexcept
+{
+    const auto t = applyHsb (c);
+    if (std::abs (con) < 0.005f)
+        return t;
+    // Contraste: alejar (o acercar) del fondo base de la zona
+    const auto pivot = applyHsb (face);
+    const float k = contrastFactor();
+    auto stretch = [k] (float v, float p) { return juce::jlimit (0.0f, 1.0f, p + (v - p) * k); };
+    return juce::Colour::fromFloatRGBA (stretch (t.getFloatRed(), pivot.getFloatRed()), stretch (t.getFloatGreen(), pivot.getFloatGreen()),
+                                        stretch (t.getFloatBlue(), pivot.getFloatBlue()), c.getFloatAlpha());
+}
+
+bool Tint::darkBackground() const noexcept
+{
+    return luminance (applyHsb (face)) < 0.5f;
+}
+
+juce::Colour Tint::ink (juce::Colour normal) const noexcept
+{
+    if (! darkBackground())
+        return normal;
+    return normal.withBrightness (juce::jlimit (0.0f, 1.0f, 0.95f - normal.getBrightness() * 0.8f));
+}
+
+TintScope::TintScope (const juce::Component& c) : previous (activeTint)
+{
+    if (auto* look = dynamic_cast<const TintedLook*> (&c.getLookAndFeel()))
+        activeTint = &look->tint;
+    else
+        activeTint = &neutralTint;
+}
+
+TintScope::TintScope (const Tint& t) : previous (activeTint) { activeTint = &t; }
+TintScope::~TintScope() { activeTint = previous; }
+const Tint& currentTint() { return *activeTint; }
 
 bool relief() { return reliefOn; }
 void setRelief (bool on) { reliefOn = on; }
@@ -158,37 +245,38 @@ void bevel (juce::Graphics& g, juce::Rectangle<float> r, bool sunken)
     {
         // Hueco: sombra interior difuminada arriba y luz abajo, sin líneas
         g.reduceClipRegion (shape);
-        g.setGradientFill (vertical (r.withHeight (juce::jmin (7.0f, r.getHeight())), juce::Colours::black.withAlpha (0.24f),
+        g.setGradientFill (vertical (r.withHeight (juce::jmin (7.0f, r.getHeight())), juce::Colours::black.withAlpha (ca (0.24f)),
                                      juce::Colours::transparentBlack));
         g.fillRect (r);
-        g.setGradientFill (juce::ColourGradient (juce::Colours::black.withAlpha (0.12f), r.getX(), r.getCentreY(),
+        g.setGradientFill (juce::ColourGradient (juce::Colours::black.withAlpha (ca (0.12f)), r.getX(), r.getCentreY(),
                                                  juce::Colours::transparentBlack, r.getX() + 4.0f, r.getCentreY(), false));
         g.fillRect (r);
         g.setGradientFill (vertical (r.withTrimmedTop (r.getHeight() - 3.0f), juce::Colours::transparentWhite,
-                                     juce::Colours::white.withAlpha (0.6f)));
+                                     juce::Colours::white.withAlpha (ca (0.6f))));
         g.fillRect (r);
     }
     else
     {
         // Saliente: brillo arriba y sombra abajo, difuminados
         g.reduceClipRegion (shape);
-        g.setGradientFill (vertical (r.withHeight (5.0f), juce::Colours::white.withAlpha (0.75f), juce::Colours::transparentWhite));
+        g.setGradientFill (vertical (r.withHeight (5.0f), juce::Colours::white.withAlpha (ca (0.75f)), juce::Colours::transparentWhite));
         g.fillRect (r);
         g.setGradientFill (vertical (r.withTrimmedTop (r.getHeight() - 5.0f), juce::Colours::transparentBlack,
-                                     juce::Colours::black.withAlpha (0.22f)));
+                                     juce::Colours::black.withAlpha (ca (0.22f))));
         g.fillRect (r);
     }
 }
 
 void panel (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour base)
 {
+    base = bg (base);
     if (! reliefOn)
     {
         g.setColour (base);
         g.fillRect (r);
         return;
     }
-    g.setGradientFill (vertical (r, base.brighter (0.22f), base.darker (0.08f)));
+    g.setGradientFill (vertical (r, base.brighter (0.22f * ck()), base.darker (0.08f * ck())));
     g.fillRect (r);
 }
 
@@ -266,6 +354,7 @@ void colourButton (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour col
 
 void toolButton (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour fill, bool over, bool pressed, bool alwaysFramed)
 {
+    fill = bg (fill);
     if (! reliefOn)
     {
         g.setColour (fill);
@@ -284,9 +373,9 @@ void knob (juce::Graphics& g, juce::Rectangle<float> k, float angle)
     const float radius = k.getWidth() * 0.5f - 2.0f;
     if (! reliefOn)
     {
-        g.setColour (juce::Colour (0xffe8e8e8));
+        g.setColour (bg (juce::Colour (0xffe8e8e8)));
         g.fillEllipse (k);
-        g.setColour (juce::Colour (0xff404040));
+        g.setColour (bg (juce::Colour (0xff404040)));
         g.drawEllipse (k, 1.0f);
         g.drawLine (c.x, c.y, c.x + radius * std::sin (angle), c.y - radius * std::cos (angle), 1.6f);
         return;
@@ -295,11 +384,11 @@ void knob (juce::Graphics& g, juce::Rectangle<float> k, float angle)
     juce::Path disc;
     disc.addEllipse (k);
     softShadow (g, disc, 0.35f, 3, { 1, 2 });
-    g.setGradientFill (juce::ColourGradient (juce::Colour (0xfff4f3f0), k.getX() + k.getWidth() * 0.3f, k.getY() + k.getHeight() * 0.2f,
-                                             juce::Colour (0xff97938b), k.getRight() - k.getWidth() * 0.1f, k.getBottom(), true));
+    g.setGradientFill (juce::ColourGradient (bg (juce::Colour (0xfff4f3f0)), k.getX() + k.getWidth() * 0.3f, k.getY() + k.getHeight() * 0.2f,
+                                             bg (juce::Colour (0xff97938b)), k.getRight() - k.getWidth() * 0.1f, k.getBottom(), true));
     g.fillPath (disc);
     auto shine = k.reduced (k.getWidth() * 0.2f).translated (-k.getWidth() * 0.08f, -k.getHeight() * 0.14f);
-    g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (juce::jmin (1.0f, 0.75f * currentShape.gloss * 2.0f)), shine.getCentreX(), shine.getCentreY(),
+    g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (ca (juce::jmin (1.0f, 0.75f * currentShape.gloss * 2.0f))), shine.getCentreX(), shine.getCentreY(),
                                              juce::Colours::white.withAlpha (0.0f), shine.getRight(), shine.getBottom(), true));
     g.fillEllipse (shine);
     const juce::Point<float> tip (c.x + radius * 0.85f * std::sin (angle), c.y - radius * 0.85f * std::cos (angle));
@@ -330,7 +419,7 @@ void lcd (juce::Graphics& g, juce::Rectangle<float> r)
 
 juce::Rectangle<float> rubberBody (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour fill, float radius, bool pressed, bool hover)
 {
-    return rubber (g, r, fill, radius, pressed, hover);
+    return rubber (g, r, bg (fill), radius, pressed, hover);
 }
 
 juce::Rectangle<float> toolIconArea (juce::Rectangle<float> r, bool pressed)

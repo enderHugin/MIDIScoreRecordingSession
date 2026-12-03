@@ -78,9 +78,11 @@ private:
         cmdHelp, cmdReference, cmdUpdates, cmdKofi, cmdAbout
     };
 
-    struct ClassicLook : public juce::LookAndFeel_V4
+    struct ClassicLook : public juce::LookAndFeel_V4, public style::TintedLook
     {
         ClassicLook();
+        /** Colores de los fondos de los controles con el tinte de la zona; textos legibles encima. */
+        void applyTint (const style::Tint&);
         void drawDocumentWindowTitleBar (juce::DocumentWindow&, juce::Graphics&, int w, int h,
                                          int titleSpaceX, int titleSpaceW, const juce::Image* icon, bool drawTitleTextOnLeft) override;
         // Con "Aspecto con relieve": botones con degradado y deslizadores con carril y mando metálico
@@ -88,6 +90,7 @@ private:
                                    bool highlighted, bool down) override;
         void drawLinearSlider (juce::Graphics&, int x, int y, int width, int height, float sliderPos, float minSliderPos,
                                float maxSliderPos, juce::Slider::SliderStyle, juce::Slider&) override;
+        void drawMenuBarBackground (juce::Graphics&, int width, int height, bool isMouseOverBar, juce::MenuBarComponent&) override;
     };
 
     class TracksArea : public juce::Component
@@ -152,7 +155,6 @@ private:
 
     // Temas (colores de las zonas, fondo e imagen tras la partitura)
     Theme theme;
-    std::array<TintEffect, kNumThemeZones> tints;
     juce::String loadedImageName;
     juce::Image loadedImage;
     juce::File themesFolder() const { return stateFile ("temas"); }
@@ -208,6 +210,7 @@ private:
     void showError (const juce::String& title, const juce::String& message);
 
     ClassicLook look;
+    std::array<ClassicLook, kNumThemeZones> zoneLooks; // una por zona del tema: la heredan sus controles
     juce::ApplicationProperties settings;
     PluginManager plugins;
     AudioEngine engine;

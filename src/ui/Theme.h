@@ -7,18 +7,9 @@
 
 namespace ss
 {
-/** Tinte de una zona: tono (0-360), saturación (0-1, cuánto color se da a los grises) y brillo (-1..1).
-    Los grises toman el color; lo que ya tiene color (LEDs, iconos) casi no cambia; el blanco y el
-    negro puros se mantienen, para que el texto se siga leyendo. */
-struct ZoneTint
-{
-    float hue = 0.0f, sat = 0.0f, bri = 0.0f;
-
-    bool isNeutral() const noexcept { return sat < 0.005f && std::abs (bri) < 0.005f; }
-    juce::Colour apply (juce::Colour c) const noexcept;
-    void applyToImage (juce::Image& image) const;
-    bool operator== (const ZoneTint& o) const noexcept { return hue == o.hue && sat == o.sat && bri == o.bri; }
-};
+/** Tinte de una zona: tono, saturación, brillo y contraste. Se aplica a los fondos (ver style::Tint);
+    los textos e iconos no se tiñen y, sobre un fondo oscuro, pasan a claro. */
+using ZoneTint = style::Tint;
 
 enum class ThemeZone { Palettes, Mixer, Menu, Toolbar, count };
 constexpr int kNumThemeZones = (int) ThemeZone::count;
@@ -51,11 +42,4 @@ struct Theme
     static const char* zoneId (ThemeZone z);
 };
 
-/** Filtro que tiñe una zona entera (sus componentes y los hijos) al dibujarla. */
-class TintEffect : public juce::ImageEffectFilter
-{
-public:
-    ZoneTint tint;
-    void applyEffect (juce::Image& source, juce::Graphics& g, float scaleFactor, float alpha) override;
-};
 } // namespace ss

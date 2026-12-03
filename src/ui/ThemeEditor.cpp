@@ -137,7 +137,8 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
     linkHead.setFont (juce::FontOptions (12.0f));
     plain (satHead, txt ("Saturación"));
     plain (briHead, "Brillo");
-    for (auto* l : { &hueHead, &satHead, &briHead })
+    plain (conHead, "Contraste");
+    for (auto* l : { &hueHead, &satHead, &briHead, &conHead })
         l->setJustificationType (juce::Justification::centred);
     plain (windowLabel, txt ("Fondo de la ventana"));
     plain (paperLabel, txt ("Papel de la partitura"));
@@ -147,7 +148,9 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
     plain (opacityLabel, txt ("Opacidad de la imagen"));
     plain (modeLabel, txt ("Cómo se coloca"));
     plain (hint, txt ("Tono: qué color. Saturación: cuánto color toman los grises (0 = ninguno). "
-                      "Brillo: más claro o más oscuro. Los cambios se ven al momento y se guardan solos."));
+                      "Brillo: más claro o más oscuro. Contraste: luces, sombras y bordes más (o menos) marcados. "
+                      "Solo cambian los fondos: textos e iconos se quedan como son (en claro sobre fondo oscuro). "
+                      "Los cambios se ven al momento y se guardan solos."));
     hint.setFont (juce::FontOptions (13.0f));
     hint.setColour (juce::Label::textColourId, juce::Colour (0xff505050));
     hint.setJustificationType (juce::Justification::topLeft);
@@ -190,6 +193,7 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
         setup (row.hue, 0, 360, txt ("°"));
         setup (row.sat, 0, 100, "%");
         setup (row.bri, -100, 100, "");
+        setup (row.con, -100, 100, "");
         row.hue.setLookAndFeel (&hueLook());
         auto onValue = [this, i]
         {
@@ -198,6 +202,7 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
             z.hue = (float) rows[(size_t) i].hue.getValue();
             z.sat = (float) rows[(size_t) i].sat.getValue() / 100.0f;
             z.bri = (float) rows[(size_t) i].bri.getValue() / 100.0f;
+            z.con = (float) rows[(size_t) i].con.getValue() / 100.0f;
             // Las zonas enlazadas cambian a la vez
             if (theme.linked[(size_t) i])
                 for (int j = 0; j < kNumThemeZones; ++j)
@@ -226,6 +231,7 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
         row.hue.onValueChange = onValue;
         row.sat.onValueChange = onValue;
         row.bri.onValueChange = onValue;
+        row.con.onValueChange = onValue;
     }
 
     // Forma (con el aspecto con relieve)
@@ -333,12 +339,13 @@ void ThemeEditor::resized()
 
     zonesTitle.setBounds (r.removeFromTop (24));
     auto head = r.removeFromTop (20);
-    const int labelW = 190, swatchW = 30, colW = (head.getWidth() - labelW - swatchW) / 3;
+    const int labelW = 190, swatchW = 30, colW = (head.getWidth() - labelW - swatchW) / 4;
     linkHead.setBounds (head.getX() + labelW - 58, head.getY(), 54, head.getHeight());
     head.removeFromLeft (labelW + swatchW);
     hueHead.setBounds (head.removeFromLeft (colW));
     satHead.setBounds (head.removeFromLeft (colW));
-    briHead.setBounds (head);
+    briHead.setBounds (head.removeFromLeft (colW));
+    conHead.setBounds (head);
     for (auto& row : rows)
     {
         auto line = r.removeFromTop (34);
@@ -347,7 +354,8 @@ void ThemeEditor::resized()
         line.removeFromLeft (swatchW);
         row.hue.setBounds (line.removeFromLeft (colW).reduced (4, 6));
         row.sat.setBounds (line.removeFromLeft (colW).reduced (4, 6));
-        row.bri.setBounds (line.reduced (4, 6));
+        row.bri.setBounds (line.removeFromLeft (colW).reduced (4, 6));
+        row.con.setBounds (line.reduced (4, 6));
     }
     r.removeFromTop (6);
     shapeTitle.setBounds (r.removeFromTop (24));
@@ -408,6 +416,7 @@ void ThemeEditor::refreshControls()
         rows[(size_t) i].hue.setValue (z.hue, juce::dontSendNotification);
         rows[(size_t) i].sat.setValue (z.sat * 100.0, juce::dontSendNotification);
         rows[(size_t) i].bri.setValue (z.bri * 100.0, juce::dontSendNotification);
+        rows[(size_t) i].con.setValue (z.con * 100.0, juce::dontSendNotification);
         rows[(size_t) i].link->setToggleState (theme.linked[(size_t) i], juce::dontSendNotification);
     }
     const float shapeValues[] = { theme.shape.roundness, theme.shape.gloss, theme.shape.hardness, theme.shape.shadow, theme.shape.depth };

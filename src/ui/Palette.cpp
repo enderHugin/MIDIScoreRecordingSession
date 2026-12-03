@@ -21,18 +21,27 @@ public:
 
     void paintButton (juce::Graphics& g, bool over, bool down) override
     {
+        const style::TintScope scope (*this);
         auto r = getLocalBounds().toFloat();
         const bool on = isOn && isOn();
         const bool pressed = on || down;
+        // El botón activo (cian) se queda cian; sobre él, el símbolo siempre en negro
+        const auto symbol = on ? juce::Colours::black : style::ink();
 
         if (style::relief())
         {
-            style::toolButton (g, r, on ? activeColour : buttonColour, over, pressed, true);
-            g.setColour (juce::Colours::black);
+            if (on)
+            {
+                const style::TintScope plain (style::Tint {}); // el cian no se tiñe
+                style::toolButton (g, r, activeColour, over, pressed, true);
+            }
+            else
+                style::toolButton (g, r, buttonColour, over, pressed, true);
+            g.setColour (symbol);
             drawer (g, style::toolIconArea (r, pressed));
             return;
         }
-        g.setColour (on ? activeColour : buttonColour);
+        g.setColour (on ? activeColour : style::bg (buttonColour));
         g.fillRect (r);
         if (over && ! on)
         {
@@ -41,14 +50,15 @@ public:
         }
 
         // Relieve al estilo Windows clásico
-        g.setColour (pressed ? juce::Colour (0xff404040) : juce::Colours::white);
+        const auto dark = style::bg (juce::Colour (0xff404040)), light = style::bg (juce::Colours::white);
+        g.setColour (pressed ? dark : light);
         g.fillRect (r.getX(), r.getY(), r.getWidth(), 1.0f);
         g.fillRect (r.getX(), r.getY(), 1.0f, r.getHeight());
-        g.setColour (pressed ? juce::Colours::white : juce::Colour (0xff404040));
+        g.setColour (pressed ? light : dark);
         g.fillRect (r.getX(), r.getBottom() - 1.0f, r.getWidth(), 1.0f);
         g.fillRect (r.getRight() - 1.0f, r.getY(), 1.0f, r.getHeight());
 
-        g.setColour (juce::Colours::black);
+        g.setColour (symbol);
         drawer (g, r.translated (pressed ? 1.0f : 0.0f, pressed ? 1.0f : 0.0f));
     }
 
@@ -215,7 +225,8 @@ void Palette::refresh()
 
 void Palette::paint (juce::Graphics& g)
 {
-    g.fillAll (buttonColour);
+    const style::TintScope scope (*this);
+    g.fillAll (style::bg (buttonColour));
 }
 
 void Palette::resized()
@@ -293,6 +304,7 @@ StepEntryPanel::StepEntryPanel (Project& p) : project (p)
     {
         l->setJustificationType (juce::Justification::centred);
         l->setColour (juce::Label::backgroundColourId, juce::Colours::white);
+        l->setColour (juce::Label::textColourId, juce::Colours::black); // casilla blanca: texto negro con cualquier tema
         l->setColour (juce::Label::outlineColourId, juce::Colour (0xff808080));
         addAndMakeVisible (l);
     }
@@ -332,16 +344,17 @@ void StepEntryPanel::refresh()
 
 void StepEntryPanel::paint (juce::Graphics& g)
 {
-    g.fillAll (juce::Colour (0xffd4d0c8));
-    g.setColour (juce::Colour (0xff808080));
+    const style::TintScope scope (*this);
+    g.fillAll (style::bg (juce::Colour (0xffd4d0c8)));
+    g.setColour (style::bg (juce::Colour (0xff808080)));
     g.setFont (juce::FontOptions (12.0f));
     auto group = [&] (juce::Rectangle<int> r, const juce::String& title)
     {
-        g.setColour (juce::Colour (0xff808080));
+        g.setColour (style::bg (juce::Colour (0xff808080)));
         g.drawRect (r.withTrimmedTop (7), 1);
-        g.setColour (juce::Colour (0xffd4d0c8));
+        g.setColour (style::bg (juce::Colour (0xffd4d0c8)));
         g.fillRect (r.getX() + 8, r.getY(), juce::GlyphArrangement::getStringWidthInt (g.getCurrentFont(), title) + 8, 14);
-        g.setColour (juce::Colours::black);
+        g.setColour (style::ink());
         g.drawText (title, r.getX() + 12, r.getY(), 200, 14, juce::Justification::centredLeft);
     };
     group (fillBox, txt ("Duración que suena"));

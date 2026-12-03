@@ -5,67 +5,6 @@ namespace ss
 {
 namespace
 {
-struct TintMath
-{
-    float hr, hg, hb, hl, sat, bri;
-    explicit TintMath (const ZoneTint& t) : sat (juce::jlimit (0.0f, 1.0f, t.sat)), bri (juce::jlimit (-1.0f, 1.0f, t.bri))
-    {
-        const auto c = juce::Colour::fromHSV (std::fmod (t.hue / 360.0f + 1.0f, 1.0f), 1.0f, 1.0f, 1.0f);
-        hr = c.getFloatRed(); hg = c.getFloatGreen(); hb = c.getFloatBlue();
-        hl = 0.299f * hr + 0.587f * hg + 0.114f * hb;
-    }
-
-    void operator() (float& r, float& g, float& b) const noexcept
-    {
-        const float mx = juce::jmax (r, g, b), mn = juce::jmin (r, g, b);
-        const float origSat = mx > 0.0f ? (mx - mn) / mx : 0.0f;
-        // Brillo
-        if (bri >= 0.0f) { r += (1.0f - r) * bri; g += (1.0f - g) * bri; b += (1.0f - b) * bri; }
-        else             { r *= 1.0f + bri; g *= 1.0f + bri; b *= 1.0f + bri; }
-        if (sat <= 0.0f)
-            return;
-        // Color: los grises lo toman; el blanco y el negro puros, no (el texto se sigue leyendo)
-        const float l = 0.299f * r + 0.587f * g + 0.114f * b;
-        const float room = 2.0f * juce::jmin (l, 1.0f - l);
-        const float tr = l + sat * (hr - hl) * room, tg = l + sat * (hg - hl) * room, tb = l + sat * (hb - hl) * room;
-        const float w = (1.0f - origSat) * (1.0f - origSat);
-        r = juce::jlimit (0.0f, 1.0f, r + (tr - r) * w);
-        g = juce::jlimit (0.0f, 1.0f, g + (tg - g) * w);
-        b = juce::jlimit (0.0f, 1.0f, b + (tb - b) * w);
-    }
-};
-
-template <typename Pixel>
-void tintPixels (juce::Image::BitmapData& data, const TintMath& math)
-{
-    for (int y = 0; y < data.height; ++y)
-    {
-        auto* p = reinterpret_cast<Pixel*> (data.getLinePointer (y));
-        for (int x = 0; x < data.width; ++x, p = juce::addBytesToPointer (p, data.pixelStride))
-        {
-            const auto a = p->getAlpha();
-            if (a == 0)
-                continue;
-            float r, g, b;
-            if constexpr (std::is_same_v<Pixel, juce::PixelARGB>)
-            {
-                // Premultiplicado: se quita el alfa, se tiñe y se vuelve a poner
-                const float k = 1.0f / (float) a;
-                r = (float) p->getRed() * k; g = (float) p->getGreen() * k; b = (float) p->getBlue() * k;
-                math (r, g, b);
-                const float m = (float) a;
-                p->setARGB (a, (juce::uint8) (r * m + 0.5f), (juce::uint8) (g * m + 0.5f), (juce::uint8) (b * m + 0.5f));
-            }
-            else
-            {
-                r = (float) p->getRed() / 255.0f; g = (float) p->getGreen() / 255.0f; b = (float) p->getBlue() / 255.0f;
-                math (r, g, b);
-                p->setARGB (255, (juce::uint8) (r * 255.0f + 0.5f), (juce::uint8) (g * 255.0f + 0.5f), (juce::uint8) (b * 255.0f + 0.5f));
-            }
-        }
-    }
-}
-
 juce::String modeId (int m)
 {
     static const char* ids[] = { "rellenar", "ajustar", "mosaico", "centrada" };
@@ -80,34 +19,6 @@ int modeFromId (const juce::String& s)
     return Theme::Fill;
 }
 } // namespace
-
-juce::Colour ZoneTint::apply (juce::Colour c) const noexcept
-{
-    if (isNeutral())
-        return c;
-    float r = c.getFloatRed(), g = c.getFloatGreen(), b = c.getFloatBlue();
-    TintMath (*this) (r, g, b);
-    return juce::Colour::fromFloatRGBA (r, g, b, c.getFloatAlpha());
-}
-
-void ZoneTint::applyToImage (juce::Image& image) const
-{
-    if (isNeutral() || ! image.isValid())
-        return;
-    const TintMath math (*this);
-    juce::Image::BitmapData data (image, juce::Image::BitmapData::readWrite);
-    if (image.getFormat() == juce::Image::ARGB)
-        tintPixels<juce::PixelARGB> (data, math);
-    else if (image.getFormat() == juce::Image::RGB)
-        tintPixels<juce::PixelRGB> (data, math);
-}
-
-void TintEffect::applyEffect (juce::Image& source, juce::Graphics& g, float, float alpha)
-{
-    tint.applyToImage (source);
-    g.setOpacity (alpha);
-    g.drawImageAt (source, 0, 0);
-}
 
 //==============================================================================
 const char* Theme::zoneName (ThemeZone z)
@@ -150,6 +61,7 @@ juce::var Theme::toVar (bool embedImage, const juce::File& imagesDir) const
         o->setProperty ("tono", juce::roundToInt (z.hue));
         o->setProperty ("saturacion", juce::roundToInt (z.sat * 100.0f));
         o->setProperty ("brillo", juce::roundToInt (z.bri * 100.0f));
+        o->setProperty ("contraste", juce::roundToInt (z.con * 100.0f));
         zonesObj->setProperty (zoneId ((ThemeZone) i), juce::var (o));
     }
     root->setProperty ("zonas", juce::var (zonesObj));
@@ -202,6 +114,7 @@ Theme Theme::fromVar (const juce::var& v, const juce::File& imagesDir)
             out.hue = juce::jlimit (0.0f, 360.0f, (float) (double) z.getProperty ("tono", 0));
             out.sat = juce::jlimit (0.0f, 1.0f, (float) (double) z.getProperty ("saturacion", 0) / 100.0f);
             out.bri = juce::jlimit (-1.0f, 1.0f, (float) (double) z.getProperty ("brillo", 0) / 100.0f);
+            out.con = juce::jlimit (-1.0f, 1.0f, (float) (double) z.getProperty ("contraste", 0) / 100.0f);
         }
     if (auto* links = v["enlazadas"].getArray())
         for (int i = 0; i < kNumThemeZones; ++i)
@@ -279,12 +192,12 @@ const std::vector<Theme>& Theme::builtIns()
     {
         std::vector<Theme> list;
         auto make = [&list] (const char* name, float hue, float sat, float bri, juce::Colour window, juce::Colour paper,
-                             style::Shape shape)
+                             style::Shape shape, float con = 0.0f)
         {
             Theme t;
             t.name = juce::String::fromUTF8 (name);
             for (auto& z : t.zones)
-                z = { hue, sat, bri };
+                z = { hue, sat, bri, con };
             t.linked.fill (true); // las cuatro zonas van a la par
             t.window = window;
             t.paper = paper;
@@ -298,6 +211,7 @@ const std::vector<Theme>& Theme::builtIns()
         make ("Menta", 150.0f, 0.26f, 0.04f, juce::Colour (0xff6f8a7c), juce::Colour (0xfff9fdfa), style::Shape { 1.8f, 0.55f, 0.2f, 0.8f, 1.1f });
         make ("Lavanda", 265.0f, 0.24f, 0.04f, juce::Colour (0xff7d7690), juce::Colour (0xfffcfbff), style::Shape { 2.0f, 0.6f, 0.0f, 0.7f, 0.9f });
         make ("Coral", 12.0f, 0.30f, 0.03f, juce::Colour (0xff92766e), juce::Colour (0xfffffaf8), style::Shape { 1.4f, 0.75f, 0.9f, 1.3f, 1.4f });
+        make ("Noche", 225.0f, 0.28f, -0.62f, juce::Colour (0xff23262e), juce::Colour (0xfff6f6f2), style::Shape { 1.0f, 0.35f, 0.3f, 1.2f, 1.0f }, 0.35f);
         make ("Grafito", 220.0f, 0.10f, -0.20f, juce::Colour (0xff3a3d42), juce::Colour (0xfff4f4f2), style::Shape { 0.0f, 0.8f, 1.0f, 1.4f, 1.3f });
         auto icons = [&list] (const char* name, int set, juce::Colour colour, bool labels)
         {
@@ -309,6 +223,7 @@ const std::vector<Theme>& Theme::builtIns()
         icons ("Menta", style::Icons::Round, juce::Colour (0xff2f7d62), true);
         icons ("Lavanda", style::Icons::Round, juce::Colour (0xff6a5a9a), true);
         icons ("Grafito", style::Icons::Lines, juce::Colour (0xff20242a), false);
+        icons ("Noche", style::Icons::Lines, juce::Colour (0xffd6deee), true);
         return list;
     }();
     return themes;

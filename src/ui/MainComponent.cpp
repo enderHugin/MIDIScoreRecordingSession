@@ -52,34 +52,47 @@ constexpr int mixerHeight = 236;
 //==============================================================================
 MainComponent::ClassicLook::ClassicLook()
 {
+    applyTint ({});
+}
+
+void MainComponent::ClassicLook::applyTint (const style::Tint& t)
+{
+    tint = t;
+    const auto ink = t.ink();
+    const auto face = t.apply (style::face);
     auto scheme = juce::LookAndFeel_V4::getLightColourScheme();
     scheme.setUIColour (ColourScheme::windowBackground, face);
-    scheme.setUIColour (ColourScheme::widgetBackground, juce::Colour (0xffe8e6e0));
-    scheme.setUIColour (ColourScheme::menuBackground, juce::Colours::white);
-    scheme.setUIColour (ColourScheme::outline, juce::Colour (0xff808080));
-    scheme.setUIColour (ColourScheme::defaultText, juce::Colours::black);
+    scheme.setUIColour (ColourScheme::widgetBackground, t.apply (juce::Colour (0xffe8e6e0)));
+    scheme.setUIColour (ColourScheme::menuBackground, t.isNeutral() ? juce::Colours::white : t.apply (juce::Colour (0xfff0f0f0)));
+    scheme.setUIColour (ColourScheme::outline, t.apply (juce::Colour (0xff808080)));
+    scheme.setUIColour (ColourScheme::defaultText, ink);
     scheme.setUIColour (ColourScheme::defaultFill, juce::Colour (0xff000080));
     scheme.setUIColour (ColourScheme::highlightedText, juce::Colours::white);
     scheme.setUIColour (ColourScheme::highlightedFill, juce::Colour (0xff000080));
-    scheme.setUIColour (ColourScheme::menuText, juce::Colours::black);
+    scheme.setUIColour (ColourScheme::menuText, t.isNeutral() || ! t.darkBackground() ? juce::Colours::black : juce::Colours::white);
     setColourScheme (scheme);
-    setColour (juce::TextButton::buttonColourId, face);
-    setColour (juce::TextButton::textColourOffId, juce::Colours::black);
+    setColour (juce::TextButton::buttonColourId, style::face); // se tiñe al dibujar (drawButtonBackground)
+    setColour (juce::TextButton::textColourOffId, ink);
+
+    setColour (juce::GroupComponent::textColourId, ink);
+    setColour (juce::GroupComponent::outlineColourId, t.apply (juce::Colour (0xff808080)));
     setColour (juce::ComboBox::backgroundColourId, juce::Colours::white);
-    setColour (juce::Label::textColourId, juce::Colours::black);
+    setColour (juce::Label::textColourId, ink);
     setColour (juce::Slider::textBoxTextColourId, juce::Colours::black);
     setColour (juce::Slider::textBoxBackgroundColourId, juce::Colours::white);
-    setColour (juce::ToggleButton::textColourId, juce::Colours::black);
-    setColour (juce::ToggleButton::tickColourId, juce::Colours::black);
+    setColour (juce::ToggleButton::textColourId, ink);
+    setColour (juce::ToggleButton::tickColourId, ink);
+    setColour (juce::ToggleButton::tickDisabledColourId, ink.withAlpha (0.5f));
     setColour (juce::TooltipWindow::backgroundColourId, juce::Colour (0xffffffe1));
     setColour (juce::TooltipWindow::textColourId, juce::Colours::black);
-    setColour (juce::PopupMenu::backgroundColourId, juce::Colours::white);
-    setColour (juce::PopupMenu::highlightedBackgroundColourId, juce::Colour (0xff000080));
+    setColour (juce::PopupMenu::backgroundColourId, t.isNeutral() ? juce::Colours::white : t.apply (juce::Colour (0xfff0f0f0)));
+    setColour (juce::PopupMenu::textColourId, t.isNeutral() || ! t.darkBackground() ? juce::Colours::black : juce::Colours::white);
+    setColour (juce::PopupMenu::highlightedBackgroundColourId, t.applyHsb (juce::Colour (0xff000080)));
     setColour (juce::ListBox::backgroundColourId, juce::Colours::white);
     setColour (juce::TextEditor::backgroundColourId, juce::Colours::white);
     setColour (juce::TextEditor::textColourId, juce::Colours::black);
     setColour (juce::TableHeaderComponent::backgroundColourId, face);
-    setColour (juce::TableHeaderComponent::textColourId, juce::Colours::black);
+    setColour (juce::TableHeaderComponent::textColourId, ink);
     setColour (juce::DocumentWindow::textColourId, juce::Colours::white);
 }
 
@@ -108,19 +121,27 @@ void MainComponent::ClassicLook::drawDocumentWindowTitleBar (juce::DocumentWindo
 void MainComponent::ClassicLook::drawButtonBackground (juce::Graphics& g, juce::Button& b, const juce::Colour& background,
                                                        bool highlighted, bool down)
 {
+    const style::TintScope scope (tint);
     if (! style::relief())
     {
-        LookAndFeel_V4::drawButtonBackground (g, b, background, highlighted, down);
+        LookAndFeel_V4::drawButtonBackground (g, b, style::bg (background), highlighted, down);
         return;
     }
     const auto base = b.getToggleState() ? background.darker (0.12f) : background;
     style::rubberBody (g, b.getLocalBounds().toFloat(), base, 5.0f, down, highlighted);
 }
 
+void MainComponent::ClassicLook::drawMenuBarBackground (juce::Graphics& g, int width, int height, bool, juce::MenuBarComponent&)
+{
+    const style::TintScope scope (tint);
+    style::panel (g, juce::Rectangle<float> ((float) width, (float) height), style::face);
+}
+
 void MainComponent::ClassicLook::drawLinearSlider (juce::Graphics& g, int x, int y, int width, int height, float sliderPos,
                                                    float minSliderPos, float maxSliderPos, juce::Slider::SliderStyle sliderStyle,
                                                    juce::Slider& slider)
 {
+    const style::TintScope scope (tint);
     if (! style::relief() || slider.isBar() || slider.isTwoValue() || slider.isThreeValue())
     {
         LookAndFeel_V4::drawLinearSlider (g, x, y, width, height, sliderPos, minSliderPos, maxSliderPos, sliderStyle, slider);
@@ -855,6 +876,9 @@ void MainComponent::openRecovered (const juce::File& recovered, const juce::File
 MainComponent::~MainComponent()
 {
     stopTimer();
+    if (auto* window = findParentComponentOfClass<juce::DocumentWindow>())
+        if (auto* bar = window->getMenuBarComponent())
+            bar->setLookAndFeel (nullptr); // la barra es de la ventana, que vive más que zoneLooks
     if (themeSaveDue != 0)
         theme.saveTo (stateFile ("tema.json"), false, themeImagesFolder());
     themeWindow.reset();
@@ -944,29 +968,27 @@ void MainComponent::applyTheme()
     style::setIcons (theme.icons);
     for (int i = juce::Desktop::getInstance().getNumComponents(); --i >= 0;)
         juce::Desktop::getInstance().getComponent (i)->repaint(); // ventanas flotantes incluidas
-    auto set = [] (juce::Component& c, TintEffect& effect, const ZoneTint& z)
+    // Cada zona con su LookAndFeel teñido: los fondos se tiñen al dibujar; textos e iconos, no
+    for (int i = 0; i < kNumThemeZones; ++i)
+        zoneLooks[(size_t) i].applyTint (theme.zones[(size_t) i]);
+    auto set = [this] (juce::Component& c, ThemeZone z)
     {
-        effect.tint = z;
-        c.setComponentEffect (z.isNeutral() ? nullptr : &effect);
+        c.setComponentEffect (nullptr);
+        c.setLookAndFeel (&zoneLooks[(size_t) z]);
         c.repaint();
     };
-    auto& pal = tints[(size_t) ThemeZone::Palettes];
-    set (palette, pal, theme.zone (ThemeZone::Palettes));
-    set (stepPanel, pal, theme.zone (ThemeZone::Palettes));
-    // Mezclador: cada franja por separado (así el vúmetro de una no obliga a volver a teñir todo el mezclador)
+    set (palette, ThemeZone::Palettes);
+    set (stepPanel, ThemeZone::Palettes);
     applyMixerTint();
-    {
-        auto& tb = tints[(size_t) ThemeZone::Toolbar];
-        tb.tint = theme.zone (ThemeZone::Toolbar);
-        const auto z = tb.tint;
-        transport.setTint (z.isNeutral() ? nullptr : &tb, [z] (juce::Colour c) { return z.apply (c); });
-    }
-    const auto& menuTint = theme.zone (ThemeZone::Menu);
+    set (transport, ThemeZone::Toolbar);
     if (auto* window = findParentComponentOfClass<juce::DocumentWindow>())
         if (auto* bar = window->getMenuBarComponent())
-            set (*bar, tints[(size_t) ThemeZone::Menu], menuTint);
+            set (*bar, ThemeZone::Menu);
+    // Menús desplegables que no salen de una zona (clic derecho en la partitura...): como el menú
+    const auto& menuTint = theme.zone (ThemeZone::Menu);
     look.setColour (juce::PopupMenu::backgroundColourId, menuTint.isNeutral() ? juce::Colours::white : menuTint.apply (juce::Colour (0xfff0f0f0)));
-    look.setColour (juce::PopupMenu::highlightedBackgroundColourId, menuTint.apply (juce::Colour (0xff000080)));
+    look.setColour (juce::PopupMenu::textColourId, menuTint.darkBackground() ? juce::Colours::white : juce::Colours::black);
+    look.setColour (juce::PopupMenu::highlightedBackgroundColourId, menuTint.applyHsb (juce::Colour (0xff000080)));
 
     // Imagen tras la partitura
     if (theme.imageFile != loadedImageName)
@@ -981,13 +1003,10 @@ void MainComponent::applyTheme()
 
 void MainComponent::applyMixerTint()
 {
-    auto& mix = tints[(size_t) ThemeZone::Mixer];
-    mix.tint = theme.zone (ThemeZone::Mixer);
-    auto* effect = mix.tint.isNeutral() ? nullptr : &mix;
+    auto* mixLook = &zoneLooks[(size_t) ThemeZone::Mixer];
     for (auto* s : strips)
-        s->setComponentEffect (effect);
-    master.setComponentEffect (effect);
-    mixerViewport.setComponentEffect (nullptr);
+        s->setLookAndFeel (mixLook);
+    master.setLookAndFeel (mixLook);
     mixerContent.repaint();
     master.repaint();
 }
@@ -1017,7 +1036,7 @@ void MainComponent::showThemeEditor()
         applyTheme();
         themeSaveDue = juce::Time::getMillisecondCounter() + 800; // se guarda al dejar de mover (no en cada paso)
     });
-    editor->setSize (860, 724);
+    editor->setSize (980, 724);
 
     auto window = std::make_unique<ThemeWindow>();
     window->onClose = [this] { juce::MessageManager::callAsync ([this] { themeWindow.reset(); }); };
@@ -1146,7 +1165,7 @@ void MainComponent::paint (juce::Graphics& g)
         g.fillRect (r);
         g.setColour (juce::Colour (0xff808080));
         g.drawHorizontalLine (r.getBottom() - 1, (float) r.getX(), (float) r.getRight());
-        g.setColour (juce::Colours::black);
+        g.setColour (theme.zone (ThemeZone::Toolbar).ink());
         g.setFont (juce::FontOptions (13.0f));
         g.drawText (text, r, juce::Justification::centred);
     };

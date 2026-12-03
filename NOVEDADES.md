@@ -1,6 +1,12 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.15.0 — 2026-12-03
+- **Temas: el color va a los fondos, no al contenido.** Antes, el tinte se aplicaba a la zona entera ya dibujada, textos e iconos incluidos, y la letra perdía nitidez. Ahora se tiñen al dibujarlos los fondos (paneles, botones, marcos, mandos, carriles) y los textos, símbolos de la paleta e iconos se dibujan con su color, nítidos. **Sobre un fondo oscuro, el texto pasa a claro** solo; las casillas blancas (nombres de pista, valores) siguen blancas con texto negro.
+- **Nuevo control «Contraste»** en cada zona: luces, sombras, bordes y volumen del relieve más (o menos) marcados respecto al fondo. Se guarda con el tema y se enlaza como los demás.
+- Nuevo tema de fábrica **«Noche»** (oscuro, con iconos de línea claros).
+- La barra de menús se tiñe con su zona y sus menús desplegables también.
+
 ## 0.14.0 — 2026-12-03
 - **Exportar audio** (Archivo › Exportar audio...): la obra entera, desde el principio, con el sintetizador interno, los plugins, los efectos y el mezclador (las pistas mudas no suenan).
   - **WAV** de 16 bits (calidad CD) o 24 bits, o **MP3** de 128, 192, 256 o 320 kbps;

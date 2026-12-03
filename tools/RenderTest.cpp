@@ -315,6 +315,16 @@ int main (int argc, char** argv)
         const auto grey = blue.apply (juce::Colour (0xffd4d0c8));
         check (grey.getBlue() > grey.getRed() + 20 && blue.apply (juce::Colours::white) == juce::Colours::white
                && blue.apply (juce::Colours::black) == juce::Colours::black, "temas: tinte");
+        {
+            ZoneTint night { 225.0f, 0.3f, -0.6f, 0.4f };
+            const auto f = night.apply (style::face), hi = night.apply (juce::Colours::white), lo = night.apply (juce::Colour (0xff808080));
+            ZoneTint flat = night;
+            flat.con = 0.0f;
+            const bool contrastOk = (hi.getBrightness() - lo.getBrightness()) > (flat.apply (juce::Colours::white).getBrightness() - flat.apply (juce::Colour (0xff808080)).getBrightness());
+            check (night.darkBackground() && night.ink().getBrightness() > 0.9f && f.getBrightness() < 0.5f && contrastOk
+                   && ! blue.darkBackground() && blue.ink() == juce::Colours::black,
+                   "temas: contraste y texto legible sobre fondo oscuro");
+        }
         const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("temas-prueba");
         dir.deleteRecursively();
         const auto images = dir.getChildFile ("imagenes"), other = dir.getChildFile ("otra");

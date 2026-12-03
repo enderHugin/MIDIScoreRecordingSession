@@ -38,6 +38,7 @@ Knob::Knob (const juce::String& l) : label (l)
 
 void Knob::paint (juce::Graphics& g)
 {
+    const style::TintScope scope (*this);
     auto r = getLocalBounds().toFloat();
     // Siempre redondo (cuadrado de lado fijo), un poco más grande con relieve
     const float d = juce::jmin (r.getHeight(), r.getWidth(), style::relief() ? 21.0f : 18.0f) - 2.0f;
@@ -48,7 +49,7 @@ void Knob::paint (juce::Graphics& g)
     const float angle = params.startAngleRadians + (float) proportion * (params.endAngleRadians - params.startAngleRadians);
     style::knob (g, knob, angle);
 
-    g.setColour (juce::Colours::black);
+    g.setColour (style::ink());
     g.setFont (juce::FontOptions (10.0f));
     g.drawText (label, r.withTrimmedLeft (2), juce::Justification::centredLeft);
 }
@@ -65,11 +66,12 @@ public:
 
     void paintButton (juce::Graphics& g, bool, bool down) override
     {
+        const style::TintScope scope (*this);
         auto r = getLocalBounds().toFloat();
         auto box = style::relief() ? r.removeFromLeft (15).withSizeKeepingCentre (14, 14)
                                    : r.removeFromLeft (12).withSizeKeepingCentre (10, 10);
         style::colourButton (g, box, colour, getToggleState(), down);
-        g.setColour (juce::Colours::black);
+        g.setColour (style::ink());
         g.setFont (juce::FontOptions (10.0f));
         g.drawFittedText (getName(), r.withTrimmedLeft (2).toNearestInt(), juce::Justification::centredLeft, 1, 0.8f);
     }
@@ -163,6 +165,7 @@ void MixerStrip::updateMeter()
 
 void MixerStrip::paint (juce::Graphics& g)
 {
+    const style::TintScope scope (*this);
     style::panel (g, getLocalBounds().toFloat()); // la pista elegida se ve en el nombre (fondo azul oscuro)
     bevel (g, getLocalBounds().toFloat().reduced (1.0f), false);
 
@@ -174,12 +177,12 @@ void MixerStrip::paint (juce::Graphics& g)
 
     // Efectos de inserción
     g.setFont (juce::FontOptions (11.0f));
-    g.setColour (juce::Colour (0xffe8e6e0));
+    g.setColour (style::bg (juce::Colour (0xffe8e6e0)));
     g.fillRect (fxArea);
     bevel (g, fxArea.toFloat(), true);
     {
         const auto summary = actions.insertSummary ? actions.insertSummary (index) : juce::String();
-        g.setColour (summary.isEmpty() ? juce::Colour (0xff707070) : juce::Colours::black);
+        g.setColour (style::ink (summary.isEmpty() ? juce::Colour (0xff707070) : juce::Colours::black));
         g.drawText ("FX: " + (summary.isEmpty() ? juce::String ("-") : summary), fxArea.reduced (2, 0),
                     juce::Justification::centredLeft, true);
     }
@@ -313,12 +316,13 @@ void MasterStrip::updateMeter()
 
 void MasterStrip::paint (juce::Graphics& g)
 {
+    const style::TintScope scope (*this);
     style::panel (g, getLocalBounds().toFloat());
     bevel (g, getLocalBounds().toFloat().reduced (1.0f), false);
 
     auto r = getLocalBounds().reduced (6);
     auto logo = r.removeFromRight (26);
-    g.setColour (juce::Colours::black);
+    g.setColour (style::ink());
     g.setFont (juce::FontOptions (juce::Font::getDefaultSerifFontName(), 15.0f, juce::Font::bold));
     const juce::String letters ("SCORE");
     const float lh = (float) logo.getHeight() / (float) (letters.length() + 1);
@@ -328,7 +332,7 @@ void MasterStrip::paint (juce::Graphics& g)
     g.setColour (juce::Colour (0xff00b0c0));
     g.fillEllipse ((float) logo.getCentreX() - 6.0f, logo.getY() + letters.length() * lh + 2.0f, 12.0f, 12.0f);
 
-    g.setColour (juce::Colours::black);
+    g.setColour (style::ink());
     g.setFont (juce::FontOptions (11.0f));
     g.drawText ("Master", juce::Rectangle<int> (r.getX() + 40, r.getBottom() - 14, 50, 14), juce::Justification::centred);
     drawLeds (g, juce::Rectangle<float> ((float) r.getX() + 94, (float) r.getY() + 54, 10.0f, (float) r.getHeight() - 70), meter, true);
