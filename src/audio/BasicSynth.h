@@ -4,6 +4,8 @@
 #include "../model/Song.h"
 #include "SynthPatch.h"
 
+struct tsf;
+
 namespace ss
 {
 /** Sintetizador interno: onda aditiva (armónicos) con FM de dos operadores y envolvente ADSR.
@@ -12,6 +14,11 @@ class BasicSynth : public juce::AudioProcessor
 {
 public:
     BasicSynth();
+    ~BasicSynth() override;
+    /** El mapa General MIDI o el SoundFont han cambiado: preparar de nuevo (hilo de mensajes). */
+    void refreshGeneralMidi();
+    /** En modo General MIDI suena con un SoundFont (.sf2). */
+    bool usesSoundFont() const;
 
     const juce::String getName() const override { return ss::txt ("Sintetizador interno"); }
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
@@ -61,6 +68,8 @@ public:
     static std::function<void (BasicSynth&)>& onChooseOtherInstrument();
     /** Se ha cambiado el sonido desde su ventana (la obra queda con cambios). */
     static std::function<void (BasicSynth&)>& onPatchEdited();
+    /** Botón "Mapa GM" del editor: el menú del mapa General MIDI (con el sonido que se está viendo). */
+    static std::function<void (BasicSynth&, juce::Component* button, const SynthPatch& shown)>& onGmMapMenu();
 
 private:
     juce::Synthesiser synth;
@@ -70,6 +79,13 @@ private:
     std::atomic<int> gmProgram { 0 };
     std::atomic<int> drumKit { 0 };
     std::atomic<int> bendRange { 2 };
+    // SoundFont (TinySoundFont): una copia propia que comparte las muestras
+    tsf* soundFont = nullptr;
+    mutable juce::SpinLock soundFontLock;
+    double currentRate = 44100.0;
+    std::vector<float> interleaved;
+    std::atomic<bool> programPending { true };
+    void renderSoundFont (tsf* f, juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi);
     int rpnMsb = 127, rpnLsb = 127;
     juce::SpinLock auditionLock;
     juce::MidiBuffer audition;                         // notas de prueba pendientes

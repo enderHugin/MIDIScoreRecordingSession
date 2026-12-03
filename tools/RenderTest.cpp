@@ -8,6 +8,7 @@
 #include "ui/Theme.h"
 #include "audio/BasicSynth.h"
 #include "audio/AudioExport.h"
+#include "audio/GmMap.h"
 #include "ui/ScorePrint.h"
 #include "model/Hyphenation.h"
 #include "model/GeneralMidi.h"
@@ -584,6 +585,43 @@ int main (int argc, char** argv)
         synth.processBlock (buf, midi);
         check (lengths && bends > 8 && last == 8192 && synth.getBendRange() == io::kGlissBendRange,
                "articulaciones, legato y glissando (cómo suenan)");
+    }
+
+    // Mapa General MIDI: sonido propio, exportar e importar; SoundFont (.sf2)
+    {
+        auto check = [] (bool ok, const char* what) { std::cout << what << ": " << (ok ? "ok" : "FALLO") << std::endl; };
+        auto custom = SynthPatch::builtIns()[2];
+        gmmap::setPatch (40, custom);
+        const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("ss_gmmap");
+        dir.createDirectory();
+        const auto f = dir.getChildFile ("mapa.json");
+        const bool exported = gmmap::exportTo (f);
+        gmmap::resetAll();
+        const bool resetOk = ! gmmap::isCustom (40);
+        juce::String err;
+        const bool imported = gmmap::importFrom (f, err) && gmmap::isCustom (40) && ! gmmap::isCustom (41)
+                              && juce::approximatelyEqual (gmmap::patchFor (40).fmRatio, custom.fmRatio);
+        gmmap::resetAll();
+        check (exported && resetOk && imported, "mapa GM: sonido propio, exportar e importar");
+
+        const juce::File sf2 ("/tmp/tsf/florestan-subset.sf2");
+        if (sf2.existsAsFile())
+        {
+            const bool loaded = gmmap::loadSoundFont (sf2, err);
+            BasicSynth synth;
+            synth.setPatch (SynthPatch::generalMidiPatch());
+            synth.refreshGeneralMidi();
+            synth.prepareToPlay (48000.0, 512);
+            synth.setGmProgram (0);
+            juce::AudioBuffer<float> buf (2, 512);
+            juce::MidiBuffer midi;
+            midi.addEvent (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 100), 0);
+            double sum = 0;
+            for (int b = 0; b < 20; ++b) { synth.processBlock (buf, midi); midi.clear(); sum += buf.getRMSLevel (0, 0, 512); }
+            check (loaded && synth.usesSoundFont() && sum > 0.01, "SoundFont (.sf2): carga y suena");
+            gmmap::clearSoundFont();
+        }
+        dir.deleteRecursively();
     }
 
     // Partitura en PDF (RENDERTEST_PDF=archivo.mid la imprime en /tmp/partitura.pdf)

@@ -34,7 +34,7 @@ private:
     SynthPatch patch;
     juce::OwnedArray<Knob> knobs;
     juce::ComboBox sounds;
-    juce::TextButton saveAsButton, remove, import, exportButton, test, other;
+    juce::TextButton saveAsButton, remove, import, exportButton, test, other, gmMap;
     juce::Array<juce::File> saved;
     std::unique_ptr<juce::FileChooser> chooser;
     juce::Rectangle<int> waveArea, envArea;

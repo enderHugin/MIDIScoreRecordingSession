@@ -2,6 +2,18 @@
 #include "BasicSynth.h"
 #include "../ui/SynthEditor.h"
 #include "../model/GeneralMidi.h"
+#include "GmMap.h"
+#if defined (__GNUC__)
+ #pragma GCC diagnostic push
+ #pragma GCC diagnostic ignored "-Wall"
+ #pragma GCC diagnostic ignored "-Wextra"
+ #pragma GCC diagnostic ignored "-Wold-style-cast"
+ #pragma GCC diagnostic ignored "-Wzero-as-null-pointer-constant"
+#endif
+#include "../../third_party/tsf/tsf.h"
+#if defined (__GNUC__)
+ #pragma GCC diagnostic pop
+#endif
 #include <cmath>
 
 namespace ss
@@ -16,101 +28,6 @@ struct AnySound : public juce::SynthesiserSound
     bool appliesToChannel (int) override { return true; }
 };
 
-/** Un golpe de batería General MIDI hecho con un tono que baja (bombo, timbales) y ruido filtrado
-    (caja, platos). Las notas 35-81 del canal 10. */
-struct DrumRecipe
-{
-    float f0 = 0, f1 = 0, sweep = 0.05f, toneDecay = 0.2f, tone = 0;   // tono: de f0 a f1 Hz
-    float noiseDecay = 0.1f, noise = 0, highpass = 0.5f;                  // ruido
-    bool metallic = false;                                                // platos, cencerro, triángulo
-};
-
-DrumRecipe drumRecipeStandard (int note)
-{
-    DrumRecipe r;
-    auto tom = [&r] (float f) { r.f0 = f * 1.6f; r.f1 = f; r.sweep = 0.05f; r.toneDecay = 0.35f; r.tone = 0.9f; r.noise = 0.12f; r.noiseDecay = 0.05f; };
-    switch (note)
-    {
-        case 35: case 36: r = { 150, 45, 0.06f, 0.38f, 1.0f, 0.01f, 0.2f, 0.2f, false }; break;     // bombo
-        case 37: r = { 900, 700, 0.01f, 0.03f, 0.4f, 0.02f, 0.5f, 0.7f, false }; break;               // golpe en el aro
-        case 38: case 40: r = { 230, 180, 0.02f, 0.10f, 0.45f, 0.18f, 0.85f, 0.55f, false }; break;  // caja
-        case 39: r = { 0, 0, 0, 0, 0, 0.13f, 1.0f, 0.65f, false }; break;                             // palmada
-        case 41: tom (75); break;  case 43: tom (95); break;  case 45: tom (115); break;
-        case 47: tom (135); break; case 48: tom (160); break; case 50: tom (190); break;
-        case 42: r = { 0, 0, 0, 0, 0, 0.045f, 0.55f, 0.93f, true }; break;                            // charles cerrado
-        case 44: r = { 0, 0, 0, 0, 0, 0.08f, 0.45f, 0.93f, true }; break;                             // charles con el pie
-        case 46: r = { 0, 0, 0, 0, 0, 0.45f, 0.5f, 0.92f, true }; break;                              // charles abierto
-        case 49: case 57: r = { 0, 0, 0, 0, 0, 1.5f, 0.55f, 0.85f, true }; break;                     // platos
-        case 51: case 59: r = { 3200, 3200, 0, 0.6f, 0.08f, 0.9f, 0.35f, 0.9f, true }; break;        // ride
-        case 52: r = { 0, 0, 0, 0, 0, 1.1f, 0.6f, 0.8f, true }; break;                                // china
-        case 53: r = { 950, 950, 0, 0.8f, 0.3f, 0.5f, 0.2f, 0.9f, true }; break;                      // campana del ride
-        case 54: r = { 0, 0, 0, 0, 0, 0.25f, 0.5f, 0.95f, true }; break;                              // pandereta
-        case 55: r = { 0, 0, 0, 0, 0, 0.6f, 0.5f, 0.88f, true }; break;                               // splash
-        case 56: r = { 560, 560, 0, 0.25f, 0.6f, 0.02f, 0.1f, 0.8f, true }; break;                    // cencerro
-        case 60: case 61: case 62: case 63: case 64:                                                 // bongós y congas
-            r = { 420.0f - (note - 60) * 45.0f, 380.0f - (note - 60) * 45.0f, 0.02f, 0.18f, 0.8f, 0.02f, 0.15f, 0.5f, false }; break;
-        case 65: case 66: tom (note == 65 ? 210.0f : 170.0f); break;                                 // timbales latinos
-        case 69: case 70: r = { 0, 0, 0, 0, 0, 0.07f, 0.4f, 0.95f, false }; break;                    // cabasa, maracas
-        case 75: r = { 2500, 2500, 0, 0.05f, 0.7f, 0, 0, 0.5f, false }; break;                         // claves
-        case 76: case 77: r = { note == 76 ? 1100.0f : 850.0f, note == 76 ? 1000.0f : 780.0f, 0.01f, 0.07f, 0.7f, 0.01f, 0.1f, 0.6f, false }; break; // caja china
-        case 80: case 81: r = { 4200, 4200, 0, note == 80 ? 0.15f : 1.1f, 0.35f, 0, 0, 0.5f, true }; break; // triángulo
-        default: r = { 300, 250, 0.02f, 0.12f, 0.4f, 0.08f, 0.4f, 0.7f, false }; break;
-    }
-    return r;
-}
-
-/** Los juegos de batería GM: el mismo mapa de notas con otro carácter. */
-DrumRecipe drumRecipe (int note, int kit)
-{
-    auto r = drumRecipeStandard (note);
-    const bool kick = note == 35 || note == 36, snare = note == 38 || note == 40 || note == 37 || note == 39;
-    const bool tom = note == 41 || note == 43 || note == 45 || note == 47 || note == 48 || note == 50;
-    const bool hat = note == 42 || note == 44 || note == 46;
-    switch (kit)
-    {
-        case 8: // Room: más sala, cola más larga
-            r.toneDecay *= 1.35f; r.noiseDecay *= 1.5f;
-            break;
-        case 16: // Power: más pegada y cuerpo
-            if (kick) { r.f0 = 180; r.f1 = 50; r.toneDecay = 0.45f; r.noise = 0.35f; }
-            if (snare) { r.tone = 0.7f; r.noise = 1.0f; r.noiseDecay = 0.24f; }
-            if (tom) { r.toneDecay *= 1.4f; r.tone = 1.0f; }
-            break;
-        case 24: // Electronic: sintética, barridos largos
-            if (kick) { r.f0 = 220; r.f1 = 50; r.sweep = 0.12f; r.toneDecay = 0.5f; r.noise = 0.0f; }
-            if (snare) { r.f0 = 300; r.f1 = 160; r.sweep = 0.05f; r.tone = 0.8f; r.noise = 0.7f; r.highpass = 0.75f; }
-            if (tom) { r.sweep = 0.25f; r.f0 *= 1.8f; r.noise = 0.0f; r.toneDecay *= 1.3f; }
-            break;
-        case 25: // TR-808: bombo largo y grave, caja con tono, charles finos
-            if (kick) { r.f0 = 95; r.f1 = 42; r.sweep = 0.03f; r.toneDecay = 1.1f; r.noise = 0.0f; }
-            if (snare && note != 39) { r.f0 = 240; r.f1 = 220; r.tone = 0.75f; r.toneDecay = 0.08f; r.noise = 0.6f; r.noiseDecay = 0.14f; r.highpass = 0.8f; }
-            if (note == 39) { r.noiseDecay = 0.2f; r.highpass = 0.8f; }
-            if (hat) { r.noiseDecay *= 0.6f; r.highpass = 0.97f; }
-            if (tom) { r.sweep = 0.01f; r.noise = 0.0f; r.toneDecay *= 1.8f; }
-            if (note == 56) { r.f0 = r.f1 = 800; r.toneDecay = 0.35f; } // cencerro del 808
-            break;
-        case 32: // Jazz: más suave y abierta
-            if (kick) { r.f0 = 120; r.f1 = 60; r.toneDecay = 0.25f; r.noise = 0.05f; }
-            if (snare) { r.tone = 0.3f; r.noiseDecay = 0.25f; r.highpass = 0.65f; }
-            if (tom) { r.f0 *= 1.15f; r.f1 *= 1.15f; r.toneDecay *= 0.9f; }
-            break;
-        case 40: // Brush: escobillas en la caja (barrido de ruido, sin golpe de tono)
-            if (snare) { r.tone = 0.08f; r.noise = 0.7f; r.noiseDecay = 0.35f; r.highpass = 0.7f; }
-            if (kick) { r.toneDecay = 0.22f; r.noise = 0.0f; }
-            if (hat) r.noise *= 0.8f;
-            break;
-        case 48: // Orchestra: bombo de concierto y timbales (tom = timbal afinado, largo)
-            if (kick) { r.f0 = 70; r.f1 = 40; r.sweep = 0.1f; r.toneDecay = 1.4f; r.noise = 0.25f; r.noiseDecay = 0.4f; }
-            if (tom) { r.sweep = 0.02f; r.f0 = r.f1 * 1.05f; r.toneDecay = 1.2f; r.noise = 0.05f; }
-            if (snare) { r.noiseDecay = 0.3f; r.tone = 0.25f; }
-            if (note == 49 || note == 57) r.noiseDecay = 2.5f; // platos de choque
-            break;
-        default: // 0 Standard; 56 SFX: el estándar
-            break;
-    }
-    return r;
-}
-
 struct Voice : public juce::SynthesiserVoice
 {
     explicit Voice (const BasicSynth& o) : owner (o) {}
@@ -124,7 +41,7 @@ struct Voice : public juce::SynthesiserVoice
         if (drum)
         {
             // Batería: un golpe que se apaga solo
-            recipe = drumRecipe (note, owner.getDrumKit());
+            recipe = gmmap::drumRecipe (note, owner.getDrumKit());
             const double sr = getSampleRate();
             level = 0.55f * (0.25f + 0.75f * vel);
             drumTime = 0.0;
@@ -308,7 +225,7 @@ struct Voice : public juce::SynthesiserVoice
     float level = 0;
     // Batería
     bool drum = false;
-    DrumRecipe recipe;
+    gmmap::DrumRecipe recipe;
     double drumTime = 0, dt = 0, metal[3] {};
     float hpState = 0, hpPrev = 0;
     juce::uint32 seed = 22222;
@@ -322,11 +239,58 @@ BasicSynth::BasicSynth()
     for (int i = 0; i < 24; ++i)
         synth.addVoice (new Voice (*this));
     synth.addSound (new AnySound());
+    refreshGeneralMidi();
+}
+
+BasicSynth::~BasicSynth()
+{
+    const juce::SpinLock::ScopedLockType sl (soundFontLock);
+    gmmap::closeSoundFontInstance (soundFont);
+    soundFont = nullptr;
+}
+
+bool BasicSynth::usesSoundFont() const
+{
+    const juce::SpinLock::ScopedLockType sl (soundFontLock);
+    return soundFont != nullptr;
+}
+
+void BasicSynth::refreshGeneralMidi()
+{
+    // Los 128 sonidos del mapa (si está en modo GM) y una copia nueva del SoundFont (si hay)
+    if (isGeneralMidi())
+    {
+        gmSounds.clear();
+        setPatch (getPatch());
+    }
+    auto* fresh = gmmap::newSoundFontInstance();
+    if (fresh != nullptr)
+    {
+        tsf_set_output (fresh, TSF_STEREO_INTERLEAVED, (int) currentRate, -4.0f);
+        // Los 16 canales ya preparados aquí (así el hilo de audio no tiene que reservar memoria)
+        for (int ch = 0; ch < 16; ++ch)
+            if (ch == 9) tsf_channel_set_presetnumber (fresh, 9, drumKit.load(), 1);
+            else         tsf_channel_set_presetnumber (fresh, ch, gmProgram.load(), 0);
+    }
+    tsf* old = nullptr;
+    {
+        const juce::SpinLock::ScopedLockType sl (soundFontLock);
+        old = soundFont;
+        soundFont = fresh;
+    }
+    programPending = true;
+    gmmap::closeSoundFontInstance (old);
 }
 
 juce::File& BasicSynth::soundsFolder()
 {
     static juce::File f;
+    return f;
+}
+
+std::function<void (BasicSynth&, juce::Component*, const SynthPatch&)>& BasicSynth::onGmMapMenu()
+{
+    static std::function<void (BasicSynth&, juce::Component*, const SynthPatch&)> f;
     return f;
 }
 
@@ -375,7 +339,7 @@ void BasicSynth::setPatch (const SynthPatch& p)
         for (int prog = 0; prog < 128; ++prog)
         {
             auto gm = std::make_shared<Shared>();
-            gm->patch = SynthPatch::forGmProgram (prog);
+            gm->patch = gmmap::patchFor (prog);
             gm->table = gm->patch.buildTable (kTableSize);
             list.push_back (std::move (gm));
         }
@@ -405,9 +369,14 @@ void BasicSynth::auditionNote (int pitch)
     });
 }
 
-void BasicSynth::prepareToPlay (double sampleRate, int)
+void BasicSynth::prepareToPlay (double sampleRate, int samplesPerBlockHint)
 {
     synth.setCurrentPlaybackSampleRate (sampleRate);
+    currentRate = sampleRate;
+    interleaved.resize ((size_t) juce::jmax (8192, samplesPerBlockHint * 2 + 64));
+    const juce::SpinLock::ScopedLockType sl (soundFontLock);
+    if (soundFont != nullptr)
+        tsf_set_output (soundFont, TSF_STEREO_INTERLEAVED, (int) sampleRate, -4.0f);
 }
 
 void BasicSynth::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
@@ -438,13 +407,70 @@ void BasicSynth::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffe
         else if (m.isProgramChange())
             drumKit.store (validDrumKit (m.getProgramChangeNumber()));
     }
+    if (isGeneralMidi())
+    {
+        const juce::SpinLock::ScopedLockType sl (soundFontLock);
+        if (soundFont != nullptr)
+        {
+            renderSoundFont (soundFont, buffer, midi);
+            return;
+        }
+    }
     synth.renderNextBlock (buffer, midi, 0, buffer.getNumSamples());
+}
+
+void BasicSynth::renderSoundFont (tsf* f, juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+{
+    if (programPending.exchange (false))
+    {
+        // El instrumento de la pista en todos los canales; en el 10, su juego de batería
+        for (int ch = 0; ch < 16; ++ch)
+            if (ch == 9) tsf_channel_set_presetnumber (f, 9, drumKit.load(), 1);
+            else         tsf_channel_set_presetnumber (f, ch, gmProgram.load(), 0);
+    }
+    const int total = buffer.getNumSamples();
+    auto renderUpTo = [&, done = 0] (int upTo) mutable
+    {
+        while (done < upTo)
+        {
+            const int n = juce::jmin (upTo - done, (int) interleaved.size() / 2);
+            if (n <= 0) return;
+            tsf_render_float (f, interleaved.data(), n, 0);
+            for (int i = 0; i < n; ++i)
+                for (int ch = 0; ch < juce::jmin (2, buffer.getNumChannels()); ++ch)
+                    buffer.setSample (ch, done + i, interleaved[(size_t) (i * 2 + ch)]);
+            if (buffer.getNumChannels() == 1)
+                for (int i = 0; i < n; ++i)
+                    buffer.setSample (0, done + i, 0.5f * (interleaved[(size_t) i * 2] + interleaved[(size_t) i * 2 + 1]));
+            done += n;
+        }
+    };
+    for (const auto meta : midi)
+    {
+        renderUpTo (juce::jlimit (0, total, meta.samplePosition));
+        const auto m = meta.getMessage();
+        const int ch = juce::jlimit (1, 16, m.getChannel()) - 1;
+        if (m.isNoteOn())
+            tsf_channel_note_on (f, ch, m.getNoteNumber(), m.getFloatVelocity());
+        else if (m.isNoteOff())
+            tsf_channel_note_off (f, ch, m.getNoteNumber());
+        else if (m.isAllNotesOff() || m.isAllSoundOff())
+            tsf_channel_sounds_off_all (f, ch);
+        else if (m.isProgramChange())
+            tsf_channel_set_presetnumber (f, ch, ch == 9 ? validDrumKit (m.getProgramChangeNumber()) : m.getProgramChangeNumber(), ch == 9 ? 1 : 0);
+        else if (m.isPitchWheel())
+            tsf_channel_set_pitchwheel (f, ch, m.getPitchWheelValue());
+        else if (m.isController())
+            tsf_channel_midi_control (f, ch, m.getControllerNumber(), m.getControllerValue());
+    }
+    renderUpTo (total);
 }
 
 void BasicSynth::setGmProgram (int program)
 {
     gmProgram.store (juce::jlimit (0, 127, program));
     drumKit.store (validDrumKit (program));
+    programPending = true;
 }
 
 void BasicSynth::getStateInformation (juce::MemoryBlock& data)

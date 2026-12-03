@@ -42,6 +42,8 @@ public:
     bool dropHover = false;
     void openDroppedFile (const juce::File& file);
     void showFileAssociations();
+    /** Mapa General MIDI: sonidos propios por instrumento, exportar/importar, SoundFont (.sf2). */
+    void showGmMapMenu (juce::Component* target, const struct SynthPatch* shown, int shownProgram);
     /** Pregunta si hay que guardar y, si se puede continuar, llama a then(). */
     void maybeSave (std::function<void()> then);
     void focusScore();
@@ -77,7 +79,7 @@ private:
         cmdAutoRewind, cmdPlayResume, cmdPlaySongStart, cmdPlayFollowsEdit, cmdModernKeys, cmdMetronome, cmdSplitInput, cmdShowStepEntry, cmdMidiThru, cmdLeadIn, cmdMemory,
         cmdFollowNotes, cmdShowMeters, cmdRelief, cmdKeyboardMode, cmdFloatingPalette, cmdShortcuts, cmdOwnChannel1, cmdThemes, cmdSongTheme, cmdMidiImportPort,
         // Configuración
-        cmdAudioSettings, cmdScanPlugins, cmdFileAssociations,
+        cmdAudioSettings, cmdScanPlugins, cmdFileAssociations, cmdGmMap,
         // Ver
         cmdViewScore, cmdViewMixer, cmdViewMidiList,
         // Pista

@@ -1,6 +1,7 @@
 // SynthEditor.cpp
 #include "SynthEditor.h"
 #include "../model/GeneralMidi.h"
+#include "../audio/GmMap.h"
 
 namespace ss
 {
@@ -44,8 +45,7 @@ SynthEditor::SynthEditor (BasicSynth& s) : juce::AudioProcessorEditor (s), synth
         {
             // Uno de los 128 instrumentos General MIDI, como sonido fijo (para retocarlo y guardarlo)
             const int prog = sounds.getSelectedId() - 2000;
-            patch = SynthPatch::forGmProgram (prog);
-            patch.name = "GM " + juce::String (prog + 1) + ": " + gmInstrumentName (prog);
+            patch = gmmap::patchFor (prog);
             pushToSynth();
             refreshKnobs();
             synth.auditionNote (60);
@@ -67,6 +67,10 @@ SynthEditor::SynthEditor (BasicSynth& s) : juce::AudioProcessorEditor (s), synth
     button (import, txt ("Importar..."), [this] { importSound(); }, txt ("Añadir un sonido desde un archivo .json"));
     button (exportButton, txt ("Exportar..."), [this] { exportSound(); }, txt ("Guardar este sonido en un archivo .json"));
     button (test, "Probar", [this] { synth.auditionNote (60); }, txt ("Toca un Do central"));
+    button (gmMap, txt ("Mapa GM ▾"), [this]
+    {
+        if (auto& f = BasicSynth::onGmMapMenu()) f (synth, &gmMap, patch);
+    }, txt ("El mapa General MIDI: usar este sonido para un instrumento GM, exportar o importar el mapa completo, SoundFont (.sf2)"));
     button (other, txt ("Otros instrumentos..."), [this]
     {
         if (auto& f = BasicSynth::onChooseOtherInstrument()) f (synth);
@@ -93,8 +97,8 @@ SynthEditor::SynthEditor (BasicSynth& s) : juce::AudioProcessorEditor (s), synth
             {
                 // Retocar un sonido General MIDI lo convierte en un sonido propio (parte del de la pista)
                 const int prog = synth.getGmProgram();
-                patch = SynthPatch::forGmProgram (prog);
-                patch.name = juce::String (gmInstrumentName (prog)) + txt (" (retocado)");
+                patch = gmmap::patchFor (prog);
+                patch.name = "GM " + juce::String (prog + 1) + ": " + gmInstrumentName (prog);
             }
             patch.*(k->member) = (float) k->slider.getValue();
             pushToSynth();
@@ -108,7 +112,7 @@ SynthEditor::SynthEditor (BasicSynth& s) : juce::AudioProcessorEditor (s), synth
     }
     fillSounds();
     refreshKnobs();
-    setSize (870, 470);
+    setSize (960, 470);
 }
 
 SynthEditor::~SynthEditor() = default;
@@ -273,6 +277,8 @@ void SynthEditor::resized()
     other.setBounds (top.removeFromRight (150));
     top.removeFromRight (6);
     test.setBounds (top.removeFromRight (78));
+    top.removeFromRight (6);
+    gmMap.setBounds (top.removeFromRight (100));
     r.removeFromTop (10);
 
     auto screens = r.removeFromTop (90);

@@ -5,6 +5,7 @@
 #include "../audio/AudioExport.h"
 #include "ScorePrint.h"
 #include "FileAssociations.h"
+#include "../audio/GmMap.h"
 #include "../model/Hyphenation.h"
 #include "Style.h"
 #include "../model/Notation.h"
@@ -247,6 +248,24 @@ MainComponent::MainComponent()
     addMouseListener (this, true); // Ctrl+rueda en la barra superior y el mezclador
     // Sintetizador interno: dónde se guardan sus sonidos y qué hacen sus botones
     BasicSynth::soundsFolder() = stateFile ("sonidos");
+    // Mapa General MIDI (sonidos propios y SoundFont) de la última vez
+    {
+        juce::String ignored;
+        const auto saved = juce::JSON::parse (stateFile ("mapa-gm.json").loadFileAsString());
+        if (saved.isObject())
+            gmmap::fromVar (saved, ignored);
+        gmmap::onChanged() = [this]
+        {
+            for (auto& t : project.song.tracks)
+                if (auto* synth = dynamic_cast<BasicSynth*> (engine.getProcessor (t.id)))
+                    synth->refreshGeneralMidi();
+            stateFile ("mapa-gm.json").replaceWithText (juce::JSON::toString (gmmap::toVar (true)));
+        };
+    }
+    BasicSynth::onGmMapMenu() = [this] (BasicSynth& synth, juce::Component* button, const SynthPatch& shown)
+    {
+        showGmMapMenu (button, &shown, synth.isGeneralMidi() ? synth.getGmProgram() : -1);
+    };
     BasicSynth::onPatchEdited() = [this] (BasicSynth&)
     {
         project.dirty = true;
@@ -3012,6 +3031,91 @@ void MainComponent::openDroppedFile (const juce::File& f)
     }
 }
 
+void MainComponent::showGmMapMenu (juce::Component* target, const SynthPatch* shown, int shownProgram)
+{
+    juce::PopupMenu m;
+    m.addSectionHeader (txt ("Sonidos General MIDI"));
+    // El sonido que se está viendo: "GM 41: Violin" (elegido de la lista) o el de la pista en modo GM
+    int prog = shownProgram;
+    if (shown != nullptr && shown->name.startsWith ("GM "))
+        prog = shown->name.fromFirstOccurrenceOf ("GM ", false, false).getIntValue() - 1;
+    const bool canStore = shown != nullptr && ! shown->generalMidi && prog >= 0 && prog < 128;
+    m.addItem (1, canStore ? txt ("Usar este sonido para «") + juce::String (prog + 1) + ": " + gmInstrumentName (prog) + txt ("» en el mapa")
+                           : txt ("Usar este sonido en el mapa (elige antes un instrumento de «General MIDI: un instrumento»)"),
+               canStore);
+    m.addItem (2, txt ("Volver al sonido de fábrica de ese instrumento"), prog >= 0 && prog < 128 && gmmap::isCustom (prog));
+    m.addSeparator();
+    m.addItem (3, txt ("Exportar el mapa completo (128 instrumentos y batería)..."));
+    m.addItem (4, txt ("Importar un mapa..."));
+    m.addItem (5, txt ("Volver al mapa de fábrica"));
+    m.addSeparator();
+    const auto sf = gmmap::soundFontFile();
+    m.addItem (6, sf != juce::File() ? txt ("SoundFont: ") + sf.getFileName() + txt (" (cambiar...)") : txt ("Usar un SoundFont (.sf2)..."));
+    m.addItem (7, txt ("Sin SoundFont (sonidos del sintetizador interno)"), sf != juce::File(), sf == juce::File());
+    m.addSeparator();
+    m.addItem (99, txt ("(Lo usan las pistas en modo General MIDI: las de los MIDI importados y las que eligen un instrumento GM interno)"), false);
+    juce::Component::SafePointer<MainComponent> safe (this);
+    auto patch = shown != nullptr ? std::make_shared<SynthPatch> (*shown) : nullptr;
+    m.showMenuAsync (target != nullptr ? juce::PopupMenu::Options().withTargetComponent (target) : juce::PopupMenu::Options().withMousePosition(),
+                     [safe, patch, prog] (int r)
+    {
+        if (safe == nullptr || r == 0) return;
+        auto& self = *safe;
+        switch (r)
+        {
+            case 1: gmmap::setPatch (prog, *patch); break;
+            case 2: gmmap::resetPatch (prog); break;
+            case 3:
+                self.chooser = std::make_unique<juce::FileChooser> (txt ("Exportar el mapa General MIDI"),
+                    juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("mapa-gm.json"), "*.json");
+                self.chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting,
+                                           [safe] (const juce::FileChooser& fc)
+                {
+                    const auto f = fc.getResult();
+                    if (f == juce::File() || safe == nullptr) return;
+                    if (! gmmap::exportTo (f.withFileExtension (".json")))
+                        safe->showError (txt ("Exportar"), txt ("No se pudo escribir ") + f.getFullPathName());
+                    else if (gmmap::soundFontFile() != juce::File())
+                        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Mapa exportado"),
+                            txt ("El mapa dice que usa el SoundFont «") + gmmap::soundFontFile().getFileName()
+                                + txt ("», pero no lo lleva dentro (suelen ser muy grandes): para compartirlo, pon el .sf2 junto al archivo del mapa."), {}, safe.getComponent());
+                });
+                break;
+            case 4:
+                self.chooser = std::make_unique<juce::FileChooser> (txt ("Importar un mapa General MIDI"), juce::File(), "*.json");
+                self.chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                                           [safe] (const juce::FileChooser& fc)
+                {
+                    const auto f = fc.getResult();
+                    if (! f.existsAsFile() || safe == nullptr) return;
+                    juce::String error;
+                    if (! gmmap::importFrom (f, error))
+                        safe->showError (txt ("Importar"), error);
+                    else if (error.isNotEmpty())
+                        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Mapa importado"), error, {}, safe.getComponent());
+                });
+                break;
+            case 5: gmmap::resetAll(); break;
+            case 6:
+                self.chooser = std::make_unique<juce::FileChooser> (txt ("Usar un SoundFont"), gmmap::soundFontFile(), "*.sf2");
+                self.chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                                           [safe] (const juce::FileChooser& fc)
+                {
+                    const auto f = fc.getResult();
+                    if (! f.existsAsFile() || safe == nullptr) return;
+                    juce::String error;
+                    juce::MouseCursor::showWaitCursor();
+                    const bool ok = gmmap::loadSoundFont (f, error);
+                    juce::MouseCursor::hideWaitCursor();
+                    if (! ok) safe->showError (txt ("SoundFont"), error);
+                });
+                break;
+            case 7: gmmap::clearSoundFont(); break;
+            default: break;
+        }
+    });
+}
+
 void MainComponent::showFileAssociations()
 {
     auto* panel = new FileAssociationsPanel();
@@ -3701,6 +3805,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         case 3: // Configuración
             item (cmdAudioSettings, "Dispositivos de audio y MIDI...");
             item (cmdScanPlugins, "Plugins VST3...");
+            item (cmdGmMap, "Sonidos General MIDI (mapa completo, SoundFont .sf2)...");
             item (cmdFileAssociations, "Tipos de archivo (abrir con doble clic)...");
             break;
         case 4: // Ver
@@ -3784,6 +3889,7 @@ void MainComponent::invoke (int command)
         case cmdPrint:        printDialog (true); break;
         case cmdExportPdf:    printDialog (false); break;
         case cmdFileAssociations: showFileAssociations(); break;
+        case cmdGmMap:        showGmMapMenu (nullptr, nullptr, -1); break;
         case cmdQuit:         juce::JUCEApplication::getInstance()->systemRequestedQuit(); break;
 
         case cmdUndo:         project.undo(); break;

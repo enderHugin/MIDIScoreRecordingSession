@@ -1,6 +1,13 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.24.0 — 2026-12-03
+- **Mapa General MIDI propio, para intercambiar** (Configuración › Sonidos General MIDI..., o el botón «Mapa GM ▾» del sintetizador interno):
+  - eliges un instrumento en «General MIDI: un instrumento», lo retocas y «Usar este sonido para "41: Violin" en el mapa»: a partir de ahí, todas las pistas GM que tocan ese instrumento suenan así (y «Volver al sonido de fábrica» lo deshace);
+  - **exportar el mapa completo** (los 128 instrumentos y la batería, en un .json) e **importar** el de otra persona; «Volver al mapa de fábrica»;
+  - el mapa se guarda solo y sigue ahí al volver a abrir el programa.
+- **SoundFont (.sf2)**: «Usar un SoundFont (.sf2)...» y las pistas en modo General MIDI (las de los MIDI importados y las que eligen un instrumento GM interno) suenan con él: los 128 instrumentos, los juegos de batería del canal 10, el pitch bend (glissandos), el pedal y los controladores. Lo reproduce TinySoundFont (MIT). Al exportar el mapa se apunta qué SoundFont usa; si el .sf2 va junto al archivo del mapa, al importarlo se carga también.
+
 ## 0.23.0 — 2026-12-03
 - **Articulaciones** (botón nuevo en la paleta, Música › Articulación, o la rueda): **staccato** (la mitad), **staccatissimo** (un cuarto), **portato** (tres cuartos), **tenuto** (entera), **acento** (más fuerte) y **marcato** (muy fuerte y algo corta). Se dibujan junto a la cabeza, del lado contrario a la plica, y **suenan**.
 - **Legato**: ligadura de expresión de la primera a la última nota seleccionada (Mayús+L). Las notas bajo la ligadura suenan enlazadas (se pisan un poco con la siguiente). Clic derecho en la ligadura: alargarla o acortarla hasta la nota siguiente/anterior, o borrarla.
