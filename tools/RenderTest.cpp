@@ -7,6 +7,7 @@
 #include "ui/Shortcuts.h"
 #include "ui/Theme.h"
 #include "audio/BasicSynth.h"
+#include "model/GeneralMidi.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <iostream>
 
@@ -377,6 +378,40 @@ int main (int argc, char** argv)
         check (ok && SynthPatch::fromJson (again.tracks[0].synthPatch).name == bell.name
                && Theme::fromVar (juce::JSON::parse (again.themeJson), {}).name == Theme::builtIns()[3].name,
                "obra .session: sonido y tema");
+    }
+
+    // General MIDI interno: 128 instrumentos, batería en el canal 10, y adivinar por el nombre
+    {
+        auto check = [] (bool ok, const char* what) { std::cout << what << ": " << (ok ? "ok" : "FALLO") << std::endl; };
+        auto render = [] (int channel, int program, int note)
+        {
+            BasicSynth synth;
+            synth.setPatch (SynthPatch::generalMidiPatch());
+            synth.setGmProgram (program);
+            synth.prepareToPlay (48000.0, 512);
+            juce::AudioBuffer<float> buf (2, 512);
+            juce::MidiBuffer midi;
+            midi.addEvent (juce::MidiMessage::noteOn (channel, note, (juce::uint8) 100), 0);
+            double sum = 0;
+            for (int b = 0; b < 10; ++b) { synth.processBlock (buf, midi); midi.clear(); sum += buf.getRMSLevel (0, 0, 512); }
+            return sum / 10;
+        };
+        bool allSound = true;
+        for (int prog = 0; prog < 128; prog += 1)
+            allSound = allSound && render (1, prog, 60) > 0.001;
+        check (allSound, "General MIDI interno: los 128 suenan");
+        check (render (10, 0, 36) > 0.01 && render (10, 0, 38) > 0.01 && render (10, 0, 42) > 0.001 && render (10, 0, 49) > 0.001,
+               "General MIDI interno: batería (bombo, caja, charles, platos)");
+        bool drums = false;
+        const int flute = guessProgramFromName ("Flute (Classic)", drums);
+        const bool f1 = flute == 73 && ! drums;
+        const int kit = guessProgramFromName ("Electric Drum Kit", drums);
+        const bool f2 = kit == 24 && drums;
+        const int horn = guessProgramFromName ("French Horn (Classic)", drums);
+        const int cello = guessProgramFromName ("Violonchelo", drums);
+        const int steel = guessProgramFromName ("Steel Drums", drums);
+        check (f1 && f2 && horn == 60 && cello == 42 && steel == 114 && ! drums && validDrumKit (118) == 0 && validDrumKit (25) == 25,
+               "General MIDI: instrumento por el nombre y juegos de batería");
     }
 
     // Importar MIDI: notas de duración cero escritas al revés (note-off antes que note-on)

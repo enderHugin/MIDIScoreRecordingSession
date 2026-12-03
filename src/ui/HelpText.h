@@ -90,6 +90,7 @@ RATÓN
   Arrastrar en vacío .............. seleccionar con un recuadro
   Clic en la regla de compases .... desde dónde reproducir (triángulo rojo)
   Doble clic en el nombre de la pista (partitura o mezclador) ... ajustes de la pista
+      En la lista de instrumentos: escribir unas letras busca (f = flautas...); doble clic o Intro elige y cierra.
   Instrumento del mezclador: clic = opciones (ventana, cambiar, canal MIDI, ajustes)
                              doble clic = abrir la ventana del plugin
                              clic derecho = elegir otro (Pianoteq, Philharmonik, Iconica...)

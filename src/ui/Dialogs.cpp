@@ -27,31 +27,6 @@ void closeDialog (juce::Component* c)
 }
 } // namespace
 
-const char* gmInstrumentName (int program)
-{
-    static const char* names[128] = {
-        "Acoustic Grand Piano", "Bright Acoustic Piano", "Electric Grand Piano", "Honky-tonk Piano", "Electric Piano 1",
-        "Electric Piano 2", "Harpsichord", "Clavinet", "Celesta", "Glockenspiel", "Music Box", "Vibraphone", "Marimba",
-        "Xylophone", "Tubular Bells", "Dulcimer", "Drawbar Organ", "Percussive Organ", "Rock Organ", "Church Organ",
-        "Reed Organ", "Accordion", "Harmonica", "Tango Accordion", "Acoustic Guitar (nylon)", "Acoustic Guitar (steel)",
-        "Electric Guitar (jazz)", "Electric Guitar (clean)", "Electric Guitar (muted)", "Overdriven Guitar",
-        "Distortion Guitar", "Guitar Harmonics", "Acoustic Bass", "Electric Bass (finger)", "Electric Bass (pick)",
-        "Fretless Bass", "Slap Bass 1", "Slap Bass 2", "Synth Bass 1", "Synth Bass 2", "Violin", "Viola", "Cello",
-        "Contrabass", "Tremolo Strings", "Pizzicato Strings", "Orchestral Harp", "Timpani", "String Ensemble 1",
-        "String Ensemble 2", "Synth Strings 1", "Synth Strings 2", "Choir Aahs", "Voice Oohs", "Synth Voice",
-        "Orchestra Hit", "Trumpet", "Trombone", "Tuba", "Muted Trumpet", "French Horn", "Brass Section", "Synth Brass 1",
-        "Synth Brass 2", "Soprano Sax", "Alto Sax", "Tenor Sax", "Baritone Sax", "Oboe", "English Horn", "Bassoon",
-        "Clarinet", "Piccolo", "Flute", "Recorder", "Pan Flute", "Blown Bottle", "Shakuhachi", "Whistle", "Ocarina",
-        "Lead 1 (square)", "Lead 2 (sawtooth)", "Lead 3 (calliope)", "Lead 4 (chiff)", "Lead 5 (charang)",
-        "Lead 6 (voice)", "Lead 7 (fifths)", "Lead 8 (bass + lead)", "Pad 1 (new age)", "Pad 2 (warm)",
-        "Pad 3 (polysynth)", "Pad 4 (choir)", "Pad 5 (bowed)", "Pad 6 (metallic)", "Pad 7 (halo)", "Pad 8 (sweep)",
-        "FX 1 (rain)", "FX 2 (soundtrack)", "FX 3 (crystal)", "FX 4 (atmosphere)", "FX 5 (brightness)",
-        "FX 6 (goblins)", "FX 7 (echoes)", "FX 8 (sci-fi)", "Sitar", "Banjo", "Shamisen", "Koto", "Kalimba", "Bagpipe",
-        "Fiddle", "Shanai", "Tinkle Bell", "Agogo", "Steel Drums", "Woodblock", "Taiko Drum", "Melodic Tom",
-        "Synth Drum", "Reverse Cymbal", "Guitar Fret Noise", "Breath Noise", "Seashore", "Bird Tweet",
-        "Telephone Ring", "Helicopter", "Applause", "Gunshot" };
-    return names[juce::jlimit (0, 127, program)];
-}
 
 //==============================================================================
 class Form::ListModel : public juce::ListBoxModel
@@ -274,10 +249,23 @@ void Form::show (std::unique_ptr<Form> form, const juce::String& title, std::fun
 
 //==============================================================================
 TrackSettingsPanel::TrackSettingsPanel (const Track& track, const juce::String& currentInstrument,
-                                        const juce::StringArray& plugins, const juce::Array<juce::MidiDeviceInfo>& outs)
+                                        const juce::StringArray& plugins, const juce::Array<juce::MidiDeviceInfo>& outs,
+                                        bool currentIsInternalGm)
     : pluginNames (plugins), outputs (outs), list ("Instrumentos", this)
 {
     program = juce::jmax (0, track.program);
+    gmInternal = startedGm = currentIsInternalGm;
+    // Sin instrumento elegido (el 0, piano, es el de por defecto): se propone el que dice el nombre de la pista
+    {
+        bool drums = false;
+        const int guess = guessProgramFromName (track.name, drums);
+        if (track.channel == 10)
+            program = validDrumKit (program == 0 && drums ? guess : program);
+        else if (program == 0 && guess > 0 && ! drums)
+            program = guess;
+    }
+    list.addKeyListener (this);
+    list.setWantsKeyboardFocus (true);
 
     instrumentTitle.setText (txt ("Instrumento (elígelo de la lista)"), juce::dontSendNotification);
     instrumentTitle.setFont (juce::FontOptions (13.0f, juce::Font::bold));
@@ -317,6 +305,12 @@ TrackSettingsPanel::TrackSettingsPanel (const Track& track, const juce::String& 
     for (int c = 1; c <= 16; ++c)
         channel.addItem (juce::String (c) + (c == 10 ? txt (" (percusión)") : juce::String()), c);
     channel.setSelectedId (track.channel, juce::dontSendNotification);
+    channel.onChange = [this]
+    {
+        // Canal 10: juegos de batería; los demás: los 128 instrumentos
+        if (channel.getSelectedId() == 10) program = validDrumKit (program);
+        updateList();
+    };
     addAndMakeVisible (channel);
 
     bank.setSliderStyle (juce::Slider::IncDecButtons);
@@ -347,32 +341,18 @@ TrackSettingsPanel::TrackSettingsPanel (const Track& track, const juce::String& 
     scan.onClick = [this] { if (onScanPlugins) onScanPlugins(); };
     addAndMakeVisible (scan);
 
-    ok.onClick = [this]
-    {
-        Result r;
-        r.name = name.getText().trim();
-        r.clef = (Clef) (clef.getSelectedId() - 1);
-        const int out = output.getSelectedId() - 2;
-        if (out >= 0 && out < outputs.size())
-        {
-            r.outputId = outputs[out].identifier;
-            r.outputName = outputs[out].name;
-        }
-        r.channel = channel.getSelectedId();
-        r.program = program;
-        r.bank = (int) bank.getValue();
-        r.gsBankSelect = gsBank.getToggleState();
-        // Elegir el mismo instrumento que ya tenía no lo vuelve a cargar (se perderían sus ajustes)
-        r.pluginChoice = (pluginChoice >= 0 && pluginRow (pluginChoice) == currentPluginRow && ! startedOnPort) ? -1 : pluginChoice;
-        if (onOk) onOk (r);
-        closeDialog (this);
-    };
+    ok.onClick = [this] { accept(); };
     cancel.onClick = [this] { closeDialog (this); };
     addAndMakeVisible (ok);
     addAndMakeVisible (cancel);
 
     setSize (640, 430);
     updateList();
+    // La lista empieza con el teclado: escribir busca, Intro elige
+    juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<juce::ListBox> (&list)]
+    {
+        if (safe != nullptr) safe->grabKeyboardFocus();
+    });
 }
 
 TrackSettingsPanel::~TrackSettingsPanel()
@@ -396,6 +376,49 @@ int TrackSettingsPanel::gmPort() const
     return 0;
 }
 
+void TrackSettingsPanel::accept()
+{
+    Result r;
+    r.name = name.getText().trim();
+    r.clef = (Clef) (clef.getSelectedId() - 1);
+    const int out = output.getSelectedId() - 2;
+    if (out >= 0 && out < outputs.size())
+    {
+        r.outputId = outputs[out].identifier;
+        r.outputName = outputs[out].name;
+    }
+    r.channel = channel.getSelectedId();
+    r.program = program;
+    r.bank = (int) bank.getValue();
+    r.gsBankSelect = gsBank.getToggleState();
+    if (! usingMidiPort() && gmInternal)
+        r.pluginChoice = -2; // General MIDI con el sintetizador interno
+    else
+        // Elegir el mismo instrumento que ya tenía no lo vuelve a cargar (se perderían sus ajustes)
+        r.pluginChoice = (pluginChoice >= 0 && pluginRow (pluginChoice) == currentPluginRow && ! startedOnPort && ! startedGm) ? -1 : pluginChoice;
+    if (onOk) onOk (r);
+    closeDialog (this);
+}
+
+std::vector<int> TrackSettingsPanel::gmItems() const
+{
+    std::vector<int> items;
+    if (channel.getSelectedId() == 10)
+        for (auto& k : gmDrumKits()) items.push_back (k.program);
+    else
+        for (int p = 0; p < 128; ++p) items.push_back (p);
+    return items;
+}
+
+int TrackSettingsPanel::gmRow (int prog) const
+{
+    const auto items = gmItems();
+    for (size_t i = 0; i < items.size(); ++i)
+        if (items[i] == prog)
+            return gmHeaderRow() + 1 + (int) i;
+    return gmHeaderRow() + 1;
+}
+
 void TrackSettingsPanel::selectQuietly (int row)
 {
     const juce::ScopedValueSetter<bool> svs (quiet, true);
@@ -407,8 +430,8 @@ void TrackSettingsPanel::updateList()
 {
     const bool port = usingMidiPort();
     list.updateContent();
-    if (port) selectQuietly (gmRow (program));
-    else      selectQuietly (pluginChoice >= 0 ? pluginRow (pluginChoice) : currentPluginRow);
+    if (port || gmInternal) selectQuietly (gmRow (program));
+    else                    selectQuietly (pluginChoice >= 0 ? pluginRow (pluginChoice) : currentPluginRow);
     gsBank.setEnabled (port);
     bank.setEnabled (port);
     list.repaint();
@@ -416,67 +439,122 @@ void TrackSettingsPanel::updateList()
 
 int TrackSettingsPanel::getNumRows()
 {
-    return hasGm() ? gmRow (127) + 1 : pluginRow (pluginNames.size()) + 1;
+    return gmHeaderRow() + 1 + (int) gmItems().size();
+}
+
+juce::String TrackSettingsPanel::rowText (int row) const
+{
+    if (row == 0)
+        return txt ("Dentro del programa");
+    if (row == gmHeaderRow())
+        return usingMidiPort() && outputs.size() > output.getSelectedId() - 2
+                   ? txt ("General MIDI (") + outputs[output.getSelectedId() - 2].name + ")"
+                   : txt ("General MIDI (sintetizador interno)");
+    if (row < gmHeaderRow())
+        return row == 1 ? txt ("Sintetizador interno (sonido propio)") : pluginNames[row - 2];
+    const auto items = gmItems();
+    const int i = row - gmHeaderRow() - 1;
+    if (i < 0 || i >= (int) items.size())
+        return {};
+    const int prog = items[(size_t) i];
+    if (channel.getSelectedId() == 10)
+        return juce::String (prog) + " - " + txt ("Batería ") + gmDrumKitName (prog);
+    return juce::String (prog) + (gmNames.getToggleState() ? " - " + juce::String (gmInstrumentName (prog)) : juce::String());
 }
 
 void TrackSettingsPanel::paintListBoxItem (int row, juce::Graphics& g, int width, int height, bool selected)
 {
-    const bool header = row == 0 || (hasGm() && row == gmHeaderRow());
+    const bool header = row == 0 || row == gmHeaderRow();
     if (header)
     {
         g.fillAll (juce::Colour (0xffe4e2dc));
         g.setColour (juce::Colour (0xff303030));
         g.setFont (juce::FontOptions (12.5f, juce::Font::bold));
-        const auto text = row == 0 ? txt ("Dentro del programa")
-                                   : txt ("General MIDI (") + outputs[gmPort()].name + ")";
-        g.drawText (text, 4, 0, width - 8, height, juce::Justification::centredLeft, true);
+        g.drawText (rowText (row), 4, 0, width - 8, height, juce::Justification::centredLeft, true);
         return;
     }
     g.fillAll (selected ? juce::Colour (0xff000080) : juce::Colours::white);
     g.setColour (selected ? juce::Colours::white : juce::Colours::black);
     g.setFont (juce::FontOptions (13.0f));
-    juce::String text;
-    if (row < gmHeaderRow() || ! hasGm())
-        text = row == 1 ? txt ("Sintetizador interno (sonido sencillo)") : pluginNames[row - 2];
-    else
-    {
-        const int prog = row - gmHeaderRow() - 1;
-        text = juce::String (prog) + (gmNames.getToggleState() ? " - " + juce::String (gmInstrumentName (prog)) : juce::String());
-    }
-    g.drawText (text, 12, 0, width - 16, height, juce::Justification::centredLeft, true);
+    g.drawText (rowText (row), 12, 0, width - 16, height, juce::Justification::centredLeft, true);
 }
 
 void TrackSettingsPanel::selectedRowsChanged (int row)
 {
     if (quiet || row < 0)
         return;
-    if (row == 0 || (hasGm() && row == gmHeaderRow()))
+    if (row == 0 || row == gmHeaderRow())
     {
         updateList(); // los títulos no se eligen
         return;
     }
-    if (! hasGm() || row < gmHeaderRow())
+    if (row < gmHeaderRow())
     {
-        // Sintetizador interno o un plugin: suena dentro del programa
+        // Sintetizador interno (sonido propio) o un plugin: suena dentro del programa
         pluginChoice = row - 1;
+        gmInternal = false;
         if (usingMidiPort())
-        {
             output.setSelectedId (1, juce::dontSendNotification);
-            gsBank.setEnabled (false);
-            bank.setEnabled (false);
-            list.repaint();
-        }
+        gsBank.setEnabled (false);
+        bank.setEnabled (false);
+        list.repaint();
         return;
     }
-    // Un instrumento General MIDI: por el puerto MIDI
-    program = row - gmHeaderRow() - 1;
+    // Un instrumento General MIDI (o un juego de batería): por el puerto elegido o con el sintetizador interno
+    const auto items = gmItems();
+    const int i = row - gmHeaderRow() - 1;
+    if (i >= 0 && i < (int) items.size())
+        program = items[(size_t) i];
     if (! usingMidiPort())
+        gmInternal = true;
+}
+
+void TrackSettingsPanel::listBoxItemDoubleClicked (int row, const juce::MouseEvent&)
+{
+    if (row != 0 && row != gmHeaderRow())
+        accept(); // doble clic: elegir y salir
+}
+
+void TrackSettingsPanel::returnKeyPressed (int)
+{
+    accept(); // Intro: elegir y salir
+}
+
+bool TrackSettingsPanel::keyPressed (const juce::KeyPress& key, juce::Component*)
+{
+    // Escribir para buscar: "f" -> Flute; "fr" -> French Horn; "42" -> el 42
+    const auto c = key.getTextCharacter();
+    if (c < 32 || key.getModifiers().isCommandDown() || key.getModifiers().isAltDown())
+        return false;
+    const auto now = juce::Time::getMillisecondCounter();
+    if (now - lastTyped > 1200)
+        typed.clear();
+    lastTyped = now;
+    typed << juce::String::charToString (c);
+    const auto needle = typed.toLowerCase();
+    auto find = [&] (bool prefixOnly) -> int
     {
-        output.setSelectedId (gmPort() + 2, juce::dontSendNotification);
-        gsBank.setEnabled (true);
-        bank.setEnabled (true);
-        list.repaint();
+        for (int row = 0; row < getNumRows(); ++row)
+        {
+            if (row == 0 || row == gmHeaderRow())
+                continue;
+            auto text = rowText (row).toLowerCase();
+            const auto nameOnly = text.fromFirstOccurrenceOf (" - ", false, false);
+            if (text.startsWith (needle) || nameOnly.startsWith (needle))
+                return row;
+            if (! prefixOnly && nameOnly.contains (needle))
+                return row;
+        }
+        return -1;
+    };
+    int row = find (true);
+    if (row < 0) row = find (false);
+    if (row >= 0)
+    {
+        list.selectRow (row);
+        list.scrollToEnsureRowIsOnscreen (row);
     }
+    return true;
 }
 
 void TrackSettingsPanel::paint (juce::Graphics& g)

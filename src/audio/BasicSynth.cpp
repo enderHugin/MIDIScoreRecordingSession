@@ -15,6 +15,49 @@ struct AnySound : public juce::SynthesiserSound
     bool appliesToChannel (int) override { return true; }
 };
 
+/** Un golpe de batería General MIDI hecho con un tono que baja (bombo, timbales) y ruido filtrado
+    (caja, platos). Las notas 35-81 del canal 10. */
+struct DrumRecipe
+{
+    float f0 = 0, f1 = 0, sweep = 0.05f, toneDecay = 0.2f, tone = 0;   // tono: de f0 a f1 Hz
+    float noiseDecay = 0.1f, noise = 0, highpass = 0.5f;                  // ruido
+    bool metallic = false;                                                // platos, cencerro, triángulo
+};
+
+DrumRecipe drumRecipe (int note)
+{
+    DrumRecipe r;
+    auto tom = [&r] (float f) { r.f0 = f * 1.6f; r.f1 = f; r.sweep = 0.05f; r.toneDecay = 0.35f; r.tone = 0.9f; r.noise = 0.12f; r.noiseDecay = 0.05f; };
+    switch (note)
+    {
+        case 35: case 36: r = { 150, 45, 0.06f, 0.38f, 1.0f, 0.01f, 0.2f, 0.2f, false }; break;     // bombo
+        case 37: r = { 900, 700, 0.01f, 0.03f, 0.4f, 0.02f, 0.5f, 0.7f, false }; break;               // golpe en el aro
+        case 38: case 40: r = { 230, 180, 0.02f, 0.10f, 0.45f, 0.18f, 0.85f, 0.55f, false }; break;  // caja
+        case 39: r = { 0, 0, 0, 0, 0, 0.13f, 1.0f, 0.65f, false }; break;                             // palmada
+        case 41: tom (75); break;  case 43: tom (95); break;  case 45: tom (115); break;
+        case 47: tom (135); break; case 48: tom (160); break; case 50: tom (190); break;
+        case 42: r = { 0, 0, 0, 0, 0, 0.045f, 0.55f, 0.93f, true }; break;                            // charles cerrado
+        case 44: r = { 0, 0, 0, 0, 0, 0.08f, 0.45f, 0.93f, true }; break;                             // charles con el pie
+        case 46: r = { 0, 0, 0, 0, 0, 0.45f, 0.5f, 0.92f, true }; break;                              // charles abierto
+        case 49: case 57: r = { 0, 0, 0, 0, 0, 1.5f, 0.55f, 0.85f, true }; break;                     // platos
+        case 51: case 59: r = { 3200, 3200, 0, 0.6f, 0.08f, 0.9f, 0.35f, 0.9f, true }; break;        // ride
+        case 52: r = { 0, 0, 0, 0, 0, 1.1f, 0.6f, 0.8f, true }; break;                                // china
+        case 53: r = { 950, 950, 0, 0.8f, 0.3f, 0.5f, 0.2f, 0.9f, true }; break;                      // campana del ride
+        case 54: r = { 0, 0, 0, 0, 0, 0.25f, 0.5f, 0.95f, true }; break;                              // pandereta
+        case 55: r = { 0, 0, 0, 0, 0, 0.6f, 0.5f, 0.88f, true }; break;                               // splash
+        case 56: r = { 560, 560, 0, 0.25f, 0.6f, 0.02f, 0.1f, 0.8f, true }; break;                    // cencerro
+        case 60: case 61: case 62: case 63: case 64:                                                 // bongós y congas
+            r = { 420.0f - (note - 60) * 45.0f, 380.0f - (note - 60) * 45.0f, 0.02f, 0.18f, 0.8f, 0.02f, 0.15f, 0.5f, false }; break;
+        case 65: case 66: tom (note == 65 ? 210.0f : 170.0f); break;                                 // timbales latinos
+        case 69: case 70: r = { 0, 0, 0, 0, 0, 0.07f, 0.4f, 0.95f, false }; break;                    // cabasa, maracas
+        case 75: r = { 2500, 2500, 0, 0.05f, 0.7f, 0, 0, 0.5f, false }; break;                         // claves
+        case 76: case 77: r = { note == 76 ? 1100.0f : 850.0f, note == 76 ? 1000.0f : 780.0f, 0.01f, 0.07f, 0.7f, 0.01f, 0.1f, 0.6f, false }; break; // caja china
+        case 80: case 81: r = { 4200, 4200, 0, note == 80 ? 0.15f : 1.1f, 0.35f, 0, 0, 0.5f, true }; break; // triángulo
+        default: r = { 300, 250, 0.02f, 0.12f, 0.4f, 0.08f, 0.4f, 0.7f, false }; break;
+    }
+    return r;
+}
+
 struct Voice : public juce::SynthesiserVoice
 {
     explicit Voice (const BasicSynth& o) : owner (o) {}
@@ -23,7 +66,23 @@ struct Voice : public juce::SynthesiserVoice
 
     void startNote (int note, float vel, juce::SynthesiserSound*, int) override
     {
-        state = owner.current();
+        drum = owner.isGeneralMidi() && isPlayingChannel (10);
+        if (drum)
+        {
+            // Batería: un golpe que se apaga solo
+            recipe = drumRecipe (note);
+            const double sr = getSampleRate();
+            level = 0.55f * (0.25f + 0.75f * vel);
+            drumTime = 0.0;
+            dt = 1.0 / sr;
+            phase = 0.0;
+            hpState = hpPrev = 0.0f;
+            metal[0] = metal[1] = metal[2] = 0.0;
+            stage = Stage::Decay;
+            state = owner.forNote();
+            return;
+        }
+        state = owner.forNote();
         const auto& p = state->patch;
         const double sr = getSampleRate();
         const double freq = juce::MidiMessage::getMidiNoteInHertz (note);
@@ -45,6 +104,8 @@ struct Voice : public juce::SynthesiserVoice
 
     void stopNote (float, bool allowTailOff) override
     {
+        if (drum && allowTailOff)
+            return; // los golpes de batería no se cortan al soltar
         if (allowTailOff)
             stage = Stage::Release;
         else
@@ -64,9 +125,70 @@ struct Voice : public juce::SynthesiserVoice
         return a + (b - a) * frac;
     }
 
+    float noiseSample() noexcept
+    {
+        seed = seed * 1664525u + 1013904223u;
+        return (float) ((int) (seed >> 8) - (1 << 23)) / (float) (1 << 23);
+    }
+
+    void renderDrum (juce::AudioBuffer<float>& out, int start, int num)
+    {
+        const auto& r = recipe;
+        const double twoPi = juce::MathConstants<double>::twoPi;
+        for (int i = 0; i < num; ++i)
+        {
+            const double t = drumTime;
+            const float toneEnv = r.tone > 0 ? (float) std::exp (-t / std::max (0.005f, r.toneDecay)) : 0.0f;
+            const float noiseEnv = r.noise > 0 ? (float) std::exp (-t / std::max (0.005f, r.noiseDecay)) : 0.0f;
+            if (toneEnv < 0.0008f && noiseEnv < 0.0008f && t > 0.01)
+            {
+                finish();
+                return;
+            }
+            float s = 0.0f;
+            if (r.tone > 0)
+            {
+                const double f = r.f1 + (r.f0 - r.f1) * std::exp (-t / std::max (0.001f, r.sweep));
+                phase += f * dt;
+                s += (float) std::sin (twoPi * phase) * toneEnv * r.tone;
+            }
+            if (r.noise > 0)
+            {
+                float n = noiseSample();
+                if (r.metallic)
+                {
+                    // Parciales inarmónicos (como un plato)
+                    const double freqs[3] = { 587.0, 845.0, 1253.0 };
+                    float m = 0.0f;
+                    for (int k = 0; k < 3; ++k)
+                    {
+                        metal[k] += freqs[k] * 2.7 * dt;
+                        m += metal[k] - std::floor (metal[k]) < 0.5 ? 0.33f : -0.33f;
+                    }
+                    n = 0.6f * n + 0.4f * m;
+                }
+                // Filtro paso alto de un polo: platos agudos, caja más grave
+                hpState = r.highpass * (hpState + n - hpPrev);
+                hpPrev = n;
+                s += hpState * noiseEnv * r.noise;
+            }
+            const float sample = s * level;
+            for (int ch = 0; ch < out.getNumChannels(); ++ch)
+                out.addSample (ch, start + i, sample);
+            drumTime += dt;
+        }
+    }
+
     void renderNextBlock (juce::AudioBuffer<float>& out, int start, int num) override
     {
-        if (stage == Stage::Idle || state == nullptr)
+        if (stage == Stage::Idle)
+            return;
+        if (drum)
+        {
+            renderDrum (out, start, num);
+            return;
+        }
+        if (state == nullptr)
             return;
         const auto& p = state->patch;
         const auto& table = state->table;
@@ -126,6 +248,12 @@ struct Voice : public juce::SynthesiserVoice
     double phase = 0, phase2 = 0, modPhase = 0, inc = 0, inc2 = 0, modInc = 0;
     double env = 0, attackStep = 0, decayMul = 1, releaseMul = 1, fmEnv = 1, fmMul = 1;
     float level = 0;
+    // Batería
+    bool drum = false;
+    DrumRecipe recipe;
+    double drumTime = 0, dt = 0, metal[3] {};
+    float hpState = 0, hpPrev = 0;
+    juce::uint32 seed = 22222;
 };
 } // namespace
 
@@ -167,8 +295,35 @@ SynthPatch BasicSynth::getPatch() const
     return current()->patch;
 }
 
+bool BasicSynth::isGeneralMidi() const
+{
+    return current()->patch.generalMidi;
+}
+
+std::shared_ptr<const BasicSynth::Shared> BasicSynth::forNote() const
+{
+    const juce::SpinLock::ScopedLockType sl (patchLock);
+    if (shared != nullptr && shared->patch.generalMidi && gmSounds.size() == 128)
+        return gmSounds[(size_t) gmProgram.load()];
+    return shared;
+}
+
 void BasicSynth::setPatch (const SynthPatch& p)
 {
+    if (p.generalMidi && gmSounds.empty())
+    {
+        // Los 128 instrumentos, preparados una vez (fuera del hilo de audio)
+        std::vector<std::shared_ptr<const Shared>> list;
+        for (int prog = 0; prog < 128; ++prog)
+        {
+            auto gm = std::make_shared<Shared>();
+            gm->patch = SynthPatch::forGmProgram (prog);
+            gm->table = gm->patch.buildTable (kTableSize);
+            list.push_back (std::move (gm));
+        }
+        const juce::SpinLock::ScopedLockType sl (patchLock);
+        gmSounds = std::move (list);
+    }
     auto s = std::make_shared<Shared>();
     s->patch = p;
     s->table = p.buildTable (kTableSize);
@@ -207,6 +362,13 @@ void BasicSynth::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffe
             midi.addEvents (audition, 0, -1, 0);
             audition.clear();
         }
+    }
+    // Cambios de programa: en modo General MIDI cambian el instrumento (el canal 10 es la batería)
+    for (const auto meta : midi)
+    {
+        const auto m = meta.getMessage();
+        if (m.isProgramChange() && m.getChannel() != 10)
+            gmProgram.store (m.getProgramChangeNumber());
     }
     synth.renderNextBlock (buffer, midi, 0, buffer.getNumSamples());
 }

@@ -1,5 +1,6 @@
 // SynthEditor.cpp
 #include "SynthEditor.h"
+#include "../model/GeneralMidi.h"
 
 namespace ss
 {
@@ -28,7 +29,19 @@ const KnobDef defs[] = {
 
 SynthEditor::SynthEditor (BasicSynth& s) : juce::AudioProcessorEditor (s), synth (s), patch (s.getPatch())
 {
-    sounds.onChange = [this] { if (! updating) chooseSound (sounds.getSelectedItemIndex()); };
+    sounds.onChange = [this]
+    {
+        if (updating) return;
+        if (sounds.getSelectedId() == 1000)
+        {
+            patch = SynthPatch::generalMidiPatch();
+            pushToSynth();
+            refreshKnobs();
+            synth.auditionNote (60);
+            return;
+        }
+        chooseSound (sounds.getSelectedId() - 1);
+    };
     sounds.setTooltip (txt ("Sonidos de fábrica y los que guardes"));
     addAndMakeVisible (sounds);
     auto button = [this] (juce::TextButton& b, const juce::String& text, std::function<void()> fn, const juce::String& tip)
@@ -62,7 +75,20 @@ SynthEditor::SynthEditor (BasicSynth& s) : juce::AudioProcessorEditor (s), synth
         k->slider.setColour (juce::Slider::textBoxTextColourId, juce::Colours::black);
         k->slider.setColour (juce::Slider::textBoxBackgroundColourId, juce::Colours::white);
         k->slider.setColour (juce::Slider::rotarySliderFillColourId, juce::Colour (0xff1c3f8c));
-        k->slider.onValueChange = [this, k] { if (! updating) { patch.*(k->member) = (float) k->slider.getValue(); pushToSynth(); } };
+        k->slider.onValueChange = [this, k]
+        {
+            if (updating) return;
+            if (patch.generalMidi)
+            {
+                // Retocar un sonido General MIDI lo convierte en un sonido propio (parte del de la pista)
+                const int prog = synth.getGmProgram();
+                patch = SynthPatch::forGmProgram (prog);
+                patch.name = juce::String (gmInstrumentName (prog)) + txt (" (retocado)");
+            }
+            patch.*(k->member) = (float) k->slider.getValue();
+            pushToSynth();
+            fillSounds();
+        };
         k->label.setText (txt (d.name), juce::dontSendNotification);
         k->label.setJustificationType (juce::Justification::centred);
         k->label.setFont (juce::FontOptions (13.0f));
@@ -83,6 +109,8 @@ void SynthEditor::fillSounds()
     saved.sort();
     sounds.clear (juce::dontSendNotification);
     int id = 1;
+    sounds.addItem (SynthPatch::generalMidiPatch().name, 1000); // los 128 instrumentos, según la pista
+    sounds.addSeparator();
     for (auto& p : SynthPatch::builtIns())
         sounds.addItem (p.name, id++);
     if (! saved.isEmpty())
@@ -127,7 +155,7 @@ void SynthEditor::refreshKnobs()
     const juce::ScopedValueSetter<bool> svs (updating, true);
     for (auto* k : knobs)
         k->slider.setValue (patch.*(k->member), juce::dontSendNotification);
-    remove.setEnabled (sounds.getSelectedItemIndex() >= (int) SynthPatch::builtIns().size());
+    remove.setEnabled (sounds.getSelectedId() > (int) SynthPatch::builtIns().size() && sounds.getSelectedId() != 1000);
     repaint();
 }
 
@@ -277,7 +305,7 @@ void SynthEditor::saveAs()
 
 void SynthEditor::deleteSound()
 {
-    const int i = sounds.getSelectedItemIndex() - (int) SynthPatch::builtIns().size();
+    const int i = sounds.getSelectedId() - 1 - (int) SynthPatch::builtIns().size();
     if (i < 0 || i >= saved.size())
         return;
     const auto file = saved[i];

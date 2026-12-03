@@ -43,6 +43,12 @@ public:
         std::vector<float> table;
     };
     std::shared_ptr<const Shared> current() const;
+    /** El sonido para una nota: en modo General MIDI, el del programa actual de la pista. */
+    std::shared_ptr<const Shared> forNote() const;
+    bool isGeneralMidi() const;
+    /** Programa General MIDI (0-127) que suena en modo General MIDI. */
+    void setGmProgram (int program) { gmProgram.store (juce::jlimit (0, 127, program)); }
+    int getGmProgram() const { return gmProgram.load(); }
 
     /** Carpeta de los sonidos guardados (la pone la ventana principal). */
     static juce::File& soundsFolder();
@@ -55,6 +61,8 @@ private:
     juce::Synthesiser synth;
     mutable juce::SpinLock patchLock;
     std::shared_ptr<const Shared> shared;
+    std::vector<std::shared_ptr<const Shared>> gmSounds;   // los 128 (se preparan al activar el modo GM)
+    std::atomic<int> gmProgram { 0 };
     juce::SpinLock auditionLock;
     juce::MidiBuffer audition;                         // notas de prueba pendientes
     std::shared_ptr<bool> alive = std::make_shared<bool> (true);

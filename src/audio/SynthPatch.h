@@ -22,6 +22,8 @@ struct SynthPatch
     float keyTrack = 0.7f;     // las notas agudas caen antes (como un piano)
     // Salida
     float volume = 0.7f, velocity = 0.8f;
+    /** "General MIDI": el sonido sale del programa de la pista (128 instrumentos) y el canal 10 es batería. */
+    bool generalMidi = false;
 
     juce::var toVar() const;
     static SynthPatch fromVar (const juce::var&);
@@ -34,5 +36,9 @@ struct SynthPatch
     std::vector<float> buildTable (int size) const;
 
     static const std::vector<SynthPatch>& builtIns();
+    /** El sonido General MIDI (sigue el programa de la pista). */
+    static SynthPatch generalMidiPatch();
+    /** Una aproximación de cada instrumento General MIDI con este sintetizador. */
+    static SynthPatch forGmProgram (int program);
 };
 } // namespace ss

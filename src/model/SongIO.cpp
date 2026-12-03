@@ -1,5 +1,7 @@
 // SongIO.cpp
 #include "SongIO.h"
+#include "GeneralMidi.h"
+#include "../audio/SynthPatch.h"
 #include <deque>
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <map>
@@ -542,9 +544,10 @@ bool importMidi (const juce::File& file, Song& song, juce::String& error)
 
             // El primer cambio de programa y los controladores de volumen/pan/efectos al inicio
             // pasan a los ajustes de la pista; el resto se conserva como eventos.
+            bool haveProgram = false;
             for (auto ev : eventsByChannel[channel])
             {
-                if (ev.tick == 0 && ev.type == MidiEvent::Type::ProgramChange) { t.program = ev.data1; continue; }
+                if (ev.tick == 0 && ev.type == MidiEvent::Type::ProgramChange) { t.program = ev.data1; haveProgram = true; continue; }
                 if (ev.tick == 0 && ev.type == MidiEvent::Type::Controller)
                 {
                     if (ev.data1 == 7)  { t.volume = ev.data2 / 127.0f * 1.2f * 0.8f; continue; }
@@ -571,6 +574,19 @@ bool importMidi (const juce::File& file, Song& song, juce::String& error)
                 t.events.push_back (ev);
             }
             t.sortEvents();
+
+            // Instrumento: el del archivo; si no trae, el que dice el nombre de la pista ("Flute" -> 73)
+            bool drums = false;
+            const int guess = guessProgramFromName (t.name, drums);
+            if (! haveProgram && guess >= 0 && t.channel != 10 && ! drums)
+                t.program = guess;
+            // Batería: canal 10 con un juego de batería válido (p. ej. "Electric Drum Kit" con el
+            // programa 118 -> juego electrónico, 24)
+            if (t.channel == 10)
+                t.program = gmDrumKitName (t.program) != nullptr ? t.program : (drums ? guess : 0);
+            // Todas las pistas, con el General MIDI del sintetizador interno: el mismo "aparato" para
+            // todas (sin desfases de latencia entre dispositivos) y sin depender de ningún plugin
+            t.synthPatch = SynthPatch::generalMidiPatch().toJson();
         }
     }
 

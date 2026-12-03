@@ -1,5 +1,6 @@
 // AudioEngine.cpp
 #include "AudioEngine.h"
+#include "../model/GeneralMidi.h"
 #include "../model/SongIO.h"
 #include "BasicSynth.h"
 #include <algorithm>
@@ -211,7 +212,8 @@ void AudioEngine::updateSequence (const Song& song)
                     p.setup.push_back (juce::MidiMessage::controllerEvent (ch, 0, t.bank & 127));
                     p.setup.push_back (juce::MidiMessage::controllerEvent (ch, 32, 0));
                 }
-                p.setup.push_back (juce::MidiMessage::programChange (ch, t.program & 127));
+                // Canal 10: solo juegos de batería válidos (si no, el GS de Windows se queda callado)
+                p.setup.push_back (juce::MidiMessage::programChange (ch, ch == 10 ? validDrumKit (t.program & 127) : (t.program & 127)));
             }
             p.setup.push_back (juce::MidiMessage::controllerEvent (ch, 7, juce::jlimit (0, 127, (int) (t.volume / 1.2f * 127.0f))));
             p.setup.push_back (juce::MidiMessage::controllerEvent (ch, 10, juce::jlimit (0, 127, (int) ((t.pan + 1.0f) * 63.5f))));

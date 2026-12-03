@@ -1,6 +1,17 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.13.0 — 2026-12-03
+- **General MIDI completo en el sintetizador interno**: los 128 instrumentos GM tienen su propio sonido (familias de pianos, órganos, guitarras, cuerdas, metales, maderas, sintes, efectos...), y el **canal 10 suena como batería** (bombo, caja, charles, platos, toms, percusión latina), sintetizada aquí mismo. Los cambios de programa del archivo se respetan.
+- **Al importar un MIDI, todas las pistas van al mismo sintetizador** (el GM interno), así todas responden con la misma latencia. Si se prefiere el sintetizador GS de Windows: Opciones › «Importar MIDI al puerto GS».
+- **Instrumento según el nombre de la pista**: si el archivo no dice qué instrumento es, se deduce del nombre («Flute» → flauta, «Strings» → cuerdas, «Drums» → batería...).
+- **Ajustes de pista**:
+  - doble clic o Intro en la lista de instrumentos lo elige y cierra la ventana;
+  - escribir unas letras busca en la lista (f → flautas);
+  - en el canal 10 la lista muestra los **kits de batería** (Standard, Room, Power, Electronic, TR-808, Jazz, Brush, Orchestra, SFX), y suenan;
+  - arriba se ve qué está sonando ahora.
+- El mezclador muestra el nombre del instrumento GM (o «Batería ...») en vez de «General MIDI».
+
 ## 0.12.4 — 2026-12-03
 - **Importar MIDI: ya no se alargan notas que no deben.** Algunos archivos traen notas de duración cero escritas al revés (el final antes que el principio, en el mismo instante); antes esas notas duraban hasta la siguiente vez que sonaba la misma tecla, a veces decenas de compases. Ahora se reconocen y toman la duración del acorde con el que suenan (o una corchea). Además, cuando una tecla se repite antes de soltarla, las notas se emparejan en orden y ninguna pasa por encima de la siguiente igual. En «This is Berk» (John Powell), la nota más larga pasa de 49 compases a lo que dice la partitura.
 

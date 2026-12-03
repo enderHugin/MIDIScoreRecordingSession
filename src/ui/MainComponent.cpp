@@ -1646,7 +1646,12 @@ juce::String MainComponent::instrumentLabel (int trackIndex) const
     if (t.usesMidiOutput())
         return t.program >= 0 ? juce::String (gmInstrumentName (t.program)) : t.midiOutputName;
     if (auto* synth = dynamic_cast<BasicSynth*> (const_cast<AudioEngine&> (engine).getProcessor (t.id)))
+    {
+        if (synth->isGeneralMidi()) // General MIDI interno: el instrumento de la pista
+            return t.channel == 10 ? txt ("Batería ") + (gmDrumKitName (validDrumKit (t.program)) ? gmDrumKitName (validDrumKit (t.program)) : "")
+                                   : juce::String (gmInstrumentName (juce::jmax (0, t.program)));
         return synth->getPatch().name; // el sonido del sintetizador interno
+    }
     return engine.instrumentName (t.id);
 }
 
@@ -1666,7 +1671,21 @@ void MainComponent::showTrackSettings (int trackIndex)
     for (auto& d : instruments)
         names.add (d.name + (d.manufacturerName.isNotEmpty() ? " (" + d.manufacturerName + ")" : juce::String()));
 
-    auto panel = std::make_unique<TrackSettingsPanel> (track, engine.instrumentName (track.id), names, AudioEngine::midiOutputs());
+    // Qué suena ahora, dicho claro
+    auto* synth = dynamic_cast<BasicSynth*> (engine.getProcessor (track.id));
+    const bool internalGm = ! track.usesMidiOutput() && synth != nullptr && synth->isGeneralMidi();
+    auto gmName = [&track]
+    {
+        if (track.channel == 10)
+            return txt ("batería ") + (gmDrumKitName (validDrumKit (track.program)) ? gmDrumKitName (validDrumKit (track.program)) : "Standard");
+        return juce::String (track.program) + " - " + gmInstrumentName (juce::jmax (0, track.program));
+    };
+    juce::String now;
+    if (track.usesMidiOutput())  now = "General MIDI " + gmName() + " (" + track.midiOutputName + ")";
+    else if (internalGm)         now = "General MIDI " + gmName() + txt (" (sintetizador interno)");
+    else if (synth != nullptr)   now = txt ("Sintetizador interno: ") + synth->getPatch().name;
+    else                         now = engine.instrumentName (track.id);
+    auto panel = std::make_unique<TrackSettingsPanel> (track, now, names, AudioEngine::midiOutputs(), internalGm);
     const uint32_t trackId = track.id;
     panel->onScanPlugins = [this] { plugins.showScanner(); };
     panel->onOk = [this, trackId, instruments] (const TrackSettingsPanel::Result& r)
@@ -1686,7 +1705,24 @@ void MainComponent::showTrackSettings (int trackIndex)
         const bool clefChanged = t->clef != r.clef;
         t->clef = r.clef;
 
-        if (r.outputId.isEmpty() && r.pluginChoice >= 0)
+        if (r.outputId.isEmpty() && r.pluginChoice == -2)
+        {
+            // General MIDI con el sintetizador interno
+            auto* gmSynth = dynamic_cast<BasicSynth*> (engine.getProcessor (trackId));
+            if (gmSynth == nullptr)
+            {
+                closeEditor (trackId);
+                engine.useBasicSynth (trackId);
+                gmSynth = dynamic_cast<BasicSynth*> (engine.getProcessor (trackId));
+            }
+            if (gmSynth != nullptr)
+            {
+                if (! gmSynth->isGeneralMidi())
+                    gmSynth->setPatch (SynthPatch::generalMidiPatch());
+                gmSynth->setGmProgram (r.program);
+            }
+        }
+        else if (r.outputId.isEmpty() && r.pluginChoice >= 0)
         {
             closeEditor (trackId);
             if (r.pluginChoice == 0)
@@ -2072,7 +2108,10 @@ void MainComponent::loadInstrumentsFromSong()
     for (auto& t : project.song.tracks)
         if (t.pluginXml.isEmpty() && t.synthPatch.isNotEmpty())
             if (auto* synth = dynamic_cast<BasicSynth*> (engine.getProcessor (t.id)))
+            {
                 synth->setPatch (SynthPatch::fromJson (t.synthPatch));
+                synth->setGmProgram (juce::jmax (0, t.program));
+            }
     auto missing = std::make_shared<juce::StringArray>();
 
     for (auto& t : project.song.tracks)
@@ -2427,6 +2466,22 @@ void MainComponent::openFile (const juce::File& file)
     stopPlayback();
     editorWindows.clear();
     insertWindows.clear();
+    // MIDI importado: todas las pistas por el mismo aparato General MIDI. Por defecto, el interno;
+    // con la opción, el sintetizador GS de Windows (u otro puerto GM)
+    if (isMidi && settings.getUserSettings()->getBoolValue ("midiImportOnPort", false))
+    {
+        const auto outs = AudioEngine::midiOutputs();
+        int best = -1;
+        for (int i = 0; i < outs.size(); ++i)
+            if (best < 0 || outs[i].name.containsIgnoreCase ("GS Wavetable"))
+                best = outs[i].name.containsIgnoreCase ("GS Wavetable") || best < 0 ? i : best;
+        if (best >= 0)
+            for (auto& t : song.tracks)
+            {
+                t.midiOutput = outs[best].identifier;
+                t.midiOutputName = outs[best].name;
+            }
+    }
     const auto songTheme = song.themeJson;
     project.setSong (std::move (song), isMidi ? juce::File() : file);
     canvas.scrollTick = 0;
@@ -2635,6 +2690,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdSplitInput, "Dividir la entrada en el Do central", "Ctrl+B", true, o.splitAtMiddleC);
             item (cmdShowStepEntry, "Mostrar parámetros de entrada por pasos", "", true, o.showStepEntry);
             item (cmdMidiThru, "MIDI Thru", "", true, o.midiThru);
+            item (cmdMidiImportPort, "Al importar MIDI, tocarlo por el sintetizador GS de Windows (si no, el General MIDI interno)", "", true,
+                  settings.getUserSettings()->getBoolValue ("midiImportOnPort", false));
             item (cmdOwnChannel1, "Plugins y sintetizador interno: tocar siempre por el canal 1 (cada pista tiene el suyo)", "", true, o.ownInstrumentOnChannel1);
             item (cmdLeadIn, "Compás de entrada al grabar", "", true, o.leadIn);
             {
@@ -2770,6 +2827,10 @@ void MainComponent::invoke (int command)
         case cmdFloatingPalette: setPaletteFloating (paletteWindow == nullptr); break;
         case cmdShortcuts:    showShortcutEditor(); break;
         case cmdThemes:       showThemeEditor(); break;
+        case cmdMidiImportPort:
+            settings.getUserSettings()->setValue ("midiImportOnPort", ! settings.getUserSettings()->getBoolValue ("midiImportOnPort", false));
+            menuItemsChanged();
+            break;
         case cmdSongTheme:
             settings.getUserSettings()->setValue ("useSongTheme", ! settings.getUserSettings()->getBoolValue ("useSongTheme", true));
             menuItemsChanged();

@@ -1,5 +1,6 @@
 // Dialogs.h
 #pragma once
+#include "../model/GeneralMidi.h"
 #include "../model/Project.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <juce_audio_devices/juce_audio_devices.h>
@@ -58,7 +59,8 @@ private:
 
 /** Ajustes de pista (Track Settings de Midisoft): instrumento, salida, canal, banco, nombre y clave. */
 class TrackSettingsPanel : public juce::Component,
-                           private juce::ListBoxModel
+                           private juce::ListBoxModel,
+                           private juce::KeyListener
 {
 public:
     struct Result
@@ -70,11 +72,12 @@ public:
         int program = 0;
         int bank = 0;
         bool gsBankSelect = true;
-        int pluginChoice = -1;   // -1 = no cambiar, 0 = sintetizador básico, 1.. = plugin
+        int pluginChoice = -1;   // -1 = no cambiar, -2 = General MIDI interno, 0 = sintetizador interno, 1.. = plugin
     };
 
     TrackSettingsPanel (const Track& track, const juce::String& currentInstrument,
-                        const juce::StringArray& pluginNames, const juce::Array<juce::MidiDeviceInfo>& outputs);
+                        const juce::StringArray& pluginNames, const juce::Array<juce::MidiDeviceInfo>& outputs,
+                        bool currentIsInternalGm = false);
     ~TrackSettingsPanel() override;
 
     std::function<void (const Result&)> onOk;
@@ -89,13 +92,20 @@ private:
     int getNumRows() override;
     void paintListBoxItem (int row, juce::Graphics&, int width, int height, bool selected) override;
     void selectedRowsChanged (int lastRowSelected) override;
+    void listBoxItemDoubleClicked (int row, const juce::MouseEvent&) override;
+    void returnKeyPressed (int lastRowSelected) override;
+    bool keyPressed (const juce::KeyPress&, juce::Component*) override;
+    juce::String rowText (int row) const;
+    void accept();
     void updateList();
     bool usingMidiPort() const;
     // La lista junta todo: dentro del programa (sintetizador interno y plugins) y General MIDI (puerto)
     int pluginRow (int choice) const { return 1 + choice; }            // choice 0 = sintetizador interno
     int gmHeaderRow() const { return pluginNames.size() + 2; }
-    int gmRow (int prog) const { return gmHeaderRow() + 1 + prog; }
-    bool hasGm() const { return ! outputs.isEmpty(); }
+    /** Lo que ofrece la sección General MIDI: los 128 instrumentos, o los juegos de batería en el canal 10. */
+    std::vector<int> gmItems() const;
+    int gmRow (int prog) const;
+    bool hasGm() const { return true; } // siempre: el sintetizador interno también es General MIDI
     int gmPort() const;
     void selectQuietly (int row);
 
@@ -111,7 +121,9 @@ private:
     juce::Rectangle<int> outputGroup;
     int program = 0;
     int pluginChoice = -1, currentPluginRow = 1;
-    bool quiet = false, startedOnPort = false;
+    bool quiet = false, startedOnPort = false, gmInternal = false, startedGm = false;
+    juce::String typed;
+    juce::uint32 lastTyped = 0;
 };
 
 /** Ventana "Lista MIDI": todos los eventos de una pista, editables. */
@@ -155,5 +167,5 @@ private:
 };
 
 /** Nombres de los 128 instrumentos General MIDI. */
-const char* gmInstrumentName (int program);
+// gmInstrumentName: en ../model/GeneralMidi.h
 } // namespace ss
