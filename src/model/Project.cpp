@@ -493,7 +493,7 @@ void Project::applyInputLengthToSelection()
         return;
     checkpoint();
     const int len = inputLength();
-    forEachSelected ([&] (Track&, Note& n) { n.length = len; });
+    forEachSelected ([&] (Track&, Note& n) { n.length = len; n.unsure = false; });
     notifyChanged();
 }
 

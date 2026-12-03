@@ -36,6 +36,7 @@ struct Note
     int velocity = 90;   // velocidad de ataque (note on)
     int velocityOff = 64;
     int fill = 100;      // % de la duración que suena (staccato < 100 <= legato)
+    bool unsure = false; // al importar: el archivo no decía cuánto dura (se quita al cambiarle la duración)
     int spelling = 0;    // 0 = automática, +1 = con sostenidos, -1 = con bemoles; 8...12 = alteración exacta (bb ... ##)
 
     int end() const noexcept { return start + length; }

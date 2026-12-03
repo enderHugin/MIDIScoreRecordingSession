@@ -553,7 +553,7 @@ int main (int argc, char** argv)
         dir.deleteRecursively();
     }
 
-    // Importar MIDI: notas de duración cero escritas al revés (note-off antes que note-on)
+    // Importar MIDI: finales antes que principios (note-off antes que note-on) y teclas repetidas
     {
         auto check = [] (bool ok, const char* what) { std::cout << what << ": " << (ok ? "ok" : "FALLO") << std::endl; };
         juce::MidiMessageSequence seq;
@@ -565,7 +565,7 @@ int main (int argc, char** argv)
         seq.addEvent (at (juce::MidiMessage::noteOn (1, 67, (juce::uint8) 80), 0));
         seq.addEvent (at (juce::MidiMessage::noteOff (1, 60), 480));
         seq.addEvent (at (juce::MidiMessage::noteOff (1, 64), 480));
-        // El mismo Sol 20 compases después (antes se alargaba la primera hasta aquí)
+        // El mismo Sol 20 compases después
         seq.addEvent (at (juce::MidiMessage::noteOff (1, 67), 38400));
         seq.addEvent (at (juce::MidiMessage::noteOn (1, 67, (juce::uint8) 80), 38400));
         // Una nota suelta de duración cero
@@ -595,9 +595,19 @@ int main (int argc, char** argv)
                     if (n.pitch == pitch && n.start == start) return n.length;
             return -1;
         };
-        check (ok && lengthOf (67, 0) == 480 && lengthOf (60, 0) == 480 && lengthOf (67, 38400) == 240 && lengthOf (72, 40000) == 240
-               && lengthOf (50, 41000) == 100 && lengthOf (50, 41100) == 200,
-               "importar MIDI: notas de duración cero y teclas repetidas");
+        auto unsureAt = [&] (int pitch, int start)
+        {
+            for (auto& t : imported.tracks)
+                for (auto& n : t.notes)
+                    if (n.pitch == pitch && n.start == start) return n.unsure;
+            return false;
+        };
+        // Como un reproductor: el final suelto no hace nada; la nota suena hasta el siguiente final
+        // de esa tecla (o hasta el final de la pista) y queda marcada como dudosa. Nada inventado.
+        check (ok && lengthOf (67, 0) == 38400 && unsureAt (67, 0) && lengthOf (60, 0) == 480 && ! unsureAt (60, 0)
+               && lengthOf (67, 38400) == 2900 && unsureAt (67, 38400) && lengthOf (72, 40000) == 1300 && unsureAt (72, 40000)
+               && lengthOf (50, 41000) == 100 && lengthOf (50, 41100) == 200 && ! unsureAt (50, 41000),
+               "importar MIDI: como un reproductor, sin duraciones inventadas");
     }
 
     // Para ver en la imagen: un cambio de compás, una clave de do y un doble sostenido

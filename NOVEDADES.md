@@ -1,6 +1,12 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.19.0 — 2026-12-03
+- **Importar MIDI, sin duraciones inventadas**: se quita el arreglo de la 0.12.4 (que daba a las notas sin duración la del acorde o una corchea). Ahora el archivo se lee exactamente como lo toca un reproductor: cada final cierra la nota de esa tecla que lleva más tiempo sonando, un final sin nota abierta no hace nada, y una nota que no termina suena hasta el final de la pista.
+  - Las notas cuyo final venía antes que su principio (o que no tienen final) se avisan al abrir y quedan **seleccionadas**; luego se pueden volver a seleccionar con Edición › Seleccionar notas de duración dudosa. Al darles una duración, dejan de estar marcadas.
+  - En «This is Berk» (exportado de Online Sequencer) salen notas muy largas: es lo que dice el archivo; el original de esa web ya perdió esas duraciones.
+- Al imprimir un MIDI importado, el título propuesto es el nombre del archivo.
+
 ## 0.18.0 — 2026-12-03
 - **Imprimir la partitura** (Archivo › Imprimir..., o el botón Imprimir) y **guardarla en PDF** (Archivo › Guardar la partitura en PDF...):
   - título, subtítulo y autor; papel A4, Carta o A3, vertical o apaisado; cuatro tamaños de nota;

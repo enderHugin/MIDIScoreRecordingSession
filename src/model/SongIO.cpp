@@ -86,6 +86,8 @@ bool saveProject (const Song& song, const juce::File& file, juce::String& error)
             xn->setAttribute ("v", n.velocity);
             if (n.spelling != 0)
                 xn->setAttribute ("sp", n.spelling);
+            if (n.unsure)
+                xn->setAttribute ("unsure", 1);
             if (n.fill != 100)
                 xn->setAttribute ("f", n.fill);
             if (n.velocityOff != 64)
@@ -232,6 +234,7 @@ bool loadProject (const juce::File& file, Song& song, juce::String& error)
             n.pitch = juce::jlimit (0, 127, xn->getIntAttribute ("p", 60));
             n.velocity = juce::jlimit (1, 127, xn->getIntAttribute ("v", 90));
             n.spelling = xn->getIntAttribute ("sp", 0);
+            n.unsure = xn->getIntAttribute ("unsure", 0) != 0;
             n.fill = juce::jlimit (5, 100, xn->getIntAttribute ("f", 100));
             n.velocityOff = xn->getIntAttribute ("vo", 64);
             t.notes.push_back (n);
@@ -381,14 +384,26 @@ namespace
       la de las notas que empiezan con ella (el acorde), o una corchea, sin pisar la siguiente nota igual;
     - la misma tecla pulsada otra vez antes de soltarla: se empareja en orden (la primera con el primer
       final) y la anterior se corta donde empieza la siguiente, para no dibujar dos notas iguales encima. */
-std::map<int, double> pairNotes (const juce::MidiMessageSequence& seq, int format)
+/** Duración de cada nota (índice del note-on -> ticks del archivo), leída como la lee un
+    reproductor: cada final cierra la nota de esa tecla que lleva más tiempo sonando; un final
+    sin nota abierta no hace nada. En 'unsure' quedan las notas cuyo final llegó antes que su
+    principio (el archivo no dice cuánto duran: suenan hasta el siguiente final de esa tecla). */
+struct Paired
 {
-    struct Pending { int index; double start; };
-    struct Found { int index, channel, pitch; double start, length; bool zero; };
+    std::map<int, double> length;
+    std::set<int> unsure;
+};
+
+Paired pairNotes (const juce::MidiMessageSequence& seq, int)
+{
+    struct Pending { int index; double start; bool unsure; };
+    struct Found { int index, channel, pitch; double start, length; };
     std::map<std::pair<int, int>, std::deque<Pending>> open;
     std::vector<Found> notes;
+    Paired out;
 
     const int count = seq.getNumEvents();
+    const double endTime = count > 0 ? seq.getEndTime() : 0.0;
     for (int k = 0; k < count;)
     {
         // Todos los eventos del mismo instante juntos
@@ -403,6 +418,7 @@ std::map<int, double> pairNotes (const juce::MidiMessageSequence& seq, int forma
             if (m.isNoteOn())
                 onsHere[{ m.getChannel(), m.getNoteNumber() }].push_back (e);
         }
+        std::set<std::pair<int, int>> strayOff; // finales sin nota abierta en este instante
         for (int e = k; e < j; ++e)
         {
             const auto& m = seq.getEventPointer (e)->message;
@@ -411,48 +427,28 @@ std::map<int, double> pairNotes (const juce::MidiMessageSequence& seq, int forma
             const std::pair<int, int> key { m.getChannel(), m.getNoteNumber() };
             if (auto& q = open[key]; ! q.empty())
             {
-                // Termina la nota que llevaba más tiempo sonando
-                const double length = time - q.front().start;
-                notes.push_back ({ q.front().index, key.first, key.second, q.front().start, length, length <= 0.0 });
+                notes.push_back ({ q.front().index, key.first, key.second, q.front().start, time - q.front().start });
+                if (q.front().unsure) out.unsure.insert (q.front().index);
                 q.pop_front();
             }
-            else if (auto& here = onsHere[key]; ! here.empty())
-            {
-                // Final sin nota abierta junto a un note-on de la misma tecla: nota de duración cero
-                notes.push_back ({ here.front(), key.first, key.second, time, 0.0, true });
-                here.erase (here.begin());
-            }
+            else
+                strayOff.insert (key);
         }
         for (auto& [key, list] : onsHere)
             for (int e : list)
-                open[key].push_back ({ e, time });
+                open[key].push_back ({ e, time, strayOff.count (key) > 0 });
         k = j;
     }
-    // Las que no terminan nunca: una semicorchea, como siempre
+    // Las que no terminan nunca: hasta el final de la pista (como en un reproductor)
     for (auto& [key, q] : open)
         for (auto& p : q)
-            notes.push_back ({ p.index, key.first, key.second, p.start, format / 4.0, false });
-
-    std::sort (notes.begin(), notes.end(), [] (const Found& a, const Found& b) { return a.start < b.start; });
-    const double near = format / 32.0;
-    for (auto& n : notes)
-    {
-        if (! n.zero)
-            continue;
-        // La duración de las notas del mismo acorde (si las hay); si no, una corchea
-        std::vector<double> mates;
-        for (auto& o : notes)
-            if (! o.zero && o.channel == n.channel && std::abs (o.start - n.start) <= near)
-                mates.push_back (o.length);
-        if (! mates.empty())
         {
-            std::nth_element (mates.begin(), mates.begin() + (long) mates.size() / 2, mates.end());
-            n.length = mates[mates.size() / 2];
+            notes.push_back ({ p.index, key.first, key.second, p.start, juce::jmax (1.0, endTime - p.start) });
+            out.unsure.insert (p.index);
         }
-        else
-            n.length = format / 2.0;
-    }
-    // Ninguna nota pasa por encima de la siguiente vez que suena la misma tecla
+
+    // Al volver a sonar la misma tecla, la nota anterior se corta (como hace el sintetizador)
+    std::sort (notes.begin(), notes.end(), [] (const Found& a, const Found& b) { return a.start < b.start; });
     std::map<std::pair<int, int>, double> nextStart;
     for (auto it = notes.rbegin(); it != notes.rend(); ++it)
     {
@@ -462,10 +458,9 @@ std::map<int, double> pairNotes (const juce::MidiMessageSequence& seq, int forma
         nextStart[key] = it->start;
     }
 
-    std::map<int, double> result;
     for (auto& n : notes)
-        result[n.index] = std::max (n.length, 1.0);
-    return result;
+        out.length[n.index] = std::max (n.length, 1.0);
+    return out;
 }
 } // namespace
 
@@ -596,8 +591,9 @@ bool importMidi (const juce::File& file, Song& song, juce::String& error)
                 Note n;
                 n.id = 0;
                 n.start = juce::roundToInt (time * scale);
-                const auto it = paired.find (e);
-                n.length = juce::jmax (1, juce::roundToInt ((it != paired.end() ? it->second : format / 4.0) * scale));
+                const auto it = paired.length.find (e);
+                n.length = juce::jmax (1, juce::roundToInt ((it != paired.length.end() ? it->second : format / 4.0) * scale));
+                n.unsure = paired.unsure.count (e) > 0;
                 n.pitch = m.getNoteNumber();
                 n.velocity = m.getVelocity();
                 byChannel[m.getChannel()].push_back (n);

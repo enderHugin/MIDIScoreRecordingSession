@@ -61,7 +61,7 @@ private:
         // Archivo
         cmdNew = 1, cmdOpen, cmdSave, cmdSaveAs, cmdImportMidi, cmdExportMidi, cmdExportAudio, cmdExportPdf, cmdPrint, cmdQuit,
         // Edición
-        cmdUndo, cmdRedo, cmdSelectAll, cmdSelectMeasures, cmdSelectTracks, cmdCut, cmdCopy, cmdPaste, cmdDelete,
+        cmdUndo, cmdRedo, cmdSelectAll, cmdSelectUnsure, cmdSelectMeasures, cmdSelectTracks, cmdCut, cmdCopy, cmdPaste, cmdDelete,
         // Opciones
         cmdAutoRewind, cmdPlayResume, cmdPlaySongStart, cmdPlayFollowsEdit, cmdModernKeys, cmdMetronome, cmdSplitInput, cmdShowStepEntry, cmdMidiThru, cmdLeadIn, cmdMemory,
         cmdFollowNotes, cmdShowMeters, cmdRelief, cmdKeyboardMode, cmdFloatingPalette, cmdShortcuts, cmdOwnChannel1, cmdThemes, cmdSongTheme, cmdMidiImportPort,
@@ -208,6 +208,7 @@ private:
     void exportAudioDialog();
     /** Imprimir o guardar la partitura en PDF (toPrinter: se abre en el visor para imprimirla). */
     void printDialog (bool toPrinter);
+    juce::File importedFrom; // MIDI del que viene la obra (para el título al imprimir)
     void exportAudio (const juce::File& file, int formatIndex, double rate, bool avoidClipping);
     void showAudioSettings();
     void showHelp();

@@ -2653,6 +2653,32 @@ void MainComponent::openFile (const juce::File& file)
     }
     settings.getUserSettings()->setValue ("lastFolder", file.getParentDirectory().getFullPathName());
     focusScore();
+    importedFrom = isMidi ? file : juce::File();
+
+    // Notas cuya duración no dice el archivo: se avisa y quedan seleccionadas para revisarlas
+    if (isMidi)
+    {
+        int unsure = 0;
+        project.selection.clear();
+        for (auto& t : project.song.tracks)
+            for (auto& n : t.notes)
+                if (n.unsure)
+                {
+                    ++unsure;
+                    project.selection.insert (n.id);
+                }
+        if (unsure > 0)
+        {
+            project.notifyChanged (false);
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Notas sin duración en el archivo"),
+                juce::String (unsure) + txt (" notas no traen su duración en el archivo: su final está antes que su principio, "
+                                             "o no tienen final (pasa, por ejemplo, con los MIDI exportados de Online Sequencer).\n\n"
+                                             "Se han leído como las toca un reproductor: cada una dura hasta el siguiente final "
+                                             "de esa tecla. No se ha inventado ninguna duración.\n\n"
+                                             "Esas notas quedan seleccionadas (en azul) para revisarlas; para ver otra vez cuáles son, "
+                                             "Edición > Seleccionar notas de duración dudosa."), {}, this);
+        }
+    }
 }
 
 void MainComponent::openDialog()
@@ -3141,7 +3167,9 @@ void MainComponent::printDialog (bool toPrinter)
 {
     engine.stop();
     auto* props = settings.getUserSettings();
-    const auto name = project.file.existsAsFile() ? project.file.getFileNameWithoutExtension() : txt ("Partitura");
+    const auto name = project.file.existsAsFile() ? project.file.getFileNameWithoutExtension()
+                    : importedFrom != juce::File() ? importedFrom.getFileNameWithoutExtension().replaceCharacter ('_', ' ')
+                    : txt ("Partitura");
     auto* box = new juce::AlertWindow (toPrinter ? txt ("Imprimir la partitura") : txt ("Guardar la partitura en PDF"),
                                        toPrinter ? txt ("Se prepara un PDF con la partitura y se abre en el visor de PDF del sistema, "
                                                         "desde donde se imprime (Ctrl+P) eligiendo impresora y copias.")
@@ -3280,6 +3308,14 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdRedo, "Rehacer", "Ctrl+Y", project.canRedo());
             m.addSeparator();
             item (cmdSelectAll, "Seleccionar todo", "Ctrl+A");
+            {
+                bool any = false;
+                for (auto& t : project.song.tracks)
+                    for (auto& n : t.notes)
+                        any = any || n.unsure;
+                if (any)
+                    item (cmdSelectUnsure, "Seleccionar notas de duración dudosa (del MIDI importado)");
+            }
             item (cmdSelectMeasures, "Seleccionar compases...");
             item (cmdSelectTracks, "Seleccionar pistas...");
             m.addSeparator();
@@ -3404,6 +3440,14 @@ void MainComponent::invoke (int command)
         case cmdSelectAll:
             project.clearSelection();
             project.selectMeasures (0, project.song.numMeasures() - 1, false);
+            break;
+        case cmdSelectUnsure:
+            project.clearSelection();
+            for (auto& t : project.song.tracks)
+                for (auto& n : t.notes)
+                    if (n.unsure)
+                        project.selection.insert (n.id);
+            project.notifyChanged (false);
             break;
         case cmdSelectMeasures: dialogSelectMeasures(); break;
         case cmdSelectTracks:   dialogSelectTracks(); break;
