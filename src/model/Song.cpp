@@ -105,9 +105,60 @@ int Track::playedVelocity (const Note& n) const noexcept
         const double t = juce::jlimit (0.0, 1.0, (double) (n.start - hairpin->tick) / juce::jmax (1, hairpin->value));
         factor = (from + (to - from) * t) / 64.0;
     }
-    if (level < 0 && hairpin == nullptr)
+    // Acento y marcato: más fuerte
+    if ((n.articulation & art::Marcato) != 0) factor *= 1.35;
+    else if ((n.articulation & art::Accent) != 0) factor *= 1.25;
+    if (juce::exactlyEqual (factor, 1.0))
         return n.velocity;
     return juce::jlimit (1, 127, (int) std::lround (n.velocity * factor));
+}
+
+bool Track::underSlur (const Note& n) const noexcept
+{
+    for (auto& m : marks)
+    {
+        if (m.tick > n.start)
+            break;
+        // Las notas que empiezan dentro y antes de la última (la que empieza en el final de la ligadura)
+        if (m.type == Mark::Type::Slur && n.start >= m.tick && n.start < m.tick + m.value)
+        {
+            for (auto& o : notes)
+                if (o.start > n.start && o.start <= m.tick + m.value)
+                    return true;
+        }
+    }
+    return false;
+}
+
+const Note* Track::glissTarget (const Note& n) const noexcept
+{
+    int nextStart = -1;
+    for (auto& o : notes)
+        if (o.start > n.start && (nextStart < 0 || o.start < nextStart))
+            nextStart = o.start;
+    if (nextStart < 0)
+        return nullptr;
+    const Note* best = nullptr;
+    for (auto& o : notes)
+        if (o.start == nextStart && (best == nullptr || std::abs (o.pitch - n.pitch) < std::abs (best->pitch - n.pitch)))
+            best = &o;
+    return best;
+}
+
+int Track::playedLength (const Note& n) const noexcept
+{
+    int len = n.soundingLength();
+    const int a = n.articulation;
+    if ((a & art::Staccatissimo) != 0)                         len = juce::jmin (len, n.length / 4);
+    else if ((a & art::Staccato) != 0 && (a & art::Tenuto) != 0) len = n.length * 3 / 4;   // portato
+    else if ((a & art::Staccato) != 0)                         len = juce::jmin (len, n.length / 2);
+    else if ((a & art::Marcato) != 0)                          len = juce::jmin (len, n.length * 3 / 4);
+    else if ((a & art::Tenuto) != 0)                           len = n.length;
+    if (n.gliss)
+        len = n.length; // el deslizamiento llega hasta la nota siguiente
+    else if (a == 0 && underSlur (n))
+        len = n.length + juce::jmin (20, n.length / 8); // legato: se pisa un poco con la siguiente
+    return juce::jmax (1, len);
 }
 
 bool Track::pedalDownAt (int tick) const noexcept
@@ -264,7 +315,7 @@ int Song::endTick() const
         for (auto& l : t.lyrics)
             end = std::max (end, l.tick);
         for (auto& mk : t.marks)
-            end = std::max (end, mk.tick + (mk.type == Mark::Type::Crescendo || mk.type == Mark::Type::Decrescendo ? mk.value : 0));
+            end = std::max (end, mk.tick + (mk.spans() ? mk.value : 0));
     }
     return end;
 }

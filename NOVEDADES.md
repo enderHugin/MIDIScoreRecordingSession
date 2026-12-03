@@ -1,6 +1,13 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.23.0 — 2026-12-03
+- **Articulaciones** (botón nuevo en la paleta, Música › Articulación, o la rueda): **staccato** (la mitad), **staccatissimo** (un cuarto), **portato** (tres cuartos), **tenuto** (entera), **acento** (más fuerte) y **marcato** (muy fuerte y algo corta). Se dibujan junto a la cabeza, del lado contrario a la plica, y **suenan**.
+- **Legato**: ligadura de expresión de la primera a la última nota seleccionada (Mayús+L). Las notas bajo la ligadura suenan enlazadas (se pisan un poco con la siguiente). Clic derecho en la ligadura: alargarla o acortarla hasta la nota siguiente/anterior, o borrarla.
+- **Glissando / bend de una nota a otra** (Ctrl+Mayús+G): línea hasta la nota siguiente y, al sonar, la nota se desliza hasta la siguiente con pitch bend (margen de ±24 semitonos, RPN 0). Funciona con el sintetizador interno (que ahora entiende el pitch bend y el RPN 0), con los plugins y con el GS de Windows, y se exporta al MIDI. Como el pitch bend es de todo el canal, en un acorde se desliza todo el acorde.
+- **Rueda del ratón sobre una nota** (si está seleccionada, sobre todas las seleccionadas): **Ctrl+Alt** = articulación (pasa por todas), **Alt+Mayús** = fuerza (velocidad ±5), **Ctrl+Alt+Mayús** = cuánto suena (±5 %, de staccato a legato). Como las demás, se pueden cambiar en Opciones › Atajos.
+- Las articulaciones salen también al imprimir y en el PDF.
+
 ## 0.22.0 — 2026-12-03
 - **General MIDI interno, más completo**:
   - los **juegos de batería** del canal 10 ya suenan distintos: Standard, Room (más sala), Power (más pegada), Electronic (sintética), TR-808 (bombo largo y grave, caja con tono, charles finos, su cencerro), Jazz (más suave), Brush (escobillas en la caja), Orchestra (bombo de concierto y timbales afinados) y SFX. Se eligen en los ajustes de la pista (canal 10) o con un cambio de programa del MIDI;

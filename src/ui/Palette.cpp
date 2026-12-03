@@ -205,6 +205,16 @@ Palette::Palette (Project& p, const MusicFont& f) : project (p), music (f)
              music.drawFitted (g, (juce::juce_wchar) (glyph::timeSig0 + 4), bottom.translated (0, -bottom.getHeight() * 0.18f), sp, 0.9f);
          },
          txt ("Compás: 3/4, 6/8... desde el compás del cursor (Alt + rueda sobre las cifras de la partitura) ▸"), menuButton (MeterMenu), [] { return false; });
+    add (2, 7, [this] (juce::Graphics& g, juce::Rectangle<float> r)
+         {
+             // Una negra con punto de staccato y acento
+             const float sp = 4.6f * r.getHeight() / 28.0f;
+             music.drawFitted (g, glyph::accentAbove, r.withTrimmedBottom (r.getHeight() * 0.55f), sp, 0.9f);
+             music.drawFitted (g, glyph::staccatoAbove, r.withTrimmedTop (r.getHeight() * 0.35f).withTrimmedBottom (r.getHeight() * 0.3f), sp, 0.9f);
+             music.drawFitted (g, glyph::headBlack, r.withTrimmedTop (r.getHeight() * 0.62f), sp, 0.9f);
+         },
+         txt ("Articulación de las notas elegidas: staccato, portato, tenuto, acento, marcato; legato y glissando ▸"),
+         menuButton (ArticulationMenu), [] { return false; });
 }
 
 Palette::~Palette() = default;

@@ -151,6 +151,9 @@ void MainComponent::registerShortcuts()
     cmd (music, "musica.armadura", cmdKeySignature, "Armadura...", { key ('K', ctrl) });
     cmd (music, "musica.tempo", cmdTempo, "Tempo...", { key ('E', ctrl) });
     cmd (music, "musica.escalar_velocidad", cmdScaleVelocity, "Escalar velocidad...");
+    cmd (music, "musica.articulacion", cmdArticulation, "Articulaci\xc3\xb3n (men\xc3\xba)...");
+    cmd (music, "musica.legato", cmdSlur, "Ligadura de expresi\xc3\xb3n (legato) sobre la selecci\xc3\xb3n", { key ('L', shift) });
+    cmd (music, "musica.glissando", cmdGliss, "Glissando hasta la nota siguiente", { key ('G', ctrlShift) });
     cmd (music, "musica.letra", cmdLyrics, "Escribir letra", { key ('L', ctrl) });
     cmd (music, "musica.letra_completa", cmdFullLyrics, "Poner letra completa...", { key ('L', ctrlShift) });
     cmd (music, "musica.fuente_letra", cmdLyricFont, "Fuente de la letra...");

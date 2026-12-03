@@ -687,6 +687,18 @@ juce::Rectangle<float> ScoreCanvas::markBounds (int trackIndex, const Mark& m) c
         case Mark::Type::Crescendo:
         case Mark::Type::Decrescendo:
             return { x, base - sp * 1.5f, juce::jmax (sp, xForTick (m.tick + m.value) - x), sp * 1.6f };
+        case Mark::Type::Slur:
+        {
+            // Ligadura de expresión: un arco por encima de las notas que abarca (pentagrama de arriba)
+            const float headW = music.width (glyph::headBlack, sp);
+            const auto pos = staffPos (trackIndex, 0, measureOf (m.tick));
+            float top = pos.lineY (4) - sp * 0.6f;
+            for (auto& n : t.notes)
+                if (n.start >= m.tick && n.start <= m.tick + m.value && t.staffForPitch (n.pitch) == 0)
+                    top = juce::jmin (top, pos.yForStep (displayStep (t, n)) - sp * (n.length < kPPQ * 4 ? 4.0f : 1.4f));
+            const float x1 = x + headW * 0.5f, x2 = xForTick (m.tick + m.value) + headW * 0.5f;
+            return { x1, top - sp * 1.2f, juce::jmax (sp, x2 - x1), sp * 1.4f };
+        }
         case Mark::Type::PedalDown:
         case Mark::Type::PedalUp:
         {
@@ -703,7 +715,7 @@ void ScoreCanvas::paintMarks (juce::Graphics& g, int trackIndex, int firstTick, 
     const auto& t = project.song.tracks[(size_t) trackIndex];
     for (auto& m : t.marks)
     {
-        const int end = m.tick + (m.type == Mark::Type::Crescendo || m.type == Mark::Type::Decrescendo ? m.value : 0);
+        const int end = m.tick + (m.spans() ? m.value : 0);
         if (end < firstTick - kPPQ * 4 || m.tick > lastTick)
             continue;
         const auto r = markBounds (trackIndex, m);
@@ -729,6 +741,17 @@ void ScoreCanvas::paintMarks (juce::Graphics& g, int trackIndex, int firstTick, 
             case Mark::Type::PedalUp:
                 music.draw (g, m.type == Mark::Type::PedalDown ? glyph::pedalDown : glyph::pedalUp, r.getX(), r.getBottom() - sp * 0.4f, sp);
                 break;
+            case Mark::Type::Slur:
+            {
+                // Más gruesa en el medio, fina en las puntas
+                const float x1 = r.getX(), x2 = r.getRight(), yb = r.getBottom(), h = r.getHeight();
+                juce::Path arc;
+                arc.startNewSubPath (x1, yb);
+                arc.cubicTo (x1 + (x2 - x1) * 0.2f, yb - h, x1 + (x2 - x1) * 0.8f, yb - h, x2, yb);
+                arc.cubicTo (x1 + (x2 - x1) * 0.8f, yb - h + sp * 0.2f, x1 + (x2 - x1) * 0.2f, yb - h + sp * 0.2f, x1, yb);
+                g.fillPath (arc);
+                break;
+            }
         }
     }
 }
@@ -1108,6 +1131,17 @@ void ScoreCanvas::paintStaffMusic (juce::Graphics& g, int trackIndex, int staff,
             }
             if (! h.piece->last)
                 openTies[n->id] = { hx + w + 1.0f, h.y, ! stemUp };
+
+            // Glissando: línea hasta la nota siguiente (si está en este pentagrama)
+            if (n->gliss && h.piece->last)
+                if (const auto* target = t.glissTarget (*n); target != nullptr && t.staffForPitch (target->pitch) == staff)
+                {
+                    const float x2 = xForTick (target->start) - sp * 0.5f;
+                    const float y2 = pos.yForStep (displayStep (t, *target));
+                    const float x1 = hx + w + sp * 0.35f;
+                    if (x2 > x1)
+                        g.drawLine (x1, h.y, x2, y2, juce::jmax (1.0f, sp * 0.14f));
+                }
         }
 
         // Plica y corchete
@@ -1140,6 +1174,37 @@ void ScoreCanvas::paintStaffMusic (juce::Graphics& g, int trackIndex, int staff,
         {
             const float y = stemUp ? juce::jmin (highY - 3.5f * sp, middle) - sp * 0.6f : highY - sp * 1.6f;
             music.draw (g, glyph::tuplet3, x + headW * 0.2f, y, sp * 0.8f);
+        }
+
+        // Articulaciones: junto a la cabeza, del lado contrario a la plica (solo en el primer trozo de la nota)
+        int artFlags = 0;
+        for (auto& h : heads)
+            if (h.piece->first)
+                artFlags |= h.piece->note->articulation;
+        if (artFlags != 0)
+        {
+            const bool below = stemUp;
+            std::vector<juce::juce_wchar> syms; // de la cabeza hacia fuera
+            const bool stacc = (artFlags & art::Staccato) != 0, ten = (artFlags & art::Tenuto) != 0;
+            if (stacc && ten)                              syms.push_back (below ? glyph::portatoBelow : glyph::portatoAbove);
+            else if (stacc)                                syms.push_back (below ? glyph::staccatoBelow : glyph::staccatoAbove);
+            else if (ten)                                  syms.push_back (below ? glyph::tenutoBelow : glyph::tenutoAbove);
+            if ((artFlags & art::Staccatissimo) != 0)      syms.push_back (below ? glyph::staccatissimoBelow : glyph::staccatissimoAbove);
+            if ((artFlags & art::Accent) != 0)             syms.push_back (below ? glyph::accentBelow : glyph::accentAbove);
+            if ((artFlags & art::Marcato) != 0)            syms.push_back (below ? glyph::marcatoBelow : glyph::marcatoAbove);
+            float y = below ? lowY + sp * 1.25f : highY - sp * 1.25f;
+            for (auto sym : syms)
+            {
+                // Dentro del pentagrama, en el centro de un espacio (no sobre una línea)
+                if (y > pos.lineY (4) - sp * 0.2f && y < pos.bottomY + sp * 0.2f)
+                {
+                    const float spaces = (pos.bottomY - y) / sp;
+                    y = pos.bottomY - (std::floor (spaces) + 0.5f) * sp;
+                }
+                const auto area = juce::Rectangle<float> (sp * 2.4f, sp * 2.0f).withCentre ({ x + headW * 0.5f, y });
+                music.drawCentred (g, sym, area, sp);
+                y += below ? sp * 1.1f : -sp * 1.1f;
+            }
         }
     }
 }
@@ -1883,6 +1948,39 @@ void ScoreCanvas::doWheel (WheelAction a, const WheelHit& hit, int dir, const ju
             applyMeter (hit.part, ts);
             return;
         }
+        case WheelAction::NoteArticulation:
+        case WheelAction::NoteVelocity:
+        case WheelAction::NoteFill:
+        {
+            auto& t = project.song.tracks[(size_t) hit.note.track];
+            const auto* hovered = t.findNote (hit.note.noteId);
+            if (hovered == nullptr)
+                return;
+            // La nota de debajo del ratón; si está seleccionada, todas las seleccionadas
+            const bool all = project.selection.count (hovered->id) > 0;
+            static const int cycle[] = { 0, art::Staccato, art::Staccato | art::Tenuto, art::Tenuto, art::Accent, art::Marcato, art::Staccatissimo };
+            int nextArt = 0;
+            if (a == WheelAction::NoteArticulation)
+            {
+                int idx = 0;
+                for (int k = 0; k < 7; ++k)
+                    if (cycle[k] == hovered->articulation) idx = k;
+                nextArt = cycle[(idx + (dir > 0 ? 1 : 6)) % 7];
+            }
+            project.checkpoint();
+            auto apply = [&] (Note& n)
+            {
+                if (a == WheelAction::NoteArticulation) n.articulation = nextArt;
+                else if (a == WheelAction::NoteVelocity) n.velocity = juce::jlimit (1, 127, n.velocity + dir * 5);
+                else n.fill = juce::jlimit (10, 100, n.fill + dir * 5);
+            };
+            if (all)
+                project.forEachSelected ([&] (Track&, Note& n) { apply (n); });
+            else if (auto* n = t.findNote (hit.note.noteId))
+                apply (*n);
+            project.notifyChanged();
+            return;
+        }
         case WheelAction::NoteAlter:
         {
             auto& t = project.song.tracks[(size_t) hit.note.track];
@@ -2436,7 +2534,9 @@ float ScoreCanvas::lyricsTop (int trackIndex) const
 {
     const auto& t = project.song.tracks[(size_t) trackIndex];
     // Bajo el pentagrama (en el gran pentagrama, bajo el de abajo), con sitio para las plicas
-    return staffPos (trackIndex, t.numStaves() - 1).bottomY + sp * 2.2f;
+    // (y para las articulaciones, si las hay)
+    const bool articulations = std::any_of (t.notes.begin(), t.notes.end(), [] (const Note& n) { return n.articulation != 0; });
+    return staffPos (trackIndex, t.numStaves() - 1).bottomY + sp * (articulations ? 3.4f : 2.2f);
 }
 
 std::vector<int> ScoreCanvas::onsetsOf (int trackIndex) const

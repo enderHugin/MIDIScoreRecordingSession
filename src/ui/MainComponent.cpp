@@ -286,6 +286,7 @@ MainComponent::MainComponent()
             case Palette::BarlineMenu: showBarlineMenu (song.nearestBarline (project.cursorTick), button); break;
             case Palette::ProgramMenu: showProgramMenu (ti, 0, button); break;
             case Palette::MeterMenu:   showMeterMenu (song.measureAt (project.cursorTick), button); break;
+            case Palette::ArticulationMenu: showArticulationMenu (button); break;
             default: break;
         }
     };
@@ -853,6 +854,67 @@ void MainComponent::showProgramMenu (int ti, uint32_t eventId, juce::Component* 
     });
 }
 
+void MainComponent::showSlurMenu (int ti, uint32_t markId)
+{
+    const auto* mk = project.findMark (ti, markId);
+    if (mk == nullptr) return;
+    // Las notas de la pista, para alargar o acortar hasta la siguiente o la anterior
+    const auto onsets = project.song.tracks[(size_t) ti].onsetTicks();
+    const int end = mk->tick + mk->value;
+    auto next = std::upper_bound (onsets.begin(), onsets.end(), end);
+    auto prev = std::lower_bound (onsets.begin(), onsets.end(), end);
+    juce::PopupMenu m;
+    m.addSectionHeader (txt ("Ligadura de expresión (legato)"));
+    m.addItem (1, txt ("Hasta la nota siguiente"), next != onsets.end());
+    m.addItem (2, txt ("Hasta la nota anterior"), prev != onsets.begin() && *std::prev (prev) > mk->tick);
+    m.addSeparator();
+    m.addItem (99, "Borrar");
+    const int nextTick = next != onsets.end() ? *next : end;
+    const int prevTick = prev != onsets.begin() ? *std::prev (prev) : end;
+    m.showMenuAsync (juce::PopupMenu::Options().withMousePosition(), [this, ti, markId, nextTick, prevTick] (int r)
+    {
+        auto* k = project.findMark (ti, markId);
+        if (k == nullptr || r == 0) return;
+        if (r == 99) project.removeMark (ti, markId);
+        else project.changeMark (ti, markId, Mark::Type::Slur, (r == 1 ? nextTick : prevTick) - k->tick);
+        focusScore();
+    });
+}
+
+void MainComponent::showArticulationMenu (juce::Component* target)
+{
+    juce::PopupMenu m;
+    const bool sel = ! project.selection.empty();
+    m.addSectionHeader (sel ? txt ("Articulación de las notas seleccionadas") : txt ("Elige antes las notas (se aplica a la selección)"));
+    struct A { int flag; const char* name; juce::juce_wchar sym; };
+    const A items[] = { { art::Staccato, "Staccato (picado: la mitad)", glyph::staccatoAbove },
+                        { art::Staccatissimo, "Staccatissimo (muy picado: un cuarto)", glyph::staccatissimoAbove },
+                        { art::Staccato | art::Tenuto, "Portato (tres cuartos)", glyph::portatoAbove },
+                        { art::Tenuto, "Tenuto (entera)", glyph::tenutoAbove },
+                        { art::Accent, "Acento (más fuerte)", glyph::accentAbove },
+                        { art::Marcato, "Marcato (muy fuerte y algo corta)", glyph::marcatoAbove } };
+    for (int i = 0; i < 6; ++i)
+    {
+        juce::PopupMenu::Item it (txt (items[i].name));
+        it.setID (10 + i).setEnabled (sel).setImage (glyphIcon (items[i].sym, 9.0f));
+        m.addItem (std::move (it));
+    }
+    m.addItem (20, txt ("Sin articulación"), sel);
+    m.addSeparator();
+    m.addItem (30, txt ("Ligadura de expresión (legato) de la primera a la última seleccionada"), sel);
+    m.addItem (31, txt ("Glissando hasta la nota siguiente (o quitarlo)"), sel);
+    m.addSeparator();
+    m.addItem (40, txt ("(Con la rueda: Ctrl+Alt sobre una nota = articulación; Alt+Mayús = fuerza; Ctrl+Alt+Mayús = cuánto suena)"), false);
+    m.showMenuAsync (menuOptions (target), [this, items] (int r)
+    {
+        if (r >= 10 && r < 16) project.toggleArticulation (items[r - 10].flag);
+        else if (r == 20) project.toggleArticulation (0);
+        else if (r == 30) project.addSlurOverSelection();
+        else if (r == 31) project.toggleGliss();
+        focusScore();
+    });
+}
+
 void MainComponent::showMarkMenu (int ti, uint32_t markId)
 {
     if (auto* mk = project.findMark (ti, markId))
@@ -864,6 +926,7 @@ void MainComponent::showMarkMenu (int ti, uint32_t markId)
             case Mark::Type::Decrescendo: showHairpinMenu (ti, markId, nullptr); break;
             case Mark::Type::PedalDown:
             case Mark::Type::PedalUp:     showPedalMenu (ti, markId, nullptr); break;
+            case Mark::Type::Slur:        showSlurMenu (ti, markId); break;
         }
     }
 }
@@ -3675,6 +3738,10 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdTranspose, "Transportar...", "Ctrl+T");
             item (cmdQuantize, "Cuantizar...", "Ctrl+Q");
             m.addSeparator();
+            item (cmdArticulation, "Articulación (staccato, portato, tenuto, acento...)...");
+            item (cmdSlur, "Ligadura de expresión (legato) sobre la selección", "Mayús+L");
+            item (cmdGliss, "Glissando hasta la nota siguiente", "Ctrl+Mayús+G");
+            m.addSeparator();
             item (cmdLyrics, "Escribir letra (Espacio o - = nota siguiente, Intro = terminar)", "Ctrl+L");
             item (cmdFullLyrics, "Poner letra completa (separa las sílabas)...", "Ctrl+Mayús+L");
             item (cmdLyricFont, "Fuente de la letra...");
@@ -3798,6 +3865,9 @@ void MainComponent::invoke (int command)
         case cmdTempo:         dialogTempo(); break;
         case cmdLyrics:        startLyricsHere(); break;
         case cmdLyricFont:     dialogLyricFont(); break;
+        case cmdArticulation:  showArticulationMenu (nullptr); break;
+        case cmdSlur:          project.addSlurOverSelection(); break;
+        case cmdGliss:         project.toggleGliss(); break;
         case cmdFullLyrics:    dialogFullLyrics (project.currentTrack, lyricStartTick()); break;
         case cmdScaleVelocity: dialogScaleVelocity(); break;
         case cmdTranspose:     dialogTranspose(); break;

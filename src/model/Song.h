@@ -28,6 +28,12 @@ struct TimeSig
     bool operator!= (const TimeSig& o) const noexcept { return ! (*this == o); }
 };
 
+/** Articulaciones de una nota (se pueden combinar: staccato + tenuto = portato). */
+namespace art
+{
+    enum : int { Staccato = 1, Tenuto = 2, Accent = 4, Marcato = 8, Staccatissimo = 16 };
+}
+
 struct Note
 {
     uint32_t id = 0;
@@ -37,6 +43,8 @@ struct Note
     int velocity = 90;   // velocidad de ataque (note on)
     int velocityOff = 64;
     int fill = 100;      // % de la duración que suena (staccato < 100 <= legato)
+    int articulation = 0; // art::Staccato | art::Tenuto ... (se ven y suenan)
+    bool gliss = false;  // glissando hasta la nota siguiente (se ve la línea y suena el deslizamiento)
     bool unsure = false; // al importar: el archivo no decía cuánto dura (se quita al cambiarle la duración)
     int spelling = 0;    // 0 = automática, +1 = con sostenidos, -1 = con bemoles; 8...12 = alteración exacta (bb ... ##)
 
@@ -67,11 +75,12 @@ struct ClefChange
 /** Indicaciones de la partitura que también suenan: dinámicas, reguladores y pedal. */
 struct Mark
 {
-    enum class Type { Dynamic = 0, Crescendo, Decrescendo, PedalDown, PedalUp };
+    enum class Type { Dynamic = 0, Crescendo, Decrescendo, PedalDown, PedalUp, Slur };
     uint32_t id = 0;
     int tick = 0;
     Type type = Type::Dynamic;
-    int value = 4;  // dinámica: índice en kDynamics; reguladores: longitud en ticks
+    int value = 4;  // dinámica: índice en kDynamics; reguladores y ligaduras de expresión: longitud en ticks
+    bool spans() const noexcept { return type == Type::Crescendo || type == Type::Decrescendo || type == Type::Slur; }
 };
 
 /** ppp ... fff: nombre y factor de velocidad (64 = la velocidad escrita de la nota). */
@@ -174,6 +183,12 @@ struct Track
     void setClefChange (int staff, int measure, Clef c); // si coincide con la clave anterior, se quita
     /** Velocidad con la que suena una nota, aplicando dinámicas y reguladores. */
     int playedVelocity (const Note& n) const noexcept;
+    /** Cuánto suena una nota: su "duración que suena", con articulaciones, ligadura de expresión y glissando. */
+    int playedLength (const Note& n) const noexcept;
+    /** Dentro de una ligadura de expresión (y no es su última nota): suena ligada a la siguiente. */
+    bool underSlur (const Note& n) const noexcept;
+    /** Nota a la que llega el glissando (la siguiente que empieza después, la más cercana en altura). */
+    const Note* glissTarget (const Note& n) const noexcept;
     /** Pedal pisado en este tick (según las marcas Ped. y *). */
     bool pedalDownAt (int tick) const noexcept;
 };

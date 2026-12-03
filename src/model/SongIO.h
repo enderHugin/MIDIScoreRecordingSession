@@ -10,6 +10,15 @@ bool saveProject (const Song& song, const juce::File& file, juce::String& error)
 bool loadProject (const juce::File& file, Song& song, juce::String& error);
 bool exportMidi (const Song& song, const juce::File& file, juce::String& error);
 bool importMidi (const juce::File& file, Song& song, juce::String& error);
+
+/** Glissando: el margen del pitch bend (RPN 0) que usan los glissandos, en semitonos. */
+constexpr int kGlissBendRange = 24;
+bool hasGliss (const Track& t);
+/** Mensajes para fijar el margen del pitch bend en ese canal (al empezar). */
+std::vector<juce::MidiMessage> glissSetup (int channel);
+/** El deslizamiento de una nota con glissando: pitch bend desde la mitad de la nota hasta llegar
+    a la siguiente, y vuelta al centro al acabar. add (tick, mensaje). */
+void glissEvents (const Track& t, const Note& n, int channel, const std::function<void (double tick, const juce::MidiMessage&)>& add);
 Clef guessClef (const std::vector<Note>& notes);
 juce::MidiMessage toMidiMessage (const MidiEvent& e, int channel);
 } // namespace ss::io

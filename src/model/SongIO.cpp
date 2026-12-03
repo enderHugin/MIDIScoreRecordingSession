@@ -88,6 +88,10 @@ bool saveProject (const Song& song, const juce::File& file, juce::String& error)
                 xn->setAttribute ("sp", n.spelling);
             if (n.unsure)
                 xn->setAttribute ("unsure", 1);
+            if (n.articulation != 0)
+                xn->setAttribute ("art", n.articulation);
+            if (n.gliss)
+                xn->setAttribute ("gliss", 1);
             if (n.fill != 100)
                 xn->setAttribute ("f", n.fill);
             if (n.velocityOff != 64)
@@ -235,6 +239,8 @@ bool loadProject (const juce::File& file, Song& song, juce::String& error)
             n.velocity = juce::jlimit (1, 127, xn->getIntAttribute ("v", 90));
             n.spelling = xn->getIntAttribute ("sp", 0);
             n.unsure = xn->getIntAttribute ("unsure", 0) != 0;
+            n.articulation = xn->getIntAttribute ("art", 0) & 31;
+            n.gliss = xn->getIntAttribute ("gliss", 0) != 0;
             n.fill = juce::jlimit (5, 100, xn->getIntAttribute ("f", 100));
             n.velocityOff = xn->getIntAttribute ("vo", 64);
             t.notes.push_back (n);
@@ -265,9 +271,9 @@ bool loadProject (const juce::File& file, Song& song, juce::String& error)
             Mark mk;
             mk.id = s.newId();
             mk.tick = juce::roundToInt (xm->getIntAttribute ("t") * scale);
-            mk.type = (Mark::Type) juce::jlimit (0, 4, xm->getIntAttribute ("type"));
+            mk.type = (Mark::Type) juce::jlimit (0, 5, xm->getIntAttribute ("type"));
             mk.value = xm->getIntAttribute ("v");
-            if (mk.type == Mark::Type::Crescendo || mk.type == Mark::Type::Decrescendo)
+            if (mk.spans())
                 mk.value = juce::roundToInt (mk.value * scale);
             t.marks.push_back (mk);
         }
@@ -336,10 +342,15 @@ bool exportMidi (const Song& song, const juce::File& file, juce::String& error)
             const auto text = l.text.endsWithChar ('-') ? l.text : l.text + " ";
             seq.addEvent (juce::MidiMessage::textMetaEvent (5, text), l.tick);
         }
+        if (hasGliss (t))
+            for (auto& m : glissSetup (t.channel))
+                seq.addEvent (m, 0);
         for (auto& n : t.notes)
         {
             seq.addEvent (juce::MidiMessage::noteOn (t.channel, n.pitch, (juce::uint8) t.playedVelocity (n)), n.start);
-            seq.addEvent (juce::MidiMessage::noteOff (t.channel, n.pitch, (juce::uint8) n.velocityOff), n.start + n.soundingLength());
+            seq.addEvent (juce::MidiMessage::noteOff (t.channel, n.pitch, (juce::uint8) n.velocityOff), n.start + t.playedLength (n));
+            if (n.gliss)
+                glissEvents (t, n, t.channel, [&seq] (double tick, const juce::MidiMessage& m) { seq.addEvent (m, tick); });
         }
         seq.updateMatchedPairs();
         midi.addTrack (seq);
@@ -489,6 +500,36 @@ static void addLyrics (Song& s, Track& t, const std::vector<Raw>& raw)
             text = existing->text + " " + text; // dos sílabas en la misma nota
         t.setLyric (raw[i].tick, text, s.newId());
     }
+}
+
+bool hasGliss (const Track& t)
+{
+    return std::any_of (t.notes.begin(), t.notes.end(), [] (const Note& n) { return n.gliss; });
+}
+
+std::vector<juce::MidiMessage> glissSetup (int channel)
+{
+    // RPN 0 (margen del pitch bend) = kGlissBendRange semitonos; luego RPN nulo
+    return { juce::MidiMessage::controllerEvent (channel, 101, 0), juce::MidiMessage::controllerEvent (channel, 100, 0),
+             juce::MidiMessage::controllerEvent (channel, 6, kGlissBendRange), juce::MidiMessage::controllerEvent (channel, 38, 0),
+             juce::MidiMessage::controllerEvent (channel, 101, 127), juce::MidiMessage::controllerEvent (channel, 100, 127) };
+}
+
+void glissEvents (const Track& t, const Note& n, int channel, const std::function<void (double, const juce::MidiMessage&)>& add)
+{
+    const auto* target = t.glissTarget (n);
+    if (target == nullptr || target->pitch == n.pitch)
+        return;
+    const int semis = juce::jlimit (-kGlissBendRange, kGlissBendRange, target->pitch - n.pitch);
+    const double from = n.start + n.length * 0.4, to = n.start + n.length;
+    const int steps = juce::jlimit (8, 64, (int) ((to - from) / 10.0));
+    for (int i = 1; i <= steps; ++i)
+    {
+        const double f = (double) i / steps;
+        const int value = juce::jlimit (0, 16383, 8192 + (int) std::lround (semis * f / kGlissBendRange * 8191.0));
+        add (from + (to - from) * f - (i == steps ? 1.0 : 0.0), juce::MidiMessage::pitchWheel (channel, value));
+    }
+    add (to, juce::MidiMessage::pitchWheel (channel, 8192)); // la nota siguiente, ya sin desviar
 }
 
 bool importMidi (const juce::File& file, Song& song, juce::String& error)

@@ -85,7 +85,7 @@ private:
         cmdTrackSettings, cmdOpenEditor,
         // Música
         cmdInsertMeasure, cmdDeleteMeasure, cmdClef, cmdTimeSignature, cmdKeySignature, cmdTempo,
-        cmdScaleVelocity, cmdTranspose, cmdQuantize, cmdLyrics, cmdFullLyrics, cmdLyricFont,
+        cmdScaleVelocity, cmdTranspose, cmdQuantize, cmdLyrics, cmdFullLyrics, cmdLyricFont, cmdArticulation, cmdSlur, cmdGliss,
         // Ayuda
         cmdHelp, cmdReference, cmdUpdates, cmdKofi, cmdAbout
     };
@@ -155,6 +155,8 @@ private:
     void showDynamicMenu (int trackIndex, uint32_t markId, juce::Component* target);
     void showHairpinMenu (int trackIndex, uint32_t markId, juce::Component* target);
     void showPedalMenu (int trackIndex, uint32_t markId, juce::Component* target);
+    void showArticulationMenu (juce::Component* target);
+    void showSlurMenu (int ti, uint32_t markId);
     void showBarlineMenu (int measure, juce::Component* target);
     void showMeterMenu (int measure, juce::Component* target);
 

@@ -189,11 +189,17 @@ void AudioEngine::updateSequence (const Song& song)
             {
                 if (! inSeg (n.start))
                     continue;
-                double off = map (n.start) + n.soundingLength();
+                double off = map (n.start) + t.playedLength (n);
                 if (seg.jumpsAfter)
                     off = juce::jmin (off, map (seg.scoreEnd) - 1.0); // antes del salto de la repetición
                 p.events.push_back ({ map (n.start), juce::MidiMessage::noteOn (ch, n.pitch, (juce::uint8) juce::jlimit (1, 127, t.playedVelocity (n))) });
                 p.events.push_back ({ off, juce::MidiMessage::noteOff (ch, n.pitch, (juce::uint8) juce::jlimit (0, 127, n.velocityOff)) });
+                if (n.gliss)
+                    io::glissEvents (t, n, ch, [&] (double tick, const juce::MidiMessage& m)
+                    {
+                        if (! seg.jumpsAfter || tick < seg.scoreEnd)
+                            p.events.push_back ({ (double) seg.perfStart + tick - seg.scoreStart, m });
+                    });
             }
         }
         std::stable_sort (p.events.begin(), p.events.end(), [] (const Event& a, const Event& b)
@@ -202,6 +208,10 @@ void AudioEngine::updateSequence (const Song& song)
             return a.message.isNoteOff() && ! b.message.isNoteOff();
         });
 
+        // Glissandos: margen del pitch bend (también para el sintetizador interno y los plugins)
+        if (io::hasGliss (t))
+            for (auto& m : io::glissSetup (ch))
+                p.setup.push_back (m);
         // Mensajes de configuración (como al empezar a reproducir en Midisoft)
         if (p.output != nullptr)
         {

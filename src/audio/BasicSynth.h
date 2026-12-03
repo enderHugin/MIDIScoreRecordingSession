@@ -52,6 +52,8 @@ public:
     void setGmProgram (int program);
     int getDrumKit() const { return drumKit.load(); }
     int getGmProgram() const { return gmProgram.load(); }
+    /** Margen del pitch bend en semitonos (RPN 0; 2 si nadie lo cambia). */
+    int getBendRange() const { return bendRange.load(); }
 
     /** Carpeta de los sonidos guardados (la pone la ventana principal). */
     static juce::File& soundsFolder();
@@ -67,6 +69,8 @@ private:
     std::vector<std::shared_ptr<const Shared>> gmSounds;   // los 128 (se preparan al activar el modo GM)
     std::atomic<int> gmProgram { 0 };
     std::atomic<int> drumKit { 0 };
+    std::atomic<int> bendRange { 2 };
+    int rpnMsb = 127, rpnLsb = 127;
     juce::SpinLock auditionLock;
     juce::MidiBuffer audition;                         // notas de prueba pendientes
     std::shared_ptr<bool> alive = std::make_shared<bool> (true);

@@ -165,6 +165,13 @@ public:
     void changeMark (int trackIndex, uint32_t markId, Mark::Type type, int value);
     Mark* findMark (int trackIndex, uint32_t markId);
     void setBarline (int measure, Barline type);
+    /** Articulación a las notas seleccionadas: la pone, o la quita si todas la tenían (0 = quitarlas todas).
+        Staccato/staccatissimo y acento/marcato se excluyen entre sí. Devuelve false si no hay selección. */
+    bool toggleArticulation (int flag);
+    /** Glissando hasta la nota siguiente en las notas seleccionadas (o quitarlo). */
+    bool toggleGliss();
+    /** Ligadura de expresión (legato) de la primera a la última nota seleccionada de cada pista. */
+    bool addSlurOverSelection();
     /** Cambio de instrumento (programa) en un punto de la pista; sustituye al que hubiera en ese tick. */
     uint32_t setProgramAt (int trackIndex, int tick, int program);
     void removeEvent (int trackIndex, uint32_t eventId);

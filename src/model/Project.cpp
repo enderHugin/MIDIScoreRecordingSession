@@ -1,5 +1,6 @@
 // Project.cpp
 #include "Project.h"
+#include <limits>
 #include "Notation.h"
 #include <algorithm>
 #include <cmath>
@@ -842,6 +843,67 @@ void Project::removeClefChange (int trackIndex, int staff, int measure)
     v.erase (std::remove_if (v.begin(), v.end(), [&] (const ClefChange& c) { return c.staff == staff && c.measure == measure; }), v.end());
     dirty = true;
     structureChanged();
+}
+
+bool Project::toggleArticulation (int flag)
+{
+    if (selection.empty())
+        return false;
+    bool all = flag != 0;
+    forEachSelected ([&] (Track&, Note& n) { all = all && (n.articulation & flag) == flag; });
+    checkpoint();
+    forEachSelected ([&] (Track&, Note& n)
+    {
+        if (flag == 0) { n.articulation = 0; return; }
+        if (all) { n.articulation &= ~flag; return; }
+        if ((flag & (art::Staccato | art::Staccatissimo)) != 0) n.articulation &= ~(art::Staccato | art::Staccatissimo);
+        if ((flag & (art::Accent | art::Marcato)) != 0)         n.articulation &= ~(art::Accent | art::Marcato);
+        n.articulation |= flag;
+    });
+    notifyChanged();
+    return true;
+}
+
+bool Project::toggleGliss()
+{
+    if (selection.empty())
+        return false;
+    bool all = true;
+    forEachSelected ([&] (Track&, Note& n) { all = all && n.gliss; });
+    checkpoint();
+    forEachSelected ([&] (Track&, Note& n) { n.gliss = ! all; });
+    notifyChanged();
+    return true;
+}
+
+bool Project::addSlurOverSelection()
+{
+    bool any = false;
+    for (int ti = 0; ti < (int) song.tracks.size(); ++ti)
+    {
+        int from = std::numeric_limits<int>::max(), to = -1;
+        for (auto& n : song.tracks[(size_t) ti].notes)
+            if (selection.count (n.id) > 0)
+            {
+                from = juce::jmin (from, n.start);
+                to = juce::jmax (to, n.start);
+            }
+        if (to > from)
+        {
+            if (! any) checkpoint();
+            any = true;
+            Mark m;
+            m.id = song.newId();
+            m.tick = from;
+            m.type = Mark::Type::Slur;
+            m.value = to - from;
+            song.tracks[(size_t) ti].marks.push_back (m);
+            song.tracks[(size_t) ti].sortMarks();
+        }
+    }
+    if (any)
+        notifyChanged();
+    return any;
 }
 
 uint32_t Project::addMark (int trackIndex, Mark::Type type, int tick, int value)

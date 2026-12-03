@@ -117,8 +117,9 @@ struct Voice : public juce::SynthesiserVoice
 
     bool canPlaySound (juce::SynthesiserSound*) override { return true; }
 
-    void startNote (int note, float vel, juce::SynthesiserSound*, int) override
+    void startNote (int note, float vel, juce::SynthesiserSound*, int wheel) override
     {
+        pitchWheelMoved (wheel);
         drum = owner.isGeneralMidi() && isPlayingChannel (10);
         if (drum)
         {
@@ -165,7 +166,11 @@ struct Voice : public juce::SynthesiserVoice
             finish();
     }
 
-    void pitchWheelMoved (int) override {}
+    void pitchWheelMoved (int value) override
+    {
+        // Pitch bend (glissandos): todas las ondas suben o bajan a la vez
+        bend = std::pow (2.0, (value - 8192) / 8192.0 * owner.getBendRange() / 12.0);
+    }
     void controllerMoved (int, int) override {}
 
     float lookup (const std::vector<float>& t, double ph) const noexcept
@@ -270,16 +275,16 @@ struct Voice : public juce::SynthesiserVoice
             if (fm)
             {
                 offset = std::sin (juce::MathConstants<double>::twoPi * modPhase) * p.fmDepth * fmEnv / juce::MathConstants<double>::twoPi;
-                modPhase += modInc;
+                modPhase += modInc * bend;
                 fmEnv *= fmMul;
             }
             float s = lookup (table, phase + offset);
             if (two)
             {
                 s = 0.5f * (s + lookup (table, phase2 + offset));
-                phase2 += inc2;
+                phase2 += inc2 * bend;
             }
-            phase += inc;
+            phase += inc * bend;
             const float sample = s * level * (float) env;
             for (int ch = 0; ch < out.getNumChannels(); ++ch)
                 out.addSample (ch, start + i, sample);
@@ -298,7 +303,7 @@ struct Voice : public juce::SynthesiserVoice
     const BasicSynth& owner;
     std::shared_ptr<const BasicSynth::Shared> state;
     Stage stage = Stage::Idle;
-    double phase = 0, phase2 = 0, modPhase = 0, inc = 0, inc2 = 0, modInc = 0;
+    double phase = 0, phase2 = 0, modPhase = 0, inc = 0, inc2 = 0, modInc = 0, bend = 1.0;
     double env = 0, attackStep = 0, decayMul = 1, releaseMul = 1, fmEnv = 1, fmMul = 1;
     float level = 0;
     // Batería
@@ -420,6 +425,14 @@ void BasicSynth::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffe
     for (const auto meta : midi)
     {
         const auto m = meta.getMessage();
+        if (m.isController())
+        {
+            // RPN 0 = margen del pitch bend
+            const int cc = m.getControllerNumber(), v = m.getControllerValue();
+            if (cc == 101) rpnMsb = v;
+            else if (cc == 100) rpnLsb = v;
+            else if (cc == 6 && rpnMsb == 0 && rpnLsb == 0) bendRange.store (juce::jlimit (0, 48, v));
+        }
         if (m.isProgramChange() && m.getChannel() != 10)
             gmProgram.store (m.getProgramChangeNumber());
         else if (m.isProgramChange())

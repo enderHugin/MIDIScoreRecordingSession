@@ -555,6 +555,37 @@ int main (int argc, char** argv)
         check (ok, "letra: correr, borrar y poner letra completa");
     }
 
+    // Articulaciones y legato: cuánto suenan; glissando: pitch bend hasta la nota siguiente
+    {
+        auto check = [] (bool ok, const char* what) { std::cout << what << ": " << (ok ? "ok" : "FALLO") << std::endl; };
+        Song song;
+        auto& t = song.addTrack ("A", Clef::Treble);
+        for (int i = 0; i < 6; ++i)
+        {
+            Note n; n.id = song.newId(); n.start = i * kPPQ; n.length = kPPQ; n.pitch = 60 + i * 2; n.fill = 90;
+            t.notes.push_back (n);
+        }
+        t.notes[0].articulation = art::Staccato;
+        t.notes[1].articulation = art::Staccato | art::Tenuto;
+        t.notes[2].articulation = art::Accent;
+        Mark slur; slur.id = song.newId(); slur.type = Mark::Type::Slur; slur.tick = 3 * kPPQ; slur.value = 2 * kPPQ;
+        t.marks.push_back (slur);
+        const bool lengths = t.playedLength (t.notes[0]) == kPPQ / 2 && t.playedLength (t.notes[1]) == kPPQ * 3 / 4
+                             && t.playedVelocity (t.notes[2]) > t.notes[2].velocity && t.playedLength (t.notes[3]) > kPPQ
+                             && t.playedLength (t.notes[5]) == kPPQ * 9 / 10;
+        t.notes[4].gliss = true;
+        int bends = 0, last = -1;
+        io::glissEvents (t, t.notes[4], 1, [&] (double, const juce::MidiMessage& m) { ++bends; last = m.getPitchWheelValue(); });
+        BasicSynth synth;
+        synth.prepareToPlay (48000.0, 512);
+        juce::AudioBuffer<float> buf (2, 512);
+        juce::MidiBuffer midi;
+        for (auto& m : io::glissSetup (1)) midi.addEvent (m, 0);
+        synth.processBlock (buf, midi);
+        check (lengths && bends > 8 && last == 8192 && synth.getBendRange() == io::kGlissBendRange,
+               "articulaciones, legato y glissando (cómo suenan)");
+    }
+
     // Partitura en PDF (RENDERTEST_PDF=archivo.mid la imprime en /tmp/partitura.pdf)
     {
         auto check = [] (bool ok, const char* what) { std::cout << what << ": " << (ok ? "ok" : "FALLO") << std::endl; };
@@ -572,6 +603,12 @@ int main (int argc, char** argv)
                 t.notes.push_back (n);
                 if (i % 2 == 0) t.setLyric (n.start, i % 4 == 0 ? "la-" : "ra", song.newId());
             }
+            // Articulaciones, glissando y ligadura de expresión
+            const int arts[] = { art::Staccato, art::Staccato | art::Tenuto, art::Tenuto, art::Accent, art::Marcato, art::Staccatissimo };
+            for (int i = 0; i < 6; ++i) t.notes[(size_t) i].articulation = arts[i];
+            t.notes[8].gliss = true;
+            Mark slur; slur.id = song.newId(); slur.type = Mark::Type::Slur; slur.tick = t.notes[10].start; slur.value = t.notes[14].start - slur.tick;
+            t.marks.push_back (slur);
             auto& p = song.addTrack ("Piano", Clef::Grand);
             for (int i = 0; i < 32; ++i)
             {

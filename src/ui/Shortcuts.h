@@ -20,7 +20,7 @@ enum class WheelTarget { None, Note, Clef, Key, MeterNum, MeterDen, Dynamic, Hai
 
 enum class WheelAction
 {
-    NoteAlter, NoteDuration, ClefOctave, ClefType, KeyFifths, MeterNum, MeterDen,
+    NoteAlter, NoteDuration, NoteArticulation, NoteVelocity, NoteFill, ClefOctave, ClefType, KeyFifths, MeterNum, MeterDen,
     Dynamic, Hairpin, Program, ZoomZone, ZoomWidth, ScrollSideways, count
 };
 constexpr int kNumWheelActions = (int) WheelAction::count;

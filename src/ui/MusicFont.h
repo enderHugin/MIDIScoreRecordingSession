@@ -23,6 +23,10 @@ namespace glyph
     // Dinámicas (ppp ... fff, en el orden de kDynamics), pedal y reguladores
     constexpr juce::juce_wchar dynamics[] = { 0xE52A, 0xE52B, 0xE520, 0xE52C, 0xE52D, 0xE522, 0xE52F, 0xE530 };
     constexpr juce::juce_wchar pedalDown = 0xE650, pedalUp = 0xE655;
+    // Articulaciones (encima / debajo)
+    constexpr juce::juce_wchar accentAbove = 0xE4A0, accentBelow = 0xE4A1, staccatoAbove = 0xE4A2, staccatoBelow = 0xE4A3,
+                               tenutoAbove = 0xE4A4, tenutoBelow = 0xE4A5, staccatissimoAbove = 0xE4A6, staccatissimoBelow = 0xE4A7,
+                               marcatoAbove = 0xE4AC, marcatoBelow = 0xE4AD, portatoAbove = 0xE4B2, portatoBelow = 0xE4B3;
     constexpr juce::juce_wchar repeatLeft = 0xE040, repeatRight = 0xE041, repeatBoth = 0xE042;
     // Figuras completas (para los botones de la paleta)
     constexpr juce::juce_wchar noteWhole = 0xE1D2, noteHalf = 0xE1D3, noteQuarter = 0xE1D5;
