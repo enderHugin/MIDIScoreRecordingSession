@@ -1,5 +1,6 @@
 // SongIO.cpp
 #include "SongIO.h"
+#include <deque>
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <map>
 
@@ -337,11 +338,110 @@ Clef guessClef (const std::vector<Note>& notes)
     return (sum / (long) notes.size()) < 60 ? Clef::Bass : Clef::Treble;
 }
 
+namespace
+{
+/** Empareja cada nota con su final (duración, en ticks del archivo), por índice del evento note-on.
+
+    Algunos archivos (exportados por ciertos programas) traen:
+    - notas de duración cero escritas al revés en el mismo instante: primero el note-off y después
+      el note-on. Leídas tal cual, la nota no termina hasta la siguiente vez que suena esa tecla
+      (a veces decenas de compases después). Aquí se reconocen y se les da una duración razonable:
+      la de las notas que empiezan con ella (el acorde), o una corchea, sin pisar la siguiente nota igual;
+    - la misma tecla pulsada otra vez antes de soltarla: se empareja en orden (la primera con el primer
+      final) y la anterior se corta donde empieza la siguiente, para no dibujar dos notas iguales encima. */
+std::map<int, double> pairNotes (const juce::MidiMessageSequence& seq, int format)
+{
+    struct Pending { int index; double start; };
+    struct Found { int index, channel, pitch; double start, length; bool zero; };
+    std::map<std::pair<int, int>, std::deque<Pending>> open;
+    std::vector<Found> notes;
+
+    const int count = seq.getNumEvents();
+    for (int k = 0; k < count;)
+    {
+        // Todos los eventos del mismo instante juntos
+        const double time = seq.getEventPointer (k)->message.getTimeStamp();
+        int j = k;
+        while (j < count && juce::exactlyEqual (seq.getEventPointer (j)->message.getTimeStamp(), time))
+            ++j;
+        std::map<std::pair<int, int>, std::vector<int>> onsHere;
+        for (int e = k; e < j; ++e)
+        {
+            const auto& m = seq.getEventPointer (e)->message;
+            if (m.isNoteOn())
+                onsHere[{ m.getChannel(), m.getNoteNumber() }].push_back (e);
+        }
+        for (int e = k; e < j; ++e)
+        {
+            const auto& m = seq.getEventPointer (e)->message;
+            if (! m.isNoteOff())
+                continue;
+            const std::pair<int, int> key { m.getChannel(), m.getNoteNumber() };
+            if (auto& q = open[key]; ! q.empty())
+            {
+                // Termina la nota que llevaba más tiempo sonando
+                const double length = time - q.front().start;
+                notes.push_back ({ q.front().index, key.first, key.second, q.front().start, length, length <= 0.0 });
+                q.pop_front();
+            }
+            else if (auto& here = onsHere[key]; ! here.empty())
+            {
+                // Final sin nota abierta junto a un note-on de la misma tecla: nota de duración cero
+                notes.push_back ({ here.front(), key.first, key.second, time, 0.0, true });
+                here.erase (here.begin());
+            }
+        }
+        for (auto& [key, list] : onsHere)
+            for (int e : list)
+                open[key].push_back ({ e, time });
+        k = j;
+    }
+    // Las que no terminan nunca: una semicorchea, como siempre
+    for (auto& [key, q] : open)
+        for (auto& p : q)
+            notes.push_back ({ p.index, key.first, key.second, p.start, format / 4.0, false });
+
+    std::sort (notes.begin(), notes.end(), [] (const Found& a, const Found& b) { return a.start < b.start; });
+    const double near = format / 32.0;
+    for (auto& n : notes)
+    {
+        if (! n.zero)
+            continue;
+        // La duración de las notas del mismo acorde (si las hay); si no, una corchea
+        std::vector<double> mates;
+        for (auto& o : notes)
+            if (! o.zero && o.channel == n.channel && std::abs (o.start - n.start) <= near)
+                mates.push_back (o.length);
+        if (! mates.empty())
+        {
+            std::nth_element (mates.begin(), mates.begin() + (long) mates.size() / 2, mates.end());
+            n.length = mates[mates.size() / 2];
+        }
+        else
+            n.length = format / 2.0;
+    }
+    // Ninguna nota pasa por encima de la siguiente vez que suena la misma tecla
+    std::map<std::pair<int, int>, double> nextStart;
+    for (auto it = notes.rbegin(); it != notes.rend(); ++it)
+    {
+        const std::pair<int, int> key { it->channel, it->pitch };
+        if (auto f = nextStart.find (key); f != nextStart.end() && f->second > it->start)
+            it->length = std::min (it->length, f->second - it->start);
+        nextStart[key] = it->start;
+    }
+
+    std::map<int, double> result;
+    for (auto& n : notes)
+        result[n.index] = std::max (n.length, 1.0);
+    return result;
+}
+} // namespace
+
 bool importMidi (const juce::File& file, Song& song, juce::String& error)
 {
     juce::FileInputStream in (file);
     juce::MidiFile midi;
-    if (! in.openedOk() || ! midi.readFrom (in))
+    if (! in.openedOk() || ! midi.readFrom (in, false) /* sin los note-off que JUCE inventa: el emparejado es de pairNotes */)
     {
         error = "No se pudo leer el archivo MIDI.";
         return false;
@@ -361,7 +461,7 @@ bool importMidi (const juce::File& file, Song& song, juce::String& error)
     for (int i = 0; i < midi.getNumTracks(); ++i)
     {
         juce::MidiMessageSequence seq (*midi.getTrack (i));
-        seq.updateMatchedPairs();
+        const auto paired = pairNotes (seq, format);
 
         juce::String name;
         std::map<int, std::vector<Note>> byChannel;
@@ -414,11 +514,11 @@ bool importMidi (const juce::File& file, Song& song, juce::String& error)
             }
             else if (m.isNoteOn())
             {
-                const double off = seq.getTimeOfMatchingKeyUp (e);
                 Note n;
                 n.id = 0;
                 n.start = juce::roundToInt (time * scale);
-                n.length = juce::jmax (1, juce::roundToInt ((off > time ? off - time : format / 4.0) * scale));
+                const auto it = paired.find (e);
+                n.length = juce::jmax (1, juce::roundToInt ((it != paired.end() ? it->second : format / 4.0) * scale));
                 n.pitch = m.getNoteNumber();
                 n.velocity = m.getVelocity();
                 byChannel[m.getChannel()].push_back (n);

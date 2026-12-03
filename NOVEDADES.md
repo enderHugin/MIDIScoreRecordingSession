@@ -1,6 +1,9 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.12.4 — 2026-12-03
+- **Importar MIDI: ya no se alargan notas que no deben.** Algunos archivos traen notas de duración cero escritas al revés (el final antes que el principio, en el mismo instante); antes esas notas duraban hasta la siguiente vez que sonaba la misma tecla, a veces decenas de compases. Ahora se reconocen y toman la duración del acorde con el que suenan (o una corchea). Además, cuando una tecla se repite antes de soltarla, las notas se emparejan en orden y ninguna pasa por encima de la siguiente igual. En «This is Berk» (John Powell), la nota más larga pasa de 49 compases a lo que dice la partitura.
+
 ## 0.12.3 — 2026-12-03
 - **Zonas enlazadas en los temas**: junto a cada zona (paletas, mezclador, menú, botones superiores) hay un eslabón. Las zonas enlazadas cambian a la vez: mover el tono, la saturación o el brillo de una mueve los de todas las enlazadas. Al enlazar una zona, toma los valores de las que ya estaban enlazadas; al soltarla, se puede ajustar sola. Los temas de fábrica vienen con las cuatro enlazadas, y el enlace se guarda con el tema.
 

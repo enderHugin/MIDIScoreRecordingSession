@@ -14,6 +14,22 @@ using namespace ss;
 
 int main (int argc, char** argv)
 {
+    // Diagnóstico: RENDERTEST_MIDI=archivo.mid imprime las notas largas de cada pista y sale
+    if (auto* path = std::getenv ("RENDERTEST_MIDI"))
+    {
+        juce::ScopedJuceInitialiser_GUI init;
+        ss::Song song;
+        juce::String error;
+        if (! ss::io::importMidi (juce::File (path), song, error)) { std::cout << error << std::endl; return 1; }
+        for (auto& t : song.tracks)
+        {
+            int longOnes = 0, maxLen = 0;
+            for (auto& n : t.notes) { maxLen = std::max (maxLen, n.length); if (n.length >= 3840) ++longOnes; }
+            std::cout << t.name << ": " << t.notes.size() << " notas, >= 2 compases: " << longOnes << ", la más larga: " << maxLen << std::endl;
+        }
+        return 0;
+    }
+
     juce::ScopedJuceInitialiser_GUI init;
     const juce::File out (argc > 1 ? argv[1] : "render.png");
 
@@ -361,6 +377,53 @@ int main (int argc, char** argv)
         check (ok && SynthPatch::fromJson (again.tracks[0].synthPatch).name == bell.name
                && Theme::fromVar (juce::JSON::parse (again.themeJson), {}).name == Theme::builtIns()[3].name,
                "obra .session: sonido y tema");
+    }
+
+    // Importar MIDI: notas de duración cero escritas al revés (note-off antes que note-on)
+    {
+        auto check = [] (bool ok, const char* what) { std::cout << what << ": " << (ok ? "ok" : "FALLO") << std::endl; };
+        juce::MidiMessageSequence seq;
+        auto at = [] (juce::MidiMessage m, double t) { m.setTimeStamp (t); return m; };
+        // Acorde de 480 ticks (dos notas) y, en el mismo instante, una nota de duración cero escrita al revés
+        seq.addEvent (at (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 80), 0));
+        seq.addEvent (at (juce::MidiMessage::noteOn (1, 64, (juce::uint8) 80), 0));
+        seq.addEvent (at (juce::MidiMessage::noteOff (1, 67), 0));
+        seq.addEvent (at (juce::MidiMessage::noteOn (1, 67, (juce::uint8) 80), 0));
+        seq.addEvent (at (juce::MidiMessage::noteOff (1, 60), 480));
+        seq.addEvent (at (juce::MidiMessage::noteOff (1, 64), 480));
+        // El mismo Sol 20 compases después (antes se alargaba la primera hasta aquí)
+        seq.addEvent (at (juce::MidiMessage::noteOff (1, 67), 38400));
+        seq.addEvent (at (juce::MidiMessage::noteOn (1, 67, (juce::uint8) 80), 38400));
+        // Una nota suelta de duración cero
+        seq.addEvent (at (juce::MidiMessage::noteOff (1, 72), 40000));
+        seq.addEvent (at (juce::MidiMessage::noteOn (1, 72, (juce::uint8) 80), 40000));
+        // Tecla repetida antes de soltarla
+        seq.addEvent (at (juce::MidiMessage::noteOn (1, 50, (juce::uint8) 80), 41000));
+        seq.addEvent (at (juce::MidiMessage::noteOn (1, 50, (juce::uint8) 80), 41100));
+        seq.addEvent (at (juce::MidiMessage::noteOff (1, 50), 41200));
+        seq.addEvent (at (juce::MidiMessage::noteOff (1, 50), 41300));
+        juce::MidiFile mf;
+        mf.setTicksPerQuarterNote (480);
+        mf.addTrack (seq);
+        const auto f = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("cero.mid");
+        f.deleteFile();
+        {
+            juce::FileOutputStream os (f);
+            mf.writeTo (os);
+        }
+        Song imported;
+        juce::String err3;
+        const bool ok = io::importMidi (f, imported, err3) && ! imported.tracks.empty();
+        auto lengthOf = [&] (int pitch, int start)
+        {
+            for (auto& t : imported.tracks)
+                for (auto& n : t.notes)
+                    if (n.pitch == pitch && n.start == start) return n.length;
+            return -1;
+        };
+        check (ok && lengthOf (67, 0) == 480 && lengthOf (60, 0) == 480 && lengthOf (67, 38400) == 240 && lengthOf (72, 40000) == 240
+               && lengthOf (50, 41000) == 100 && lengthOf (50, 41100) == 200,
+               "importar MIDI: notas de duración cero y teclas repetidas");
     }
 
     // Para ver en la imagen: un cambio de compás, una clave de do y un doble sostenido
