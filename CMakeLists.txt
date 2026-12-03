@@ -44,8 +44,10 @@ add_library(shine STATIC
     ${SHINE_DIR}/src/lib/layer3.c ${SHINE_DIR}/src/lib/reservoir.c ${SHINE_DIR}/src/lib/tables.c)
 target_include_directories(shine PUBLIC ${SHINE_DIR}/src/lib)
 if(MSVC)
-    target_compile_definitions(shine PRIVATE "__attribute__(x)=" _CRT_SECURE_NO_WARNINGS)
-    target_compile_options(shine PRIVATE /w)
+    # /D no admite macros con parámetros: se fuerza un encabezado que anula __attribute__ de GCC
+    file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/shine_msvc.h "#define __attribute__(x)\n")
+    target_compile_definitions(shine PRIVATE _CRT_SECURE_NO_WARNINGS)
+    target_compile_options(shine PRIVATE /w /FI${CMAKE_CURRENT_BINARY_DIR}/shine_msvc.h)
 else()
     target_compile_options(shine PRIVATE -w)
 endif()
