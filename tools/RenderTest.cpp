@@ -312,7 +312,7 @@ int main (int argc, char** argv)
         const auto f = dir.getChildFile ("sepia.json");
         Theme back;
         const bool ok = t.saveTo (f, true, images) && Theme::loadFrom (f, other, back);
-        check (ok && back.name == t.name && back.zones == t.zones && back.paper == t.paper && back.imageMode == Theme::Tile && back.shape == t.shape && back.icons == t.icons
+        check (ok && back.name == t.name && back.zones == t.zones && back.paper == t.paper && back.imageMode == Theme::Tile && back.shape == t.shape && back.icons == t.icons && back.linked == t.linked
                && other.getChildFile ("fondo.png").existsAsFile(), "temas: exportar e importar");
     }
 

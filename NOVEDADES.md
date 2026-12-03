@@ -1,6 +1,9 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.12.3 — 2026-12-03
+- **Zonas enlazadas en los temas**: junto a cada zona (paletas, mezclador, menú, botones superiores) hay un eslabón. Las zonas enlazadas cambian a la vez: mover el tono, la saturación o el brillo de una mueve los de todas las enlazadas. Al enlazar una zona, toma los valores de las que ya estaban enlazadas; al soltarla, se puede ajustar sola. Los temas de fábrica vienen con las cuatro enlazadas, y el enlace se guarda con el tema.
+
 ## 0.12.2 — 2026-12-03
 - **La ventana de Temas ya no bloquea el programa**: se abre a un lado, las paletas siguen a la vista y cada cambio se ve al momento en todo el programa (se guarda al dejar de mover). En pantallas bajas tiene barra de desplazamiento.
 - El contador es de LEDs también sin relieve (sin el resplandor).

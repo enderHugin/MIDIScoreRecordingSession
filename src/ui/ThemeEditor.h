@@ -17,10 +17,12 @@ public:
 
 private:
     class Swatch;
+    class LinkButton;
     struct ZoneRow
     {
         juce::Label label;
         juce::Slider hue, sat, bri;
+        std::unique_ptr<juce::Button> link;
     };
 
     // Lista de temas
@@ -45,6 +47,7 @@ private:
     std::function<void()> onChange;
     juce::Array<juce::File> saved;
 
+    juce::Label linkHead;
     juce::Label listTitle, zonesTitle, hueHead, satHead, briHead, backTitle, windowLabel, paperLabel, imageLabel, imageName,
         opacityLabel, modeLabel, hint;
     juce::ListBox list;

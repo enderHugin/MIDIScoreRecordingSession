@@ -153,6 +153,11 @@ juce::var Theme::toVar (bool embedImage, const juce::File& imagesDir) const
         zonesObj->setProperty (zoneId ((ThemeZone) i), juce::var (o));
     }
     root->setProperty ("zonas", juce::var (zonesObj));
+    juce::Array<juce::var> links;
+    for (int i = 0; i < kNumThemeZones; ++i)
+        if (linked[(size_t) i])
+            links.add (zoneId ((ThemeZone) i));
+    root->setProperty ("enlazadas", links);
     auto* form = new juce::DynamicObject();
     form->setProperty ("redondeo", juce::roundToInt (shape.roundness * 100.0f));
     form->setProperty ("brillo", juce::roundToInt (shape.gloss * 100.0f));
@@ -198,6 +203,9 @@ Theme Theme::fromVar (const juce::var& v, const juce::File& imagesDir)
             out.sat = juce::jlimit (0.0f, 1.0f, (float) (double) z.getProperty ("saturacion", 0) / 100.0f);
             out.bri = juce::jlimit (-1.0f, 1.0f, (float) (double) z.getProperty ("brillo", 0) / 100.0f);
         }
+    if (auto* links = v["enlazadas"].getArray())
+        for (int i = 0; i < kNumThemeZones; ++i)
+            t.linked[(size_t) i] = links->contains (juce::var (zoneId ((ThemeZone) i)));
     auto colour = [&v] (const char* key, juce::Colour fallback)
     {
         const auto s = v.getProperty (key, {}).toString().trimCharactersAtStart ("#");
@@ -277,6 +285,7 @@ const std::vector<Theme>& Theme::builtIns()
             t.name = juce::String::fromUTF8 (name);
             for (auto& z : t.zones)
                 z = { hue, sat, bri };
+            t.linked.fill (true); // las cuatro zonas van a la par
             t.window = window;
             t.paper = paper;
             t.shape = shape;

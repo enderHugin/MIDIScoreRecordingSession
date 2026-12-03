@@ -27,6 +27,7 @@ struct Theme
 {
     juce::String name { juce::String::fromUTF8 ("Cl\xc3\xa1sico") };
     std::array<ZoneTint, kNumThemeZones> zones {};
+    std::array<bool, kNumThemeZones> linked {};  // zonas enlazadas: cambiar una cambia todas las enlazadas
     juce::Colour window { 0xff808080 };   // fondo de la ventana (alrededor de las zonas)
     juce::Colour paper { 0xffffffff };    // fondo de la partitura
     juce::String imageFile;               // imagen tras la partitura (en la carpeta de imágenes)

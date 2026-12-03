@@ -89,6 +89,30 @@ private:
 };
 
 //==============================================================================
+/** Eslabón de cadena: cerrado = zona enlazada con las demás enlazadas; abierto = suelta. */
+class ThemeEditor::LinkButton : public juce::Button
+{
+public:
+    LinkButton() : juce::Button ("enlazar") { setClickingTogglesState (true); }
+    void paintButton (juce::Graphics& g, bool over, bool) override
+    {
+        const bool on = getToggleState();
+        auto r = getLocalBounds().toFloat().reduced (3.0f);
+        if (over)
+        {
+            g.setColour (juce::Colours::black.withAlpha (0.08f));
+            g.fillRoundedRectangle (r, 4.0f);
+        }
+        const auto c = r.getCentre();
+        const float w = juce::jmin (r.getWidth(), r.getHeight() * 1.6f) * 0.42f, h = w * 0.62f;
+        const float gap = on ? -w * 0.18f : w * 0.12f; // juntos (solapados) o separados
+        g.setColour (on ? juce::Colour (0xff1a73e8) : juce::Colour (0xff8a8a8a));
+        g.drawRoundedRectangle (juce::Rectangle<float> (w, h).withCentre ({ c.x - w * 0.5f - gap * 0.5f, c.y }), h * 0.5f, 2.0f);
+        g.drawRoundedRectangle (juce::Rectangle<float> (w, h).withCentre ({ c.x + w * 0.5f + gap * 0.5f, c.y }), h * 0.5f, 2.0f);
+    }
+};
+
+//==============================================================================
 ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFolder, std::function<void()> change)
     : theme (t), folder (std::move (themesFolder)), images (std::move (imagesFolder)), onChange (std::move (change))
 {
@@ -108,6 +132,9 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
     title (zonesTitle, txt ("Color de cada zona"));
     title (backTitle, txt ("Fondo"));
     plain (hueHead, "Tono");
+    plain (linkHead, "Enlazar");
+    linkHead.setJustificationType (juce::Justification::centred);
+    linkHead.setFont (juce::FontOptions (12.0f));
     plain (satHead, txt ("Saturación"));
     plain (briHead, "Brillo");
     for (auto* l : { &hueHead, &satHead, &briHead })
@@ -171,8 +198,31 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
             z.hue = (float) rows[(size_t) i].hue.getValue();
             z.sat = (float) rows[(size_t) i].sat.getValue() / 100.0f;
             z.bri = (float) rows[(size_t) i].bri.getValue() / 100.0f;
+            // Las zonas enlazadas cambian a la vez
+            if (theme.linked[(size_t) i])
+                for (int j = 0; j < kNumThemeZones; ++j)
+                    if (j != i && theme.linked[(size_t) j])
+                        theme.zones[(size_t) j] = z;
             changed();
         };
+        row.link = std::make_unique<LinkButton>();
+        row.link->setTooltip (txt ("Enlazar: las zonas enlazadas cambian todas a la vez"));
+        row.link->onClick = [this, i]
+        {
+            if (updating) return;
+            const bool on = rows[(size_t) i].link->getToggleState();
+            if (on)
+                // Al enlazarla, toma los valores de las que ya estaban enlazadas
+                for (int j = 0; j < kNumThemeZones; ++j)
+                    if (j != i && theme.linked[(size_t) j])
+                    {
+                        theme.zones[(size_t) i] = theme.zones[(size_t) j];
+                        break;
+                    }
+            theme.linked[(size_t) i] = on;
+            changed();
+        };
+        addAndMakeVisible (*row.link);
         row.hue.onValueChange = onValue;
         row.sat.onValueChange = onValue;
         row.bri.onValueChange = onValue;
@@ -283,7 +333,8 @@ void ThemeEditor::resized()
 
     zonesTitle.setBounds (r.removeFromTop (24));
     auto head = r.removeFromTop (20);
-    const int labelW = 150, swatchW = 30, colW = (head.getWidth() - labelW - swatchW) / 3;
+    const int labelW = 190, swatchW = 30, colW = (head.getWidth() - labelW - swatchW) / 3;
+    linkHead.setBounds (head.getX() + labelW - 58, head.getY(), 54, head.getHeight());
     head.removeFromLeft (labelW + swatchW);
     hueHead.setBounds (head.removeFromLeft (colW));
     satHead.setBounds (head.removeFromLeft (colW));
@@ -292,6 +343,7 @@ void ThemeEditor::resized()
     {
         auto line = r.removeFromTop (34);
         row.label.setBounds (line.removeFromLeft (labelW));
+        row.link->setBounds (row.label.getRight() - 50, row.label.getY() + 3, 40, row.label.getHeight() - 6);
         line.removeFromLeft (swatchW);
         row.hue.setBounds (line.removeFromLeft (colW).reduced (4, 6));
         row.sat.setBounds (line.removeFromLeft (colW).reduced (4, 6));
@@ -356,6 +408,7 @@ void ThemeEditor::refreshControls()
         rows[(size_t) i].hue.setValue (z.hue, juce::dontSendNotification);
         rows[(size_t) i].sat.setValue (z.sat * 100.0, juce::dontSendNotification);
         rows[(size_t) i].bri.setValue (z.bri * 100.0, juce::dontSendNotification);
+        rows[(size_t) i].link->setToggleState (theme.linked[(size_t) i], juce::dontSendNotification);
     }
     const float shapeValues[] = { theme.shape.roundness, theme.shape.gloss, theme.shape.hardness, theme.shape.shadow, theme.shape.depth };
     for (size_t i = 0; i < shapeSliders.size(); ++i)
