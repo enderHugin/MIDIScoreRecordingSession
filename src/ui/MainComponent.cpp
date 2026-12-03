@@ -3,6 +3,7 @@
 #include "ThemeEditor.h"
 #include "../audio/BasicSynth.h"
 #include "../audio/AudioExport.h"
+#include "ScorePrint.h"
 #include "Style.h"
 #include "../model/Notation.h"
 #include "../model/SongIO.h"
@@ -2957,6 +2958,246 @@ void MainComponent::exportAudio (const juce::File& file, int formatIndex, double
     job->launchThread();
 }
 
+namespace
+{
+/** Opciones de impresión, con lo que se eligió la última vez. */
+class PrintPanel : public juce::Component
+{
+public:
+    PrintPanel (const Song& song, int currentTrack, const juce::String& defaultTitle, juce::PropertiesFile& p) : props (p)
+    {
+        auto label = [this] (juce::Label& l, const char* text)
+        {
+            l.setText (txt (text), juce::dontSendNotification);
+            l.setJustificationType (juce::Justification::centredRight);
+            addAndMakeVisible (l);
+        };
+        label (titleLabel, "Título");
+        label (subtitleLabel, "Subtítulo");
+        label (composerLabel, "Autor");
+        label (paperLabel, "Papel");
+        label (sizeLabel, "Tamaño de las notas");
+        label (perLineLabel, "Compases por línea");
+        label (tracksLabel, "Pistas");
+        label (colourLabel, "Color");
+        for (auto* e : { &title, &subtitle, &composer })
+            addAndMakeVisible (e);
+        title.setText (props.getValue ("printTitle_" + defaultTitle, defaultTitle));
+        subtitle.setText (props.getValue ("printSubtitle_" + defaultTitle));
+        composer.setText (props.getValue ("printComposer_" + defaultTitle));
+        key = defaultTitle;
+
+        paper.addItemList ({ "A4", "Carta (Letter)", "A3" }, 1);
+        paper.setSelectedItemIndex (props.getIntValue ("printPaper", 0));
+        orientation.addItemList ({ "Vertical", "Apaisado" }, 1);
+        orientation.setSelectedItemIndex (props.getIntValue ("printLandscape", 0));
+        size.addItemList ({ txt ("Pequeño"), txt ("Mediano"), txt ("Grande"), txt ("Muy grande") }, 1);
+        size.setSelectedItemIndex (props.getIntValue ("printSize", 1));
+        perLine.addItem (txt ("Automático (según lo apretadas que estén las notas)"), 1);
+        for (int n = 1; n <= 8; ++n)
+            perLine.addItem (juce::String (n), n + 1);
+        perLine.setSelectedId (props.getIntValue ("printPerLine", 0) + 1);
+        tracks.addItem (txt ("Todas"), 1);
+        tracks.addItem (txt ("Las que no están mudas"), 2);
+        tracks.addItem (txt ("Solo la pista actual: ") + song.tracks[(size_t) juce::jlimit (0, (int) song.tracks.size() - 1, currentTrack)].name, 3);
+        tracks.setSelectedId (props.getIntValue ("printTracks", 1));
+        colour.addItem (txt ("Negro sobre blanco"), 1);
+        colour.addItem (txt ("Los colores de la partitura del tema"), 2);
+        colour.setSelectedId (props.getBoolValue ("printThemeColours", false) ? 2 : 1);
+        measureNumbers.setButtonText (txt ("Números de compás al principio de cada línea"));
+        measureNumbers.setToggleState (props.getBoolValue ("printMeasureNumbers", true), juce::dontSendNotification);
+        for (auto* c : std::initializer_list<juce::Component*> { &paper, &orientation, &size, &perLine, &tracks, &colour, &measureNumbers })
+            addAndMakeVisible (c);
+        setSize (520, 300);
+    }
+
+    PrintOptions options (const Song& song, int currentTrack) const
+    {
+        PrintOptions o;
+        o.title = title.getText().trim();
+        o.subtitle = subtitle.getText().trim();
+        o.composer = composer.getText().trim();
+        o.paper = paper.getSelectedItemIndex();
+        o.landscape = orientation.getSelectedItemIndex() == 1;
+        static const float sizes[] = { 4.2f, 5.0f, 6.0f, 7.2f };
+        o.staffSpace = sizes[juce::jlimit (0, 3, size.getSelectedItemIndex())];
+        o.measuresPerSystem = juce::jmax (0, perLine.getSelectedId() - 1);
+        if (tracks.getSelectedId() == 3)
+            o.tracks = { currentTrack };
+        else if (tracks.getSelectedId() == 2)
+        {
+            bool anySolo = false;
+            for (auto& t : song.tracks) anySolo = anySolo || t.solo;
+            for (int i = 0; i < (int) song.tracks.size(); ++i)
+                if (anySolo ? song.tracks[(size_t) i].solo : ! song.tracks[(size_t) i].mute)
+                    o.tracks.push_back (i);
+            if (o.tracks.empty())
+                o.tracks = { currentTrack };
+        }
+        o.themeColours = colour.getSelectedId() == 2;
+        o.measureNumbers = measureNumbers.getToggleState();
+        return o;
+    }
+
+    void remember()
+    {
+        props.setValue ("printTitle_" + key, title.getText());
+        props.setValue ("printSubtitle_" + key, subtitle.getText());
+        props.setValue ("printComposer_" + key, composer.getText());
+        props.setValue ("printPaper", paper.getSelectedItemIndex());
+        props.setValue ("printLandscape", orientation.getSelectedItemIndex());
+        props.setValue ("printSize", size.getSelectedItemIndex());
+        props.setValue ("printPerLine", perLine.getSelectedId() - 1);
+        props.setValue ("printTracks", tracks.getSelectedId());
+        props.setValue ("printThemeColours", colour.getSelectedId() == 2);
+        props.setValue ("printMeasureNumbers", measureNumbers.getToggleState());
+    }
+
+    void resized() override
+    {
+        auto r = getLocalBounds();
+        auto line = [&r] (juce::Label& l, std::initializer_list<juce::Component*> cs)
+        {
+            auto row = r.removeFromTop (28);
+            r.removeFromTop (4);
+            l.setBounds (row.removeFromLeft (140));
+            row.removeFromLeft (8);
+            const int w = row.getWidth() / (int) cs.size();
+            for (auto* c : cs)
+                c->setBounds (row.removeFromLeft (w).reduced (cs.size() > 1 ? 2 : 0, 0));
+        };
+        line (titleLabel, { &title });
+        line (subtitleLabel, { &subtitle });
+        line (composerLabel, { &composer });
+        line (paperLabel, { &paper, &orientation });
+        line (sizeLabel, { &size });
+        line (perLineLabel, { &perLine });
+        line (tracksLabel, { &tracks });
+        line (colourLabel, { &colour });
+        measureNumbers.setBounds (r.removeFromTop (26).withTrimmedLeft (148));
+    }
+
+private:
+    juce::PropertiesFile& props;
+    juce::String key;
+    juce::Label titleLabel, subtitleLabel, composerLabel, paperLabel, sizeLabel, perLineLabel, tracksLabel, colourLabel;
+    juce::TextEditor title, subtitle, composer;
+    juce::ComboBox paper, orientation, size, perLine, tracks, colour;
+    juce::ToggleButton measureNumbers;
+};
+
+/** Hace el PDF página a página (con barra de progreso, sin dejar colgada la ventana). */
+class PdfJob : private juce::Timer
+{
+public:
+    PdfJob (const Song& song, const MusicFont& music, const PrintOptions& o, juce::File f, juce::Component* parent,
+            std::function<void (bool ok, const juce::String& error, int pages)> d)
+        : writer (song, music, o), file (std::move (f)), done (std::move (d))
+    {
+        if (! writer.ok())
+        {
+            auto cb = std::move (done);
+            const auto e = writer.error;
+            juce::MessageManager::callAsync ([cb, e] { cb (false, e, 0); });
+            juce::MessageManager::callAsync ([this] { delete this; });
+            return;
+        }
+        window = std::make_unique<juce::AlertWindow> (txt ("Partitura"), txt ("Preparando ") + juce::String (writer.numPages())
+                                                      + (writer.numPages() == 1 ? txt (" página...") : txt (" páginas...")),
+                                                      juce::MessageBoxIconType::NoIcon, parent);
+        window->addProgressBarComponent (progress);
+        window->enterModalState (true);
+        startTimer (1);
+    }
+
+private:
+    void timerCallback() override
+    {
+        const auto until = juce::Time::getMillisecondCounter() + 60;
+        while (page < writer.numPages() && juce::Time::getMillisecondCounter() < until)
+            writer.renderPage (page++);
+        progress = (double) page / juce::jmax (1, writer.numPages());
+        if (page < writer.numPages())
+            return;
+        stopTimer();
+        juce::String error;
+        const bool ok = writer.write (file, error);
+        window->exitModalState (0);
+        window.reset();
+        done (ok, error, writer.numPages());
+        delete this;
+    }
+
+    ScorePdfWriter writer;
+    juce::File file;
+    std::function<void (bool, const juce::String&, int)> done;
+    std::unique_ptr<juce::AlertWindow> window;
+    double progress = 0.0;
+    int page = 0;
+};
+} // namespace
+
+void MainComponent::printDialog (bool toPrinter)
+{
+    engine.stop();
+    auto* props = settings.getUserSettings();
+    const auto name = project.file.existsAsFile() ? project.file.getFileNameWithoutExtension() : txt ("Partitura");
+    auto* box = new juce::AlertWindow (toPrinter ? txt ("Imprimir la partitura") : txt ("Guardar la partitura en PDF"),
+                                       toPrinter ? txt ("Se prepara un PDF con la partitura y se abre en el visor de PDF del sistema, "
+                                                        "desde donde se imprime (Ctrl+P) eligiendo impresora y copias.")
+                                                 : txt ("La partitura en un PDF de calidad de imprenta (vectorial)."),
+                                       juce::MessageBoxIconType::NoIcon, this);
+    auto panel = std::make_shared<PrintPanel> (project.song, project.currentTrack, name, *props);
+    box->addCustomComponent (panel.get());
+    box->addButton (toPrinter ? txt ("Imprimir...") : txt ("Guardar..."), 1, juce::KeyPress (juce::KeyPress::returnKey));
+    box->addButton ("Cancelar", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    box->enterModalState (true, juce::ModalCallbackFunction::create ([this, panel, toPrinter, name] (int result)
+    {
+        if (result != 1)
+            return;
+        panel->remember();
+        const auto options = panel->options (project.song, project.currentTrack);
+        auto run = [this, options, toPrinter] (const juce::File& file)
+        {
+            new PdfJob (project.song, music, options, file, this, [this, file, toPrinter] (bool ok, const juce::String& error, int pages)
+            {
+                if (! ok)
+                {
+                    showError (txt ("No se pudo hacer el PDF"), error);
+                    return;
+                }
+                if (toPrinter)
+                {
+                    if (! file.startAsProcess())
+                        showError (txt ("Imprimir"), txt ("El PDF está hecho, pero no hay ningún programa para abrirlo:\n") + file.getFullPathName());
+                }
+                else
+                    juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Partitura en PDF"),
+                                                            file.getFileName() + "\n" + juce::String (pages)
+                                                                + (pages == 1 ? txt (" página") : txt (" páginas")),
+                                                            {}, this);
+            });
+        };
+        if (toPrinter)
+        {
+            // Con otro nombre cada vez: el visor puede tener abierto (y bloqueado) el anterior
+            run (juce::File::getSpecialLocation (juce::File::tempDirectory)
+                     .getNonexistentChildFile (juce::File::createLegalFileName (options.title.isNotEmpty() ? options.title : "partitura"), ".pdf", false));
+            return;
+        }
+        auto start = juce::File (settings.getUserSettings()->getValue ("lastFolder"))
+                         .getChildFile (juce::File::createLegalFileName (options.title.isNotEmpty() ? options.title : name) + ".pdf");
+        chooser = std::make_unique<juce::FileChooser> (txt ("Guardar la partitura en PDF"), start, "*.pdf");
+        chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting,
+                              [run] (const juce::FileChooser& fc)
+                              {
+                                  auto file = fc.getResult();
+                                  if (file != juce::File())
+                                      run (file.withFileExtension (".pdf"));
+                              });
+    }), true);
+}
+
 void MainComponent::showAudioSettings()
 {
     auto* selector = new juce::AudioDeviceSelectorComponent (engine.deviceManager, 0, 0, 2, 2, true, true, true, false);
@@ -3029,6 +3270,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdImportMidi, "Importar MIDI...");
             item (cmdExportMidi, "Exportar MIDI...");
             item (cmdExportAudio, "Exportar audio...");
+            item (cmdExportPdf, "Guardar la partitura en PDF...");
             item (cmdPrint, "Imprimir...");
             m.addSeparator();
             item (cmdQuit, "Salir", modern ? "Alt+F4" : "Ctrl+X");
@@ -3153,12 +3395,8 @@ void MainComponent::invoke (int command)
         case cmdSaveAs:       saveAs(); break;
         case cmdExportMidi:   exportMidiDialog(); break;
         case cmdExportAudio:  exportAudioDialog(); break;
-        case cmdPrint:
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Imprimir",
-                txt ("La impresión de la partitura todavía no está disponible.\n"
-                     "Mientras tanto puedes guardar la canción como MIDI (Archivo > Exportar MIDI) "
-                     "y abrirla en un programa de partituras para imprimirla."));
-            break;
+        case cmdPrint:        printDialog (true); break;
+        case cmdExportPdf:    printDialog (false); break;
         case cmdQuit:         juce::JUCEApplication::getInstance()->systemRequestedQuit(); break;
 
         case cmdUndo:         project.undo(); break;

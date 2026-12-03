@@ -59,7 +59,7 @@ private:
     enum Command
     {
         // Archivo
-        cmdNew = 1, cmdOpen, cmdSave, cmdSaveAs, cmdImportMidi, cmdExportMidi, cmdExportAudio, cmdPrint, cmdQuit,
+        cmdNew = 1, cmdOpen, cmdSave, cmdSaveAs, cmdImportMidi, cmdExportMidi, cmdExportAudio, cmdExportPdf, cmdPrint, cmdQuit,
         // Edición
         cmdUndo, cmdRedo, cmdSelectAll, cmdSelectMeasures, cmdSelectTracks, cmdCut, cmdCopy, cmdPaste, cmdDelete,
         // Opciones
@@ -206,6 +206,8 @@ private:
     void saveAs (std::function<void (bool)> done = {});
     void exportMidiDialog();
     void exportAudioDialog();
+    /** Imprimir o guardar la partitura en PDF (toPrinter: se abre en el visor para imprimirla). */
+    void printDialog (bool toPrinter);
     void exportAudio (const juce::File& file, int formatIndex, double rate, bool avoidClipping);
     void showAudioSettings();
     void showHelp();

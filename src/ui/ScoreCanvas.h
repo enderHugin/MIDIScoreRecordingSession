@@ -76,6 +76,11 @@ public:
     /** staff: pentagrama; notes: notas y símbolos; text: textos. */
     void setScoreColours (juce::Colour staff, juce::Colour notes, juce::Colour text);
 
+    /** Para imprimir: sin cursor, selección ni resaltados; papel blanco; spacing = espacio entre líneas. */
+    void configureForPrint (float spacing);
+    bool printing = false;
+    bool printLabels = true;   // nombres de pista (en el primer sistema)
+
     /** Fondo (del tema): color del papel e imagen detrás de la partitura. */
     void setBackground (juce::Colour paper, const juce::Image& image, float opacity, int mode);
 

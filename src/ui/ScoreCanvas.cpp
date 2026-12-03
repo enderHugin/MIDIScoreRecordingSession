@@ -15,6 +15,18 @@ ScoreCanvas::ScoreCanvas (Project& p, const MusicFont& f) : project (p), music (
     setMouseClickGrabsKeyboardFocus (true);
 }
 
+void ScoreCanvas::configureForPrint (float spacing)
+{
+    printing = true;
+    scoreZoom = spacing / 9.0f;
+    sp = spacing;
+    topMargin = juce::roundToInt (spacing * 3.6f); // en papel, las pistas de un sistema van más juntas
+    grandGap = juce::roundToInt (spacing * 6.0f);
+    paperColour = juce::Colours::white;
+    backgroundImage = {};
+    scaledBackground = {};
+}
+
 void ScoreCanvas::setScoreColours (juce::Colour staff, juce::Colour notes, juce::Colour text)
 {
     colours.line = staff;
@@ -343,7 +355,7 @@ void ScoreCanvas::paint (juce::Graphics& g)
         if (! row.intersects (clip))
             continue;
 
-        if (i == project.currentTrack)
+        if (i == project.currentTrack && ! printing)
         {
             g.setColour (rowColour());
             g.fillRect (row);
@@ -365,7 +377,7 @@ void ScoreCanvas::paint (juce::Graphics& g)
 
             const auto top = staffPos (i, 0);
             const auto bottom = staffPos (i, t.numStaves() - 1);
-            if (i == project.currentTrack)
+            if (i == project.currentTrack && ! printing)
             {
                 // Líneas de pulso, compás a compás (los compases pueden cambiar)
                 g.setColour (colours.faint);
@@ -409,12 +421,13 @@ void ScoreCanvas::paint (juce::Graphics& g)
             }
             paintClefChanges (g, i, firstTick, lastTick);
             paintMeterChanges (g, i, firstTick, lastTick);
-            paintProgramChanges (g, i, firstTick, lastTick);
+            if (! printing)
+                paintProgramChanges (g, i, firstTick, lastTick);
             paintMarks (g, i, firstTick, lastTick);
             paintLyrics (g, i, firstTick, lastTick);
 
             // Cursor de escritura
-            if (i == project.currentTrack)
+            if (i == project.currentTrack && ! printing)
             {
                 const float x = xForTick (project.cursorTick);
                 g.setColour (colours.accent.withAlpha (0.7f));
@@ -423,7 +436,7 @@ void ScoreCanvas::paint (juce::Graphics& g)
         }
 
         // Zona fija: claves, armadura y compás
-        paintBackdrop (g, juce::Rectangle<int> (6, row.getY() + 20, zone - 6, row.getHeight() - 21), i == project.currentTrack);
+        paintBackdrop (g, juce::Rectangle<int> (6, row.getY() + 20, zone - 6, row.getHeight() - 21), i == project.currentTrack && ! printing);
         g.setColour (colours.line);
         for (int staff = 0; staff < t.numStaves(); ++staff)
         {
@@ -432,9 +445,12 @@ void ScoreCanvas::paint (juce::Graphics& g)
                 g.fillRect (juce::Rectangle<float> (6.0f, pos.lineY (l) - 0.5f, (float) zone - 6.0f, 1.0f));
         }
         paintHeaderZone (g, i);
-        paintTrackLabel (g, i);
+        if (! printing || printLabels)
+            paintTrackLabel (g, i);
     }
 
+    if (printing)
+        return;
     paintMeasureSelection (g);
 
     if (playhead >= 0)
@@ -732,6 +748,14 @@ void ScoreCanvas::paintTrackLabel (juce::Graphics& g, int trackIndex)
 {
     const auto& t = project.song.tracks[(size_t) trackIndex];
     juce::String label;
+    if (printing)
+    {
+        g.setColour (colours.text);
+        g.setFont (juce::FontOptions (sp * 1.5f, juce::Font::plain));
+        const auto pos = staffPos (trackIndex, 0);
+        g.drawText (t.name, juce::Rectangle<float> (6.0f, pos.lineY (4) - sp * 4.6f, 300.0f, sp * 1.8f), juce::Justification::bottomLeft, true);
+        return;
+    }
     label << (trackIndex + 1) << " - " << t.name;
     g.setColour (trackIndex == project.currentTrack ? colours.accent : colours.text);
     g.setFont (juce::FontOptions (14.0f, trackIndex == project.currentTrack ? juce::Font::bold : juce::Font::plain));

@@ -1,6 +1,15 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.18.0 — 2026-12-03
+- **Imprimir la partitura** (Archivo › Imprimir..., o el botón Imprimir) y **guardarla en PDF** (Archivo › Guardar la partitura en PDF...):
+  - título, subtítulo y autor; papel A4, Carta o A3, vertical o apaisado; cuatro tamaños de nota;
+  - compases por línea automáticos (según lo apretadas que estén las notas: los pasajes rápidos tienen más sitio) o fijos de 1 a 8;
+  - todas las pistas (como partitura general, con los pentagramas de cada sistema unidos), las que no están mudas, o solo la pista actual (para sacar una parte);
+  - clave y armadura al empezar cada línea, número de compás, número de página, letra;
+  - en negro o con los colores de la partitura del tema.
+  - El PDF es **vectorial** (nítido a cualquier tamaño, sin fuentes que incrustar) y lo hace el propio programa. Para imprimir, se abre en el visor de PDF del sistema, desde donde se eligen impresora y copias.
+
 ## 0.17.0 — 2026-12-03
 - **Letra (lyrics)**: Música › Escribir letra (Ctrl+L) abre una casilla bajo la nota elegida; se escribe una sílaba por nota, Espacio pasa a la siguiente y «-» deja la sílaba con guion (se dibuja un guion entre las dos). Mayús+Espacio vuelve atrás, Intro termina, doble clic en una sílaba la corrige. Se deshace con Ctrl+Z.
   - **Fuente de la letra** (Música › Fuente de la letra...): cualquier fuente instalada, tamaño, negrita y cursiva, con muestra. Se guarda con la obra y sigue al zoom.

@@ -50,6 +50,7 @@ void MainComponent::registerShortcuts()
     cmd (file, "archivo.importar_midi", cmdImportMidi, "Importar MIDI...");
     cmd (file, "archivo.exportar_midi", cmdExportMidi, "Exportar MIDI...");
     cmd (file, "archivo.exportar_audio", cmdExportAudio, "Exportar audio (WAV o MP3)...");
+    cmd (file, "archivo.exportar_pdf", cmdExportPdf, "Guardar la partitura en PDF...");
     cmd (file, "archivo.imprimir", cmdPrint, "Imprimir...");
     cmd (file, "archivo.salir", cmdQuit, "Salir");
 

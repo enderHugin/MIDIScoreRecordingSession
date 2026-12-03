@@ -8,6 +8,7 @@
 #include "ui/Theme.h"
 #include "audio/BasicSynth.h"
 #include "audio/AudioExport.h"
+#include "ui/ScorePrint.h"
 #include "model/GeneralMidi.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <iostream>
@@ -474,6 +475,44 @@ int main (int argc, char** argv)
         check (kok && kl.size() == 3 && kl[0].text == "Hel-" && kl[1].text == "lo" && kl[2].text == "world",
                "letra: karaoke (pista aparte y sílabas unidas)");
         dir.deleteRecursively();
+    }
+
+    // Partitura en PDF (RENDERTEST_PDF=archivo.mid la imprime en /tmp/partitura.pdf)
+    {
+        auto check = [] (bool ok, const char* what) { std::cout << what << ": " << (ok ? "ok" : "FALLO") << std::endl; };
+        Song song;
+        const auto src = juce::SystemStats::getEnvironmentVariable ("RENDERTEST_PDF", {});
+        juce::String err;
+        if (src.isNotEmpty())
+            io::importMidi (juce::File (src), song, err);
+        else
+        {
+            auto& t = song.addTrack ("Voz", Clef::Treble);
+            for (int i = 0; i < 64; ++i)
+            {
+                Note n; n.id = song.newId(); n.start = i * kPPQ / 2; n.length = kPPQ / 2; n.pitch = 60 + (i * 5) % 14;
+                t.notes.push_back (n);
+                if (i % 2 == 0) t.setLyric (n.start, i % 4 == 0 ? "la-" : "ra", song.newId());
+            }
+            auto& p = song.addTrack ("Piano", Clef::Grand);
+            for (int i = 0; i < 32; ++i)
+            {
+                Note n; n.id = song.newId(); n.start = i * kPPQ; n.length = kPPQ; n.pitch = 48 + (i * 3) % 12;
+                p.notes.push_back (n);
+            }
+        }
+        MusicFont font;
+        PrintOptions o;
+        o.title = txt ("Prueba de impresión");
+        o.composer = "MIDI Score Recording Session";
+        const auto out = juce::File (src.isNotEmpty() ? "/tmp/partitura.pdf" : "/tmp/rt_partitura.pdf");
+        int pages = 0;
+        const bool ok = exportScorePdf (song, font, o, out, err, &pages);
+        juce::MemoryBlock data;
+        out.loadFileAsData (data);
+        check (ok && pages >= 1 && data.getSize() > 2000 && juce::String::fromUTF8 ((const char*) data.getData(), 5) == "%PDF-",
+               "partitura en PDF");
+        if (! ok) std::cout << err << std::endl;
     }
 
     // Exportar audio: WAV y MP3
