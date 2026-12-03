@@ -53,6 +53,7 @@ public:
     std::function<void (int barlineMeasure)> onBarlineMenu;
     std::function<void (int trackIndex, uint32_t eventId)> onProgramMenu;
     std::function<void (int measure)> onMeterMenu;     // -1 = el compás del principio
+    std::function<void (int trackIndex, int tick)> onFullLyrics; // "Poner letra completa" desde esa nota
     std::function<void()> onKeySignature;
     std::function<juce::String (int program)> programName;
 
@@ -189,6 +190,12 @@ private:
     void commitLyric (const juce::String& text);
     void lyricStep (int direction, const juce::String& text); // guarda y pasa a la nota siguiente o anterior
     void endLyrics (bool keepText);
+    /** Cambia la letra de una pista (con deshacer) y vuelve a dibujar. */
+    void editLyrics (int trackIndex, const std::function<void (Track&)>& change);
+    /** Corre la letra desde la sílaba que se está escribiendo (con lo escrito guardado). */
+    void lyricRipple (int steps, bool deleteCurrent);
+    int nearestOnsetSlot (int trackIndex, float x) const;
+    void showLyricMenu (int trackIndex, int tick);
     void paintGhost (juce::Graphics&);
 
     // Rueda del ratón: sobre qué está, qué hace y la etiqueta con el resaltado
@@ -224,7 +231,9 @@ private:
     Project& project;
     const MusicFont& music;
 
-    enum class Drag { None, Pending, Move, Lasso, Scissors, Mark };
+    enum class Drag { None, Pending, Move, Lasso, Scissors, Mark, Lyric };
+    int dragLyricTrack = -1, dragLyricTick = -1;
+    float dragLyricX = 0.0f;
     uint32_t dragMarkId = 0;
     int dragMarkTrack = -1, dragMarkOrigTick = 0;
     Drag drag = Drag::None;

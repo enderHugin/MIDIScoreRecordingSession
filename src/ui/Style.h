@@ -36,6 +36,9 @@ struct Icons
 };
 const Icons& icons();
 void setIcons (const Icons&);
+/** La paleta usa el color de los iconos de arriba (zonas "Botones superiores" y "Paletas" enlazadas). */
+bool paletteUsesIcons();
+void setPaletteUsesIcons (bool);
 
 const juce::Colour face { 0xffd4d0c8 };
 

@@ -9,6 +9,7 @@
 #include "audio/BasicSynth.h"
 #include "audio/AudioExport.h"
 #include "ui/ScorePrint.h"
+#include "model/Hyphenation.h"
 #include "model/GeneralMidi.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <iostream>
@@ -475,6 +476,71 @@ int main (int argc, char** argv)
         check (kok && kl.size() == 3 && kl[0].text == "Hel-" && kl[1].text == "lo" && kl[2].text == "world",
                "letra: karaoke (pista aparte y sílabas unidas)");
         dir.deleteRecursively();
+    }
+
+    // Separación en sílabas
+    {
+        auto check = [] (bool ok, const char* what) { std::cout << what << ": " << (ok ? "ok" : "FALLO") << std::endl; };
+        using hyphen::Language;
+        auto h = [] (const char* w, Language l) { return hyphen::syllables (juce::String::fromUTF8 (w), l).joinIntoString ("-"); };
+        const char* es[][2] = { { "canción", "can-ción" }, { "construcción", "cons-truc-ción" }, { "ahora", "a-ho-ra" },
+                                { "poesía", "po-e-sí-a" }, { "aire", "ai-re" }, { "guitarra", "gui-ta-rra" }, { "instante", "ins-tan-te" },
+                                { "rey", "rey" }, { "ayer", "a-yer" }, { "pingüino", "pin-güi-no" }, { "queso", "que-so" },
+                                { "llueve,", "llue-ve," }, { "¡Hola!", "¡Ho-la!" }, { "chocolate", "cho-co-la-te" }, { "país", "pa-ís" } };
+        bool okEs = true;
+        for (auto& p : es)
+            if (h (p[0], Language::Spanish) != juce::String::fromUTF8 (p[1]))
+            {
+                okEs = false;
+                std::cout << "  " << p[0] << " -> " << h (p[0], Language::Spanish) << std::endl;
+            }
+        check (okEs, "sílabas: español");
+        const bool okIt = h ("pasta", Language::Italian) == "pa-sta" && h ("bello", Language::Italian) == "bel-lo"
+                          && h ("figlio", Language::Italian) == "fi-glio" && h ("bagno", Language::Italian) == "ba-gno";
+        if (! okIt) std::cout << "  " << h ("pasta", Language::Italian) << " " << h ("bello", Language::Italian) << " " << h ("figlio", Language::Italian) << " " << h ("bagno", Language::Italian) << std::endl;
+        check (okIt, "sílabas: italiano");
+        std::cout << "  en: " << h ("beautiful", Language::English) << " " << h ("together", Language::English) << " " << h ("remember", Language::English)
+                  << " | de: " << h ("Wunderbar", Language::German) << " " << h ("Freundschaft", Language::German)
+                  << " | fr: " << h ("chanson", Language::French) << " " << h ("liberté", Language::French) << std::endl;
+        check (h ("beautiful", Language::English).contains ("-") && h ("Wunderbar", Language::German).contains ("-"), "sílabas: patrones (inglés, alemán)");
+        const auto t = hyphen::tokens (hyphen::hyphenate (juce::String::fromUTF8 ("Es-ta es la canción _ de~a"), Language::Spanish));
+        check (t.joinIntoString ("|") == juce::String::fromUTF8 ("Es-|ta|es|la|can-|ción||de\xe2\x80\xbf" "a"), "letra completa: reparto en notas");
+    }
+
+    // Letra: correr sílabas (hueco, atrás, borrar y traer) y poner letra completa
+    {
+        auto check = [] (bool ok, const char* what) { std::cout << what << ": " << (ok ? "ok" : "FALLO") << std::endl; };
+        Song song;
+        auto& t = song.addTrack ("Voz", Clef::Treble);
+        for (int i = 0; i < 6; ++i)
+        {
+            Note n; n.id = song.newId(); n.start = i * kPPQ; n.length = kPPQ; n.pitch = 60;
+            t.notes.push_back (n);
+        }
+        auto id = [&song] { return song.newId(); };
+        t.placeLyrics (0, hyphen::tokens ("a b c d"), true, id);
+        auto line = [&t]
+        {
+            juce::StringArray s;
+            for (auto& l : t.lyrics) s.add (juce::String (l.tick / kPPQ) + ":" + l.text);
+            return s.joinIntoString (" ");
+        };
+        const auto s0 = line();
+        t.shiftLyrics (kPPQ, 1, id);            // hueco en la 2.ª nota
+        const auto s1 = line();
+        t.shiftLyrics (2 * kPPQ, -1, id);       // y se deshace
+        const auto s2 = line();
+        t.deleteLyricRipple (kPPQ, id);         // borrar "b" y traer c, d
+        const auto s3 = line();
+        t.shiftLyrics (kPPQ, -1, id);           // c sobre a: misma nota
+        const auto s4 = line();
+        t.placeLyrics (4 * kPPQ, hyphen::tokens ("x y z"), true, id); // sobra una: más allá de la última nota
+        const auto s5 = line();
+        const bool ok = s0 == "0:a 1:b 2:c 3:d" && s1 == "0:a 2:b 3:c 4:d" && s2 == s0 && s3 == "0:a 1:c 2:d"
+                        && s4 == juce::String::fromUTF8 ("0:a\xe2\x80\xbf" "c 1:d") && s5 == juce::String::fromUTF8 ("0:a\xe2\x80\xbf" "c 1:d 4:x 5:y 6:z");
+        if (! ok) std::cout << (s0 == "0:a 1:b 2:c 3:d") << (s1 == "0:a 2:b 3:c 4:d") << (s2 == s0) << (s3 == "0:a 1:c 2:d") << (s4 == juce::String::fromUTF8 ("0:a\xe2\x80\xbf" "c 1:d")) << std::endl;
+        if (! ok) std::cout << "  " << s0 << " | " << s1 << " | " << s2 << " | " << s3 << " | " << s4 << " | " << s5 << std::endl;
+        check (ok, "letra: correr, borrar y poner letra completa");
     }
 
     // Partitura en PDF (RENDERTEST_PDF=archivo.mid la imprime en /tmp/partitura.pdf)

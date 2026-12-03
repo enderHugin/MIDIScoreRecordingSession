@@ -1,6 +1,14 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.20.0 — 2026-12-03
+- **Letra completa de una vez** (Música › Poner letra completa..., Ctrl+Mayús+L, o clic derecho en una sílaba): se escribe o se pega la letra entera y se **separa sola en sílabas** según el idioma (español, catalán e italiano con sus reglas; inglés, alemán, francés, portugués y latín con los patrones de TeX). El botón «Separar sílabas» enseña la separación para corregirla a mano antes de aplicar: `can-ción`, `_` = nota sin sílaba (la anterior se alarga), `de~a` = dos palabras en la misma nota. Se reparte una sílaba por nota desde la nota elegida, sustituyendo la letra que hubiera o metiéndola delante.
+- **Todo lo que viene detrás se ajusta solo**:
+  - al escribir: `_` o Ctrl+Derecha hace hueco (esta sílaba y las siguientes, una nota adelante), Ctrl+Izquierda las lleva una nota atrás (si cae sobre otra sílaba, van juntas: de‿a), Ctrl+Supr borra esta y trae las siguientes;
+  - en la partitura: **arrastrar una sílaba** la lleva a otra nota y las siguientes la acompañan (con Alt o Mayús, solo esa); **clic derecho** en una sílaba: corregir, hueco aquí, atrás, borrar y traer, borrar solo esta, poner letra completa desde aquí, borrar la letra hasta el final;
+  - las sílabas que se quedan sin nota debajo (sobran, o se borró su nota) se ven en rojo.
+- **Temas**: el estilo de los iconos está ahora justo debajo de «Botones superiores». Si «Botones superiores» y «Paletas» están enlazadas, el color de los iconos vale también para los símbolos de la paleta (y la etiqueta lo dice); si no, solo para los botones de arriba.
+
 ## 0.19.0 — 2026-12-03
 - **Importar MIDI, sin duraciones inventadas**: se quita el arreglo de la 0.12.4 (que daba a las notas sin duración la del acorde o una corchea). Ahora el archivo se lee exactamente como lo toca un reproductor: cada final cierra la nota de esa tecla que lleva más tiempo sonando, un final sin nota abierta no hace nada, y una nota que no termina suena hasta el final de la pista.
   - Las notas cuyo final venía antes que su principio (o que no tienen final) se avisan al abrir y quedan **seleccionadas**; luego se pueden volver a seleccionar con Edición › Seleccionar notas de duración dudosa. Al darles una duración, dejan de estar marcadas.

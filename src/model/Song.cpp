@@ -175,6 +175,83 @@ void Track::setLyric (int tick, const juce::String& text, uint32_t newId)
     }
 }
 
+std::vector<int> Track::onsetTicks() const
+{
+    std::vector<int> out;
+    out.reserve (notes.size());
+    for (auto& n : notes)
+        out.push_back (n.start);
+    std::sort (out.begin(), out.end());
+    out.erase (std::unique (out.begin(), out.end()), out.end());
+    return out;
+}
+
+int Track::lyricSlotOf (int tick, const std::vector<int>& onsets) noexcept
+{
+    if (onsets.empty())
+        return juce::jmax (0, (tick + kPPQ / 2) / kPPQ);
+    const auto last = onsets.back();
+    if (tick > last)
+        return (int) onsets.size() - 1 + juce::jmax (1, (tick - last + kPPQ / 2) / kPPQ);
+    return (int) (std::lower_bound (onsets.begin(), onsets.end(), tick) - onsets.begin());
+}
+
+int Track::slotTick (int slot, const std::vector<int>& onsets) noexcept
+{
+    slot = juce::jmax (0, slot);
+    if (onsets.empty())
+        return slot * kPPQ;
+    if (slot < (int) onsets.size())
+        return onsets[(size_t) slot];
+    return onsets.back() + (slot - (int) onsets.size() + 1) * kPPQ;
+}
+
+void Track::shiftLyrics (int fromTick, int steps, const std::function<uint32_t()>& newId)
+{
+    if (steps == 0)
+        return;
+    const auto onsets = onsetTicks();
+    std::vector<Lyric> moving, staying;
+    for (auto& l : lyrics)
+        (l.tick >= fromTick ? moving : staying).push_back (l);
+    lyrics = staying;
+    for (auto& l : moving)
+    {
+        const int target = slotTick (lyricSlotOf (l.tick, onsets) + steps, onsets);
+        if (auto* there = lyricAt (target))
+        {
+            auto joined = there->text;
+            if (joined.endsWithChar ('-'))
+                joined = joined.dropLastCharacters (1);
+            setLyric (target, joined + juce::String::fromUTF8 ("\xe2\x80\xbf") + l.text, newId());
+        }
+        else
+            setLyric (target, l.text, newId());
+    }
+}
+
+void Track::deleteLyricRipple (int tick, const std::function<uint32_t()>& newId)
+{
+    const auto onsets = onsetTicks();
+    const int slot = lyricSlotOf (tick, onsets);
+    setLyric (tick, {}, 0);
+    shiftLyrics (slotTick (slot + 1, onsets), -1, newId);
+}
+
+void Track::placeLyrics (int fromTick, const juce::StringArray& syllables, bool replace, const std::function<uint32_t()>& newId)
+{
+    const auto onsets = onsetTicks();
+    const int first = lyricSlotOf (fromTick, onsets);
+    const int start = slotTick (first, onsets);
+    if (replace)
+        lyrics.erase (std::remove_if (lyrics.begin(), lyrics.end(), [start] (const Lyric& l) { return l.tick >= start; }), lyrics.end());
+    else
+        shiftLyrics (start, syllables.size(), newId);
+    for (int i = 0; i < syllables.size(); ++i)
+        if (syllables[i].isNotEmpty())
+            setLyric (slotTick (first + i, onsets), syllables[i], newId());
+}
+
 int Song::endTick() const
 {
     int end = 0;

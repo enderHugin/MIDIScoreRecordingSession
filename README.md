@@ -134,5 +134,6 @@ También está dentro del programa, en *Ayuda ▸ Acerca de MIDI Score Recording
 
 - Código: **AGPL-3.0** (ver `LICENSE`). Usa [JUCE](https://juce.com), disponible bajo AGPLv3.
 - Fuente musical **Bravura** © Steinberg Media Technologies, bajo SIL Open Font License (`resources/fonts/OFL.txt`).
+- Patrones de separación silábica de **hyph-utf8** (https://github.com/hyphenation/tex-hyphen) para inglés (Gerard D.C. Kuiken, uso libre conservando el aviso), alemán y francés (MIT), portugués (BSD) y latín (MIT); el español, catalán e italiano se separan con reglas propias. Ver `src/model/HyphenPatterns.cpp`.
 - Codificador MP3 **shine** 3.1.1 (https://github.com/toots/shine), bajo GNU LGPL 2; se descarga al compilar.
 - VST es una marca registrada de Steinberg Media Technologies GmbH.

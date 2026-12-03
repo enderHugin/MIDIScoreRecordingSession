@@ -1,5 +1,6 @@
 // ScoreCanvas.cpp
 #include "ScoreCanvas.h"
+#include <set>
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -1248,6 +1249,25 @@ void ScoreCanvas::mouseDown (const juce::MouseEvent& e)
     downPos = e.position;
     drag = Drag::None;
 
+    // Sílaba de la letra: arrastrarla la lleva a otra nota (y las siguientes con ella); clic derecho, su menú
+    {
+        int lt = -1;
+        const int tick = lyricAt (e.position, lt);
+        if (tick >= 0)
+        {
+            if (e.mods.isPopupMenu())
+            {
+                showLyricMenu (lt, tick);
+                return;
+            }
+            drag = Drag::Lyric;
+            dragLyricTrack = lt;
+            dragLyricTick = tick;
+            dragLyricX = e.position.x;
+            return;
+        }
+    }
+
     const int ti = trackAtY ((int) e.position.y);
     if (ti < 0)
         return;
@@ -1429,6 +1449,12 @@ void ScoreCanvas::mouseDown (const juce::MouseEvent& e)
 
 void ScoreCanvas::mouseDrag (const juce::MouseEvent& e)
 {
+    if (drag == Drag::Lyric)
+    {
+        dragLyricX = e.position.x;
+        repaint();
+        return;
+    }
     if (drag == Drag::Mark)
     {
         const int g = project.gridTicks();
@@ -1532,6 +1558,37 @@ void ScoreCanvas::mouseDrag (const juce::MouseEvent& e)
 
 void ScoreCanvas::mouseUp (const juce::MouseEvent& e)
 {
+    if (drag == Drag::Lyric)
+    {
+        drag = Drag::None;
+        const int ti = dragLyricTrack, from = dragLyricTick;
+        if (e.getDistanceFromDragStart() > 4 && ti >= 0 && ti < (int) project.song.tracks.size())
+        {
+            const auto onsets = project.song.tracks[(size_t) ti].onsetTicks();
+            const int steps = nearestOnsetSlot (ti, e.position.x) - Track::lyricSlotOf (from, onsets);
+            if (steps != 0)
+            {
+                const bool alone = e.mods.isAltDown() || e.mods.isShiftDown();
+                editLyrics (ti, [&] (Track& t)
+                {
+                    if (alone)
+                    {
+                        // Solo esta sílaba (las demás se quedan donde están)
+                        const auto text = t.lyricAt (from) != nullptr ? t.lyricAt (from)->text : juce::String();
+                        t.setLyric (from, {}, 0);
+                        const int target = Track::slotTick (Track::lyricSlotOf (from, onsets) + steps, onsets);
+                        const auto* there = t.lyricAt (target);
+                        t.setLyric (target, there != nullptr ? there->text + juce::String::fromUTF8 ("\xe2\x80\xbf") + text : text,
+                                    project.song.newId());
+                    }
+                    else
+                        t.shiftLyrics (from, steps, [this] { return project.song.newId(); });
+                });
+            }
+        }
+        repaint();
+        return;
+    }
     if (drag == Drag::Mark)
     {
         drag = Drag::None;
@@ -2296,6 +2353,24 @@ public:
     bool keyPressed (const juce::KeyPress& k) override
     {
         const auto text = getText();
+        const auto mods = k.getModifiers();
+        // Correr la letra: '_' o Ctrl+Derecha = hueco aquí (esta sílaba y las siguientes, una nota adelante);
+        // Ctrl+Izquierda = una nota atrás; Ctrl+Supr o Ctrl+Retroceso = borrar esta y traer las siguientes
+        if (k.getTextCharacter() == '_' || k == juce::KeyPress (juce::KeyPress::rightKey, juce::ModifierKeys::commandModifier, 0))
+        {
+            juce::MessageManager::callAsync ([&o = owner] { o.lyricRipple (1, false); });
+            return true;
+        }
+        if (k == juce::KeyPress (juce::KeyPress::leftKey, juce::ModifierKeys::commandModifier, 0))
+        {
+            juce::MessageManager::callAsync ([&o = owner] { o.lyricRipple (-1, false); });
+            return true;
+        }
+        if (mods.isCommandDown() && (k.getKeyCode() == juce::KeyPress::deleteKey || k.getKeyCode() == juce::KeyPress::backspaceKey))
+        {
+            juce::MessageManager::callAsync ([&o = owner] { o.lyricRipple (-1, true); });
+            return true;
+        }
         if (k == juce::KeyPress::spaceKey || k == juce::KeyPress::tabKey)
         {
             juce::MessageManager::callAsync ([&o = owner, text] { o.lyricStep (1, text); });
@@ -2406,6 +2481,8 @@ void ScoreCanvas::paintLyrics (juce::Graphics& g, int trackIndex, int firstTick,
     const auto font = lyricFont();
     g.setFont (font);
     const float top = lyricsTop (trackIndex);
+    const auto onsetList = t.onsetTicks();
+    const std::set<int> onsetSet (onsetList.begin(), onsetList.end());
     for (size_t k = 0; k < t.lyrics.size(); ++k)
     {
         const auto& l = t.lyrics[k];
@@ -2413,9 +2490,26 @@ void ScoreCanvas::paintLyrics (juce::Graphics& g, int trackIndex, int firstTick,
             continue;
         if (lyricEditor != nullptr && t.id == lyricTrackId && l.tick == lyricTick)
             continue; // se está escribiendo encima
+        if (drag == Drag::Lyric && trackIndex == dragLyricTrack && l.tick >= dragLyricTick)
+        {
+            // Arrastrando: esta y las siguientes se ven corridas hasta la nota de destino
+            const auto onsets = t.onsetTicks();
+            const int steps = nearestOnsetSlot (trackIndex, dragLyricX) - Track::lyricSlotOf (dragLyricTick, onsets);
+            const bool alone = juce::ModifierKeys::currentModifiers.isAltDown() || juce::ModifierKeys::currentModifiers.isShiftDown();
+            if (! alone || l.tick == dragLyricTick)
+            {
+                Lyric moved = l;
+                moved.tick = Track::slotTick (Track::lyricSlotOf (l.tick, onsets) + steps, onsets);
+                g.setColour (colours.accent);
+                g.drawText (moved.text.endsWithChar ('-') ? moved.text.dropLastCharacters (1) : moved.text,
+                            lyricBounds (trackIndex, moved).expanded (sp * 2.0f, 0.0f), juce::Justification::centred, false);
+                continue;
+            }
+        }
         const auto r = lyricBounds (trackIndex, l);
         const bool hyphen = l.text.endsWithChar ('-');
-        g.setColour (colours.text);
+        // Sin nota debajo (sobra o se borró su nota): en rojo, para recolocarla
+        g.setColour (onsetSet.count (l.tick) > 0 || printing ? colours.text : juce::Colour (0xffc0102a));
         g.drawText (hyphen ? l.text.dropLastCharacters (1) : l.text, r.expanded (sp * 2.0f, 0.0f), juce::Justification::centred, false);
         // Guion entre esta sílaba y la siguiente (centrado en el hueco)
         if (hyphen && k + 1 < t.lyrics.size())
@@ -2527,5 +2621,99 @@ void ScoreCanvas::endLyrics (bool keepText)
     if (onLayoutChanged) onLayoutChanged();
     grabKeyboardFocus();
     repaint();
+}
+
+int ScoreCanvas::nearestOnsetSlot (int trackIndex, float x) const
+{
+    const auto onsets = project.song.tracks[(size_t) trackIndex].onsetTicks();
+    const double tick = tickForX (x - music.width (glyph::headBlack, sp) * 0.5f);
+    int best = 0;
+    double bestDist = 1.0e12;
+    const int count = (int) onsets.size() + 64;
+    for (int i = 0; i < count; ++i)
+    {
+        const double d = std::abs (Track::slotTick (i, onsets) - tick);
+        if (d < bestDist) { bestDist = d; best = i; }
+        else if (i >= (int) onsets.size()) break;
+    }
+    return best;
+}
+
+void ScoreCanvas::editLyrics (int trackIndex, const std::function<void (Track&)>& change)
+{
+    if (trackIndex < 0 || trackIndex >= (int) project.song.tracks.size())
+        return;
+    if (lyricEditor == nullptr || ! lyricCheckpointed)
+    {
+        project.checkpoint();
+        if (lyricEditor != nullptr)
+            lyricCheckpointed = true;
+    }
+    change (project.song.tracks[(size_t) trackIndex]);
+    project.notifyChanged();
+    if (onLayoutChanged) onLayoutChanged();
+    repaint();
+}
+
+void ScoreCanvas::lyricRipple (int steps, bool deleteCurrent)
+{
+    if (lyricEditor == nullptr)
+        return;
+    const int index = project.song.indexOfTrack (lyricTrackId);
+    if (index < 0)
+        return;
+    commitLyric (lyricEditor->getText());
+    const auto onsets = project.song.tracks[(size_t) index].onsetTicks();
+    const int slot = Track::lyricSlotOf (lyricTick, onsets);
+    auto newId = [this] { return project.song.newId(); };
+    if (deleteCurrent)
+    {
+        editLyrics (index, [&] (Track& t) { t.deleteLyricRipple (lyricTick, newId); });
+        startLyrics (index, lyricTick);
+        return;
+    }
+    if (steps < 0 && slot == 0)
+        return;
+    editLyrics (index, [&] (Track& t) { t.shiftLyrics (lyricTick, steps, newId); });
+    // La casilla sigue a su sílaba
+    startLyrics (index, Track::slotTick (slot + steps, onsets));
+}
+
+void ScoreCanvas::showLyricMenu (int trackIndex, int tick)
+{
+    juce::PopupMenu m;
+    m.addSectionHeader (txt ("Letra"));
+    m.addItem (1, txt ("Corregir esta sílaba (doble clic)"));
+    m.addSeparator();
+    m.addItem (2, txt ("Hueco aquí: esta y las siguientes, una nota adelante  (_  o  Ctrl+Derecha)"));
+    m.addItem (3, txt ("Esta y las siguientes, una nota atrás  (Ctrl+Izquierda)"));
+    m.addItem (4, txt ("Borrar esta y traer las siguientes  (Ctrl+Supr)"));
+    m.addItem (5, txt ("Borrar solo esta"));
+    m.addSeparator();
+    m.addItem (6, txt ("Poner letra completa desde aquí..."));
+    m.addItem (7, txt ("Borrar la letra desde aquí hasta el final"));
+    juce::Component::SafePointer<ScoreCanvas> safe (this);
+    m.showMenuAsync (juce::PopupMenu::Options().withMousePosition(), [safe, trackIndex, tick] (int r)
+    {
+        if (safe == nullptr || r == 0)
+            return;
+        auto& c = *safe;
+        auto newId = [&c] { return c.project.song.newId(); };
+        switch (r)
+        {
+            case 1: c.startLyrics (trackIndex, tick); break;
+            case 2: c.editLyrics (trackIndex, [&] (Track& t) { t.shiftLyrics (tick, 1, newId); }); break;
+            case 3: c.editLyrics (trackIndex, [&] (Track& t) { t.shiftLyrics (tick, -1, newId); }); break;
+            case 4: c.editLyrics (trackIndex, [&] (Track& t) { t.deleteLyricRipple (tick, newId); }); break;
+            case 5: c.editLyrics (trackIndex, [&] (Track& t) { t.setLyric (tick, {}, 0); }); break;
+            case 6: if (c.onFullLyrics) c.onFullLyrics (trackIndex, tick); break;
+            case 7: c.editLyrics (trackIndex, [&] (Track& t)
+                    {
+                        t.lyrics.erase (std::remove_if (t.lyrics.begin(), t.lyrics.end(), [tick] (const Lyric& l) { return l.tick >= tick; }), t.lyrics.end());
+                    });
+                    break;
+            default: break;
+        }
+    });
 }
 } // namespace ss

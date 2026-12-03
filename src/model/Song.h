@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <vector>
 #include <map>
+#include <functional>
 
 namespace ss
 {
@@ -156,6 +157,20 @@ struct Track
     const Lyric* lyricAt (int tick) const noexcept;
     /** Pone (o, con texto vacío, quita) la sílaba de ese tick. */
     void setLyric (int tick, const juce::String& text, uint32_t newId);
+
+    // Letra como una sucesión de "huecos", uno por cada momento en que empieza alguna nota
+    // (más allá de la última nota, huecos de negra: ahí esperan las sílabas que sobran).
+    std::vector<int> onsetTicks() const;
+    static int lyricSlotOf (int tick, const std::vector<int>& onsets) noexcept;
+    static int slotTick (int slot, const std::vector<int>& onsets) noexcept;
+    /** Corre las sílabas desde 'fromTick' (incluida) 'steps' notas (+ adelante, - atrás). Si caen
+        sobre una sílaba que se queda, se juntan en la misma nota con ‿. */
+    void shiftLyrics (int fromTick, int steps, const std::function<uint32_t()>& newId);
+    /** Borra la sílaba de ese tick y trae una nota atrás las que vienen después. */
+    void deleteLyricRipple (int tick, const std::function<uint32_t()>& newId);
+    /** Pone las sílabas desde la nota de 'fromTick', una por nota ("" = nota sin sílaba).
+        replace: quita la letra que hubiera desde ahí; si no, la corre hacia delante. */
+    void placeLyrics (int fromTick, const juce::StringArray& syllables, bool replace, const std::function<uint32_t()>& newId);
     void setClefChange (int staff, int measure, Clef c); // si coincide con la clave anterior, se quita
     /** Velocidad con la que suena una nota, aplicando dinámicas y reguladores. */
     int playedVelocity (const Note& n) const noexcept;

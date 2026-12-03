@@ -366,6 +366,17 @@ void ThemeEditor::resized()
         row.sat.setBounds (line.removeFromLeft (colW).reduced (4, 6));
         row.bri.setBounds (line.removeFromLeft (colW).reduced (4, 6));
         row.con.setBounds (line.reduced (4, 6));
+        if (&row == &rows[(size_t) ThemeZone::Toolbar])
+        {
+            // Los iconos, justo debajo de su zona (y de la paleta, si están enlazadas)
+            auto icons = r.removeFromTop (32).withTrimmedLeft (24);
+            iconsLabel.setBounds (icons.removeFromLeft (labelW + swatchW - 24));
+            iconSet.setBounds (icons.removeFromLeft (190).reduced (0, 3));
+            icons.removeFromLeft (10);
+            iconSwatch->setBounds (icons.removeFromLeft (50).reduced (2, 4));
+            icons.removeFromLeft (14);
+            iconLabels.setBounds (icons.removeFromLeft (180));
+        }
     }
     r.removeFromTop (6);
     shapeTitle.setBounds (r.removeFromTop (24));
@@ -380,15 +391,6 @@ void ThemeEditor::resized()
             shapeLabels[i + 1].setBounds (line.removeFromLeft (130));
             shapeSliders[i + 1].setBounds (line.reduced (4, 4));
         }
-    }
-    {
-        auto line = r.removeFromTop (32);
-        iconsLabel.setBounds (line.removeFromLeft (130));
-        iconSet.setBounds (line.removeFromLeft (190).reduced (0, 3));
-        line.removeFromLeft (10);
-        iconSwatch->setBounds (line.removeFromLeft (50).reduced (2, 4));
-        line.removeFromLeft (14);
-        iconLabels.setBounds (line.removeFromLeft (180));
     }
     r.removeFromTop (6);
     backTitle.setBounds (r.removeFromTop (24));
@@ -445,6 +447,10 @@ void ThemeEditor::refreshControls()
     iconSet.setSelectedItemIndex (theme.icons.set, juce::dontSendNotification);
     iconLabels.setToggleState (theme.icons.labels, juce::dontSendNotification);
     iconSwatch->setEnabled (theme.icons.set != style::Icons::Classic);
+    const bool withPalette = theme.linked[(size_t) ThemeZone::Toolbar] && theme.linked[(size_t) ThemeZone::Palettes];
+    iconsLabel.setText (withPalette ? txt ("Iconos (y los de la paleta)") : txt ("Iconos de los botones"), juce::dontSendNotification);
+    iconsLabel.setTooltip (withPalette ? txt ("«Botones superiores» está enlazado con «Paletas»: el color de los iconos vale también para los símbolos de la paleta")
+                                       : txt ("Solo los botones de arriba. Enlaza «Botones superiores» con «Paletas» para que la paleta use el mismo color"));
     opacity.setValue (theme.imageOpacity * 100.0, juce::dontSendNotification);
     mode.setSelectedItemIndex (theme.imageMode, juce::dontSendNotification);
     const bool hasImage = theme.imageFile.isNotEmpty();

@@ -30,7 +30,15 @@ LETRA (Música > Escribir letra, Ctrl+L; o doble clic en una sílaba)
   Espacio o Tab ... siguiente nota          - ......... sílaba con guion y siguiente nota
   Mayús+Espacio ... nota anterior            Retroceso (casilla vacía) ... nota anterior
   Intro ........... terminar                 Esc ....... terminar sin guardar la sílaba actual
+  _ o Ctrl+Derecha  hueco aquí: esta sílaba y las siguientes, una nota adelante (melisma)
+  Ctrl+Izquierda .. esta y las siguientes, una nota atrás (si cae sobre otra, van juntas: de‿a)
+  Ctrl+Supr ....... borrar esta y traer las siguientes una nota atrás
   Casilla vacía = sin sílaba. La fuente se cambia en Música > Fuente de la letra.
+  En la partitura: arrastrar una sílaba la lleva a otra nota y las siguientes la acompañan
+  (con Alt o Mayús, solo esa); clic derecho en una sílaba: su menú. En rojo: sílabas sin nota.
+  Música > Poner letra completa (Ctrl+Mayús+L): se pega la letra entera, se separa en sílabas
+  según el idioma (se puede corregir: can-ción, _ = nota sin sílaba, de~a = misma nota) y se
+  reparte una sílaba por nota desde la nota elegida.
 
 HERRAMIENTAS DE LA PALETA
   (Paleta acoplada a la izquierda: arrastra la ventana flotante al borde izquierdo de la partitura.

@@ -4,6 +4,7 @@
 #include "../audio/BasicSynth.h"
 #include "../audio/AudioExport.h"
 #include "ScorePrint.h"
+#include "../model/Hyphenation.h"
 #include "Style.h"
 #include "../model/Notation.h"
 #include "../model/SongIO.h"
@@ -239,6 +240,7 @@ MainComponent::MainComponent()
     canvas.onTogglePlay = [this] { togglePlay(); };
     canvas.onViewChanged = [this] { updateScrollBar(); ruler.repaint(); };
     canvas.onLayoutChanged = [this] { layoutTracks(); };
+    canvas.onFullLyrics = [this] (int trackIndex, int tick) { dialogFullLyrics (trackIndex, tick); };
     canvas.onTrackSettings = [this] (int i) { showTrackSettings (i); };
     canvas.onScoreZoomChanged = [this] (double) { saveOptions(); layoutTracks(); ruler.repaint(); };
     addMouseListener (this, true); // Ctrl+rueda en la barra superior y el mezclador
@@ -970,6 +972,7 @@ void MainComponent::applyTheme()
 {
     style::setShape (theme.shape);
     style::setIcons (theme.icons);
+    style::setPaletteUsesIcons (theme.linked[(size_t) ThemeZone::Toolbar] && theme.linked[(size_t) ThemeZone::Palettes]);
     for (int i = juce::Desktop::getInstance().getNumComponents(); --i >= 0;)
         juce::Desktop::getInstance().getComponent (i)->repaint(); // ventanas flotantes incluidas
     // Cada zona con su LookAndFeel teñido: los fondos se tiñen al dibujar; textos e iconos, no
@@ -2296,7 +2299,7 @@ void MainComponent::dialogKeySignature()
     });
 }
 
-void MainComponent::startLyricsHere()
+int MainComponent::lyricStartTick() const
 {
     // En la nota elegida (la primera de la selección) o en la del cursor
     int tick = project.cursorTick;
@@ -2309,6 +2312,12 @@ void MainComponent::startLyricsHere()
         if (first != std::numeric_limits<int>::max())
             tick = first;
     }
+    return tick;
+}
+
+void MainComponent::startLyricsHere()
+{
+    const int tick = lyricStartTick();
     if (project.song.tracks[(size_t) project.currentTrack].notes.empty())
     {
         showError (txt ("Escribir letra"), txt ("La pista no tiene notas: la letra va debajo de las notas, una sílaba en cada una."));
@@ -2385,6 +2394,130 @@ private:
     juce::ToggleButton bold, italic;
 };
 } // namespace
+
+namespace
+{
+/** "Poner letra completa": se escribe o se pega la letra; se separa en sílabas (según el idioma),
+    se puede corregir a mano y se reparte una sílaba por nota. */
+class FullLyricsPanel : public juce::Component
+{
+public:
+    FullLyricsPanel (int notesFromHere, juce::PropertiesFile& p) : props (p), notes (notesFromHere)
+    {
+        for (int i = 0; i < hyphen::kNumLanguages; ++i)
+            language.addItem (txt (hyphen::languageName ((hyphen::Language) i)), i + 1);
+        language.setSelectedId (props.getIntValue ("lyricsLanguage", 0) + 1, juce::dontSendNotification);
+        addAndMakeVisible (language);
+        separate.setButtonText (txt ("Separar sílabas"));
+        separate.setTooltip (txt ("Separa con guiones las palabras que aún no los llevan. Luego se puede corregir a mano."));
+        separate.onClick = [this] { text.setText (hyphen::hyphenate (text.getText(), lang())); };
+        addAndMakeVisible (separate);
+        text.setMultiLine (true, true);
+        text.setReturnKeyStartsNewLine (true);
+        text.setFont (juce::FontOptions (16.0f));
+        text.onTextChange = [this] { updateInfo(); };
+        addAndMakeVisible (text);
+        replace.setButtonText (txt ("Sustituir la letra que haya desde esta nota"));
+        insert.setButtonText (txt ("Meterla delante (la que había se corre hacia delante)"));
+        replace.setRadioGroupId (77);
+        insert.setRadioGroupId (77);
+        replace.setToggleState (true, juce::dontSendNotification);
+        addAndMakeVisible (replace);
+        addAndMakeVisible (insert);
+        hint.setText (txt ("Una sílaba por nota. Guion entre sílabas (can-ción); _ = nota sin sílaba (la anterior se alarga); "
+                           "~ = dos palabras en la misma nota (de~a). Si no pones ningún guion, se separa sola al aplicar."),
+                      juce::dontSendNotification);
+        hint.setFont (juce::FontOptions (12.0f));
+        hint.setColour (juce::Label::textColourId, juce::Colour (0xff505050));
+        hint.setJustificationType (juce::Justification::topLeft);
+        addAndMakeVisible (hint);
+        addAndMakeVisible (info);
+        setSize (560, 360);
+        updateInfo();
+    }
+
+    hyphen::Language lang() const { return (hyphen::Language) juce::jmax (0, language.getSelectedId() - 1); }
+
+    juce::StringArray syllables() const
+    {
+        auto t = text.getText();
+        if (! t.containsAnyOf ("-_~") && lang() != hyphen::Language::None)
+            t = hyphen::hyphenate (t, lang());
+        return hyphen::tokens (t);
+    }
+
+    bool replacing() const { return replace.getToggleState(); }
+    void focusText() { if (text.isShowing()) text.grabKeyboardFocus(); }
+    void remember() { props.setValue ("lyricsLanguage", language.getSelectedId() - 1); }
+
+    void resized() override
+    {
+        auto r = getLocalBounds();
+        auto top = r.removeFromTop (26);
+        language.setBounds (top.removeFromLeft (250));
+        top.removeFromLeft (8);
+        separate.setBounds (top.removeFromLeft (140));
+        r.removeFromTop (6);
+        hint.setBounds (r.removeFromBottom (44));
+        insert.setBounds (r.removeFromBottom (22));
+        replace.setBounds (r.removeFromBottom (22));
+        info.setBounds (r.removeFromBottom (22));
+        text.setBounds (r.withTrimmedBottom (4));
+    }
+
+private:
+    void updateInfo()
+    {
+        const int n = syllables().size();
+        juce::String s;
+        s << n << txt (n == 1 ? " sílaba" : " sílabas") << "  ·  " << notes << txt (notes == 1 ? " nota desde aquí" : " notas desde aquí");
+        if (n > notes)
+            s << txt ("  —  sobran ") << (n - notes) << txt (": quedan esperando al final (en rojo)");
+        info.setText (s, juce::dontSendNotification);
+        info.setColour (juce::Label::textColourId, n > notes ? juce::Colour (0xffb00020) : juce::Colours::black);
+    }
+
+    juce::PropertiesFile& props;
+    int notes;
+    juce::ComboBox language;
+    juce::TextButton separate;
+    juce::TextEditor text;
+    juce::ToggleButton replace, insert;
+    juce::Label hint, info;
+};
+} // namespace
+
+void MainComponent::dialogFullLyrics (int trackIndex, int tick)
+{
+    if (trackIndex < 0 || trackIndex >= (int) project.song.tracks.size())
+        return;
+    const auto onsets = project.song.tracks[(size_t) trackIndex].onsetTicks();
+    const int startSlot = Track::lyricSlotOf (tick, onsets);
+    const int notesHere = juce::jmax (0, (int) onsets.size() - startSlot);
+    auto* box = new juce::AlertWindow (txt ("Poner letra completa"),
+                                       txt ("Pista: ") + project.song.tracks[(size_t) trackIndex].name
+                                           + txt (", desde la nota ") + project.song.formatPosition (Track::slotTick (startSlot, onsets)),
+                                       juce::MessageBoxIconType::NoIcon, this);
+    auto panel = std::make_shared<FullLyricsPanel> (notesHere, *settings.getUserSettings());
+    box->addCustomComponent (panel.get());
+    box->addButton ("Aplicar", 1);
+    box->addButton ("Cancelar", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    box->enterModalState (true, juce::ModalCallbackFunction::create ([this, panel, trackIndex, tick] (int result)
+    {
+        if (result != 1)
+            return;
+        panel->remember();
+        const auto syl = panel->syllables();
+        if (syl.isEmpty())
+            return;
+        project.checkpoint();
+        project.song.tracks[(size_t) trackIndex].placeLyrics (tick, syl, panel->replacing(), [this] { return project.song.newId(); });
+        project.notifyChanged();
+        layoutTracks();
+        canvas.repaint();
+    }), true);
+    juce::Timer::callAfterDelay (50, [panel] { panel->focusText(); });
+}
 
 void MainComponent::dialogLyricFont()
 {
@@ -3394,6 +3527,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdQuantize, "Cuantizar...", "Ctrl+Q");
             m.addSeparator();
             item (cmdLyrics, "Escribir letra (Espacio o - = nota siguiente, Intro = terminar)", "Ctrl+L");
+            item (cmdFullLyrics, "Poner letra completa (separa las sílabas)...", "Ctrl+Mayús+L");
             item (cmdLyricFont, "Fuente de la letra...");
             break;
         case 7: // Ayuda
@@ -3514,6 +3648,7 @@ void MainComponent::invoke (int command)
         case cmdTempo:         dialogTempo(); break;
         case cmdLyrics:        startLyricsHere(); break;
         case cmdLyricFont:     dialogLyricFont(); break;
+        case cmdFullLyrics:    dialogFullLyrics (project.currentTrack, lyricStartTick()); break;
         case cmdScaleVelocity: dialogScaleVelocity(); break;
         case cmdTranspose:     dialogTranspose(); break;
         case cmdQuantize:      dialogQuantize(); break;

@@ -228,6 +228,9 @@ const Shape& shape() { return currentShape; }
 namespace { Icons currentIcons; }
 const Icons& icons() { return currentIcons; }
 void setIcons (const Icons& i) { currentIcons = i; }
+namespace { bool paletteIconsOn = false; }
+bool paletteUsesIcons() { return paletteIconsOn; }
+void setPaletteUsesIcons (bool on) { paletteIconsOn = on; }
 void setShape (const Shape& s) { currentShape = s; }
 
 void bevel (juce::Graphics& g, juce::Rectangle<float> r, bool sunken)
