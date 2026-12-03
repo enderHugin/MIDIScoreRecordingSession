@@ -21,6 +21,9 @@ struct Theme
     std::array<bool, kNumThemeZones> linked {};  // zonas enlazadas: cambiar una cambia todas las enlazadas
     juce::Colour window { 0xff808080 };   // fondo de la ventana (alrededor de las zonas)
     juce::Colour paper { 0xffffffff };    // fondo de la partitura
+    juce::Colour staff { 0xff505050 };    // partitura: pentagrama, barras de compás
+    juce::Colour notes { 0xff000000 };    // partitura: notas, silencios, claves y demás símbolos
+    juce::Colour text { 0xff000000 };     // partitura: nombres de pista y letra
     juce::String imageFile;               // imagen tras la partitura (en la carpeta de imágenes)
     float imageOpacity = 0.35f;
     enum ImageMode { Fill, Fit, Tile, Centre };

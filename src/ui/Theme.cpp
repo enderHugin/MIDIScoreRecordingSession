@@ -85,6 +85,13 @@ juce::var Theme::toVar (bool embedImage, const juce::File& imagesDir) const
     root->setProperty ("iconos", juce::var (ic));
     root->setProperty ("fondoVentana", "#" + window.toDisplayString (false));
     root->setProperty ("papel", "#" + paper.toDisplayString (false));
+    {
+        auto* score = new juce::DynamicObject();
+        score->setProperty ("pentagrama", "#" + staff.toDisplayString (false));
+        score->setProperty ("notas", "#" + notes.toDisplayString (false));
+        score->setProperty ("texto", "#" + text.toDisplayString (false));
+        root->setProperty ("partitura", juce::var (score));
+    }
     if (imageFile.isNotEmpty())
     {
         auto* img = new juce::DynamicObject();
@@ -146,6 +153,17 @@ Theme Theme::fromVar (const juce::var& v, const juce::File& imagesDir)
     }
     t.window = colour ("fondoVentana", t.window);
     t.paper = colour ("papel", t.paper);
+    if (const auto score = v["partitura"]; score.isObject())
+    {
+        auto sc = [&score] (const char* key, juce::Colour fallback)
+        {
+            const auto s = score.getProperty (key, {}).toString().trimCharactersAtStart ("#");
+            return s.length() == 6 ? juce::Colour::fromString ("ff" + s) : fallback;
+        };
+        t.staff = sc ("pentagrama", t.staff);
+        t.notes = sc ("notas", t.notes);
+        t.text = sc ("texto", t.text);
+    }
     if (const auto img = v["imagen"]; img.isObject())
     {
         t.imageFile = juce::File::createLegalFileName (img.getProperty ("archivo", {}).toString());

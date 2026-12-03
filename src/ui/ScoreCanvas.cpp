@@ -8,22 +8,21 @@ namespace ss
 {
 using namespace notation;
 
-namespace colours
-{
-    const juce::Colour line    { 0xff505050 };
-    const juce::Colour ink     { 0xff000000 };
-    const juce::Colour rest    { 0xff202020 };
-    const juce::Colour accent  { 0xff0a5fd0 };
-    const juce::Colour play    { 0xffd3202c };
-    const juce::Colour sounding{ 0xffd3202c };
-    const juce::Colour faint   { 0x12000000 };
-    const juce::Colour cut     { 0x3300a0c0 };
-} // namespace colours
 
 ScoreCanvas::ScoreCanvas (Project& p, const MusicFont& f) : project (p), music (f)
 {
     setWantsKeyboardFocus (true);
     setMouseClickGrabsKeyboardFocus (true);
+}
+
+void ScoreCanvas::setScoreColours (juce::Colour staff, juce::Colour notes, juce::Colour text)
+{
+    colours.line = staff;
+    colours.faint = staff.withAlpha (0.07f);
+    colours.ink = notes;
+    colours.rest = notes.interpolatedWith (juce::Colours::white, 0.06f);
+    colours.text = text;
+    repaint();
 }
 
 //==============================================================================
@@ -39,9 +38,9 @@ void ScoreCanvas::setScoreZoom (double z)
 
 int ScoreCanvas::rowHeight (const Track& t) const noexcept
 {
-    // Debajo queda sitio para dinámicas, reguladores y pedal
+    // Debajo queda sitio para dinámicas, reguladores y pedal (y para la letra, si la hay)
     const int staffHeight = (int) (4 * sp);
-    const int below = topMargin - 6 + (int) (2.5f * sp);
+    const int below = topMargin - 6 + (int) (2.5f * sp) + (int) lyricBand (t);
     return t.clef == Clef::Grand ? topMargin + staffHeight + grandGap + staffHeight + below
                                  : topMargin + staffHeight + below;
 }
@@ -275,7 +274,7 @@ void ScoreCanvas::repaintPlayhead (double tick)
 juce::Colour ScoreCanvas::rowColour() const
 {
     // La franja de la pista actual: un velo azulado sobre el papel (y la imagen)
-    return backgroundImage.isValid() ? juce::Colour (0x220a5fd0) : paperColour.interpolatedWith (colours::accent, 0.045f);
+    return backgroundImage.isValid() ? juce::Colour (0x220a5fd0) : paperColour.interpolatedWith (colours.accent, 0.045f);
 }
 
 void ScoreCanvas::paintBackdrop (juce::Graphics& g, juce::Rectangle<int> area, bool currentRow)
@@ -327,6 +326,7 @@ void ScoreCanvas::paintBackdrop (juce::Graphics& g, juce::Rectangle<int> area, b
 
 void ScoreCanvas::paint (juce::Graphics& g)
 {
+    placeLyricEditor(); // sigue a su nota al desplazar o cambiar el zoom
     paintBackdrop (g, getLocalBounds(), false);
 
     const auto& song = project.song;
@@ -350,7 +350,7 @@ void ScoreCanvas::paint (juce::Graphics& g)
         }
 
         // Líneas del pentagrama
-        g.setColour (colours::line);
+        g.setColour (colours.line);
         for (int staff = 0; staff < t.numStaves(); ++staff)
         {
             const auto pos = staffPos (i, staff);
@@ -368,7 +368,7 @@ void ScoreCanvas::paint (juce::Graphics& g)
             if (i == project.currentTrack)
             {
                 // Líneas de pulso, compás a compás (los compases pueden cambiar)
-                g.setColour (colours::faint);
+                g.setColour (colours.faint);
                 for (int m = song.measureAt (firstTick); song.measureStart (m) <= lastTick; ++m)
                 {
                     const int beat = song.timeSigAt (m).beat(), end = song.measureStart (m + 1);
@@ -377,7 +377,7 @@ void ScoreCanvas::paint (juce::Graphics& g)
                 }
             }
 
-            g.setColour (colours::line);
+            g.setColour (colours.line);
             for (int m = song.measureAt (firstTick); song.measureStart (m) <= lastTick; ++m)
             {
                 if (song.barlineAt (m) != Barline::Single)
@@ -411,19 +411,20 @@ void ScoreCanvas::paint (juce::Graphics& g)
             paintMeterChanges (g, i, firstTick, lastTick);
             paintProgramChanges (g, i, firstTick, lastTick);
             paintMarks (g, i, firstTick, lastTick);
+            paintLyrics (g, i, firstTick, lastTick);
 
             // Cursor de escritura
             if (i == project.currentTrack)
             {
                 const float x = xForTick (project.cursorTick);
-                g.setColour (colours::accent.withAlpha (0.7f));
+                g.setColour (colours.accent.withAlpha (0.7f));
                 g.fillRect (juce::Rectangle<float> (x - 1.0f, top.lineY (4) - 2.2f * sp, 2.0f, bottom.bottomY - top.lineY (4) + 4.4f * sp));
             }
         }
 
         // Zona fija: claves, armadura y compás
         paintBackdrop (g, juce::Rectangle<int> (6, row.getY() + 20, zone - 6, row.getHeight() - 21), i == project.currentTrack);
-        g.setColour (colours::line);
+        g.setColour (colours.line);
         for (int staff = 0; staff < t.numStaves(); ++staff)
         {
             const auto pos = staffPos (i, staff);
@@ -441,7 +442,7 @@ void ScoreCanvas::paint (juce::Graphics& g)
         const float x = xForTick (playhead);
         if (x >= zone)
         {
-            g.setColour (colours::play.withAlpha (0.8f));
+            g.setColour (colours.play.withAlpha (0.8f));
             g.fillRect (juce::Rectangle<float> (x - 1.0f, 0.0f, 2.0f, (float) getHeight()));
         }
     }
@@ -451,7 +452,7 @@ void ScoreCanvas::paint (juce::Graphics& g)
         const float x = xForTick (project.playTick);
         if (x >= zone)
         {
-            g.setColour (colours::play.withAlpha (0.45f));
+            g.setColour (colours.play.withAlpha (0.45f));
             for (float y = 0.0f; y < (float) getHeight(); y += 8.0f)
                 g.fillRect (juce::Rectangle<float> (x - 0.5f, y, 1.0f, 4.0f));
         }
@@ -461,9 +462,9 @@ void ScoreCanvas::paint (juce::Graphics& g)
 
     if (drag == Drag::Lasso)
     {
-        g.setColour (colours::accent.withAlpha (0.12f));
+        g.setColour (colours.accent.withAlpha (0.12f));
         g.fillRect (lasso);
-        g.setColour (colours::accent.withAlpha (0.7f));
+        g.setColour (colours.accent.withAlpha (0.7f));
         g.drawRect (lasso, 1.0f);
     }
 
@@ -490,7 +491,7 @@ void ScoreCanvas::paintBarlines (juce::Graphics& g, int trackIndex, int firstTic
         }
     };
 
-    g.setColour (colours::line);
+    g.setColour (colours.line);
     for (auto& [m, type] : song.barlines)
     {
         const int at = song.measureStart (m);
@@ -529,7 +530,7 @@ void ScoreCanvas::paintBarlines (juce::Graphics& g, int trackIndex, int firstTic
 void ScoreCanvas::paintClefChanges (juce::Graphics& g, int trackIndex, int firstTick, int lastTick)
 {
     const auto& t = project.song.tracks[(size_t) trackIndex];
-    g.setColour (colours::ink);
+    g.setColour (colours.ink);
     for (auto& c : t.clefChanges)
     {
         const int at = project.song.measureStart (c.measure);
@@ -564,9 +565,9 @@ void ScoreCanvas::paintProgramChanges (juce::Graphics& g, int trackIndex, int fi
             continue;
         const auto r = programBounds (trackIndex, e);
         const bool hot = hoverMark == e.id;
-        g.setColour ((hot ? colours::accent : juce::Colour (0xff3a5a80)).withAlpha (hot ? 0.14f : 0.08f));
+        g.setColour ((hot ? colours.accent : (colours.text == juce::Colours::black ? juce::Colour (0xff3a5a80) : colours.text)).withAlpha (hot ? 0.14f : 0.08f));
         g.fillRoundedRectangle (r, 3.0f);
-        g.setColour (hot ? colours::accent : juce::Colour (0xff3a5a80));
+        g.setColour (hot ? colours.accent : (colours.text == juce::Colours::black ? juce::Colour (0xff3a5a80) : colours.text));
         // Banderita de "cambio de instrumento" y el nombre
         g.fillRect (juce::Rectangle<float> (r.getX(), r.getY(), 1.5f, r.getHeight() + sp * 1.2f));
         g.drawText (programName ? programName (e.data1) : juce::String (e.data1), r.withTrimmedLeft (sp * 0.8f),
@@ -589,7 +590,7 @@ void ScoreCanvas::paintMeterChanges (juce::Graphics& g, int trackIndex, int firs
 {
     const auto& song = project.song;
     const auto& t = song.tracks[(size_t) trackIndex];
-    g.setColour (colours::ink);
+    g.setColour (colours.ink);
     for (auto& [m, ts] : song.meterChanges)
     {
         const int at = song.measureStart (m);
@@ -651,7 +652,7 @@ float ScoreCanvas::marksBaseline (int trackIndex) const
     // Gran pentagrama: entre los dos pentagramas (como en las partituras de piano); si no, debajo
     if (t.numStaves() == 2)
         return staffPos (trackIndex, 0).bottomY + (float) grandGap * 0.5f + sp * 0.7f;
-    return staffPos (trackIndex, 0).bottomY + sp * 3.0f;
+    return staffPos (trackIndex, 0).bottomY + sp * 3.0f + lyricBand (t);
 }
 
 juce::Rectangle<float> ScoreCanvas::markBounds (int trackIndex, const Mark& m) const
@@ -689,7 +690,7 @@ void ScoreCanvas::paintMarks (juce::Graphics& g, int trackIndex, int firstTick, 
         if (end < firstTick - kPPQ * 4 || m.tick > lastTick)
             continue;
         const auto r = markBounds (trackIndex, m);
-        g.setColour (hoverMark == m.id ? colours::accent : colours::ink);
+        g.setColour (hoverMark == m.id ? colours.accent : colours.ink);
         switch (m.type)
         {
             case Mark::Type::Dynamic:
@@ -732,7 +733,7 @@ void ScoreCanvas::paintTrackLabel (juce::Graphics& g, int trackIndex)
     const auto& t = project.song.tracks[(size_t) trackIndex];
     juce::String label;
     label << (trackIndex + 1) << " - " << t.name;
-    g.setColour (trackIndex == project.currentTrack ? colours::accent : colours::ink);
+    g.setColour (trackIndex == project.currentTrack ? colours.accent : colours.text);
     g.setFont (juce::FontOptions (14.0f, trackIndex == project.currentTrack ? juce::Font::bold : juce::Font::plain));
     g.drawText (label, labelArea (trackIndex), juce::Justification::centredLeft, true);
 }
@@ -755,9 +756,9 @@ void ScoreCanvas::paintMeasureSelection (juce::Graphics& g)
         const auto top = staffPos (i, 0);
         const auto bottom = staffPos (i, t.numStaves() - 1);
         const juce::Rectangle<float> r (x1, top.lineY (4) - 1.5f * sp, x2 - x1, bottom.bottomY - top.lineY (4) + 3.0f * sp);
-        g.setColour (colours::cut);
+        g.setColour (colours.cut);
         g.fillRect (r);
-        g.setColour (colours::accent.withAlpha (0.6f));
+        g.setColour (colours.accent.withAlpha (0.6f));
         g.drawRect (r, 1.0f);
     }
 }
@@ -769,12 +770,12 @@ void ScoreCanvas::paintHeaderZone (juce::Graphics& g, int trackIndex)
 
     if (t.clef == Clef::Grand)
     {
-        g.setColour (colours::line);
+        g.setColour (colours.line);
         const auto a = staffPos (trackIndex, 0), b = staffPos (trackIndex, 1);
         g.fillRect (juce::Rectangle<float> (6.0f, a.lineY (4), 1.5f, b.bottomY - a.lineY (4)));
     }
 
-    g.setColour (colours::ink);
+    g.setColour (colours.ink);
     const auto h = headerLayout();
     const auto ts = song.timeSigAt (measureOf (scrollTick));
     for (int staff = 0; staff < t.numStaves(); ++staff)
@@ -857,7 +858,7 @@ void ScoreCanvas::paintRests (juce::Graphics& g, const StaffPos& pos, const std:
     while (idx < notes.size() && notes[idx]->start < song.measureStart (firstM))
         coveredUntil = std::max (coveredUntil, notes[idx++]->end());
 
-    g.setColour (colours::rest);
+    g.setColour (colours.rest);
 
     auto drawRest = [&] (int tick, int length, bool wholeMeasure, int measureStart)
     {
@@ -1026,10 +1027,10 @@ void ScoreCanvas::paintStaffMusic (juce::Graphics& g, int trackIndex, int staff,
         auto colourFor = [&] (const Note* n)
         {
             if (project.selection.count (n->id) > 0)
-                return colours::accent;
+                return colours.accent;
             if (playhead >= 0 && n->start <= playhead && playhead < n->start + n->soundingLength())
-                return colours::sounding; // "tipo karaoke"
-            return colours::ink;
+                return colours.sounding; // "tipo karaoke"
+            return colours.ink;
         };
 
         int column = 0;
@@ -1043,7 +1044,7 @@ void ScoreCanvas::paintStaffMusic (juce::Graphics& g, int trackIndex, int staff,
             const float w = hg.dur == Dur::Whole ? music.width (glyph::headWhole, sp) : headW;
             const float hx = x + (h.displaced ? (stemUp ? headW : -headW) : 0.0f);
 
-            g.setColour (colours::ink);
+            g.setColour (colours.line);
             paintLedgerLines (g, pos, hx, w, h.piece->step);
 
             g.setColour (colourFor (n));
@@ -1087,7 +1088,7 @@ void ScoreCanvas::paintStaffMusic (juce::Graphics& g, int trackIndex, int staff,
         // Plica y corchete
         const bool allSelected = std::all_of (heads.begin(), heads.end(),
                                               [this] (const Head& h) { return project.selection.count (h.piece->note->id) > 0; });
-        g.setColour (allSelected ? colours::accent : colourFor (heads.front().piece->note));
+        g.setColour (allSelected ? colours.accent : colourFor (heads.front().piece->note));
         const float lowY = heads.front().y, highY = heads.back().y;
         const float middle = pos.lineY (2);
 
@@ -1130,7 +1131,7 @@ void ScoreCanvas::paintGhost (juce::Graphics& g)
         return;
 
     const float w = music.width (glyph::headBlack, sp);
-    g.setColour (colours::accent.withAlpha (0.35f));
+    g.setColour (colours.accent.withAlpha (0.35f));
     paintLedgerLines (g, pos, x, w, hoverStep);
     music.draw (g, glyph::headBlack, x, pos.yForStep (hoverStep), sp);
 }
@@ -1149,6 +1150,15 @@ juce::MouseCursor ScoreCanvas::getMouseCursor()
 
 void ScoreCanvas::mouseDoubleClick (const juce::MouseEvent& e)
 {
+    {
+        int lyricTrack = -1;
+        const int tick = lyricAt (e.position, lyricTrack);
+        if (tick >= 0)
+        {
+            startLyrics (lyricTrack, tick);
+            return;
+        }
+    }
     const int ti = trackAtY ((int) e.position.y);
     if (ti < 0)
         return;
@@ -1204,6 +1214,12 @@ void ScoreCanvas::mouseDoubleClick (const juce::MouseEvent& e)
 
 void ScoreCanvas::mouseDown (const juce::MouseEvent& e)
 {
+    if (lyricEditor != nullptr)
+    {
+        // Clic fuera de la casilla: se guarda lo escrito y se termina
+        endLyrics (true);
+        return;
+    }
     grabKeyboardFocus();
     downPos = e.position;
     drag = Drag::None;
@@ -2232,5 +2248,260 @@ void Ruler::mouseDown (const juce::MouseEvent& e)
     repaint();
     canvas.repaint();
     canvas.grabKeyboardFocus();
+}
+
+//==============================================================================
+// Letra
+
+/** Casilla donde se escribe una sílaba, bajo su nota. Espacio o '-' = siguiente nota;
+    Mayús+Espacio o Retroceso (vacía) = anterior; Intro = terminar; Esc = terminar sin guardar esta. */
+class ScoreCanvas::LyricEditor : public juce::TextEditor
+{
+public:
+    explicit LyricEditor (ScoreCanvas& c) : owner (c)
+    {
+        setJustification (juce::Justification::centred);
+        setColour (juce::TextEditor::backgroundColourId, juce::Colour (0xfffffff4));
+        setColour (juce::TextEditor::outlineColourId, juce::Colour (0xff0a5fd0));
+        setColour (juce::TextEditor::focusedOutlineColourId, juce::Colour (0xff0a5fd0));
+        setColour (juce::TextEditor::textColourId, juce::Colours::black);
+        setIndents (2, 0);
+        setEscapeAndReturnKeysConsumed (true);
+    }
+
+    bool keyPressed (const juce::KeyPress& k) override
+    {
+        const auto text = getText();
+        if (k == juce::KeyPress::spaceKey || k == juce::KeyPress::tabKey)
+        {
+            juce::MessageManager::callAsync ([&o = owner, text] { o.lyricStep (1, text); });
+            return true;
+        }
+        if (k.getTextCharacter() == '-' && ! k.getModifiers().isCommandDown())
+        {
+            juce::MessageManager::callAsync ([&o = owner, text] { o.lyricStep (1, text.trimEnd() + "-"); });
+            return true;
+        }
+        if (k == juce::KeyPress (juce::KeyPress::spaceKey, juce::ModifierKeys::shiftModifier, 0)
+            || k == juce::KeyPress (juce::KeyPress::tabKey, juce::ModifierKeys::shiftModifier, 0)
+            || (k == juce::KeyPress::backspaceKey && text.isEmpty()))
+        {
+            juce::MessageManager::callAsync ([&o = owner, text] { o.lyricStep (-1, text); });
+            return true;
+        }
+        if (k == juce::KeyPress::returnKey)
+        {
+            juce::MessageManager::callAsync ([&o = owner] { o.endLyrics (true); });
+            return true;
+        }
+        if (k == juce::KeyPress::escapeKey)
+        {
+            juce::MessageManager::callAsync ([&o = owner] { o.endLyrics (false); });
+            return true;
+        }
+        return juce::TextEditor::keyPressed (k);
+    }
+
+private:
+    ScoreCanvas& owner;
+};
+
+ScoreCanvas::~ScoreCanvas() = default;
+
+void ScoreCanvas::focusGained (FocusChangeType)
+{
+    // Mientras se escribe la letra, el teclado es para la casilla (no escribe notas)
+    if (lyricEditor != nullptr)
+        lyricEditor->grabKeyboardFocus();
+}
+
+
+juce::Font ScoreCanvas::lyricFont() const
+{
+    const auto& song = project.song;
+    const float h = sp * 1.55f * (float) song.lyricFontSize / 100.0f;
+    const int style = (song.lyricBold ? juce::Font::bold : 0) | (song.lyricItalic ? juce::Font::italic : 0);
+    if (song.lyricFontName.isNotEmpty())
+        return juce::Font (juce::FontOptions (song.lyricFontName, h, style));
+    return juce::Font (juce::FontOptions (h, style));
+}
+
+float ScoreCanvas::lyricBand (const Track& t) const
+{
+    if (t.lyrics.empty() && ! (lyricEditor != nullptr && t.id == lyricTrackId))
+        return 0.0f;
+    return lyricFont().getHeight() + sp * 1.2f;
+}
+
+float ScoreCanvas::lyricsTop (int trackIndex) const
+{
+    const auto& t = project.song.tracks[(size_t) trackIndex];
+    // Bajo el pentagrama (en el gran pentagrama, bajo el de abajo), con sitio para las plicas
+    return staffPos (trackIndex, t.numStaves() - 1).bottomY + sp * 2.2f;
+}
+
+std::vector<int> ScoreCanvas::onsetsOf (int trackIndex) const
+{
+    std::vector<int> out;
+    for (auto& n : project.song.tracks[(size_t) trackIndex].notes)
+        if (out.empty() || out.back() != n.start)
+            out.push_back (n.start);
+    std::sort (out.begin(), out.end());
+    out.erase (std::unique (out.begin(), out.end()), out.end());
+    return out;
+}
+
+juce::Rectangle<float> ScoreCanvas::lyricBounds (int trackIndex, const Lyric& l) const
+{
+    const auto font = lyricFont();
+    auto text = l.text;
+    if (text.endsWithChar ('-'))
+        text = text.dropLastCharacters (1);
+    const float w = juce::jmax (sp, juce::GlyphArrangement::getStringWidth (font, text));
+    const float cx = xForTick (l.tick) + music.width (glyph::headBlack, sp) * 0.5f;
+    return { cx - w * 0.5f, lyricsTop (trackIndex), w, font.getHeight() };
+}
+
+int ScoreCanvas::lyricAt (juce::Point<float> p, int& trackIndex) const
+{
+    for (int i = 0; i < (int) project.song.tracks.size(); ++i)
+        for (auto& l : project.song.tracks[(size_t) i].lyrics)
+            if (lyricBounds (i, l).expanded (3.0f, 2.0f).contains (p))
+            {
+                trackIndex = i;
+                return l.tick;
+            }
+    return -1;
+}
+
+void ScoreCanvas::paintLyrics (juce::Graphics& g, int trackIndex, int firstTick, int lastTick)
+{
+    const auto& t = project.song.tracks[(size_t) trackIndex];
+    if (t.lyrics.empty())
+        return;
+    const auto font = lyricFont();
+    g.setFont (font);
+    const float top = lyricsTop (trackIndex);
+    for (size_t k = 0; k < t.lyrics.size(); ++k)
+    {
+        const auto& l = t.lyrics[k];
+        if (l.tick > lastTick || (k + 1 < t.lyrics.size() ? t.lyrics[k + 1].tick : l.tick) < firstTick - kPPQ * 4)
+            continue;
+        if (lyricEditor != nullptr && t.id == lyricTrackId && l.tick == lyricTick)
+            continue; // se está escribiendo encima
+        const auto r = lyricBounds (trackIndex, l);
+        const bool hyphen = l.text.endsWithChar ('-');
+        g.setColour (colours.text);
+        g.drawText (hyphen ? l.text.dropLastCharacters (1) : l.text, r.expanded (sp * 2.0f, 0.0f), juce::Justification::centred, false);
+        // Guion entre esta sílaba y la siguiente (centrado en el hueco)
+        if (hyphen && k + 1 < t.lyrics.size())
+        {
+            const auto next = lyricBounds (trackIndex, t.lyrics[k + 1]);
+            const float gap0 = r.getRight(), gap1 = next.getX();
+            const float hw = juce::jmin (sp * 0.9f, juce::jmax (2.0f, (gap1 - gap0) * 0.6f));
+            const float cx = (gap0 + gap1) * 0.5f;
+            g.fillRect (juce::Rectangle<float> (cx - hw * 0.5f, r.getCentreY() + font.getHeight() * 0.05f, hw, juce::jmax (1.0f, sp * 0.14f)));
+        }
+    }
+}
+
+void ScoreCanvas::startLyrics (int trackIndex, int tick)
+{
+    if (trackIndex < 0 || trackIndex >= (int) project.song.tracks.size())
+        return;
+    const auto onsets = onsetsOf (trackIndex);
+    if (onsets.empty())
+        return;
+    auto it = std::lower_bound (onsets.begin(), onsets.end(), tick);
+    if (it == onsets.end())
+        it = std::prev (onsets.end());
+    const bool wasEditing = lyricEditor != nullptr;
+    lyricTrackId = project.song.tracks[(size_t) trackIndex].id;
+    lyricTick = *it;
+    if (! wasEditing)
+    {
+        lyricCheckpointed = false;
+        lyricEditor = std::make_unique<LyricEditor> (*this);
+        addAndMakeVisible (*lyricEditor);
+        if (onLayoutChanged) onLayoutChanged(); // la fila crece: hay que volver a colocar las pistas
+    }
+    const auto& t = project.song.tracks[(size_t) trackIndex];
+    lyricEditor->setFont (lyricFont());
+    lyricEditor->setText (t.lyricAt (lyricTick) != nullptr ? t.lyricAt (lyricTick)->text : juce::String(), false);
+    if (lyricEditor->getText().endsWithChar ('-'))
+        lyricEditor->setText (lyricEditor->getText().dropLastCharacters (1), false);
+    lyricEditor->selectAll();
+    project.setCursor (lyricTick);
+    ensureTickVisible (lyricTick);
+    placeLyricEditor();
+    lyricEditor->grabKeyboardFocus();
+    repaint();
+}
+
+void ScoreCanvas::placeLyricEditor()
+{
+    if (lyricEditor == nullptr)
+        return;
+    const int index = project.song.indexOfTrack (lyricTrackId);
+    if (index < 0)
+    {
+        endLyrics (false);
+        return;
+    }
+    const auto font = lyricFont();
+    const float w = juce::jmax (sp * 7.0f, juce::GlyphArrangement::getStringWidth (font, lyricEditor->getText() + "mm"));
+    const float cx = xForTick (lyricTick) + music.width (glyph::headBlack, sp) * 0.5f;
+    lyricEditor->setBounds (juce::Rectangle<float> (cx - w * 0.5f, lyricsTop (index) - 3.0f, w, font.getHeight() + 6.0f).toNearestInt());
+}
+
+void ScoreCanvas::commitLyric (const juce::String& text)
+{
+    const int index = project.song.indexOfTrack (lyricTrackId);
+    if (index < 0)
+        return;
+    auto& t = project.song.tracks[(size_t) index];
+    const auto* old = t.lyricAt (lyricTick);
+    const auto clean = text.trim();
+    if ((old == nullptr && clean.isEmpty()) || (old != nullptr && old->text == clean))
+        return;
+    if (! lyricCheckpointed)
+    {
+        project.checkpoint();
+        lyricCheckpointed = true;
+    }
+    t.setLyric (lyricTick, clean, project.song.newId());
+    project.notifyChanged();
+}
+
+void ScoreCanvas::lyricStep (int direction, const juce::String& text)
+{
+    if (lyricEditor == nullptr)
+        return;
+    commitLyric (text);
+    const int index = project.song.indexOfTrack (lyricTrackId);
+    if (index < 0)
+        return;
+    const auto onsets = onsetsOf (index);
+    auto it = std::lower_bound (onsets.begin(), onsets.end(), lyricTick);
+    if (direction > 0 && it != onsets.end() && std::next (it) != onsets.end())
+        startLyrics (index, *std::next (it));
+    else if (direction < 0 && it != onsets.begin())
+        startLyrics (index, *std::prev (it));
+    else
+        startLyrics (index, lyricTick);
+}
+
+void ScoreCanvas::endLyrics (bool keepText)
+{
+    if (lyricEditor == nullptr)
+        return;
+    if (keepText)
+        commitLyric (lyricEditor->getText());
+    auto editor = std::move (lyricEditor); // se destruye después de quitarlo
+    removeChildComponent (editor.get());
+    juce::MessageManager::callAsync ([e = std::shared_ptr<LyricEditor> (editor.release())] {});
+    if (onLayoutChanged) onLayoutChanged();
+    grabKeyboardFocus();
+    repaint();
 }
 } // namespace ss

@@ -736,6 +736,8 @@ void Project::insertMeasures (int atMeasure, int count)
             if (e.tick >= at) e.tick += added;
         for (auto& mk : t.marks)
             if (mk.tick >= at) mk.tick += added;
+        for (auto& l : t.lyrics)
+            if (l.tick >= at) l.tick += added;
         for (auto& c : t.clefChanges)
             if (c.measure >= atMeasure && c.measure > 0) c.measure += count;
     }
@@ -775,6 +777,11 @@ void Project::deleteMeasures (int from, int to)
                        t.marks.end());
         for (auto& mk : t.marks)
             if (mk.tick >= b) mk.tick -= (b - a);
+        t.lyrics.erase (std::remove_if (t.lyrics.begin(), t.lyrics.end(),
+                                        [&] (const Lyric& l) { return l.tick >= a && l.tick < b; }),
+                        t.lyrics.end());
+        for (auto& l : t.lyrics)
+            if (l.tick >= b) l.tick -= (b - a);
         t.clefChanges.erase (std::remove_if (t.clefChanges.begin(), t.clefChanges.end(),
                                              [&] (const ClefChange& c) { return c.measure >= from && c.measure <= to; }),
                              t.clefChanges.end());

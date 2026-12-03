@@ -1,5 +1,6 @@
 // SongIO.cpp
 #include "SongIO.h"
+#include <set>
 #include "GeneralMidi.h"
 #include "../audio/SynthPatch.h"
 #include <deque>
@@ -107,6 +108,12 @@ bool saveProject (const Song& song, const juce::File& file, juce::String& error)
             xc->setAttribute ("staff", c.staff);
             xc->setAttribute ("clef", (int) c.clef);
         }
+        for (auto& l : t.lyrics)
+        {
+            auto* xl = xt->createNewChildElement ("Lyric");
+            xl->setAttribute ("t", l.tick);
+            xl->setAttribute ("text", l.text);
+        }
         for (auto& mk : t.marks)
         {
             auto* xm = xt->createNewChildElement ("Mark");
@@ -132,6 +139,14 @@ bool saveProject (const Song& song, const juce::File& file, juce::String& error)
 
     if (song.themeJson.isNotEmpty())
         root.createNewChildElement ("Theme")->addTextElement (song.themeJson);
+    if (song.lyricFontName.isNotEmpty() || song.lyricFontSize != 100 || song.lyricBold || song.lyricItalic)
+    {
+        auto* xf = root.createNewChildElement ("LyricFont");
+        xf->setAttribute ("name", song.lyricFontName);
+        xf->setAttribute ("size", song.lyricFontSize);
+        xf->setAttribute ("bold", song.lyricBold);
+        xf->setAttribute ("italic", song.lyricItalic);
+    }
 
     if (! root.writeTo (file))
     {
@@ -254,6 +269,8 @@ bool loadProject (const juce::File& file, Song& song, juce::String& error)
             t.marks.push_back (mk);
         }
         t.sortMarks();
+        for (auto* xl : xt->getChildWithTagNameIterator ("Lyric"))
+            t.setLyric (juce::roundToInt (xl->getIntAttribute ("t") * scale), xl->getStringAttribute ("text"), s.newId());
         s.tracks.push_back (std::move (t));
     }
 
@@ -268,6 +285,13 @@ bool loadProject (const juce::File& file, Song& song, juce::String& error)
 
     if (auto* xtheme = root->getChildByName ("Theme"))
         s.themeJson = xtheme->getAllSubText().trim();
+    if (auto* xf = root->getChildByName ("LyricFont"))
+    {
+        s.lyricFontName = xf->getStringAttribute ("name");
+        s.lyricFontSize = juce::jlimit (40, 300, xf->getIntAttribute ("size", 100));
+        s.lyricBold = xf->getBoolAttribute ("bold");
+        s.lyricItalic = xf->getBoolAttribute ("italic");
+    }
 
     song = std::move (s);
     return true;
@@ -303,6 +327,12 @@ bool exportMidi (const Song& song, const juce::File& file, juce::String& error)
         for (auto& mk : t.marks)
             if (mk.type == Mark::Type::PedalDown || mk.type == Mark::Type::PedalUp)
                 seq.addEvent (juce::MidiMessage::controllerEvent (t.channel, 64, mk.type == Mark::Type::PedalDown ? 127 : 0), mk.tick);
+        // Letra: eventos de letra (FF 05); "Hel-" sigue en la sílaba siguiente, el resto acaba palabra
+        for (auto& l : t.lyrics)
+        {
+            const auto text = l.text.endsWithChar ('-') ? l.text : l.text + " ";
+            seq.addEvent (juce::MidiMessage::textMetaEvent (5, text), l.tick);
+        }
         for (auto& n : t.notes)
         {
             seq.addEvent (juce::MidiMessage::noteOn (t.channel, n.pitch, (juce::uint8) t.playedVelocity (n)), n.start);
@@ -439,6 +469,33 @@ std::map<int, double> pairNotes (const juce::MidiMessageSequence& seq, int forma
 }
 } // namespace
 
+/** Sílabas del archivo a la pista. En MIDI, una sílaba sin espacio detrás sigue en la siguiente
+    (si la siguiente tampoco empieza con espacio ni con salto de línea): aquí lleva '-' al final. */
+template <typename Raw>
+static void addLyrics (Song& s, Track& t, const std::vector<Raw>& raw)
+{
+    bool anySpace = false;
+    for (auto& r : raw)
+        anySpace = anySpace || r.raw.containsAnyOf (" \t/\\") ;
+    for (size_t i = 0; i < raw.size(); ++i)
+    {
+        auto text = raw[i].raw.removeCharacters ("/\\\r\n");
+        const bool endsWord = text.endsWithChar (' ') || text.endsWithChar ('\t');
+        text = text.trim();
+        if (text.isEmpty())
+            continue;
+        if (anySpace && ! endsWord && ! text.endsWithChar ('-') && i + 1 < raw.size())
+        {
+            const auto next = raw[i + 1].raw;
+            if (! (next.startsWithChar (' ') || next.startsWithChar ('/') || next.startsWithChar ('\\')))
+                text << "-";
+        }
+        if (auto* existing = t.lyricAt (raw[i].tick))
+            text = existing->text + " " + text; // dos sílabas en la misma nota
+        t.setLyric (raw[i].tick, text, s.newId());
+    }
+}
+
 bool importMidi (const juce::File& file, Song& song, juce::String& error)
 {
     juce::FileInputStream in (file);
@@ -460,12 +517,26 @@ bool importMidi (const juce::File& file, Song& song, juce::String& error)
     Song s;
     bool haveTempo = false, haveTimeSig = false, haveKey = false;
 
+    // Letra: eventos de letra (FF 05); en los karaoke (.kar), los de texto (FF 01)
+    bool karaoke = file.hasFileExtension ("kar");
+    for (int i = 0; i < midi.getNumTracks() && ! karaoke; ++i)
+        for (auto* ev : *midi.getTrack (i))
+            if (ev->message.isTextMetaEvent() && ev->message.getMetaEventType() == 1
+                && ev->message.getTextFromTextMetaEvent().startsWith ("@K"))
+            {
+                karaoke = true;
+                break;
+            }
+    struct RawLyric { int tick; juce::String raw; };
+    std::vector<std::vector<RawLyric>> orphanLyrics; // de pistas sin notas: se reparten al final
+
     for (int i = 0; i < midi.getNumTracks(); ++i)
     {
         juce::MidiMessageSequence seq (*midi.getTrack (i));
         const auto paired = pairNotes (seq, format);
 
         juce::String name;
+        std::vector<RawLyric> rawLyrics;
         std::map<int, std::vector<Note>> byChannel;
         std::map<int, std::vector<MidiEvent>> eventsByChannel;
 
@@ -502,6 +573,12 @@ bool importMidi (const juce::File& file, Song& song, juce::String& error)
             {
                 name = m.getTextFromTextMetaEvent();
             }
+            else if (m.isTextMetaEvent() && (m.getMetaEventType() == 5 || (karaoke && m.getMetaEventType() == 1)))
+            {
+                const auto text = m.getTextFromTextMetaEvent();
+                if (! text.startsWith ("@") && text.trim().removeCharacters ("/\\").isNotEmpty())
+                    rawLyrics.push_back ({ juce::roundToInt (time * scale), text });
+            }
             else if (m.isProgramChange() || m.isController() || m.isPitchWheel()
                      || m.isChannelPressure() || m.isAftertouch())
             {
@@ -527,6 +604,9 @@ bool importMidi (const juce::File& file, Song& song, juce::String& error)
             }
         }
 
+        if (byChannel.empty() && ! rawLyrics.empty())
+            orphanLyrics.push_back (rawLyrics);
+        bool lyricsPlaced = false;
         for (auto& [channel, notes] : byChannel)
         {
             juce::String trackName = name.isNotEmpty() ? name : "Pista " + juce::String ((int) s.tracks.size() + 1);
@@ -574,6 +654,11 @@ bool importMidi (const juce::File& file, Song& song, juce::String& error)
                 t.events.push_back (ev);
             }
             t.sortEvents();
+            if (! lyricsPlaced && ! rawLyrics.empty())
+            {
+                addLyrics (s, t, rawLyrics);
+                lyricsPlaced = true;
+            }
 
             // Instrumento: el del archivo; si no trae, el que dice el nombre de la pista ("Flute" -> 73)
             bool drums = false;
@@ -588,6 +673,29 @@ bool importMidi (const juce::File& file, Song& song, juce::String& error)
             // todas (sin desfases de latencia entre dispositivos) y sin depender de ningún plugin
             t.synthPatch = SynthPatch::generalMidiPatch().toJson();
         }
+    }
+
+    // Letra de pistas sin notas (muchos karaoke la llevan aparte): a la pista con más notas que
+    // empiecen justo donde va cada sílaba
+    for (auto& lyrics : orphanLyrics)
+    {
+        int best = -1, bestHits = 0;
+        for (int ti = 0; ti < (int) s.tracks.size(); ++ti)
+        {
+            std::set<int> onsets;
+            for (auto& n : s.tracks[(size_t) ti].notes)
+                onsets.insert (n.start);
+            int hits = 0;
+            for (auto& l : lyrics)
+                hits += onsets.count (l.tick) > 0 ? 1 : 0;
+            if (hits > bestHits && s.tracks[(size_t) ti].lyrics.empty())
+            {
+                best = ti;
+                bestHits = hits;
+            }
+        }
+        if (best >= 0)
+            addLyrics (s, s.tracks[(size_t) best], lyrics);
     }
 
     if (s.tracks.empty())

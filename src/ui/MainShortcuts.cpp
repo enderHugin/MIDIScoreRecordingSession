@@ -148,6 +148,8 @@ void MainComponent::registerShortcuts()
     cmd (music, "musica.armadura", cmdKeySignature, "Armadura...", { key ('K', ctrl) });
     cmd (music, "musica.tempo", cmdTempo, "Tempo...", { key ('E', ctrl) });
     cmd (music, "musica.escalar_velocidad", cmdScaleVelocity, "Escalar velocidad...");
+    cmd (music, "musica.letra", cmdLyrics, "Escribir letra", { key ('L', ctrl) });
+    cmd (music, "musica.fuente_letra", cmdLyricFont, "Fuente de la letra...");
     cmd (music, "musica.transportar", cmdTranspose, "Transportar...", { key ('T', ctrl) });
     cmd (music, "musica.cuantizar", cmdQuantize, "Cuantizar...", { key ('Q', ctrl) });
 

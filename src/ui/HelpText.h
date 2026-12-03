@@ -25,6 +25,13 @@ FIGURAS (como en la paleta)
   . puntillo    T tresillo
   Con notas seleccionadas (con el ratón o las flechas), la figura se les aplica.
 
+LETRA (Música > Escribir letra, Ctrl+L; o doble clic en una sílaba)
+  Se escribe bajo la nota elegida (o la del cursor), una sílaba por nota:
+  Espacio o Tab ... siguiente nota          - ......... sílaba con guion y siguiente nota
+  Mayús+Espacio ... nota anterior            Retroceso (casilla vacía) ... nota anterior
+  Intro ........... terminar                 Esc ....... terminar sin guardar la sílaba actual
+  Casilla vacía = sin sílaba. La fuente se cambia en Música > Fuente de la letra.
+
 HERRAMIENTAS DE LA PALETA
   (Paleta acoplada a la izquierda: arrastra la ventana flotante al borde izquierdo de la partitura.
    Para que vuelva a flotar: arrastra su asa de arriba o haz doble clic en ella.)

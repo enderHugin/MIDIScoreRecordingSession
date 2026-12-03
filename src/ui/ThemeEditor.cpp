@@ -142,6 +142,10 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
         l->setJustificationType (juce::Justification::centred);
     plain (windowLabel, txt ("Fondo de la ventana"));
     plain (paperLabel, txt ("Papel de la partitura"));
+    plain (scoreLabel, txt ("Partitura"));
+    plain (staffLabel, txt ("Pentagrama"));
+    plain (notesLabel, txt ("Notas y símbolos"));
+    plain (textLabel, txt ("Texto y letra"));
     plain (imageLabel, txt ("Imagen tras la partitura"));
     plain (imageName, {});
     imageName.setColour (juce::Label::textColourId, juce::Colour (0xff505050));
@@ -279,6 +283,12 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
     paperSwatch = std::make_unique<Swatch> ([this] { return theme.paper; }, [this] (juce::Colour c) { theme.paper = c; changed(); });
     addAndMakeVisible (*windowSwatch);
     addAndMakeVisible (*paperSwatch);
+    staffSwatch = std::make_unique<Swatch> ([this] { return theme.staff; }, [this] (juce::Colour c) { theme.staff = c; changed(); });
+    notesSwatch = std::make_unique<Swatch> ([this] { return theme.notes; }, [this] (juce::Colour c) { theme.notes = c; changed(); });
+    textSwatch = std::make_unique<Swatch> ([this] { return theme.text; }, [this] (juce::Colour c) { theme.text = c; changed(); });
+    addAndMakeVisible (*staffSwatch);
+    addAndMakeVisible (*notesSwatch);
+    addAndMakeVisible (*textSwatch);
 
     opacity.setSliderStyle (juce::Slider::LinearHorizontal);
     opacity.setTextBoxStyle (juce::Slider::TextBoxRight, false, 46, 20);
@@ -388,6 +398,16 @@ void ThemeEditor::resized()
     colourLine.removeFromLeft (30);
     paperLabel.setBounds (colourLine.removeFromLeft (160));
     paperSwatch->setBounds (colourLine.removeFromLeft (60).reduced (2, 4));
+    auto scoreLine = r.removeFromTop (32);
+    scoreLabel.setBounds (scoreLine.removeFromLeft (90));
+    staffLabel.setBounds (scoreLine.removeFromLeft (90));
+    staffSwatch->setBounds (scoreLine.removeFromLeft (50).reduced (2, 4));
+    scoreLine.removeFromLeft (20);
+    notesLabel.setBounds (scoreLine.removeFromLeft (125));
+    notesSwatch->setBounds (scoreLine.removeFromLeft (50).reduced (2, 4));
+    scoreLine.removeFromLeft (20);
+    textLabel.setBounds (scoreLine.removeFromLeft (110));
+    textSwatch->setBounds (scoreLine.removeFromLeft (50).reduced (2, 4));
     auto imageLine = r.removeFromTop (32);
     imageLabel.setBounds (imageLine.removeFromLeft (170));
     chooseImageButton.setBounds (imageLine.removeFromLeft (90).reduced (0, 2));

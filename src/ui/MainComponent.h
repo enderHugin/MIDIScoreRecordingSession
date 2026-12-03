@@ -74,7 +74,7 @@ private:
         cmdTrackSettings, cmdOpenEditor,
         // Música
         cmdInsertMeasure, cmdDeleteMeasure, cmdClef, cmdTimeSignature, cmdKeySignature, cmdTempo,
-        cmdScaleVelocity, cmdTranspose, cmdQuantize,
+        cmdScaleVelocity, cmdTranspose, cmdQuantize, cmdLyrics, cmdLyricFont,
         // Ayuda
         cmdHelp, cmdReference, cmdUpdates, cmdKofi, cmdAbout
     };
@@ -184,6 +184,8 @@ private:
     void dialogTimeSignature();
     void dialogKeySignature();
     void dialogTempo();
+    void dialogLyricFont();
+    void startLyricsHere();
     void dialogScaleVelocity();
     void dialogTranspose();
     void dialogQuantize();

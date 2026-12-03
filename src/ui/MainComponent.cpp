@@ -8,6 +8,7 @@
 #include "../model/SongIO.h"
 #include "HelpText.h"
 #include <juce_audio_utils/juce_audio_utils.h>
+#include <limits>
 
 namespace ss
 {
@@ -236,6 +237,7 @@ MainComponent::MainComponent()
     canvas.getPlayhead = [this] { return engine.isPlaying() ? engine.positionTicks() : -1.0; };
     canvas.onTogglePlay = [this] { togglePlay(); };
     canvas.onViewChanged = [this] { updateScrollBar(); ruler.repaint(); };
+    canvas.onLayoutChanged = [this] { layoutTracks(); };
     canvas.onTrackSettings = [this] (int i) { showTrackSettings (i); };
     canvas.onScoreZoomChanged = [this] (double) { saveOptions(); layoutTracks(); ruler.repaint(); };
     addMouseListener (this, true); // Ctrl+rueda en la barra superior y el mezclador
@@ -999,6 +1001,7 @@ void MainComponent::applyTheme()
                                                    : juce::Image();
     }
     canvas.setBackground (theme.paper, loadedImage, theme.imageOpacity, theme.imageMode);
+    canvas.setScoreColours (theme.staff, theme.notes, theme.text);
     repaint();
 }
 
@@ -1037,7 +1040,7 @@ void MainComponent::showThemeEditor()
         applyTheme();
         themeSaveDue = juce::Time::getMillisecondCounter() + 800; // se guarda al dejar de mover (no en cada paso)
     });
-    editor->setSize (980, 724);
+    editor->setSize (980, 760);
 
     auto window = std::make_unique<ThemeWindow>();
     window->onClose = [this] { juce::MessageManager::callAsync ([this] { themeWindow.reset(); }); };
@@ -2292,6 +2295,119 @@ void MainComponent::dialogKeySignature()
     });
 }
 
+void MainComponent::startLyricsHere()
+{
+    // En la nota elegida (la primera de la selección) o en la del cursor
+    int tick = project.cursorTick;
+    if (! project.selection.empty())
+    {
+        int first = std::numeric_limits<int>::max();
+        for (auto& n : project.song.tracks[(size_t) project.currentTrack].notes)
+            if (project.selection.count (n.id) > 0)
+                first = std::min (first, n.start);
+        if (first != std::numeric_limits<int>::max())
+            tick = first;
+    }
+    if (project.song.tracks[(size_t) project.currentTrack].notes.empty())
+    {
+        showError (txt ("Escribir letra"), txt ("La pista no tiene notas: la letra va debajo de las notas, una sílaba en cada una."));
+        return;
+    }
+    canvas.startLyrics (project.currentTrack, tick);
+}
+
+namespace
+{
+/** Fuente, tamaño y estilo de la letra, con una muestra. */
+class LyricFontPanel : public juce::Component
+{
+public:
+    LyricFontPanel (const Song& song)
+    {
+        names = juce::Font::findAllTypefaceNames();
+        family.addItem (txt ("(la de siempre)"), 1);
+        for (int i = 0; i < names.size(); ++i)
+            family.addItem (names[i], i + 2);
+        const int index = names.indexOf (song.lyricFontName);
+        family.setSelectedId (index >= 0 ? index + 2 : 1, juce::dontSendNotification);
+        size.setRange (40, 300, 5);
+        size.setValue (song.lyricFontSize, juce::dontSendNotification);
+        size.setTextValueSuffix (" %");
+        size.setTextBoxStyle (juce::Slider::TextBoxRight, false, 60, 20);
+        bold.setButtonText ("Negrita");
+        italic.setButtonText ("Cursiva");
+        bold.setToggleState (song.lyricBold, juce::dontSendNotification);
+        italic.setToggleState (song.lyricItalic, juce::dontSendNotification);
+        for (auto* c : std::initializer_list<juce::Component*> { &family, &size, &bold, &italic })
+            addAndMakeVisible (c);
+        family.onChange = [this] { repaint(); };
+        size.onValueChange = [this] { repaint(); };
+        bold.onClick = [this] { repaint(); };
+        italic.onClick = [this] { repaint(); };
+        setSize (420, 150);
+    }
+
+    juce::String fontName() const { return family.getSelectedId() > 1 ? names[family.getSelectedId() - 2] : juce::String(); }
+    int fontSize() const { return (int) size.getValue(); }
+    bool isBold() const { return bold.getToggleState(); }
+    bool isItalic() const { return italic.getToggleState(); }
+
+    void resized() override
+    {
+        auto r = getLocalBounds();
+        family.setBounds (r.removeFromTop (26));
+        r.removeFromTop (6);
+        auto line = r.removeFromTop (24);
+        bold.setBounds (line.removeFromRight (80));
+        italic.setBounds (line.removeFromRight (80));
+        size.setBounds (line);
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        auto r = getLocalBounds().withTrimmedTop (62).toFloat();
+        g.setColour (juce::Colours::white);
+        g.fillRect (r);
+        g.setColour (juce::Colour (0xff808080));
+        g.drawRect (r);
+        const float h = 9.0f * 1.55f * (float) fontSize() / 100.0f * 1.4f;
+        const int style = (isBold() ? juce::Font::bold : 0) | (isItalic() ? juce::Font::italic : 0);
+        g.setFont (fontName().isNotEmpty() ? juce::Font (juce::FontOptions (fontName(), h, style)) : juce::Font (juce::FontOptions (h, style)));
+        g.setColour (juce::Colours::black);
+        g.drawText (txt ("Can - ta, can - ta la can - ción"), r, juce::Justification::centred);
+    }
+
+private:
+    juce::StringArray names;
+    juce::ComboBox family;
+    juce::Slider size;
+    juce::ToggleButton bold, italic;
+};
+} // namespace
+
+void MainComponent::dialogLyricFont()
+{
+    auto* box = new juce::AlertWindow (txt ("Fuente de la letra"), txt ("Se guarda con la obra. El tamaño es relativo al de la partitura (sigue al zoom)."),
+                                       juce::MessageBoxIconType::NoIcon, this);
+    auto panel = std::make_shared<LyricFontPanel> (project.song);
+    box->addCustomComponent (panel.get());
+    box->addButton ("Aceptar", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    box->addButton ("Cancelar", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    box->enterModalState (true, juce::ModalCallbackFunction::create ([this, panel] (int result)
+    {
+        if (result != 1)
+            return;
+        project.checkpoint();
+        auto& s = project.song;
+        s.lyricFontName = panel->fontName();
+        s.lyricFontSize = panel->fontSize();
+        s.lyricBold = panel->isBold();
+        s.lyricItalic = panel->isItalic();
+        project.notifyChanged();
+        layoutTracks();
+    }), true);
+}
+
 void MainComponent::dialogTempo()
 {
     auto f = std::make_unique<Form>();
@@ -2998,6 +3114,9 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdScaleVelocity, "Escalar velocidad...", modern ? "Ctrl+Mayús+V" : "Ctrl+V");
             item (cmdTranspose, "Transportar...", "Ctrl+T");
             item (cmdQuantize, "Cuantizar...", "Ctrl+Q");
+            m.addSeparator();
+            item (cmdLyrics, "Escribir letra (Espacio o - = nota siguiente, Intro = terminar)", "Ctrl+L");
+            item (cmdLyricFont, "Fuente de la letra...");
             break;
         case 7: // Ayuda
             item (cmdHelp, "Atajos de teclado", "F1");
@@ -3111,6 +3230,8 @@ void MainComponent::invoke (int command)
         case cmdTimeSignature: dialogTimeSignature(); break;
         case cmdKeySignature:  dialogKeySignature(); break;
         case cmdTempo:         dialogTempo(); break;
+        case cmdLyrics:        startLyricsHere(); break;
+        case cmdLyricFont:     dialogLyricFont(); break;
         case cmdScaleVelocity: dialogScaleVelocity(); break;
         case cmdTranspose:     dialogTranspose(); break;
         case cmdQuantize:      dialogQuantize(); break;

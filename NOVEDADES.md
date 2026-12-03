@@ -1,6 +1,12 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.17.0 — 2026-12-03
+- **Letra (lyrics)**: Música › Escribir letra (Ctrl+L) abre una casilla bajo la nota elegida; se escribe una sílaba por nota, Espacio pasa a la siguiente y «-» deja la sílaba con guion (se dibuja un guion entre las dos). Mayús+Espacio vuelve atrás, Intro termina, doble clic en una sílaba la corrige. Se deshace con Ctrl+Z.
+  - **Fuente de la letra** (Música › Fuente de la letra...): cualquier fuente instalada, tamaño, negrita y cursiva, con muestra. Se guarda con la obra y sigue al zoom.
+  - La letra se guarda en la `.session`, se **exporta al MIDI** (eventos de letra) y se **importa** de los MIDI y de los karaoke `.kar` (aunque vaya en una pista aparte; las sílabas unidas reciben su guion).
+- **Temas: colores de la partitura**: pentagrama (y barras), notas y símbolos, y texto (nombres de pista y letra), en la ventana de Temas, junto al papel.
+
 ## 0.16.0 — 2026-12-03
 - **La paleta se acopla a la izquierda** y deja de tapar la partitura:
   - arrastra la ventana flotante de la paleta hasta el borde izquierdo de la partitura y, al soltarla, se acopla (también al cerrarla con la ×, o desde Opciones › Paleta flotante);

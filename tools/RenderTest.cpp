@@ -425,6 +425,57 @@ int main (int argc, char** argv)
                "General MIDI: instrumento por el nombre y juegos de batería");
     }
 
+    // Letra: guardar, exportar e importar (también la de los karaoke, sin guiones)
+    {
+        auto check = [] (bool ok, const char* what) { std::cout << what << ": " << (ok ? "ok" : "FALLO") << std::endl; };
+        auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("ss_lyrics");
+        dir.createDirectory();
+        Song song;
+        auto& t = song.addTrack ("Voz", Clef::Treble);
+        for (int i = 0; i < 4; ++i)
+        {
+            Note n; n.id = song.newId(); n.start = i * kPPQ; n.length = kPPQ; n.pitch = 60 + i;
+            t.notes.push_back (n);
+        }
+        t.setLyric (0, "Can-", song.newId());
+        t.setLyric (kPPQ, "ta", song.newId());
+        t.setLyric (2 * kPPQ, txt ("canción"), song.newId());
+        song.lyricFontName = "Serif";
+        song.lyricFontSize = 120;
+        juce::String err;
+        Song back, fromMidi;
+        const bool saved = io::saveProject (song, dir.getChildFile ("l.session"), err) && io::loadProject (dir.getChildFile ("l.session"), back, err);
+        const bool exported = io::exportMidi (song, dir.getChildFile ("l.mid"), err) && io::importMidi (dir.getChildFile ("l.mid"), fromMidi, err);
+        auto same = [] (const Song& a) { const auto& l = a.tracks[0].lyrics; return l.size() == 3 && l[0].text == "Can-" && l[1].text == "ta" && l[2].text == txt ("canción") && l[2].tick == 2 * kPPQ; };
+        check (saved && same (back) && back.lyricFontName == "Serif" && back.lyricFontSize == 120 && exported && same (fromMidi),
+               "letra: guardar, exportar e importar MIDI");
+
+        // Karaoke: la letra va en una pista sin notas, y las sílabas sin espacio detrás siguen
+        juce::MidiFile mf;
+        mf.setTicksPerQuarterNote (kPPQ);
+        juce::MidiMessageSequence words, notes;
+        const char* syl[] = { "Hel", "lo ", "/world" };
+        for (int i = 0; i < 3; ++i)
+        {
+            words.addEvent (juce::MidiMessage::textMetaEvent (5, syl[i]), i * kPPQ);
+            notes.addEvent (juce::MidiMessage::noteOn (1, 60 + i, (juce::uint8) 90), i * kPPQ);
+            notes.addEvent (juce::MidiMessage::noteOff (1, 60 + i), i * kPPQ + 400);
+        }
+        mf.addTrack (words);
+        mf.addTrack (notes);
+        {
+            juce::FileOutputStream os (dir.getChildFile ("k.mid"));
+            os.setPosition (0); os.truncate();
+            mf.writeTo (os);
+        }
+        Song kar;
+        const bool kok = io::importMidi (dir.getChildFile ("k.mid"), kar, err);
+        const auto& kl = kar.tracks.empty() ? std::vector<Lyric>() : kar.tracks[0].lyrics;
+        check (kok && kl.size() == 3 && kl[0].text == "Hel-" && kl[1].text == "lo" && kl[2].text == "world",
+               "letra: karaoke (pista aparte y sílabas unidas)");
+        dir.deleteRecursively();
+    }
+
     // Exportar audio: WAV y MP3
     {
         auto check = [] (bool ok, const char* what) { std::cout << what << ": " << (ok ? "ok" : "FALLO") << std::endl; };

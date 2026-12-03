@@ -78,6 +78,15 @@ inline constexpr DynamicLevel kDynamics[] = { { "ppp", 20 }, { "pp", 32 }, { "p"
                                               { "mf", 70 }, { "f", 86 }, { "ff", 104 }, { "fff", 122 } };
 inline constexpr int kNumDynamics = 8;
 
+/** Una sílaba de la letra, en el tick de la nota que la canta. Si acaba en '-', la palabra sigue
+    en la nota siguiente (se dibuja un guion entre las dos). */
+struct Lyric
+{
+    uint32_t id = 0;
+    int tick = 0;
+    juce::String text;
+};
+
 /** Tipo de la línea divisoria al principio de un compás. */
 enum class Barline { Single = 0, Double, Final, Dashed, RepeatStart, RepeatEnd, RepeatBoth };
 
@@ -98,6 +107,7 @@ struct Track
     std::vector<MidiEvent> events; // ordenados por tick
     std::vector<ClefChange> clefChanges; // ordenados por compás
     std::vector<Mark> marks;             // ordenadas por tick
+    std::vector<Lyric> lyrics;           // letra, ordenada por tick
 
     /** Salida: vacía = instrumento de la pista (plugin o sintetizador interno);
         si no, identificador de un puerto MIDI (p. ej. "Microsoft GS Wavetable Synth"). */
@@ -141,6 +151,10 @@ struct Track
     Clef baseClef (int staff) const noexcept;
     static int displayOffsetFor (Clef c) noexcept { return c == Clef::Treble8va || c == Clef::Bass8va ? -12 : 0; }
     void sortMarks();
+    /** Sílaba en ese tick (nullptr si no hay). */
+    const Lyric* lyricAt (int tick) const noexcept;
+    /** Pone (o, con texto vacío, quita) la sílaba de ese tick. */
+    void setLyric (int tick, const juce::String& text, uint32_t newId);
     void setClefChange (int staff, int measure, Clef c); // si coincide con la clave anterior, se quita
     /** Velocidad con la que suena una nota, aplicando dinámicas y reguladores. */
     int playedVelocity (const Note& n) const noexcept;
@@ -165,6 +179,9 @@ struct Song
     std::vector<Track> tracks;
     std::map<int, Barline> barlines; // clave: compás que empieza en esa barra (0 = la primera)
     juce::String themeJson;          // tema con el que se guardó la obra (JSON, con su imagen)
+    juce::String lyricFontName;      // fuente de la letra (vacío = la de siempre)
+    int lyricFontSize = 100;         // tamaño de la letra, en % del normal
+    bool lyricBold = false, lyricItalic = false;
     uint32_t nextId = 1;
 
     uint32_t newId() noexcept { return nextId++; }

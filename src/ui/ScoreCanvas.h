@@ -14,6 +14,7 @@ class ScoreCanvas : public juce::Component
 {
 public:
     ScoreCanvas (Project& project, const MusicFont& font);
+    ~ScoreCanvas() override;
 
     // Tamaño (Ctrl+rueda sobre la partitura cambia el zoom)
     float sp = 9.0f;            // espacio entre líneas del pentagrama
@@ -44,6 +45,7 @@ public:
     std::function<double()> getPlayhead;      // devuelve < 0 si no se está reproduciendo
     std::function<void()> onTogglePlay;
     std::function<void()> onViewChanged;      // desplazamiento o zoom
+    std::function<void()> onLayoutChanged;    // cambia el alto de alguna pista (p. ej., al escribir letra)
     std::function<void (int trackIndex)> onTrackSettings;
     /** Menús de las marcas (claves, dinámicas, pedal, barras); los pone la ventana principal. */
     std::function<void (int trackIndex, int staff, int measure)> onClefMenu;
@@ -57,8 +59,31 @@ public:
     /** Al reproducir: vuelve a pintar solo la franja que cambia (el cursor y las notas que suenan). */
     void repaintPlayhead (double tick);
 
+    /** Colores de la partitura (del tema). */
+    struct Colours
+    {
+        juce::Colour line    { 0xff505050 };  // pentagrama, barras, líneas adicionales
+        juce::Colour ink     { 0xff000000 };  // notas, claves, armaduras, compases, marcas
+        juce::Colour rest    { 0xff202020 };  // silencios
+        juce::Colour text    { 0xff000000 };  // nombres de pista, letra
+        juce::Colour accent  { 0xff0a5fd0 };  // selección y cursor
+        juce::Colour play    { 0xffd3202c };
+        juce::Colour sounding{ 0xffd3202c };
+        juce::Colour faint   { 0x12000000 };
+        juce::Colour cut     { 0x3300a0c0 };
+    };
+    Colours colours;
+    /** staff: pentagrama; notes: notas y símbolos; text: textos. */
+    void setScoreColours (juce::Colour staff, juce::Colour notes, juce::Colour text);
+
     /** Fondo (del tema): color del papel e imagen detrás de la partitura. */
     void setBackground (juce::Colour paper, const juce::Image& image, float opacity, int mode);
+
+    // --- Letra ---
+    /** Empieza a escribir la letra en la pista, en la nota de ese tick (o la siguiente). */
+    void startLyrics (int trackIndex, int tick);
+    bool isEditingLyrics() const noexcept { return lyricEditor != nullptr; }
+    juce::Font lyricFont() const;
 
     /** Atajos (teclado y rueda) personalizables; si no hay, los de fábrica. */
     const Shortcuts* shortcuts = nullptr;
@@ -71,6 +96,7 @@ public:
 
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
+    void focusGained (FocusChangeType) override;
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
     void mouseMove (const juce::MouseEvent&) override;
@@ -141,6 +167,23 @@ private:
     void paintRests (juce::Graphics&, const StaffPos&, const std::vector<const Note*>& notes, int firstTick, int lastTick);
     void paintLedgerLines (juce::Graphics&, const StaffPos&, float x, float width, int step);
     void paintMeasureSelection (juce::Graphics&);
+    void paintLyrics (juce::Graphics&, int trackIndex, int firstTick, int lastTick);
+    float lyricBand (const Track& t) const;
+    float lyricsTop (int trackIndex) const;
+    std::vector<int> onsetsOf (int trackIndex) const;
+    juce::Rectangle<float> lyricBounds (int trackIndex, const Lyric& l) const;
+    int lyricAt (juce::Point<float> p, int& trackIndex) const; // tick, o -1
+
+    class LyricEditor;
+    friend class LyricEditor;
+    std::unique_ptr<LyricEditor> lyricEditor;
+    uint32_t lyricTrackId = 0;
+    int lyricTick = -1;
+    bool lyricCheckpointed = false;
+    void placeLyricEditor();
+    void commitLyric (const juce::String& text);
+    void lyricStep (int direction, const juce::String& text); // guarda y pasa a la nota siguiente o anterior
+    void endLyrics (bool keepText);
     void paintGhost (juce::Graphics&);
 
     // Rueda del ratón: sobre qué está, qué hace y la etiqueta con el resaltado

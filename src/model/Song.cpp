@@ -157,6 +157,24 @@ std::vector<PlaySegment> Song::playOrder() const
     return out;
 }
 
+const Lyric* Track::lyricAt (int tick) const noexcept
+{
+    for (auto& l : lyrics)
+        if (l.tick == tick)
+            return &l;
+    return nullptr;
+}
+
+void Track::setLyric (int tick, const juce::String& text, uint32_t newId)
+{
+    lyrics.erase (std::remove_if (lyrics.begin(), lyrics.end(), [tick] (const Lyric& l) { return l.tick == tick; }), lyrics.end());
+    if (text.trim().isNotEmpty())
+    {
+        lyrics.push_back ({ newId, tick, text.trim() });
+        std::stable_sort (lyrics.begin(), lyrics.end(), [] (const Lyric& a, const Lyric& b) { return a.tick < b.tick; });
+    }
+}
+
 int Song::endTick() const
 {
     int end = 0;
@@ -166,6 +184,8 @@ int Song::endTick() const
             end = std::max (end, n.end());
         for (auto& e : t.events)
             end = std::max (end, e.tick);
+        for (auto& l : t.lyrics)
+            end = std::max (end, l.tick);
         for (auto& mk : t.marks)
             end = std::max (end, mk.tick + (mk.type == Mark::Type::Crescendo || mk.type == Mark::Type::Decrescendo ? mk.value : 0));
     }

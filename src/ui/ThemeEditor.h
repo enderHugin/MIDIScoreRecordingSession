@@ -48,12 +48,12 @@ private:
     juce::Array<juce::File> saved;
 
     juce::Label linkHead;
-    juce::Label listTitle, zonesTitle, hueHead, satHead, briHead, conHead, backTitle, windowLabel, paperLabel, imageLabel, imageName,
+    juce::Label listTitle, zonesTitle, hueHead, satHead, briHead, conHead, backTitle, windowLabel, paperLabel, scoreLabel, staffLabel, notesLabel, textLabel, imageLabel, imageName,
         opacityLabel, modeLabel, hint;
     juce::ListBox list;
     juce::TextButton use, saveAsButton, remove, import, exportButton, chooseImageButton, clearImage, classic;
     std::array<ZoneRow, kNumThemeZones> rows;
-    std::unique_ptr<Swatch> windowSwatch, paperSwatch, iconSwatch;
+    std::unique_ptr<Swatch> windowSwatch, paperSwatch, iconSwatch, staffSwatch, notesSwatch, textSwatch;
     juce::Label iconsLabel;
     juce::ComboBox iconSet;
     juce::ToggleButton iconLabels;
