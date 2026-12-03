@@ -47,7 +47,10 @@ public:
     std::shared_ptr<const Shared> forNote() const;
     bool isGeneralMidi() const;
     /** Programa General MIDI (0-127) que suena en modo General MIDI. */
-    void setGmProgram (int program) { gmProgram.store (juce::jlimit (0, 127, program)); }
+    /** Programa GM; en una pista del canal 10, el juego de batería (Standard, Room, Power, Electronic,
+        TR-808, Jazz, Brush, Orchestra, SFX). */
+    void setGmProgram (int program);
+    int getDrumKit() const { return drumKit.load(); }
     int getGmProgram() const { return gmProgram.load(); }
 
     /** Carpeta de los sonidos guardados (la pone la ventana principal). */
@@ -63,6 +66,7 @@ private:
     std::shared_ptr<const Shared> shared;
     std::vector<std::shared_ptr<const Shared>> gmSounds;   // los 128 (se preparan al activar el modo GM)
     std::atomic<int> gmProgram { 0 };
+    std::atomic<int> drumKit { 0 };
     juce::SpinLock auditionLock;
     juce::MidiBuffer audition;                         // notas de prueba pendientes
     std::shared_ptr<bool> alive = std::make_shared<bool> (true);

@@ -1,6 +1,7 @@
 // BasicSynth.cpp
 #include "BasicSynth.h"
 #include "../ui/SynthEditor.h"
+#include "../model/GeneralMidi.h"
 #include <cmath>
 
 namespace ss
@@ -24,7 +25,7 @@ struct DrumRecipe
     bool metallic = false;                                                // platos, cencerro, triángulo
 };
 
-DrumRecipe drumRecipe (int note)
+DrumRecipe drumRecipeStandard (int note)
 {
     DrumRecipe r;
     auto tom = [&r] (float f) { r.f0 = f * 1.6f; r.f1 = f; r.sweep = 0.05f; r.toneDecay = 0.35f; r.tone = 0.9f; r.noise = 0.12f; r.noiseDecay = 0.05f; };
@@ -58,6 +59,58 @@ DrumRecipe drumRecipe (int note)
     return r;
 }
 
+/** Los juegos de batería GM: el mismo mapa de notas con otro carácter. */
+DrumRecipe drumRecipe (int note, int kit)
+{
+    auto r = drumRecipeStandard (note);
+    const bool kick = note == 35 || note == 36, snare = note == 38 || note == 40 || note == 37 || note == 39;
+    const bool tom = note == 41 || note == 43 || note == 45 || note == 47 || note == 48 || note == 50;
+    const bool hat = note == 42 || note == 44 || note == 46;
+    switch (kit)
+    {
+        case 8: // Room: más sala, cola más larga
+            r.toneDecay *= 1.35f; r.noiseDecay *= 1.5f;
+            break;
+        case 16: // Power: más pegada y cuerpo
+            if (kick) { r.f0 = 180; r.f1 = 50; r.toneDecay = 0.45f; r.noise = 0.35f; }
+            if (snare) { r.tone = 0.7f; r.noise = 1.0f; r.noiseDecay = 0.24f; }
+            if (tom) { r.toneDecay *= 1.4f; r.tone = 1.0f; }
+            break;
+        case 24: // Electronic: sintética, barridos largos
+            if (kick) { r.f0 = 220; r.f1 = 50; r.sweep = 0.12f; r.toneDecay = 0.5f; r.noise = 0.0f; }
+            if (snare) { r.f0 = 300; r.f1 = 160; r.sweep = 0.05f; r.tone = 0.8f; r.noise = 0.7f; r.highpass = 0.75f; }
+            if (tom) { r.sweep = 0.25f; r.f0 *= 1.8f; r.noise = 0.0f; r.toneDecay *= 1.3f; }
+            break;
+        case 25: // TR-808: bombo largo y grave, caja con tono, charles finos
+            if (kick) { r.f0 = 95; r.f1 = 42; r.sweep = 0.03f; r.toneDecay = 1.1f; r.noise = 0.0f; }
+            if (snare && note != 39) { r.f0 = 240; r.f1 = 220; r.tone = 0.75f; r.toneDecay = 0.08f; r.noise = 0.6f; r.noiseDecay = 0.14f; r.highpass = 0.8f; }
+            if (note == 39) { r.noiseDecay = 0.2f; r.highpass = 0.8f; }
+            if (hat) { r.noiseDecay *= 0.6f; r.highpass = 0.97f; }
+            if (tom) { r.sweep = 0.01f; r.noise = 0.0f; r.toneDecay *= 1.8f; }
+            if (note == 56) { r.f0 = r.f1 = 800; r.toneDecay = 0.35f; } // cencerro del 808
+            break;
+        case 32: // Jazz: más suave y abierta
+            if (kick) { r.f0 = 120; r.f1 = 60; r.toneDecay = 0.25f; r.noise = 0.05f; }
+            if (snare) { r.tone = 0.3f; r.noiseDecay = 0.25f; r.highpass = 0.65f; }
+            if (tom) { r.f0 *= 1.15f; r.f1 *= 1.15f; r.toneDecay *= 0.9f; }
+            break;
+        case 40: // Brush: escobillas en la caja (barrido de ruido, sin golpe de tono)
+            if (snare) { r.tone = 0.08f; r.noise = 0.7f; r.noiseDecay = 0.35f; r.highpass = 0.7f; }
+            if (kick) { r.toneDecay = 0.22f; r.noise = 0.0f; }
+            if (hat) r.noise *= 0.8f;
+            break;
+        case 48: // Orchestra: bombo de concierto y timbales (tom = timbal afinado, largo)
+            if (kick) { r.f0 = 70; r.f1 = 40; r.sweep = 0.1f; r.toneDecay = 1.4f; r.noise = 0.25f; r.noiseDecay = 0.4f; }
+            if (tom) { r.sweep = 0.02f; r.f0 = r.f1 * 1.05f; r.toneDecay = 1.2f; r.noise = 0.05f; }
+            if (snare) { r.noiseDecay = 0.3f; r.tone = 0.25f; }
+            if (note == 49 || note == 57) r.noiseDecay = 2.5f; // platos de choque
+            break;
+        default: // 0 Standard; 56 SFX: el estándar
+            break;
+    }
+    return r;
+}
+
 struct Voice : public juce::SynthesiserVoice
 {
     explicit Voice (const BasicSynth& o) : owner (o) {}
@@ -70,7 +123,7 @@ struct Voice : public juce::SynthesiserVoice
         if (drum)
         {
             // Batería: un golpe que se apaga solo
-            recipe = drumRecipe (note);
+            recipe = drumRecipe (note, owner.getDrumKit());
             const double sr = getSampleRate();
             level = 0.55f * (0.25f + 0.75f * vel);
             drumTime = 0.0;
@@ -369,8 +422,16 @@ void BasicSynth::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffe
         const auto m = meta.getMessage();
         if (m.isProgramChange() && m.getChannel() != 10)
             gmProgram.store (m.getProgramChangeNumber());
+        else if (m.isProgramChange())
+            drumKit.store (validDrumKit (m.getProgramChangeNumber()));
     }
     synth.renderNextBlock (buffer, midi, 0, buffer.getNumSamples());
+}
+
+void BasicSynth::setGmProgram (int program)
+{
+    gmProgram.store (juce::jlimit (0, 127, program));
+    drumKit.store (validDrumKit (program));
 }
 
 void BasicSynth::getStateInformation (juce::MemoryBlock& data)

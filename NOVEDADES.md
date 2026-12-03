@@ -1,6 +1,11 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.22.0 — 2026-12-03
+- **General MIDI interno, más completo**:
+  - los **juegos de batería** del canal 10 ya suenan distintos: Standard, Room (más sala), Power (más pegada), Electronic (sintética), TR-808 (bombo largo y grave, caja con tono, charles finos, su cencerro), Jazz (más suave), Brush (escobillas en la caja), Orchestra (bombo de concierto y timbales afinados) y SFX. Se eligen en los ajustes de la pista (canal 10) o con un cambio de programa del MIDI;
+  - en la ventana del sintetizador interno, la lista de sonidos tiene ahora **«General MIDI: un instrumento»**, con los 128 por familias: se elige uno, se retoca y se guarda como sonido propio.
+
 ## 0.21.0 — 2026-12-03
 - **Arrastrar archivos a la ventana**:
   - una obra (`.session`) o un MIDI (`.mid`, `.midi`, `.kar`): se abre (preguntando antes si hay que guardar lo que había);

@@ -13,6 +13,7 @@
 #include "model/GeneralMidi.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <iostream>
+#include <set>
 
 using namespace ss;
 
@@ -415,6 +416,17 @@ int main (int argc, char** argv)
         check (allSound, "General MIDI interno: los 128 suenan");
         check (render (10, 0, 36) > 0.01 && render (10, 0, 38) > 0.01 && render (10, 0, 42) > 0.001 && render (10, 0, 49) > 0.001,
                "General MIDI interno: batería (bombo, caja, charles, platos)");
+        {
+            // Juegos de batería: el mismo golpe suena distinto en cada uno
+            const int kits[] = { 0, 8, 16, 24, 25, 32, 40, 48 };
+            std::set<long> kicks, snares;
+            for (int k : kits)
+            {
+                kicks.insert (std::lround (render (10, k, 36) * 1.0e5));
+                snares.insert (std::lround (render (10, k, 38) * 1.0e5));
+            }
+            check (kicks.size() >= 6 && snares.size() >= 6, "General MIDI interno: juegos de batería distintos");
+        }
         bool drums = false;
         const int flute = guessProgramFromName ("Flute (Classic)", drums);
         const bool f1 = flute == 73 && ! drums;

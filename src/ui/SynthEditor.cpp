@@ -40,6 +40,17 @@ SynthEditor::SynthEditor (BasicSynth& s) : juce::AudioProcessorEditor (s), synth
             synth.auditionNote (60);
             return;
         }
+        if (sounds.getSelectedId() >= 2000 && sounds.getSelectedId() < 2128)
+        {
+            // Uno de los 128 instrumentos General MIDI, como sonido fijo (para retocarlo y guardarlo)
+            const int prog = sounds.getSelectedId() - 2000;
+            patch = SynthPatch::forGmProgram (prog);
+            patch.name = "GM " + juce::String (prog + 1) + ": " + gmInstrumentName (prog);
+            pushToSynth();
+            refreshKnobs();
+            synth.auditionNote (60);
+            return;
+        }
         chooseSound (sounds.getSelectedId() - 1);
     };
     sounds.setTooltip (txt ("Sonidos de fábrica y los que guardes"));
@@ -110,6 +121,21 @@ void SynthEditor::fillSounds()
     sounds.clear (juce::dontSendNotification);
     int id = 1;
     sounds.addItem (SynthPatch::generalMidiPatch().name, 1000); // los 128 instrumentos, según la pista
+    {
+        // El mapa General MIDI completo, por familias (cada uno, como un sonido más)
+        static const char* families[] = { "Pianos", "Percusi\xc3\xb3n afinada", "\xc3\x93rganos", "Guitarras", "Bajos", "Cuerdas",
+                                          "Conjuntos y coros", "Metales", "Leng\xc3\xbc" "etas", "Flautas", "Sintes solistas",
+                                          "Sintes de fondo", "Efectos de sinte", "\xc3\x89tnicos", "Percusi\xc3\xb3n", "Efectos" };
+        juce::PopupMenu gm;
+        for (int f = 0; f < 16; ++f)
+        {
+            juce::PopupMenu fam;
+            for (int k = 0; k < 8; ++k)
+                fam.addItem (2000 + f * 8 + k, juce::String (f * 8 + k + 1) + ": " + gmInstrumentName (f * 8 + k));
+            gm.addSubMenu (txt (families[f]), fam);
+        }
+        sounds.getRootMenu()->addSubMenu (txt ("General MIDI: un instrumento"), gm);
+    }
     sounds.addSeparator();
     for (auto& p : SynthPatch::builtIns())
         sounds.addItem (p.name, id++);
