@@ -20,6 +20,7 @@ namespace ss
 {
 class MainComponent : public juce::Component,
                       public juce::MenuBarModel,
+                      public juce::FileDragAndDropTarget,
                       private juce::ChangeListener,
                       private juce::ScrollBar::Listener,
                       private juce::Timer
@@ -31,6 +32,16 @@ public:
     std::function<void (const juce::String&)> onTitleChanged;
 
     void openFile (const juce::File& file);
+
+    // Arrastrar archivos a la ventana: obras y MIDI se abren; temas, sonidos e imágenes se aplican
+    bool isInterestedInFileDrag (const juce::StringArray& files) override;
+    void filesDropped (const juce::StringArray& files, int x, int y) override;
+    void fileDragEnter (const juce::StringArray&, int, int) override { dropHover = true; repaint(); }
+    void fileDragExit (const juce::StringArray&) override { dropHover = false; repaint(); }
+    void paintOverChildren (juce::Graphics&) override;
+    bool dropHover = false;
+    void openDroppedFile (const juce::File& file);
+    void showFileAssociations();
     /** Pregunta si hay que guardar y, si se puede continuar, llama a then(). */
     void maybeSave (std::function<void()> then);
     void focusScore();
@@ -66,7 +77,7 @@ private:
         cmdAutoRewind, cmdPlayResume, cmdPlaySongStart, cmdPlayFollowsEdit, cmdModernKeys, cmdMetronome, cmdSplitInput, cmdShowStepEntry, cmdMidiThru, cmdLeadIn, cmdMemory,
         cmdFollowNotes, cmdShowMeters, cmdRelief, cmdKeyboardMode, cmdFloatingPalette, cmdShortcuts, cmdOwnChannel1, cmdThemes, cmdSongTheme, cmdMidiImportPort,
         // Configuración
-        cmdAudioSettings, cmdScanPlugins,
+        cmdAudioSettings, cmdScanPlugins, cmdFileAssociations,
         // Ver
         cmdViewScore, cmdViewMixer, cmdViewMidiList,
         // Pista

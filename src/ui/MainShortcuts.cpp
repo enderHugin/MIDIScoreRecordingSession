@@ -130,6 +130,7 @@ void MainComponent::registerShortcuts()
     cmd (view, "ver.tema_obra", cmdSongTheme, "Al abrir una obra, usar su tema");
     cmd (view, "ver.audio", cmdAudioSettings, "Dispositivos de audio y MIDI...");
     cmd (view, "ver.plugins", cmdScanPlugins, "Plugins VST3...");
+    cmd (view, "ver.asociaciones", cmdFileAssociations, "Tipos de archivo (abrir con doble clic)...");
 
     const char* track = "Pista";
     cmd (track, "pista.insertar", cmdTrackInsert, "Insertar nueva...", { key ('I', ctrl) });

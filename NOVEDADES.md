@@ -1,6 +1,15 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.21.0 — 2026-12-03
+- **Arrastrar archivos a la ventana**:
+  - una obra (`.session`) o un MIDI (`.mid`, `.midi`, `.kar`): se abre (preguntando antes si hay que guardar lo que había);
+  - un tema (`.json`): se añade a los temas y se usa ya;
+  - un sonido del sintetizador (`.json`): se añade a los sonidos y lo toma la pista actual;
+  - una imagen (`.png`, `.jpg`...): pasa a ser la imagen tras la partitura.
+  Mientras se arrastra, la ventana se marca en azul.
+- **Tipos de archivo** (Configuración › Tipos de archivo...): qué se abre con doble clic en el programa (obras, obras antiguas, MIDI), con quién se abren ahora, y botón para la página de Windows «Aplicaciones predeterminadas». Si Windows ya los abre con otro programa, pide confirmarlo en esa página (es una protección de Windows: ningún programa puede quitárselo a otro por su cuenta).
+
 ## 0.20.0 — 2026-12-03
 - **Letra completa de una vez** (Música › Poner letra completa..., Ctrl+Mayús+L, o clic derecho en una sílaba): se escribe o se pega la letra entera y se **separa sola en sílabas** según el idioma (español, catalán e italiano con sus reglas; inglés, alemán, francés, portugués y latín con los patrones de TeX). El botón «Separar sílabas» enseña la separación para corregirla a mano antes de aplicar: `can-ción`, `_` = nota sin sílaba (la anterior se alarga), `de~a` = dos palabras en la misma nota. Se reparte una sílaba por nota desde la nota elegida, sustituyendo la letra que hubiera o metiéndola delante.
 - **Todo lo que viene detrás se ajusta solo**:

@@ -4,6 +4,7 @@
 #include "../audio/BasicSynth.h"
 #include "../audio/AudioExport.h"
 #include "ScorePrint.h"
+#include "FileAssociations.h"
 #include "../model/Hyphenation.h"
 #include "Style.h"
 #include "../model/Notation.h"
@@ -2814,6 +2815,153 @@ void MainComponent::openFile (const juce::File& file)
     }
 }
 
+namespace
+{
+enum class DropKind { None, Song, Theme, Sound, Image };
+DropKind dropKind (const juce::File& f)
+{
+    if (f.hasFileExtension ("mid;midi;kar;rmi;session;sesion"))
+        return DropKind::Song;
+    if (f.hasFileExtension ("png;jpg;jpeg;gif;bmp"))
+        return DropKind::Image;
+    if (f.hasFileExtension ("json") && f.getSize() < 64 * 1024 * 1024)
+    {
+        const auto v = juce::JSON::parse (f.loadFileAsString());
+        if (v.isObject() && v.hasProperty ("zonas"))
+            return DropKind::Theme;
+        if (v.isObject() && v.getProperty ("tipo", {}).toString() == "sonido-midi-score-recording-session")
+            return DropKind::Sound;
+    }
+    return DropKind::None;
+}
+} // namespace
+
+bool MainComponent::isInterestedInFileDrag (const juce::StringArray& files)
+{
+    for (auto& f : files)
+        if (juce::File (f).hasFileExtension ("mid;midi;kar;rmi;session;sesion;json;png;jpg;jpeg;gif;bmp"))
+            return true;
+    return false;
+}
+
+void MainComponent::paintOverChildren (juce::Graphics& g)
+{
+    if (! dropHover)
+        return;
+    g.setColour (juce::Colour (0xff0a5fd0).withAlpha (0.12f));
+    g.fillAll();
+    g.setColour (juce::Colour (0xff0a5fd0));
+    g.drawRect (getLocalBounds(), 3);
+}
+
+void MainComponent::filesDropped (const juce::StringArray& files, int, int)
+{
+    dropHover = false;
+    repaint();
+    // Primero lo que se aplica (tema, sonido, imagen); la obra, la última (y solo una)
+    juce::File song;
+    juce::StringArray unknown;
+    for (auto& path : files)
+    {
+        const juce::File f (path);
+        const auto kind = dropKind (f);
+        if (kind == DropKind::Song)
+            song = f;
+        else if (kind == DropKind::None)
+            unknown.add (f.getFileName());
+        else
+            openDroppedFile (f);
+    }
+    if (song.existsAsFile())
+        maybeSave ([this, song] { openFile (song); });
+    if (! unknown.isEmpty())
+        showError (txt ("Archivos que no se pueden abrir"),
+                   unknown.joinIntoString ("\n") + txt ("\n\nSe pueden arrastrar obras (.session), MIDI (.mid, .midi, .kar), "
+                                                         "temas y sonidos (.json) e imágenes de fondo (.png, .jpg)."));
+}
+
+void MainComponent::openDroppedFile (const juce::File& f)
+{
+    switch (dropKind (f))
+    {
+        case DropKind::Song:
+            maybeSave ([this, f] { openFile (f); });
+            break;
+        case DropKind::Theme:
+        {
+            themeWindow.reset(); // si estaba abierta, con el tema de antes
+            Theme t;
+            if (! Theme::loadFrom (f, themeImagesFolder(), t))
+                return;
+            // Se guarda con los demás temas y se usa ya
+            themesFolder().createDirectory();
+            auto target = themesFolder().getChildFile (juce::File::createLegalFileName (t.name.isNotEmpty() ? t.name : f.getFileNameWithoutExtension()) + ".json");
+            if (target.existsAsFile() && target != f)
+                target = target.getNonexistentSibling (false);
+            t.saveTo (target, false, themeImagesFolder());
+            theme = t;
+            applyTheme();
+            theme.saveTo (stateFile ("tema.json"), false, themeImagesFolder());
+            break;
+        }
+        case DropKind::Sound:
+        {
+            // Al sintetizador interno de la pista actual (y a la lista de sonidos)
+            SynthPatch patch;
+            if (! SynthPatch::loadFrom (f, patch) || project.song.tracks.empty())
+                return;
+            BasicSynth::soundsFolder().createDirectory();
+            auto target = BasicSynth::soundsFolder().getChildFile (juce::File::createLegalFileName (patch.name) + ".json");
+            if (! target.existsAsFile())
+                patch.saveTo (target);
+            const auto& track = project.song.tracks[(size_t) project.currentTrack];
+            const auto trackId = track.id;
+            if (dynamic_cast<BasicSynth*> (engine.getProcessor (trackId)) == nullptr || track.usesMidiOutput())
+                loadInstrument (trackId, nullptr);
+            if (auto* synth = dynamic_cast<BasicSynth*> (engine.getProcessor (trackId)))
+            {
+                synth->setPatch (patch);
+                synth->auditionNote (60);
+            }
+            project.dirty = true;
+            project.notifyChanged();
+            break;
+        }
+        case DropKind::Image:
+        {
+            themeWindow.reset();
+            // Imagen tras la partitura (del tema actual)
+            themeImagesFolder().createDirectory();
+            auto target = themeImagesFolder().getChildFile (f.getFileName());
+            if (target != f && ! (target.existsAsFile() && target.getSize() == f.getSize()))
+            {
+                if (target.existsAsFile())
+                    target = target.getNonexistentSibling (false);
+                f.copyFileTo (target);
+            }
+            theme.imageFile = target.getFileName();
+            applyTheme();
+            theme.saveTo (stateFile ("tema.json"), false, themeImagesFolder());
+            break;
+        }
+        case DropKind::None:
+            break;
+    }
+}
+
+void MainComponent::showFileAssociations()
+{
+    auto* panel = new FileAssociationsPanel();
+    juce::DialogWindow::LaunchOptions options;
+    options.content.setOwned (panel);
+    options.dialogTitle = txt ("Tipos de archivo");
+    options.dialogBackgroundColour = face;
+    options.escapeKeyTriggersCloseButton = true;
+    options.useNativeTitleBar = true;
+    options.resizable = false;
+    options.launchAsync();
+}
+
 void MainComponent::openDialog()
 {
     maybeSave ([this]
@@ -3490,6 +3638,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         case 3: // Configuración
             item (cmdAudioSettings, "Dispositivos de audio y MIDI...");
             item (cmdScanPlugins, "Plugins VST3...");
+            item (cmdFileAssociations, "Tipos de archivo (abrir con doble clic)...");
             break;
         case 4: // Ver
             item (cmdViewScore, "Partitura", "Ctrl+1", true, showScore);
@@ -3567,6 +3716,7 @@ void MainComponent::invoke (int command)
         case cmdExportAudio:  exportAudioDialog(); break;
         case cmdPrint:        printDialog (true); break;
         case cmdExportPdf:    printDialog (false); break;
+        case cmdFileAssociations: showFileAssociations(); break;
         case cmdQuit:         juce::JUCEApplication::getInstance()->systemRequestedQuit(); break;
 
         case cmdUndo:         project.undo(); break;
