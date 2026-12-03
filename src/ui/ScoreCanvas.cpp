@@ -485,7 +485,98 @@ void ScoreCanvas::paint (juce::Graphics& g)
         g.drawRect (lasso, 1.0f);
     }
 
+    if (drag == Drag::Gliss)
+        paintGlissDrag (g);
+
     paintWheelHint (g);
+}
+
+ScoreCanvas::GlissDrop ScoreCanvas::glissDropAt (juce::Point<float> p) const
+{
+    GlissDrop d;
+    if (glissTrack < 0 || glissTrack >= (int) project.song.tracks.size())
+        return d;
+    const auto& t = project.song.tracks[(size_t) glissTrack];
+    const auto* src = t.findNote (glissFromId);
+    if (src == nullptr)
+        return d;
+    if (trackAtY ((int) p.y) != glissTrack)
+    {
+        d.why = txt ("en la misma pista");
+        return d;
+    }
+    int nextOnset = -1;
+    for (auto& o : t.notes)
+        if (o.start > src->start && (nextOnset < 0 || o.start < nextOnset))
+            nextOnset = o.start;
+
+    const auto hit = noteAt (p);
+    if (hit.noteId != 0 && hit.noteId != glissFromId && hit.track == glissTrack)
+    {
+        if (const auto* n = t.findNote (hit.noteId))
+        {
+            d.tick = n->start;
+            d.pitch = n->pitch;
+            d.targetId = n->id;
+        }
+    }
+    else
+    {
+        const float headW = music.width (glyph::headBlack, sp);
+        d.tick = snapTick (tickForX (p.x - headW * 0.5f));
+        const int staff = staffAtY (glissTrack, p.y);
+        d.pitch = pitchForStaffStep (glissTrack, staffPos (glissTrack, staff, measureOf (d.tick)).stepForY (p.y), staff, d.tick);
+    }
+    if (d.tick <= src->start)
+        d.why = txt ("hacia una nota posterior");
+    else if (nextOnset >= 0 && d.tick > nextOnset)
+        d.why = txt ("solo hasta la nota siguiente (hay notas en medio)");
+    else if (d.pitch == src->pitch)
+        d.why = txt ("a otra altura");
+    else
+        d.ok = true;
+    return d;
+}
+
+void ScoreCanvas::paintGlissDrag (juce::Graphics& g)
+{
+    if (glissTrack < 0 || glissTrack >= (int) project.song.tracks.size())
+        return;
+    const auto& t = project.song.tracks[(size_t) glissTrack];
+    const auto* src = t.findNote (glissFromId);
+    if (src == nullptr)
+        return;
+    const auto from = juce::Point<float> (xForTick (src->start) + sp * 1.3f,
+                                          staffPos (glissTrack, t.staffForPitch (src->pitch), measureOf (src->start)).yForStep (displayStep (t, *src)));
+    const auto d = glissDropAt (glissPos);
+    juce::Point<float> to = glissPos;
+    if (d.why.isEmpty() || d.ok)
+    {
+        // A la cabeza de destino (la que hay, o la nueva que se creará)
+        Note ghost;
+        ghost.pitch = d.pitch;
+        ghost.start = d.tick;
+        const auto pos = staffPos (glissTrack, t.staffForPitch (d.pitch), measureOf (d.tick));
+        to = { xForTick (d.tick) - sp * 0.1f, pos.yForStep (displayStep (t, ghost)) };
+        if (d.ok && d.targetId == 0)
+        {
+            g.setColour (colours.accent.withAlpha (0.45f));
+            g.fillEllipse (juce::Rectangle<float> (sp * 1.3f, sp).withCentre ({ xForTick (d.tick) + sp * 0.6f, to.y }));
+        }
+    }
+    const auto c = d.ok ? colours.accent : colours.play;
+    g.setColour (c);
+    juce::Path line;
+    line.startNewSubPath (from);
+    line.lineTo (to);
+    juce::PathStrokeType (1.6f).createDashedStroke (line, line, std::array<float, 2> { 5.0f, 3.0f }.data(), 2);
+    g.fillPath (line);
+    if (! d.ok && d.why.isNotEmpty())
+    {
+        g.setFont (juce::FontOptions (12.0f));
+        g.drawText (txt ("Glissando: ") + d.why, juce::Rectangle<float> (glissPos.x + 12.0f, glissPos.y + 8.0f, 360.0f, 16.0f),
+                    juce::Justification::centredLeft, false);
+    }
 }
 
 //==============================================================================
@@ -1476,6 +1567,19 @@ void ScoreCanvas::mouseDown (const juce::MouseEvent& e)
             return;
         }
 
+        if (e.mods.isAltDown() && ! e.mods.isShiftDown() && ! e.mods.isCommandDown())
+        {
+            // Alt+arrastrar: glissando desde esta nota hasta donde se suelte
+            drag = Drag::Gliss;
+            glissFromId = hit.noteId;
+            glissTrack = ti;
+            glissPos = e.position;
+            project.selection = { hit.noteId };
+            project.notifyChanged (false);
+            repaint();
+            return;
+        }
+
         if (e.mods.isShiftDown() || e.mods.isCommandDown())
         {
             if (project.selection.count (hit.noteId) > 0)
@@ -1520,6 +1624,12 @@ void ScoreCanvas::mouseDown (const juce::MouseEvent& e)
 
 void ScoreCanvas::mouseDrag (const juce::MouseEvent& e)
 {
+    if (drag == Drag::Gliss)
+    {
+        glissPos = e.position;
+        repaint();
+        return;
+    }
     if (drag == Drag::Lyric)
     {
         dragLyricX = e.position.x;
@@ -1629,6 +1739,36 @@ void ScoreCanvas::mouseDrag (const juce::MouseEvent& e)
 
 void ScoreCanvas::mouseUp (const juce::MouseEvent& e)
 {
+    if (drag == Drag::Gliss)
+    {
+        drag = Drag::None;
+        const auto d = glissDropAt (e.position);
+        if (d.ok && e.getDistanceFromDragStart() > 4)
+        {
+            project.checkpoint();
+            auto& t = project.song.tracks[(size_t) glissTrack];
+            uint32_t target = d.targetId;
+            if (target == 0)
+            {
+                int vel = 100, velOff = 64;
+                if (auto* src = t.findNote (glissFromId)) { vel = src->velocity; velOff = src->velocityOff; }
+                target = project.insertNote (glissTrack, d.tick, d.pitch, project.inputLength(), 0, false);
+                if (auto* n = project.song.tracks[(size_t) glissTrack].findNote (target))
+                {
+                    n->velocity = vel;
+                    n->velocityOff = velOff;
+                }
+            }
+            if (auto* src = project.song.tracks[(size_t) glissTrack].findNote (glissFromId))
+                src->gliss = true;
+            project.selection = { glissFromId, target };
+            project.notifyChanged();
+            if (onPreview) onPreview (d.pitch);
+        }
+        glissFromId = 0;
+        repaint();
+        return;
+    }
     if (drag == Drag::Lyric)
     {
         drag = Drag::None;

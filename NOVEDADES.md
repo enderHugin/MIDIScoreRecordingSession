@@ -1,6 +1,9 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.27.0 — 2026-12-03
+- **Glissando arrastrando**: Alt+arrastrar desde una nota. Si se suelta sobre la nota siguiente de la pista, el glissando va hasta ella; si se suelta en un sitio vacío (después de la nota y antes de la siguiente), se crea allí una nota nueva (con la figura elegida) y el glissando va hasta ella. Mientras se arrastra se ve la línea y la cabeza nueva; si no se puede (hacia atrás, a la misma altura, otra pista o con notas en medio), la línea sale en rojo y dice por qué. Se deshace con Ctrl+Z.
+
 ## 0.26.0 — 2026-12-03
 - **Notas sin duración en un MIDI importado** (las que no tienen final o lo tienen antes que el principio, como en los MIDI de Online Sequencer): al abrirlo, el aviso deja elegir:
   - **Revisar una a una**: una ventana con la lista de esas notas. Para cada una ofrece duraciones que salen del propio archivo (como la toca un reproductor, hasta la siguiente nota de su pista, como las otras notas de su acorde) y las figuras habituales. **Se escucha en su contexto**: un compás antes y medio después, con ella más fuerte que lo demás. Teclas: ↑ ↓ nota, 1-9 elegir y escuchar, Espacio escuchar, Intro usar y pasar a la siguiente. La partitura va mostrando la nota.

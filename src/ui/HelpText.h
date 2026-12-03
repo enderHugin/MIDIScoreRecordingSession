@@ -29,6 +29,8 @@ ARTICULACIÓN, LEGATO Y GLISSANDO (sobre las notas seleccionadas; botón de la p
   Staccato, staccatissimo, portato, tenuto, acento, marcato: se ven y suenan (más cortas / más fuertes).
   Mayús+L ......... ligadura de expresión (legato) de la primera a la última seleccionada
   Ctrl+Mayús+G .... glissando hasta la nota siguiente (línea y deslizamiento de verdad)
+  Alt+arrastrar .... desde una nota: glissando hasta la nota donde se suelta (la siguiente),
+                    o hasta una nota nueva que se crea donde se suelta
   Rueda sobre una nota: Ctrl+Alt = articulación; Alt+Mayús = fuerza; Ctrl+Alt+Mayús = cuánto suena
 
 LETRA (Música > Escribir letra, Ctrl+L; o doble clic en una sílaba)
