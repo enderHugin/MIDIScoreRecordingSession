@@ -32,7 +32,8 @@ public:
         {
             if (on)
             {
-                const style::TintScope plain (style::Tint {}); // el cian no se tiñe
+                static const style::Tint neutral;
+                const style::TintScope plain (neutral); // el cian no se tiñe
                 style::toolButton (g, r, activeColour, over, pressed, true);
             }
             else
@@ -227,17 +228,130 @@ void Palette::paint (juce::Graphics& g)
 {
     const style::TintScope scope (*this);
     g.fillAll (style::bg (buttonColour));
+    if (! docked)
+        return;
+    // Asa: arrastrarla (o doble clic) suelta la paleta
+    auto grip = getLocalBounds().removeFromTop (gripHeight).toFloat();
+    g.setColour (style::bg (juce::Colour (0xffb8b4ac)));
+    g.fillRect (grip);
+    g.setColour (style::bg (juce::Colour (0xff808080)));
+    g.drawHorizontalLine (gripHeight - 1, 0.0f, (float) getWidth());
+    g.setColour (style::ink (juce::Colour (0xff505050)));
+    for (int i = 0; i < 3; ++i)
+        for (int k = 0; k < 2; ++k)
+            g.fillEllipse (6.0f + (float) i * 4.0f, 4.0f + (float) k * 5.0f, 2.0f, 2.0f);
+    g.setFont (juce::FontOptions (11.0f));
+    g.drawText ("Paleta", grip.withTrimmedLeft (20.0f), juce::Justification::centredLeft);
+}
+
+juce::Array<juce::Point<int>> Palette::layoutFor (int rowsFit, int& displayColumns) const
+{
+    juce::Array<juce::Point<int>> out;
+    out.resize (cells.size());
+    rowsFit = juce::jmax (1, rowsFit);
+    int dc = 0;
+    for (int c = 0; c < columns; ++c)
+    {
+        juce::Array<int> items; // índices de esta columna, por fila
+        int maxRow = -1;
+        for (int i = 0; i < cells.size(); ++i)
+            if (cells[i].x == c)
+            {
+                items.add (i);
+                maxRow = juce::jmax (maxRow, cells[i].y);
+            }
+        if (items.isEmpty())
+            continue;
+        std::sort (items.begin(), items.end(), [this] (int a, int b) { return cells[a].y < cells[b].y; });
+        if (maxRow < rowsFit)
+        {
+            for (int i : items)
+                out.set (i, { dc, cells[i].y });
+            ++dc;
+        }
+        else
+        {
+            for (int k = 0; k < items.size(); ++k)
+                out.set (items[k], { dc + k / rowsFit, k % rowsFit });
+            dc += (items.size() + rowsFit - 1) / rowsFit;
+        }
+    }
+    displayColumns = juce::jmax (1, dc);
+    return out;
+}
+
+int Palette::dockedCell (int height)
+{
+    return juce::jlimit (30, (int) buttonSize, (height - 8 - gripHeight) / rows);
+}
+
+int Palette::dockedWidthForHeight (int height) const
+{
+    const int cell = dockedCell (height);
+    int displayColumns = columns;
+    layoutFor ((height - 8 - gripHeight) / cell, displayColumns);
+    return displayColumns * cell + 8;
+}
+
+void Palette::setDocked (bool shouldBeDocked)
+{
+    docked = shouldBeDocked;
+    setTooltip (docked ? juce::String::fromUTF8 ("Arrastra el asa (o doble clic en ella) para que la paleta flote")
+                       : juce::String::fromUTF8 ("Arrastra la ventana al borde izquierdo de la partitura para acoplarla"));
+    setMouseCursor (juce::MouseCursor::NormalCursor);
+    resized();
+    repaint();
 }
 
 void Palette::resized()
 {
+    if (docked)
+    {
+        const int cell = dockedCell (getHeight());
+        int displayColumns = columns;
+        const auto pos = layoutFor ((getHeight() - 8 - gripHeight) / cell, displayColumns);
+        for (int i = 0; i < buttons.size(); ++i)
+            buttons[i]->setBounds (4 + pos[i].x * cell, gripHeight + 4 + pos[i].y * cell, cell, cell);
+        return;
+    }
     for (int i = 0; i < buttons.size(); ++i)
     {
-        // Las dos columnas ocupan todo el ancho de la ventana (Windows puede darle más ancho del pedido)
+        // Las columnas ocupan todo el ancho de la ventana (Windows puede darle más ancho del pedido)
         const int cellW = juce::jmax (buttonSize, (getWidth() - 8) / columns);
         const int cellH = juce::jmax (buttonSize, (getHeight() - 8) / rows);
         buttons[i]->setBounds (4 + cells[i].x * cellW, 4 + cells[i].y * cellH, cellW, cellH);
     }
+}
+
+void Palette::mouseDown (const juce::MouseEvent& e)
+{
+    draggingOut = false;
+    if (docked && e.y < gripHeight)
+        setMouseCursor (juce::MouseCursor::DraggingHandCursor);
+}
+
+void Palette::mouseDrag (const juce::MouseEvent& e)
+{
+    if (docked && e.mouseDownPosition.y < gripHeight && e.getDistanceFromDragStart() > 6)
+        draggingOut = true;
+}
+
+void Palette::mouseUp (const juce::MouseEvent& e)
+{
+    setMouseCursor (juce::MouseCursor::NormalCursor);
+    if (draggingOut && onUndock)
+    {
+        // La ventana queda donde se soltó el asa
+        const auto offset = e.mouseDownPosition.toInt();
+        juce::MessageManager::callAsync ([cb = onUndock, p = e.getScreenPosition() - offset] { cb (p); });
+    }
+    draggingOut = false;
+}
+
+void Palette::mouseDoubleClick (const juce::MouseEvent& e)
+{
+    if (docked && e.y < gripHeight && onUndock)
+        juce::MessageManager::callAsync ([cb = onUndock, p = getScreenPosition() + juce::Point<int> (getWidth() + 20, 0)] { cb (p); });
 }
 
 //==============================================================================

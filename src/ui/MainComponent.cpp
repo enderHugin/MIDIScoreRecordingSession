@@ -227,6 +227,7 @@ MainComponent::MainComponent()
     addAndMakeVisible (transport);
 
     palette.onAction = [this] { updateFloatingWindows(); focusScore(); };
+    palette.onUndock = [this] (juce::Point<int> at) { setPaletteFloating (true, at); };
     palette.setSize (Palette::preferredWidth, Palette::preferredHeight);
     addAndMakeVisible (palette);
     stepPanel.onAction = [this] { focusScore(); };
@@ -1058,7 +1059,7 @@ void MainComponent::showThemeEditor()
     themeWindow = std::move (window);
 }
 
-void MainComponent::setPaletteFloating (bool shouldFloat)
+void MainComponent::setPaletteFloating (bool shouldFloat, std::optional<juce::Point<int>> at)
 {
     auto* props = settings.getUserSettings();
     props->setValue ("paletteFloating", shouldFloat);
@@ -1066,6 +1067,7 @@ void MainComponent::setPaletteFloating (bool shouldFloat)
     if (shouldFloat && paletteWindow == nullptr)
     {
         removeChildComponent (&palette);
+        palette.setDocked (false);
         palette.setSize (Palette::preferredWidth, Palette::preferredHeight);
         paletteWindow = std::make_unique<ToolWindow> ("Paleta", palette);
         paletteWindow->onClose = [this] { juce::MessageManager::callAsync ([this] { setPaletteFloating (false); }); };
@@ -1073,10 +1075,23 @@ void MainComponent::setPaletteFloating (bool shouldFloat)
 
         const auto origin = viewport.getScreenPosition();
         juce::Point<int> pos (props->getIntValue ("paletteX", origin.x + 8), props->getIntValue ("paletteY", origin.y + 8));
+        if (at) // soltada desde el asa: donde se soltó
+            pos = *at - juce::Point<int> (0, paletteWindow->getTitleBarHeight());
         if (juce::Desktop::getInstance().getDisplays().getDisplayForPoint (pos) == nullptr)
-            pos = { origin.x + 8, origin.y + 8 };
+            pos = { origin.x + 40, origin.y + 8 };
         paletteWindow->setTopLeftPosition (pos);
         paletteWindow->setVisible (true);
+        // Arrastrada hasta el borde izquierdo de la partitura: se acopla
+        paletteWindow->onMoveEnd = [this]
+        {
+            if (paletteWindow == nullptr || ! viewport.isShowing())
+                return;
+            const auto score = viewport.getScreenBounds().withTrimmedLeft (-Palette::preferredWidth);
+            const auto w = paletteWindow->getScreenBounds();
+            if (w.getX() <= viewport.getScreenX() + 48 && w.getX() >= score.getX() - 60
+                && w.getY() < score.getBottom() && w.getBottom() > score.getY())
+                juce::MessageManager::callAsync ([this] { setPaletteFloating (false); });
+        };
     }
     else if (! shouldFloat && paletteWindow != nullptr)
     {
@@ -1085,6 +1100,7 @@ void MainComponent::setPaletteFloating (bool shouldFloat)
         paletteWindow.reset();
         addAndMakeVisible (palette);
     }
+    palette.setDocked (paletteWindow == nullptr);
 
     resized();
     menuItemsChanged();
@@ -1227,7 +1243,8 @@ void MainComponent::resized()
         if (paletteWindow == nullptr)
         {
             palette.setVisible (true);
-            palette.setBounds (r.removeFromLeft (Palette::preferredWidth).withHeight (juce::jmin (r.getHeight(), Palette::preferredHeight)));
+            // Columna fija a la izquierda, a todo el alto: nunca tapa la partitura
+            palette.setBounds (r.removeFromLeft (palette.dockedWidthForHeight (r.getHeight())));
         }
         hScroll.setBounds (r.removeFromBottom (14));
         ruler.setBounds (r.removeFromTop (22));
@@ -2939,7 +2956,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdShowMeters, "Mostrar vúmetros", "", true, o.showMeters);
             m.addSeparator();
             item (cmdKeyboardMode, "Teclado del ordenador como piano", "F12", true, project.pianoMode);
-            item (cmdFloatingPalette, "Paleta flotante", "", true, paletteWindow != nullptr);
+            item (cmdFloatingPalette, "Paleta flotante (si no, acoplada a la izquierda)", "", true, paletteWindow != nullptr);
             m.addSeparator();
             item (cmdShortcuts, "Atajos de teclado y rueda del ratón...");
             break;

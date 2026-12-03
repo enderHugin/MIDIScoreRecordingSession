@@ -1,5 +1,6 @@
 // MainComponent.h
 #pragma once
+#include <optional>
 #include "../audio/AudioEngine.h"
 #include "../audio/PluginManager.h"
 #include "../model/Project.h"
@@ -35,7 +36,7 @@ public:
     void focusScore();
     /** Coloca las ventanas flotantes como estaban la última vez. Llamar con la ventana ya visible. */
     void restoreFloatingWindows();
-    void setPaletteFloating (bool shouldFloat);
+    void setPaletteFloating (bool shouldFloat, std::optional<juce::Point<int>> at = {});
     /** Tras reiniciar por una actualización: vuelve a abrir el trabajo tal como estaba. */
     void openRecovered (const juce::File& recovered, const juce::File& original, bool wasDirty);
 

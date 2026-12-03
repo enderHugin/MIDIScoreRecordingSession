@@ -1,6 +1,15 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.16.0 — 2026-12-03
+- **La paleta se acopla a la izquierda** y deja de tapar la partitura:
+  - arrastra la ventana flotante de la paleta hasta el borde izquierdo de la partitura y, al soltarla, se acopla (también al cerrarla con la ×, o desde Opciones › Paleta flotante);
+  - acoplada, ocupa una columna fija y la partitura empieza a su derecha;
+  - para que vuelva a flotar, arrastra el asa de arriba («Paleta») adonde la quieras, o haz doble clic en ella;
+  - si no cabe de alto, los botones se encogen un poco y, si aun así no cabe, pasa a más columnas en vez de cortarse;
+  - el programa recuerda si la dejaste acoplada o flotante.
+- Arreglado: el botón activo de la paleta (cian) salía blanco con algunos temas.
+
 ## 0.15.0 — 2026-12-03
 - **Temas: el color va a los fondos, no al contenido.** Antes, el tinte se aplicaba a la zona entera ya dibujada, textos e iconos incluidos, y la letra perdía nitidez. Ahora se tiñen al dibujarlos los fondos (paneles, botones, marcos, mandos, carriles) y los textos, símbolos de la paleta e iconos se dibujan con su color, nítidos. **Sobre un fondo oscuro, el texto pasa a claro** solo; las casillas blancas (nombres de pista, valores) siguen blancas con texto negro.
 - **Nuevo control «Contraste»** en cada zona: luces, sombras, bordes y volumen del relieve más (o menos) marcados respecto al fondo. Se guarda con el tema y se enlaza como los demás.

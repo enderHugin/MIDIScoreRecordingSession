@@ -8,7 +8,7 @@ namespace ss
 {
 /** Paleta de Midisoft: columna de herramientas (flecha, nota, goma, tijeras, pegamento) y
     columna de figuras (redonda ... semifusa), alteraciones, puntillo y tresillo. */
-class Palette : public juce::Component
+class Palette : public juce::Component, public juce::SettableTooltipClient
 {
 public:
     Palette (Project& project, const MusicFont& font);
@@ -17,6 +17,20 @@ public:
     void refresh();
     void resized() override;
     void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override;
+
+    /** Acoplada a la izquierda de la partitura: con asa arriba (arrastrar o doble clic = soltarla)
+        y, si no cabe de alto, con más columnas en vez de cortarse. */
+    void setDocked (bool shouldBeDocked);
+    bool isDocked() const noexcept { return docked; }
+    /** Ancho que necesita acoplada con este alto. */
+    int dockedWidthForHeight (int height) const;
+    static constexpr int gripHeight = 16;
+    /** Se pide soltarla (dejarla flotante) con la esquina de arriba en este punto de la pantalla. */
+    std::function<void (juce::Point<int> screenTopLeft)> onUndock;
 
     std::function<void()> onAction; // para devolver el foco a la partitura
 
@@ -39,11 +53,17 @@ private:
     const MusicFont& music;
     juce::OwnedArray<PaletteButton> buttons;
     juce::Array<juce::Point<int>> cells;
+    bool docked = false;
+    bool draggingOut = false;
+    /** Dónde va cada botón con 'rowsFit' filas: si una columna no cabe, sigue en la de al lado. */
+    juce::Array<juce::Point<int>> layoutFor (int rowsFit, int& displayColumns) const;
+    /** Lado de los botones acoplada: se encogen un poco (hasta 30) antes de pasar a más columnas. */
+    static int dockedCell (int height);
 };
 
 /** Ventana flotante pequeña (paleta, parámetros de entrada, lista MIDI): siempre encima de la
     ventana principal y sin botón en la barra de tareas. */
-class ToolWindow : public juce::DocumentWindow
+class ToolWindow : public juce::DocumentWindow, private juce::Timer
 {
 public:
     ToolWindow (const juce::String& title, juce::Component& content, bool resizable = false)
@@ -75,6 +95,23 @@ public:
     {
         if (isShowing())
             toFront (false);
+    }
+
+    /** Al soltar la ventana después de arrastrarla (para acoplar la paleta). */
+    std::function<void()> onMoveEnd;
+    void moved() override
+    {
+        juce::DocumentWindow::moved();
+        if (onMoveEnd && juce::ModifierKeys::getCurrentModifiersRealtime().isAnyMouseButtonDown())
+            startTimer (60);
+    }
+    void timerCallback() override
+    {
+        if (juce::ModifierKeys::getCurrentModifiersRealtime().isAnyMouseButtonDown())
+            return;
+        stopTimer();
+        if (onMoveEnd)
+            onMoveEnd();
     }
 
     /** Las teclas pulsadas con la ventana activa se reenvían a la partitura. */

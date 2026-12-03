@@ -26,6 +26,8 @@ FIGURAS (como en la paleta)
   Con notas seleccionadas (con el ratón o las flechas), la figura se les aplica.
 
 HERRAMIENTAS DE LA PALETA
+  (Paleta acoplada a la izquierda: arrastra la ventana flotante al borde izquierdo de la partitura.
+   Para que vuelva a flotar: arrastra su asa de arriba o haz doble clic en ella.)
   1 o V flecha ... seleccionar, mover, arrastrar un recuadro
   2 o N nota ..... clic en el pentagrama = nota nueva; con #, b o becuadro
                    activos, clic en una nota = alterarla
