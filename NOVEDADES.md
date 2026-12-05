@@ -1,6 +1,10 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.34.1 — 2026-12-05
+- **Recuperar tras un cierre de golpe ya no abre una copia vieja**: si habías guardado la obra después del último guardado automático, se recuperaba ese guardado automático, más viejo, y se perdía lo guardado después (se notaba sobre todo en el tempo). Ahora al guardar se borran los guardados automáticos viejos, y al recuperar se abre lo más reciente, sea el guardado automático o tu archivo.
+- **El guardado automático no se salta mientras escuchas**: antes, si estaba sonando justo cuando tocaba guardar, se esperaba otro medio minuto (y quien retoca el tempo escuchando una y otra vez se quedaba sin guardar). Ahora guarda en cuanto para. En la versión web, que no puede guardar nada al cerrarse de golpe, guarda cada 8 segundos en vez de cada 30.
+
 ## 0.34.0 — 2026-12-05
 - **Espacio reproduce también con la ventana del instrumento delante**: las teclas que esa ventana no usa van a la principal (Espacio, F5, etc.), y sus mandos ya no se quedan el foco del teclado (los cuadros de texto sí, para escribir).
 - **La ventana del instrumento se queda delante** de la principal (como la paleta): al hacer clic en la partitura ya no se esconde detrás.

@@ -292,6 +292,7 @@ private:
     juce::File stateFile (const char* name) const;
     void writeSessionMarker();
     void autosaveIfNeeded();
+    void clearAutosaves();
     void keepSkippedPlugins (Song& song) const;
     void storeSongForSaving (Song& song);
     juce::StringArray loadingPlugins;      // plugins cargándose ahora mismo

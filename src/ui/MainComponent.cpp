@@ -469,16 +469,32 @@ void MainComponent::storeSongForSaving (Song& song)
     keepSkippedPlugins (song); // los plugins que no se cargaron esta vez no se pierden al guardar
 }
 
+void MainComponent::clearAutosaves()
+{
+    for (auto* name : { "autoguardado.session", "autoguardado-emergencia.session", "autoguardado-emergencia-completo.session",
+                        "autoguardado.sesion", "autoguardado-emergencia.sesion", "autoguardado-emergencia-completo.sesion" })
+        stateFile (name).deleteFile();
+}
+
 void MainComponent::autosaveIfNeeded()
 {
+   #if JUCE_WASM
+    constexpr juce::uint32 interval = 8000;  // en la web no hay guardado de emergencia al cerrarse: más a menudo
+   #else
+    constexpr juce::uint32 interval = 30000;
+   #endif
     const auto now = juce::Time::getMillisecondCounter();
-    if (now - lastAutosaveCheck < 30000)
+    if (now - lastAutosaveCheck < interval)
+        return;
+    // Mientras suena o se graba no se guarda, pero tampoco se gasta el turno: en cuanto pare, se guarda
+    // (antes, quien retocaba el tempo escuchando una y otra vez podía quedarse sin guardado automático)
+    if (engine.isPlaying() || recording)
         return;
     lastAutosaveCheck = now;
     if (! sessionMarkerActive && ! recoveryPending)
         writeSessionMarker();
     // Solo si hay cambios sin guardar, y nunca mientras se decide si recuperar (no pisar el guardado bueno)
-    if (recoveryPending || ! project.dirty || changeCount == autosavedChangeCount || engine.isPlaying() || recording)
+    if (recoveryPending || ! project.dirty || changeCount == autosavedChangeCount)
         return;
     // Guardado automático aparte (el archivo del usuario no se toca)
     Song copy = project.song;
@@ -541,6 +557,18 @@ void MainComponent::checkRecoveryAtStartup (bool restartedAfterCrash)
     {
         return a.getLastModificationTime() > b.getLastModificationTime();
     });
+    const juce::File original (juce::File::isAbsolutePath (marker.getProperty ("original", {}).toString())
+                                   ? marker.getProperty ("original", {}).toString() : juce::String());
+    // La obra tal como la guardó el usuario también cuenta: si es más nueva que los guardados automáticos,
+    // se abre ella y no una copia vieja
+    if (original.existsAsFile())
+    {
+        candidates.insert (0, original);
+        std::stable_sort (candidates.begin(), candidates.end(), [] (const juce::File& a, const juce::File& b)
+        {
+            return a.getLastModificationTime() > b.getLastModificationTime();
+        });
+    }
     juce::File recover;
     for (auto& f : candidates)
     {
@@ -552,8 +580,7 @@ void MainComponent::checkRecoveryAtStartup (bool restartedAfterCrash)
             break;
         }
     }
-    const juce::File original (juce::File::isAbsolutePath (marker.getProperty ("original", {}).toString())
-                                   ? marker.getProperty ("original", {}).toString() : juce::String());
+    const bool recoverIsOriginal = recover.existsAsFile() && recover == original;
 
     if (! recover.existsAsFile() && original == juce::File() && crashedLoading.isEmpty())
     {
@@ -565,7 +592,10 @@ void MainComponent::checkRecoveryAtStartup (bool restartedAfterCrash)
                                             : txt ("La última vez el programa se cerró de golpe.\n\n");
     if (crashedLoading.size() > 0)
         text << txt ("Se cerró mientras cargaba el plugin: ") << crashedLoading.joinIntoString (", ") << ".\n\n";
-    if (recover.existsAsFile())
+    if (recoverIsOriginal)
+        text << txt ("Lo último que hay es ") << original.getFileName() << txt (", guardado a las ")
+             << original.getLastModificationTime().formatted ("%H:%M") << txt (". Se puede volver a abrir.");
+    else if (recover.existsAsFile())
         text << txt ("Hay un guardado automático de ") << recover.getLastModificationTime().formatted ("%H:%M") << txt (" con tu trabajo.");
     else if (original != juce::File())
         text << txt ("No hay guardado automático, pero se puede volver a abrir ") << original.getFileName() << ".";
@@ -592,7 +622,9 @@ void MainComponent::checkRecoveryAtStartup (bool restartedAfterCrash)
             self->skipPluginNames.addArray (crashedLoading);
         if (result == 1 || result == 2)
         {
-            if (recover.existsAsFile())
+            if (recover.existsAsFile() && recover == original)
+                self->openFile (original);
+            else if (recover.existsAsFile())
                 self->openRecovered (recover, original, true);
             else if (original.existsAsFile())
                 self->openFile (original);
@@ -1014,9 +1046,7 @@ MainComponent::~MainComponent()
     reviewWindow.reset();
     // Cierre normal: ya no hace falta recuperar nada
     stateFile ("sesion-abierta.json").deleteFile();
-    for (auto* name : { "autoguardado.session", "autoguardado-emergencia.session", "autoguardado-emergencia-completo.session",
-                        "autoguardado.sesion", "autoguardado-emergencia.sesion", "autoguardado-emergencia-completo.sesion" })
-        stateFile (name).deleteFile();
+    clearAutosaves();
     instance = nullptr;
     saveOptions();
     project.removeChangeListener (this);
@@ -3587,6 +3617,11 @@ void MainComponent::save (std::function<void (bool)> done)
     {
         project.dirty = false;
         project.notifyChanged (false);
+        // Los guardados automáticos ya son más viejos que el archivo: si se quedaran, al recuperar tras un
+        // cierre de golpe se abriría uno de ellos y se perdería lo guardado después (el tempo, por ejemplo)
+        clearAutosaves();
+        autosavedChangeCount = changeCount;
+        writeSessionMarker();
     }
     else
         showError ("No se pudo guardar", error);
