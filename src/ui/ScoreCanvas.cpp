@@ -211,9 +211,98 @@ int ScoreCanvas::dragGrid (const juce::ModifierKeys& now, int tick) const
     const bool ctrl = now.isCommandDown() && ! downMods.isCommandDown();
     const bool alt = now.isAltDown() && ! downMods.isAltDown();
     int g = rulerStep (tick);
-    if (alt)   g = g * 2 / 3;            // tresillo
-    if (shift) g /= ctrl ? 4 : 2;        // mitad, o cuarto con Ctrl
+    if (shift && alt)  g = g * 2 / 3 / (ctrl ? 2 : 1);   // tresillo; con Ctrl, tresillo / 2
+    else if (shift)    g /= ctrl ? 4 : 2;                // mitad; con Ctrl, cuarto
     return juce::jmax (1, g);
+}
+
+bool ScoreCanvas::dragCopies (const juce::ModifierKeys& now) const
+{
+    // Alt pulsada después del clic (sin Mayús, que con Alt es tresillo): copiar lo seleccionado
+    const bool shift = now.isShiftDown() && ! downMods.isShiftDown();
+    const bool alt = now.isAltDown() && ! downMods.isAltDown();
+    return alt && ! shift;
+}
+
+void ScoreCanvas::setDragCopy (bool on)
+{
+    // Al pulsar Alt (después del clic) lo que se movía vuelve a su sitio y lo que se arrastra pasa a
+    // ser una copia; al soltar Alt, la copia desaparece y se vuelve a mover lo original.
+    if (on == dragCopyActive)
+        return;
+    if (! dragCheckpointed)
+    {
+        project.checkpoint();
+        dragCheckpointed = true;
+    }
+    dragCopyActive = on;
+    if (drag == Drag::Mark)
+    {
+        auto& t = project.song.tracks[(size_t) dragMarkTrack];
+        if (on)
+        {
+            auto* m = project.findMark (dragMarkTrack, dragMarkId);
+            if (m == nullptr) return;
+            Mark copy = *m;
+            copy.id = project.song.newId();
+            m->tick = dragMarkOrigTick;
+            dragMarkOriginalId = dragMarkId;
+            dragMarkId = copy.id;
+            t.marks.push_back (copy);
+        }
+        else
+        {
+            const auto* c = project.findMark (dragMarkTrack, dragMarkId);
+            const int tick = c != nullptr ? c->tick : dragMarkOrigTick;
+            t.marks.erase (std::remove_if (t.marks.begin(), t.marks.end(), [this] (const Mark& m) { return m.id == dragMarkId; }), t.marks.end());
+            dragMarkId = dragMarkOriginalId;
+            if (auto* m = project.findMark (dragMarkTrack, dragMarkId))
+                m->tick = tick;
+        }
+        t.sortMarks();
+        project.notifyChanged();
+        return;
+    }
+    std::set<uint32_t> nowDragged;
+    for (auto& [id, original] : dragOriginals)
+        for (auto& t : project.song.tracks)
+        {
+            if (on)
+            {
+                if (auto* n = t.findNote (id))
+                {
+                    Note copy = *n;
+                    copy.id = project.song.newId();
+                    *n = original;
+                    t.notes.push_back (copy);
+                    dragCopyIds[id] = copy.id;
+                    nowDragged.insert (copy.id);
+                    break;
+                }
+            }
+            else if (auto it = dragCopyIds.find (id); it != dragCopyIds.end())
+            {
+                if (const auto* c = t.findNote (it->second))
+                {
+                    const Note moved = *c;
+                    t.notes.erase (std::remove_if (t.notes.begin(), t.notes.end(), [&] (const Note& x) { return x.id == moved.id; }), t.notes.end());
+                    if (auto* n = t.findNote (id))
+                    {
+                        n->start = moved.start;
+                        n->pitch = moved.pitch;
+                        n->spelling = moved.spelling;
+                    }
+                    nowDragged.insert (id);
+                    break;
+                }
+            }
+        }
+    if (! on)
+        dragCopyIds.clear();
+    for (auto& t : project.song.tracks)
+        t.sortNotes();
+    project.selection = nowDragged;
+    project.notifyChanged();
 }
 
 int ScoreCanvas::snapToGrid (int tick, int grid) const
@@ -227,10 +316,16 @@ int ScoreCanvas::snapToGrid (int tick, int grid) const
 void ScoreCanvas::updateDragGrid (const juce::ModifierKeys& now)
 {
     const int tick = drag == Drag::Mark ? dragMarkOrigTick : dragAnchorStart;
-    const int g = (drag == Drag::Move || drag == Drag::Mark) ? dragGrid (now, tick) : 0;
-    if (g != activeDragGrid)
+    const bool dragging = drag == Drag::Move || drag == Drag::Mark;
+    const int g = dragging ? dragGrid (now, tick) : 0;
+    const bool copy = dragging && dragCopies (now);
+    if (dragging && copy != dragCopyActive)
+        setDragCopy (copy);
+    if (g != activeDragGrid || copy != activeDragCopy)
     {
         activeDragGrid = g;
+        activeDragCopy = copy;
+        setMouseCursor (copy ? juce::MouseCursor::CopyingCursor : juce::MouseCursor::NormalCursor);
         if (onDragGridChanged) onDragGridChanged();
     }
 }
@@ -1544,6 +1639,7 @@ void ScoreCanvas::mouseDown (const juce::MouseEvent& e)
         if (auto* m = project.findMark (mh.track, mh.markId))
         {
             drag = Drag::Mark;
+            dragCopyActive = false;
             dragMarkId = mh.markId;
             dragMarkTrack = mh.track;
             dragMarkOrigTick = m->tick;
@@ -1654,6 +1750,8 @@ void ScoreCanvas::mouseDown (const juce::MouseEvent& e)
         }
 
         drag = Drag::Move;
+        dragCopyActive = false;
+        dragCopyIds.clear();
         dragOriginals.clear();
         project.forEachSelected ([&] (Track&, Note& n) { dragOriginals.emplace_back (n.id, n); });
 
@@ -1766,7 +1864,8 @@ void ScoreCanvas::mouseDrag (const juce::MouseEvent& e)
         for (int k = 0; k < (int) project.song.tracks.size(); ++k)
         {
             auto& t = project.song.tracks[(size_t) k];
-            if (auto* n = t.findNote (id))
+            const auto copied = dragCopyIds.find (id);
+            if (auto* n = t.findNote (copied != dragCopyIds.end() ? copied->second : id))
             {
                 n->start = juce::jmax (0, original.start + dTicks);
                 if (dSteps != 0)
@@ -1798,9 +1897,14 @@ void ScoreCanvas::mouseDrag (const juce::MouseEvent& e)
 
 void ScoreCanvas::mouseUp (const juce::MouseEvent& e)
 {
-    if (activeDragGrid != 0)
+    // La copia (si se pulsó Alt después del clic) ya está hecha: se queda donde se suelta
+    dragCopyActive = false;
+    dragCopyIds.clear();
+    if (activeDragGrid != 0 || activeDragCopy)
     {
         activeDragGrid = 0;
+        activeDragCopy = false;
+        setMouseCursor (juce::MouseCursor::NormalCursor);
         if (onDragGridChanged) onDragGridChanged();
     }
     if (drag == Drag::Gliss)
@@ -2653,7 +2757,7 @@ void Ruler::paint (juce::Graphics& g)
                 g.fillRect (juce::Rectangle<float> (x, 2.0f, 1.0f, 5.0f));
             }
         g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
-        const auto label = txt ("Arrastre: ") + ScoreCanvas::gridName (dg);
+        const auto label = (canvas.activeDragCopy ? txt ("Copiar · ") : juce::String()) + txt ("Arrastre: ") + ScoreCanvas::gridName (dg);
         const auto area = juce::Rectangle<float> ((float) getWidth() - 230.0f, 1.0f, 224.0f, 13.0f);
         g.setColour (juce::Colours::white.withAlpha (0.85f));
         g.fillRect (area.withTrimmedLeft (area.getWidth() - (float) juce::GlyphArrangement::getStringWidthInt (g.getCurrentFont(), label) - 6.0f));

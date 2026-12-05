@@ -1,6 +1,10 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.31.0 — 2026-12-05
+- **Copiar arrastrando**: pulsando **Alt después del clic**, mientras arrastras notas o símbolos, lo original vuelve en el acto a su sitio y lo que llevas pasa a ser una copia; al soltar el botón, la copia se queda ahí. Soltando Alt antes, vuelve a ser mover. Se deshace de una vez con Ctrl+Z. La regla lo indica («Copiar · Arrastre: …»).
+- **Resolución del arrastre, nuevas teclas** (pulsadas después del clic): Mayús = la mitad, Ctrl+Mayús = un cuarto, **Mayús+Alt = tresillo**, **Mayús+Alt+Ctrl = tresillo / 2**.
+
 ## 0.30.0 — 2026-12-05
 - **Ctrl+rueda con varias notas seleccionadas**: todas pasan a la figura siguiente o anterior a la vez y **se recolocan**: cuatro negras seguidas se vuelven cuatro corcheas seguidas que ocupan medio compás (y al revés). Si alguna no puede (ya es semifusa, por ejemplo), no cambia ninguna.
 - **Arrastrar notas y símbolos ya no depende de la figura elegida en la paleta**: la posición va a lo más fino que marca la regla (medio pulso; con zoom, la regla marca más fino y el arrastre también).

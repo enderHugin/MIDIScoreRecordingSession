@@ -118,8 +118,10 @@ RATÓN
   Clic en una nota ................ seleccionarla y oírla
   Arrastrar una nota .............. moverla (arriba/abajo = altura, lados = tiempo)
       Al arrastrar notas o símbolos, la posición va a lo más fino que marca la regla (con zoom,
-      más fino). Pulsando DESPUÉS del clic: Mayús = mitad, Ctrl+Mayús = cuarto, Alt = tresillo,
-      Alt+Mayús = tresillo / 2, Alt+Ctrl+Mayús = tresillo / 4 (se ve en la regla, en azul).
+      más fino). Pulsando DESPUÉS del clic: Mayús = mitad, Ctrl+Mayús = cuarto,
+      Mayús+Alt = tresillo, Mayús+Alt+Ctrl = tresillo / 2 (se ve en la regla, en azul).
+      Alt sola DESPUÉS del clic = copiar: lo original vuelve a su sitio y lo que se arrastra es
+      una copia (soltando Alt, vuelve a ser mover).
       Las teclas pulsadas ANTES del clic siguen eligiendo qué hace (Alt = glissando, etc.).
   Mayús/Ctrl + clic ............... añadir o quitar de la selección
   Arrastrar en vacío .............. seleccionar con un recuadro

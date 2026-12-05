@@ -1,5 +1,6 @@
 // ScoreCanvas.h
 #pragma once
+#include <map>
 #include "../model/Project.h"
 #include "../model/Notation.h"
 #include "MusicFont.h"
@@ -169,13 +170,19 @@ public:
     /** Lo más fino que marca la regla en ese punto (medio pulso, o más fino con zoom). */
     int rulerStep (int tick) const;
     /** Resolución del arrastre que está en curso (0 si no se arrastra): la de la regla, más fina con
-        Mayús (1/2), Ctrl+Mayús (1/4), Alt (tresillo), Alt+Mayús, Alt+Ctrl+Mayús. Solo cuentan las
-        teclas pulsadas después del clic: las de antes eligen qué hace el arrastre. */
+        Mayús (1/2), Ctrl+Mayús (1/4), Mayús+Alt (tresillo), Mayús+Alt+Ctrl (tresillo / 2); Alt sola
+        = copiar. Solo cuentan las teclas pulsadas después del clic: las de antes eligen qué hace el arrastre. */
     int activeDragGrid = 0;
+    bool activeDragCopy = false;   // Alt después del clic: copiar lo arrastrado
     std::function<void()> onDragGridChanged;
     static juce::String gridName (int ticks);
 private:
     int dragGrid (const juce::ModifierKeys& now, int tick) const;
+    bool dragCopies (const juce::ModifierKeys& now) const;
+    void setDragCopy (bool on);
+    bool dragCopyActive = false;
+    std::map<uint32_t, uint32_t> dragCopyIds;   // nota original -> su copia, mientras se arrastra una copia
+    uint32_t dragMarkOriginalId = 0;
     int snapToGrid (int tick, int grid) const;
     void updateDragGrid (const juce::ModifierKeys& now);
     juce::ModifierKeys downMods;
