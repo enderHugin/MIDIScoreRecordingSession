@@ -302,12 +302,21 @@ public:
     Ruler (Project& project, ScoreCanvas& canvas);
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
     std::function<double()> getPlayhead;
     std::function<void (int tick)> onSetPlayTick;
+    /** El bucle cambió (Ctrl+clic: principio y luego final; Ctrl+arrastrar: los dos; Ctrl+doble clic: quitarlo). */
+    std::function<void()> onLoopChanged;
     int leftInset = 0; // ancho de lo que haya a la izquierda de la partitura
 
 private:
     Project& project;
     ScoreCanvas& canvas;
+    int snappedTick (float x) const;
+    bool loopGesture = false, loopDragging = false;
+    int loopDownTick = 0;
+    bool loopFinishOnUp = false;
+    void setLoop (int a, int b);
 };
 } // namespace ss

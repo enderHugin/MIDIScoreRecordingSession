@@ -235,7 +235,8 @@ MainComponent::MainComponent()
     transport.onRewind = [this] { moveByMeasures (-1); focusScore(); };
     transport.onForward = [this] { moveByMeasures (1); focusScore(); };
     transport.onRewindToStart = [this] { rewindToStart(); focusScore(); };
-    transport.onPlay = [this] { if (! engine.isPlaying()) startPlayback(); focusScore(); };
+    transport.onPlay = [this] { if (! engine.isPlaying() || loopPlaying) { if (loopPlaying) engine.stop(); loopPlaying = false; paused = false; startPlayback(); } focusScore(); };
+    transport.onLoop = [this] { toggleLoopPlayback(); focusScore(); };
     transport.onRecord = [this] { toggleRecord(); focusScore(); };
     transport.onStep = [this] { toggleStep(); focusScore(); };
     transport.onFullScreen = [this] { toggleFullScreen(); };
@@ -351,6 +352,15 @@ MainComponent::MainComponent()
     };
     tracksArea.addAndMakeVisible (canvas);
     ruler.getPlayhead = canvas.getPlayhead;
+    ruler.onLoopChanged = [this]
+    {
+        // Cambiar el bucle mientras suena en bucle: vale al momento
+        if (loopPlaying)
+        {
+            if (project.song.hasLoop()) engine.setLoop (project.song.loopStart, project.song.loopEnd);
+        }
+        transport.refresh (transportState());
+    };
     ruler.onSetPlayTick = [this] (int tick)
     {
         if (engine.isPlaying())
@@ -1688,7 +1698,7 @@ void MainComponent::updateStatus()
 
 TransportBar::State MainComponent::transportState() const
 {
-    return { engine.isPlaying(), paused, recording, stepMode };
+    return { engine.isPlaying(), paused, recording, stepMode, loopPlaying };
 }
 
 void MainComponent::timerCallback()
@@ -1720,7 +1730,7 @@ void MainComponent::timerCallback()
         ruler.repaint();
 
         // Fin de la canción (al grabar se sigue hasta que se pulse Parar)
-        if (! recording && pos > project.song.endTick() + project.song.ticksPerMeasure())
+        if (! recording && ! loopPlaying && pos > project.song.endTick() + project.song.ticksPerMeasure())
             stopPlayback();
     }
 
@@ -1748,8 +1758,45 @@ void MainComponent::timerCallback()
 }
 
 //==============================================================================
+void MainComponent::toggleLoopPlayback()
+{
+    if (engine.isPlaying() && loopPlaying)
+    {
+        stopPlayback();
+        return;
+    }
+    if (! project.song.hasLoop())
+    {
+        statusNotice = txt ("Primero marca el bucle: Ctrl+clic en la regla en el principio y luego en el final (o Ctrl+arrastrar)");
+        statusNoticeUntil = juce::Time::getMillisecondCounter() + 8000;
+        updateStatus();
+        return;
+    }
+    if (engine.isPlaying() || recording)
+        stopPlayback();
+    paused = false;
+    pausedAt = -1;
+    loopPlaying = true;
+    engine.updateSequence (project.song);
+    engine.setLoop (project.song.loopStart, project.song.loopEnd);
+    engine.play (project.song.loopStart);
+    canvas.ensureTickVisible (project.song.loopStart);
+    transport.refresh (transportState());
+    updateStatus();
+}
+
 void MainComponent::startPlayback()
 {
+    // Reproducir normal: sin bucle (salvo al seguir tras una pausa en bucle)
+    if (! (paused && loopPlaying))
+        loopPlaying = false;
+    if (loopPlaying && project.song.hasLoop())
+        engine.setLoop (project.song.loopStart, project.song.loopEnd);
+    else
+    {
+        loopPlaying = false;
+        engine.setLoop (0, 0);
+    }
     if (paused && pausedAt >= 0)
     {
         engine.updateSequence (project.song);
@@ -1799,6 +1846,8 @@ void MainComponent::stopPlayback()
     }
     paused = false;
     pausedAt = -1;
+    loopPlaying = false;
+    engine.setLoop (0, 0);
     transport.refresh (transportState());
     updateStatus();
 }
@@ -1871,6 +1920,8 @@ void MainComponent::toggleRecord()
         engine.stop();
 
     recording = true;
+    loopPlaying = false;
+    engine.setLoop (0, 0);
     recordCheckpointed = false;
     pendingNotes.clear();
     playStartTick = project.playTick;
@@ -4268,6 +4319,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdPlayResume, "Reproducir: seguir desde donde se detuvo", "", true, o.playFrom == PlayFrom::Resume);
             item (cmdAutoRewind, "Reproducir: volver a donde empezó (rebobinado automático)", "Ctrl+W", true, o.playFrom == PlayFrom::LastStart);
             item (cmdPlaySongStart, "Reproducir: siempre desde el principio", "", true, o.playFrom == PlayFrom::SongStart);
+            item (cmdLoopPlay, "Reproducir en bucle (el bucle se marca con Ctrl+clic en la regla)", "", project.song.hasLoop(), loopPlaying && engine.isPlaying());
+            item (cmdLoopClear, "Quitar el bucle", "Ctrl+doble clic en la regla", project.song.loopStart >= 0);
             item (cmdModernKeys, "Ctrl+X / C / V para cortar, copiar y pegar (si no, los atajos de Midisoft)", "", true, o.modernClipboardKeys);
             item (cmdPlayFollowsEdit, "Al escribir, llevar el cursor de reproducción a la nota", "", true, o.playFollowsEdit);
             m.addSeparator();
@@ -4419,6 +4472,13 @@ void MainComponent::invoke (int command)
         case cmdAutoRewind:   setPlayFrom (o.playFrom == PlayFrom::LastStart ? PlayFrom::Resume : PlayFrom::LastStart); break;
         case cmdPlayResume:   setPlayFrom (PlayFrom::Resume); break;
         case cmdPlaySongStart: setPlayFrom (PlayFrom::SongStart); break;
+        case cmdLoopPlay:     toggleLoopPlayback(); break;
+        case cmdLoopClear:
+            project.song.loopStart = project.song.loopEnd = -1;
+            project.notifyChanged();
+            if (loopPlaying) stopPlayback();
+            ruler.repaint();
+            break;
         case cmdPlayFollowsEdit: toggle (o.playFollowsEdit); break;
         case cmdModernKeys: toggle (o.modernClipboardKeys); applyClipboardDefaults (true); break;
         case cmdMetronome:    toggle (o.metronome); break;

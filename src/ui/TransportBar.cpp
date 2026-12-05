@@ -7,7 +7,22 @@ namespace ss
 namespace
 {
 enum Icon { iconNew, iconOpen, iconSave, iconPrint, iconStop, iconPause, iconRewind, iconPlay, iconForward, iconRecord, iconStep,
-            iconFullScreen, iconShrink, iconExpand };
+            iconFullScreen, iconShrink, iconExpand, iconLoop };
+
+/** Bucle: una flecha que da la vuelta (en sentido de las agujas del reloj). */
+juce::Path loopIconPath (juce::Point<float> c)
+{
+    juce::Path p;
+    const float r = 6.5f;
+    p.addCentredArc (c.x, c.y, r, r, 0.0f, 0.45f, juce::MathConstants<float>::twoPi - 0.35f, true);
+    // punta de flecha al final del arco
+    const float a = juce::MathConstants<float>::twoPi - 0.35f;
+    const juce::Point<float> tip (c.x + r * std::sin (a), c.y - r * std::cos (a));
+    p.startNewSubPath (tip.x - 4.0f, tip.y - 2.5f);
+    p.lineTo (tip.x + 0.5f, tip.y);
+    p.lineTo (tip.x - 2.0f, tip.y + 4.0f);
+    return p;
+}
 
 /** Pantalla completa (cuatro esquinas) y encoger / desplegar la barra (flecha arriba / abajo). */
 juce::Path windowIconPath (int icon, juce::Point<float> c)
@@ -87,6 +102,15 @@ void drawClassicIcon (juce::Graphics& g, int icon, juce::Rectangle<float> r)
             p.addRectangle (c.x - 7, c.y + 2, 5, 5); p.addRectangle (c.x - 2, c.y - 2, 5, 9); p.addRectangle (c.x + 3, c.y - 6, 5, 13);
             g.setColour (juce::Colour (0xffd01010));
             break;
+        case iconLoop:
+            g.setColour (juce::Colour (0xff109020));
+            g.strokePath (loopIconPath (c), juce::PathStrokeType (2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            {
+                juce::Path t; // el triángulo de reproducir, pequeño, dentro
+                t.addTriangle (c.x - 2, c.y - 3, c.x - 2, c.y + 3, c.x + 3, c.y);
+                g.fillPath (t);
+            }
+            return;
         case iconFullScreen:
         case iconShrink:
         case iconExpand:
@@ -146,6 +170,10 @@ void drawLineIcon (juce::Graphics& g, int icon, juce::Rectangle<float> r, juce::
         case iconExpand:
             p = windowIconPath (icon, c);
             break;
+        case iconLoop:
+            p = loopIconPath (c);
+            p.addTriangle (c.x - 2, c.y - 3, c.x - 2, c.y + 3, c.x + 3, c.y);
+            break;
         default: break;
     }
     g.setColour (colour);
@@ -157,7 +185,8 @@ void drawRoundIcon (juce::Graphics& g, int icon, juce::Rectangle<float> r, juce:
 {
     const float d = juce::jmin (r.getWidth(), r.getHeight()) - 2.0f;
     const auto disc = juce::Rectangle<float> (d, d).withCentre (r.getCentre());
-    const auto fill = icon == iconRecord ? juce::Colour (0xffd01010) : icon == iconPlay ? juce::Colour (0xff1b8a3a) : colour;
+    const auto fill = icon == iconRecord ? juce::Colour (0xffd01010)
+                    : icon == iconPlay || icon == iconLoop ? juce::Colour (0xff1b8a3a) : colour;
     juce::Path circle;
     circle.addEllipse (disc);
     juce::DropShadow (juce::Colours::black.withAlpha (0.3f), 3, { 0, 1 }).drawForPath (g, circle);
@@ -304,6 +333,10 @@ TransportBar::TransportBar (Project& p) : project (p)
         else if (onRewind) onRewind();
     };
     playButton = add (iconPlay, "Reproducir", "Reproducir desde el triángulo rojo de la regla (Espacio, F5)", [this] { if (onPlay) onPlay(); });
+    loopButton = add (iconLoop, "Bucle", txt ("Reproducir en bucle: del principio al final del bucle una y otra vez (otra vez = parar). "
+                                               "El bucle se marca con Ctrl+clic en la regla: primero el principio, luego el final "
+                                               "(o Ctrl+arrastrar; Ctrl+doble clic lo quita)"),
+                      [this] { if (onLoop) onLoop(); });
     add (iconForward, "Avanzar", txt ("Avanzar un compás"), [this] { if (onForward) onForward(); });
     recordButton = add (iconRecord, "Grabar", txt ("Grabar en tiempo real desde el teclado MIDI, en las pistas con Rec activado"),
                         [this] { if (onRecord) onRecord(); });
@@ -365,7 +398,8 @@ TransportBar::ToolButton* TransportBar::add (int icon, const juce::String& capti
 
 void TransportBar::refresh (const State& s)
 {
-    playButton->latched = s.playing && ! s.recording;
+    playButton->latched = s.playing && ! s.recording && ! s.looping;
+    loopButton->latched = s.playing && s.looping;
     pauseButton->latched = s.paused;
     recordButton->latched = s.recording;
     stepButton->latched = s.stepping;

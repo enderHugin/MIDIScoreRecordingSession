@@ -207,6 +207,10 @@ struct Song
     int timeSigNum = 4;
     int timeSigDen = 4;
     int keyFifths = 0; // -7..7 (bemoles negativos, sostenidos positivos)
+    /** Bucle (como los localizadores de Nuendo), en ticks de la partitura. loopEnd <= loopStart = sin bucle
+        (si loopStart >= 0 y no hay final, está a medio marcar). Va aparte de las repeticiones. */
+    int loopStart = -1, loopEnd = -1;
+    bool hasLoop() const noexcept { return loopStart >= 0 && loopEnd > loopStart; }
     std::vector<Track> tracks;
     std::map<int, Barline> barlines; // clave: compás que empieza en esa barra (0 = la primera)
     juce::String themeJson;          // tema con el que se guardó la obra (JSON, con su imagen)

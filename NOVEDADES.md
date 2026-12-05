@@ -1,6 +1,13 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.35.0 — 2026-12-05
+- **Bucle, como en Nuendo**, aparte de las repeticiones de la partitura:
+  - **Ctrl+clic en la regla** marca el principio del bucle; el **siguiente Ctrl+clic**, el final. También **Ctrl+arrastrar** para marcarlo de una vez, y **Ctrl+doble clic** para quitarlo (o Opciones > Quitar el bucle). Se ajusta a los tiempos del compás.
+  - La regla queda **coloreada suavemente** entre el principio y el final.
+  - Botón **Bucle** en la barra (junto a Reproducir): toca del principio al final del bucle una y otra vez; pulsarlo otra vez (o Espacio) para. Si cambias el bucle mientras suena, vale al momento. Reproducir normal sigue sin bucle.
+  - El bucle se guarda con la obra.
+
 ## 0.34.2 — 2026-12-05
 - **El guardado automático se hace en cuanto cambias algo**: un segundo después del último cambio (si los cambios no paran, al menos cada 10 segundos), en vez de cada 30 segundos. También mientras suena: los sonidos del sintetizador interno (lo que retocas en la ventana del instrumento) se guardan al momento; de los plugins se guarda lo del último guardado con la música parada, para no cortar el sonido.
 - **El guardado de emergencia** (cuando el programa se cierra de golpe) lleva también los sonidos del sintetizador interno, aunque falle la parte de los plugins.

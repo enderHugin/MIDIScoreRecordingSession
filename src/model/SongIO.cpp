@@ -32,6 +32,11 @@ bool saveProject (const Song& song, const juce::File& file, juce::String& error)
     root.setAttribute ("timeSigNum", song.timeSigNum);
     root.setAttribute ("timeSigDen", song.timeSigDen);
     root.setAttribute ("keyFifths", song.keyFifths);
+    if (song.hasLoop())
+    {
+        root.setAttribute ("loopStart", song.loopStart);
+        root.setAttribute ("loopEnd", song.loopEnd);
+    }
     root.setAttribute ("ppq", kPPQ);
 
     for (auto& t : song.tracks)
@@ -179,6 +184,13 @@ bool loadProject (const juce::File& file, Song& song, juce::String& error)
     s.timeSigDen = root->getIntAttribute ("timeSigDen", 4);
     s.keyFifths = root->getIntAttribute ("keyFifths", 0);
     const double scale = (double) kPPQ / root->getIntAttribute ("ppq", kPPQ);
+    if (root->hasAttribute ("loopStart") && root->hasAttribute ("loopEnd"))
+    {
+        s.loopStart = juce::roundToInt (root->getIntAttribute ("loopStart") * scale);
+        s.loopEnd = juce::roundToInt (root->getIntAttribute ("loopEnd") * scale);
+        if (! s.hasLoop())
+            s.loopStart = s.loopEnd = -1;
+    }
 
     uint32_t maxId = 0;
     for (auto* xt : root->getChildWithTagNameIterator ("Track"))

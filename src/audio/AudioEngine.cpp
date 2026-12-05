@@ -253,6 +253,7 @@ void AudioEngine::updateSequence (const Song& song)
     }
     endTick = segments.empty() ? song.endTick()
                                : segments.back().perfStart + (segments.back().scoreEnd - segments.back().scoreStart);
+    updateLoopPerf();
     ticksPerBeat = song.ticksPerBeat();
     ticksPerMeasure = song.ticksPerMeasure();
 
@@ -581,6 +582,28 @@ void AudioEngine::play (int fromTick, int leadInTicks)
     playing.store (true);
 }
 
+void AudioEngine::setLoop (int scoreStart, int scoreEnd)
+{
+    loopScoreStart = scoreStart;
+    loopScoreEnd = scoreEnd;
+    updateLoopPerf();
+}
+
+void AudioEngine::updateLoopPerf()
+{
+    if (loopScoreEnd <= loopScoreStart)
+    {
+        loopEndPerf.store (0.0);
+        loopStartPerf.store (0.0);
+        return;
+    }
+    // La primera vez que se tocan (si hay repeticiones dentro, se tocan como estén escritas)
+    const double a = perfTickFor (loopScoreStart);
+    const double b = perfTickFor (loopScoreEnd - 1) + 1.0;
+    loopStartPerf.store (a);
+    loopEndPerf.store (b > a ? b : 0.0);
+}
+
 void AudioEngine::midiReset()
 {
     const juce::ScopedLock sl (lock);
@@ -753,7 +776,12 @@ void AudioEngine::processBlock (float* const* outputs, int numOutputs, int numSa
     const bool isPlaying = playing.load();
     const double ticksPerSample = tempo * tempoScale.load() * kPPQ / (60.0 * sampleRate);
     const double startTick = playTick;
-    const double stopTick = startTick + numSamples * ticksPerSample;
+    double stopTick = startTick + numSamples * ticksPerSample;
+    // Bucle: lo que caiga después del final no se toca; el siguiente bloque empieza en el principio
+    const double loopA = loopStartPerf.load(), loopB = loopEndPerf.load();
+    const bool loopWraps = isPlaying && ! offline && loopB > loopA && startTick < loopB && stopTick >= loopB;
+    if (loopWraps)
+        stopTick = loopB;
     const uint32_t live = offline ? 0u : liveTrack.load();
     const int channel = liveChannel.load();
     const double blockMs = 1000.0 * numSamples / sampleRate;
@@ -899,6 +927,12 @@ void AudioEngine::processBlock (float* const* outputs, int numOutputs, int numSa
     if (isPlaying)
     {
         playTick = stopTick;
+        if (loopWraps)
+        {
+            playTick = loopA;
+            for (auto& slotPtr : slots)
+                slotPtr->needsAllNotesOff = true; // que no se queden notas colgadas del final
+        }
         position.store (playTick);
     }
 }

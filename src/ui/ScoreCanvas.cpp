@@ -2845,6 +2845,33 @@ void Ruler::paint (juce::Graphics& g)
     const int first = juce::jmax (0, (int) canvas.scrollTick);
     const int last = (int) (canvas.scrollTick + canvas.visibleTicks()) + kPPQ * 8;
 
+    // Bucle: franja de color suave, con sus bordes marcados
+    if (song.loopStart >= 0)
+    {
+        const juce::Colour loopColour (0xffe08a00);
+        const float x1 = std::floor ((float) leftInset + canvas.xForTick (song.loopStart)) + 0.5f;
+        const float h = (float) getHeight();
+        if (song.hasLoop())
+        {
+            const float x2 = std::floor ((float) leftInset + canvas.xForTick (song.loopEnd)) + 0.5f;
+            g.setColour (loopColour.withAlpha (0.16f));
+            g.fillRect (juce::Rectangle<float> (x1, 0.0f, x2 - x1, h - 1.0f));
+            g.setColour (loopColour.withAlpha (0.75f));
+            g.fillRect (juce::Rectangle<float> (x1, 0.0f, x2 - x1, 2.0f));
+            for (float x : { x1, x2 })
+                g.drawLine (x, 0.0f, x, h - 1.0f, 1.2f);
+        }
+        else
+        {
+            // A medio marcar: solo el principio (falta Ctrl+clic en el final)
+            g.setColour (loopColour.withAlpha (0.75f));
+            g.drawLine (x1, 0.0f, x1, h - 1.0f, 1.2f);
+            g.fillRect (juce::Rectangle<float> (x1, 0.0f, 7.0f, 2.0f));
+            g.setColour (loopColour.withAlpha (0.12f));
+            g.fillRect (juce::Rectangle<float> (x1, 0.0f, 14.0f, h - 1.0f));
+        }
+    }
+
     g.setFont (juce::FontOptions (13.0f));
     for (int m = song.measureAt (first); song.measureStart (m) <= last; ++m)
     {
@@ -2931,17 +2958,79 @@ void Ruler::paint (juce::Graphics& g)
     }
 }
 
+int Ruler::snappedTick (float x) const
+{
+    const double tick = canvas.tickForX (x - (float) leftInset);
+    const int beat = project.song.beatAt (juce::jmax (0, (int) tick));
+    return juce::jmax (0, (int) std::lround (tick / beat) * beat);
+}
+
+void Ruler::setLoop (int a, int b)
+{
+    auto& song = project.song;
+    song.loopStart = a;
+    song.loopEnd = b;
+    project.notifyChanged();
+    if (onLoopChanged) onLoopChanged();
+    repaint();
+}
+
 void Ruler::mouseDown (const juce::MouseEvent& e)
 {
+    loopGesture = e.mods.isCtrlDown() || e.mods.isCommandDown();
+    loopDragging = false;
+    if (loopGesture)
+    {
+        // Bucle: Ctrl+clic marca el principio; el siguiente Ctrl+clic, el final (Ctrl+doble clic lo quita)
+        auto& song = project.song;
+        const int t = snappedTick (e.position.x);
+        loopDownTick = t;
+        if (e.getNumberOfClicks() >= 2)
+        {
+            setLoop (-1, -1);
+            loopGesture = false;
+            return;
+        }
+        const bool marking = song.loopStart >= 0 && song.loopEnd <= song.loopStart; // principio puesto, falta el final
+        loopFinishOnUp = marking;
+        if (! marking)
+            setLoop (t, -1);
+        return;
+    }
     // Clic en la regla: elige desde dónde se reproduce (sin mover el cursor de escritura)
-    const double tick = canvas.tickForX (e.position.x - (float) leftInset);
-    const int beat = project.song.beatAt ((int) tick);
-    const int target = juce::jmax (0, (int) std::lround (tick / beat) * beat);
+    const int target = snappedTick (e.position.x);
     if (onSetPlayTick) onSetPlayTick (target);
     else project.playTick = target;
     repaint();
     canvas.repaint();
     canvas.grabKeyboardFocus();
+}
+
+void Ruler::mouseDrag (const juce::MouseEvent& e)
+{
+    if (! loopGesture || e.getDistanceFromDragStart() < 4)
+        return;
+    // Ctrl+arrastrar: el bucle entero de una vez
+    loopDragging = true;
+    const int t = snappedTick (e.position.x);
+    if (t != loopDownTick)
+        setLoop (juce::jmin (loopDownTick, t), juce::jmax (loopDownTick, t));
+    else
+        setLoop (loopDownTick, -1);
+}
+
+void Ruler::mouseUp (const juce::MouseEvent& e)
+{
+    if (! loopGesture)
+        return;
+    loopGesture = false;
+    if (loopDragging || ! loopFinishOnUp)
+        return;
+    auto& song = project.song;
+    const int t = snappedTick (e.position.x);
+    if (t == song.loopStart)
+        return; // el mismo sitio: sigue esperando el final
+    setLoop (juce::jmin (song.loopStart, t), juce::jmax (song.loopStart, t));
 }
 
 //==============================================================================

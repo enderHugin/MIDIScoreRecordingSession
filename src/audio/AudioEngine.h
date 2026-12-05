@@ -58,6 +58,10 @@ public:
 
     // --- Transporte ---
     void play (int fromTick, int leadInTicks = 0);
+    /** Bucle (en ticks de la partitura): al llegar al final vuelve al principio. end <= start = sin bucle.
+        Va aparte de las repeticiones de la partitura. */
+    void setLoop (int scoreStart, int scoreEnd);
+    bool isLooping() const noexcept { return loopEndPerf.load() > loopStartPerf.load(); }
     void stop();
     /** "MIDI Reset" (Ctrl+F1): apaga todas las notas y reenvía la configuración de cada pista. */
     void midiReset();
@@ -175,6 +179,9 @@ private:
     int blockSize = 512;
     double tempo = 100.0;
     double endTick = 0.0;
+    int loopScoreStart = 0, loopScoreEnd = 0;
+    std::atomic<double> loopStartPerf { 0.0 }, loopEndPerf { 0.0 };
+    void updateLoopPerf();
     std::vector<PlaySegment> playSegments;
     mutable juce::SpinLock segmentLock;
     double playTick = 0.0;

@@ -16,7 +16,7 @@ public:
     ~TransportBar() override;
 
     std::function<void()> onNew, onOpen, onSave, onPrint;
-    std::function<void()> onStop, onPause, onRewind, onRewindToStart, onPlay, onForward, onRecord, onStep;
+    std::function<void()> onStop, onPause, onRewind, onRewindToStart, onPlay, onLoop, onForward, onRecord, onStep;
     std::function<void (double scale)> onTempoScale;
     std::function<void()> onFullScreen, onToggleCompact;
 
@@ -28,7 +28,7 @@ public:
 
     struct State
     {
-        bool playing = false, paused = false, recording = false, stepping = false;
+        bool playing = false, paused = false, recording = false, stepping = false, looping = false;
     };
     void refresh (const State& state);
     void setPosition (double ticks);
@@ -50,6 +50,7 @@ private:
     ToolButton* stopButton = nullptr;
     ToolButton* pauseButton = nullptr;
     ToolButton* playButton = nullptr;
+    ToolButton* loopButton = nullptr;
     ToolButton* recordButton = nullptr;
     ToolButton* stepButton = nullptr;
     ToolButton* fullScreenButton = nullptr;
