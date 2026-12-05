@@ -131,7 +131,7 @@ RATÓN
   Mayús/Ctrl + clic ............... añadir o quitar de la selección
   Arrastrar en vacío .............. seleccionar con un recuadro
   Clic en la regla de compases .... desde dónde reproducir (triángulo rojo)
-  Ctrl+clic en la regla ........... bucle: el 1.º marca el principio, el 2.º el final
+  Ctrl+clic / Alt+clic en la regla  principio / final del bucle
   Ctrl+arrastrar en la regla ...... marcar el bucle de una vez (Ctrl+doble clic = quitarlo)
   Botón Bucle ..................... reproducir el bucle una y otra vez (otra vez = parar)
   Doble clic en el nombre de la pista (partitura o mezclador) ... ajustes de la pista

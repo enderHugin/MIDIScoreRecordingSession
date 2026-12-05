@@ -1767,7 +1767,7 @@ void MainComponent::toggleLoopPlayback()
     }
     if (! project.song.hasLoop())
     {
-        statusNotice = txt ("Primero marca el bucle: Ctrl+clic en la regla en el principio y luego en el final (o Ctrl+arrastrar)");
+        statusNotice = txt ("Primero marca el bucle en la regla: Ctrl+clic = principio, Alt+clic = final (o Ctrl+arrastrar)");
         statusNoticeUntil = juce::Time::getMillisecondCounter() + 8000;
         updateStatus();
         return;
@@ -4319,7 +4319,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdPlayResume, "Reproducir: seguir desde donde se detuvo", "", true, o.playFrom == PlayFrom::Resume);
             item (cmdAutoRewind, "Reproducir: volver a donde empezó (rebobinado automático)", "Ctrl+W", true, o.playFrom == PlayFrom::LastStart);
             item (cmdPlaySongStart, "Reproducir: siempre desde el principio", "", true, o.playFrom == PlayFrom::SongStart);
-            item (cmdLoopPlay, "Reproducir en bucle (el bucle se marca con Ctrl+clic en la regla)", "", project.song.hasLoop(), loopPlaying && engine.isPlaying());
+            item (cmdLoopPlay, "Reproducir en bucle (en la regla: Ctrl+clic = principio, Alt+clic = final)", "", project.song.hasLoop(), loopPlaying && engine.isPlaying());
             item (cmdLoopClear, "Quitar el bucle", "Ctrl+doble clic en la regla", project.song.loopStart >= 0);
             item (cmdModernKeys, "Ctrl+X / C / V para cortar, copiar y pegar (si no, los atajos de Midisoft)", "", true, o.modernClipboardKeys);
             item (cmdPlayFollowsEdit, "Al escribir, llevar el cursor de reproducción a la nota", "", true, o.playFollowsEdit);

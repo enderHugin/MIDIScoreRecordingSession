@@ -334,7 +334,7 @@ TransportBar::TransportBar (Project& p) : project (p)
     };
     playButton = add (iconPlay, "Reproducir", "Reproducir desde el triángulo rojo de la regla (Espacio, F5)", [this] { if (onPlay) onPlay(); });
     loopButton = add (iconLoop, "Bucle", txt ("Reproducir en bucle: del principio al final del bucle una y otra vez (otra vez = parar). "
-                                               "El bucle se marca con Ctrl+clic en la regla: primero el principio, luego el final "
+                                               "El bucle se marca en la regla: Ctrl+clic = principio, Alt+clic = final "
                                                "(o Ctrl+arrastrar; Ctrl+doble clic lo quita)"),
                       [this] { if (onLoop) onLoop(); });
     add (iconForward, "Avanzar", txt ("Avanzar un compás"), [this] { if (onForward) onForward(); });

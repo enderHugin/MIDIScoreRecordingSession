@@ -1,6 +1,10 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.35.2 — 2026-12-05
+- **Bucle: Ctrl+clic en la regla marca el principio y Alt+clic el final** (antes eran dos Ctrl+clic seguidos). Si el final queda antes del principio, se cambian. Ctrl+arrastrar sigue marcando el bucle entero y Ctrl+doble clic lo quita.
+- La franja del bucle en la regla ahora es **azul suave**.
+
 ## 0.35.1 — 2026-12-05
 - **Transponer arrastrando con Mayús funciona también si Mayús ya estaba pulsada antes del clic**: antes solo valía pulsándola después, y Mayús+clic sobre una nota de un bloque seleccionado la quitaba de la selección en vez de arrastrar. Ahora, con Mayús, arrastrar hacia arriba o abajo transpone el bloque por semitonos (# subiendo, b bajando); Mayús+clic sin arrastrar sigue quitando esa nota de la selección.
 
