@@ -8,3 +8,5 @@ out/
 *.user
 CMakeUserPresets.json
 *.sesion.bak
+build-web/
+web-smoke.png

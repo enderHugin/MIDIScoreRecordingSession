@@ -147,8 +147,45 @@ jobs:
         run: |
           f="$LOCALAPPDATA/MIDIScoreRecordingSession/logs/instalacion.log"; [ -f "$f" ] && tail -n 120 "$f"; true
 
+  web:
+    # La misma aplicación compilada a WebAssembly, para usarla en el navegador (…/app/)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Emscripten 3.1.64
+        run: |
+          git clone -q --depth 1 https://github.com/emscripten-core/emsdk.git ~/emsdk
+          ~/emsdk/emsdk install 3.1.64 > /dev/null
+          ~/emsdk/emsdk activate 3.1.64 > /dev/null
+          sudo apt-get install -y -q ninja-build > /dev/null
+      - name: Compilar
+        run: |
+          source ~/emsdk/emsdk_env.sh > /dev/null
+          web/build.sh build-web
+      - name: Probar en Chrome (abrir, tocar, abrir un MIDI y que suene)
+        run: |
+          pip install -q playwright
+          python -m playwright install --with-deps chromium > /dev/null
+          python tools/web_smoke.py build-web
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: web-smoke
+          path: web-smoke.png
+      - name: Juntar los archivos de la página
+        run: |
+          mkdir -p web-app
+          cd build-web
+          cp index.html juce-web.js juce-web.css coi-serviceworker.js manifest.json icon.png \
+             MIDIScoreRecordingSession.js MIDIScoreRecordingSession.wasm MIDIScoreRecordingSession.worker.js ../web-app/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-app
+          path: web-app
+          if-no-files-found: error
+
   build:
-    needs: instalar
+    needs: [instalar, web]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -156,8 +193,14 @@ jobs:
         with:
           name: MIDIScoreRecordingSession-exe
           path: exe
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-app
+          path: web-app
       - name: Montar la página
-        run: python3 tools/make_site.py --exe exe/MIDIScoreRecordingSession.exe --base https://enderhugin.github.io/MIDIScoreRecordingSession --out _site
+        run: |
+          python3 tools/make_site.py --exe exe/MIDIScoreRecordingSession.exe --base https://enderhugin.github.io/MIDIScoreRecordingSession --out _site
+          mkdir -p _site/app && cp web-app/* _site/app/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

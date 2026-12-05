@@ -1,0 +1,59 @@
+/* juce-web.css */
+html, body {
+  margin: 0; padding: 0; overflow: hidden; height: 100%;
+  background: #808080; font-family: "Segoe UI", system-ui, sans-serif;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  overscroll-behavior: none; touch-action: none;
+}
+#escritorio { position: fixed; left: 0; top: 0; right: 0; bottom: 0; overflow: hidden; }
+.jwin { position: absolute; }
+.jwin canvas { display: block; touch-action: none; outline: none; }
+.jwin.con-titulo { box-shadow: 0 4px 18px rgba(0,0,0,.35); border: 1px solid #556; background: #d4d0c8; }
+.jtitulo {
+  height: 28px; display: flex; align-items: center; justify-content: space-between;
+  background: linear-gradient(#2f5aa8, #1d3f80); color: #fff; font-size: 13px; padding: 0 0 0 10px;
+  cursor: move; touch-action: none; box-sizing: border-box;
+}
+.jtitulo span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jcerrar { height: 28px; width: 40px; border: 0; background: transparent; color: #fff; font-size: 14px; cursor: pointer; }
+.jcerrar:hover { background: #c42b1c; }
+.jagarre { position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; cursor: se-resize; touch-action: none;
+  background: linear-gradient(135deg, transparent 55%, rgba(0,0,0,.35) 56%, transparent 62%, rgba(0,0,0,.35) 70%, transparent 76%); }
+
+#cargando { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: #808080; z-index: 3000002; }
+#cargando .caja { background: #d4d0c8; padding: 28px 36px; border: 1px solid #555; box-shadow: 0 6px 30px rgba(0,0,0,.4); text-align: center; min-width: 280px; }
+#cargando img { width: 64px; height: 64px; }
+#cargando .nombre { font-weight: 600; margin: 10px 0 6px; }
+#cargando .estado { font-size: 13px; color: #333; max-width: 360px; }
+#cargando .barra { height: 6px; background: #fff; border: 1px solid #888; margin-top: 12px; }
+#progreso { height: 100%; width: 0; background: #1d3f80; transition: width .2s; }
+
+#barra-tactil {
+  position: fixed; left: 0; right: 0; bottom: 0; display: none; z-index: 3000000;
+  background: #c8c4bc; border-top: 1px solid #888; padding: 5px 6px calc(5px + env(safe-area-inset-bottom));
+  overflow-x: auto; white-space: nowrap; touch-action: pan-x;
+}
+#barra-tactil.visible { display: block; }
+#barra-tactil button {
+  min-width: 44px; height: 40px; margin: 0 2px; font-size: 15px; border: 1px solid #777; border-radius: 6px;
+  background: #ece9e2; color: #111; vertical-align: middle;
+}
+#barra-tactil button.on { background: #ffd666; border-color: #a87b00; }
+#barra-tactil button.fijo { background: #2f5aa8; color: #fff; border-color: #1d3f80; }
+#barra-tactil .sep { display: inline-block; width: 10px; }
+
+#piano { position: fixed; left: 0; right: 0; bottom: 0; height: 150px; display: none; z-index: 2999999; background: #333; }
+body.tactil #piano { bottom: calc(52px + env(safe-area-inset-bottom)); }
+#piano.visible { display: flex; }
+#piano .octava { width: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #eee; font-size: 12px; gap: 4px; }
+#piano .octava button { width: 44px; height: 40px; font-size: 20px; }
+#piano .teclas { position: relative; flex: 1; touch-action: none; }
+#piano .blanca { position: absolute; top: 0; bottom: 0; width: calc(100% / 15 - 2px); background: #fafafa; border-radius: 0 0 5px 5px; }
+#piano .negra { position: absolute; top: 0; height: 60%; width: calc(100% / 15 * 0.6); background: #111; z-index: 2; border-radius: 0 0 4px 4px; }
+#piano .pulsada { background: #6c9be0 !important; }
+
+#entrada-texto { position: fixed; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; font-size: 16px; z-index: -1; }
+
+.aviso { position: fixed; inset: 0; background: rgba(0,0,0,.25); display: flex; align-items: center; justify-content: center; z-index: 3000001; }
+.aviso div { background: #d4d0c8; padding: 18px; border: 1px solid #555; display: flex; gap: 10px; }
+.aviso button { height: 40px; padding: 0 16px; font-size: 15px; }

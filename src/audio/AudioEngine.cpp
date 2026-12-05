@@ -38,13 +38,25 @@ void AudioEngine::initialise (const juce::XmlElement* savedState)
     if (savedState == nullptr)
         for (auto& d : juce::MidiInput::getAvailableDevices())
             deviceManager.setMidiInputDeviceEnabled (d.identifier, true);
+    for (auto& d : juce::MidiInput::getAvailableDevices())
+        knownMidiInputs.insert (d.identifier);
+    // Los que se conectan después se activan al aparecer (los que ya se conocían se dejan como estén)
+    midiListConnection = juce::MidiDeviceListConnection::make ([this] { enableNewMidiInputs(); });
 
     deviceManager.addMidiInputDeviceCallback ({}, this);
     deviceManager.addAudioCallback (this);
 }
 
+void AudioEngine::enableNewMidiInputs()
+{
+    for (auto& d : juce::MidiInput::getAvailableDevices())
+        if (knownMidiInputs.insert (d.identifier).second)
+            deviceManager.setMidiInputDeviceEnabled (d.identifier, true);
+}
+
 void AudioEngine::shutdown()
 {
+    midiListConnection = {};
     deviceManager.removeAudioCallback (this);
     deviceManager.removeMidiInputDeviceCallback ({}, this);
     deviceManager.closeAudioDevice();

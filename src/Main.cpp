@@ -15,10 +15,20 @@ public:
         content->onTitleChanged = [this] (const juce::String& title) { setName (title); };
         setContentOwned (content, true);
         setMenuBar (content);
+       #if JUCE_WASM
+        // En el navegador la ventana es la página entera
+        setUsingNativeTitleBar (false);
+        setTitleBarHeight (0);
+        setResizable (false, false);
+        setResizeLimits (320, 240, 100000, 100000);
+        setFullScreen (true);
+        setVisible (true);
+       #else
         setResizable (true, false);
         setResizeLimits (900, 600, 10000, 10000);
         centreWithSize (1320, 860);
         setVisible (true);
+       #endif
         juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainWindow> (this)]
         {
             if (safe != nullptr && safe->content != nullptr)

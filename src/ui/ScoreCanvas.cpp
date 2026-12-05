@@ -2221,6 +2221,14 @@ void ScoreCanvas::doWheel (WheelAction a, const WheelHit& hit, int dir, const ju
     }
 }
 
+void ScoreCanvas::mouseMagnify (const juce::MouseEvent& e, float scaleFactor)
+{
+    if (scaleFactor > 0.0f && ! juce::exactlyEqual (scaleFactor, 1.0f))
+    {
+        zoom (scaleFactor, e.position.x);
+    }
+}
+
 void ScoreCanvas::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
 {
     const float d = ! juce::exactlyEqual (wheel.deltaY, 0.0f) ? wheel.deltaY : wheel.deltaX;

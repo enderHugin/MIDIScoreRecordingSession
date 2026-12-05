@@ -110,6 +110,8 @@ public:
     void mouseExit (const juce::MouseEvent&) override;
     void mouseDoubleClick (const juce::MouseEvent&) override;
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    /** Pellizcar (pantalla táctil o trackpad): zoom a lo ancho. */
+    void mouseMagnify (const juce::MouseEvent&, float scaleFactor) override;
     bool keyPressed (const juce::KeyPress&) override;
     void modifierKeysChanged (const juce::ModifierKeys&) override;
     juce::MouseCursor getMouseCursor() override;

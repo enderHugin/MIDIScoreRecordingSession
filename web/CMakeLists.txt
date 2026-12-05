@@ -1,0 +1,60 @@
+# CMakeLists.txt
+# Versión web: la misma aplicación compilada a WebAssembly con Emscripten.
+#   emcmake cmake -S web -B build-web -DJUCE_DIR=ruta/a/JUCE-parcheado && cmake --build build-web
+# JUCE se parchea con web/juce/ (capa de navegador: ventanas en canvas, fuentes, audio, Web MIDI).
+cmake_minimum_required(VERSION 3.22)
+file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/../VERSION APP_VERSION LIMIT_COUNT 1)
+project(MIDIScoreRecordingSessionWeb VERSION ${APP_VERSION} LANGUAGES C CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(ROOT ${CMAKE_CURRENT_SOURCE_DIR}/..)
+
+set(JUCE_DIR "" CACHE PATH "JUCE 8.0.4 ya parcheado para la web")
+set(SHINE_DIR "" CACHE PATH "shine 3.1.1")
+add_subdirectory(${JUCE_DIR} JUCE)
+
+add_library(shine STATIC
+    ${SHINE_DIR}/src/lib/bitstream.c ${SHINE_DIR}/src/lib/huffman.c ${SHINE_DIR}/src/lib/l3bitstream.c
+    ${SHINE_DIR}/src/lib/l3loop.c ${SHINE_DIR}/src/lib/l3mdct.c ${SHINE_DIR}/src/lib/l3subband.c
+    ${SHINE_DIR}/src/lib/layer3.c ${SHINE_DIR}/src/lib/reservoir.c ${SHINE_DIR}/src/lib/tables.c)
+target_include_directories(shine PUBLIC ${SHINE_DIR}/src/lib)
+target_compile_options(shine PRIVATE -w -pthread)
+
+# BinaryData (la fuente musical) sin juceaide
+set(BD ${CMAKE_CURRENT_BINARY_DIR}/BinaryData)
+file(MAKE_DIRECTORY ${BD})
+add_custom_command(OUTPUT ${BD}/BinaryData.cpp ${BD}/BinaryData.h
+    COMMAND ${CMAKE_COMMAND} -DIN=${ROOT}/resources/fonts/Bravura.otf -DNAME=Bravura_otf -DOUT=${BD} -P ${CMAKE_CURRENT_SOURCE_DIR}/binarydata.cmake
+    DEPENDS ${ROOT}/resources/fonts/Bravura.otf ${CMAKE_CURRENT_SOURCE_DIR}/binarydata.cmake)
+
+file(GLOB_RECURSE APP_SOURCES ${ROOT}/src/*.cpp)
+add_executable(MIDIScoreRecordingSession ${APP_SOURCES} ${BD}/BinaryData.cpp)
+target_include_directories(MIDIScoreRecordingSession PRIVATE ${BD} ${ROOT}/src)
+target_compile_definitions(MIDIScoreRecordingSession PRIVATE
+    JUCE_STANDALONE_APPLICATION=1
+    JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_PLUGINHOST_VST3=0 JUCE_USE_FONTCONFIG=0
+    JUCE_APPLICATION_NAME_STRING="MIDI Score Recording Session"
+    JUCE_APPLICATION_VERSION_STRING="${APP_VERSION}"
+    SCORESESSION_WEB=1)
+target_compile_options(MIDIScoreRecordingSession PRIVATE -pthread -sUSE_FREETYPE=1 -fexceptions)
+target_link_libraries(MIDIScoreRecordingSession PRIVATE shine
+    juce::juce_audio_utils juce::juce_cryptography juce::juce_audio_processors juce::juce_dsp juce::juce_gui_extra)
+set_target_properties(MIDIScoreRecordingSession PROPERTIES SUFFIX ".js")
+option(WEB_PROFILING "Nombres de funciones en los errores" OFF)
+if(WEB_PROFILING)
+    target_link_options(MIDIScoreRecordingSession PRIVATE --profiling-funcs -sASSERTIONS=1)
+endif()
+target_link_options(MIDIScoreRecordingSession PRIVATE
+    -pthread -sUSE_FREETYPE=1 -fexceptions
+    -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=134217728 -sSTACK_SIZE=1048576
+    -sPTHREAD_POOL_SIZE=8 -sEXPORTED_RUNTIME_METHODS=ccall,cwrap,FS,ENV,addRunDependency,removeRunDependency,stringToNewUTF8,UTF8ToString
+    -sMODULARIZE=0 -sEXIT_RUNTIME=0 -lidbfs.js -Wl,--error-limit=0
+    --embed-file ${CMAKE_CURRENT_SOURCE_DIR}/fonts@/usr/share/fonts)
+
+# La página: el HTML, el lado JavaScript de JUCE y el icono, junto al .js/.wasm
+set(SHELL_FILES index.html juce-web.js juce-web.css coi-serviceworker.js manifest.json)
+foreach(f ${SHELL_FILES})
+    add_custom_command(TARGET MIDIScoreRecordingSession POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_CURRENT_SOURCE_DIR}/shell/${f} $<TARGET_FILE_DIR:MIDIScoreRecordingSession>/${f})
+endforeach()
+add_custom_command(TARGET MIDIScoreRecordingSession POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy ${ROOT}/resources/icon.png $<TARGET_FILE_DIR:MIDIScoreRecordingSession>/icon.png)

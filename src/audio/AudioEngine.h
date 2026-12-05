@@ -1,5 +1,6 @@
 // AudioEngine.h
 #pragma once
+#include <set>
 #include "../model/Song.h"
 #include "PluginManager.h"
 #include <juce_audio_devices/juce_audio_devices.h>
@@ -106,6 +107,11 @@ public:
     void endOfflineRender();
 
 private:
+    // Teclados MIDI que aparecen con el programa abierto (o, en el navegador, cuando se da permiso)
+    std::set<juce::String> knownMidiInputs;
+    juce::MidiDeviceListConnection midiListConnection;
+    void enableNewMidiInputs();
+
     struct Event
     {
         double tick;

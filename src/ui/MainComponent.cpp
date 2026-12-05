@@ -3995,8 +3995,10 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdExportAudio, "Exportar audio...");
             item (cmdExportPdf, "Guardar la partitura en PDF...");
             item (cmdPrint, "Imprimir...");
+           #if ! JUCE_WASM   // en el navegador se sale cerrando la pestaña
             m.addSeparator();
             item (cmdQuit, "Salir", modern ? "Alt+F4" : "Ctrl+X");
+           #endif
             break;
         case 1: // Edición
             item (cmdUndo, "Deshacer", "Ctrl+Z", project.canUndo());
@@ -4054,9 +4056,13 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             break;
         case 3: // Configuración
             item (cmdAudioSettings, "Dispositivos de audio y MIDI...");
+           #if ! JUCE_WASM   // en el navegador no hay plugins ni tipos de archivo del sistema
             item (cmdScanPlugins, "Plugins VST3...");
+           #endif
             item (cmdGmMap, "Sonidos General MIDI (mapa completo, SoundFont .sf2)...");
+           #if ! JUCE_WASM
             item (cmdFileAssociations, "Tipos de archivo (abrir con doble clic)...");
+           #endif
             break;
         case 4: // Ver
             item (cmdViewScore, "Partitura", "Ctrl+1", true, showScore);
@@ -4104,8 +4110,10 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         case 7: // Ayuda
             item (cmdHelp, "Atajos de teclado", "F1");
             item (cmdReference, "Equivalencias con Midisoft");
+           #if ! JUCE_WASM   // la versión web es siempre la última
             m.addSeparator();
             item (cmdUpdates, "Buscar actualizaciones...");
+           #endif
             m.addSeparator();
             item (cmdKofi, "Invítame a un café en Ko-fi");
             item (cmdAbout, "Acerca de MIDI Score Recording Session");

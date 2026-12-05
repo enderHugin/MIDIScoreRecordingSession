@@ -1,0 +1,92 @@
+# patch_juce.py
+"""Prepara una copia de JUCE 8.0.4 para compilar a WebAssembly.
+
+Uso: python3 web/patch_juce.py RUTA_JUCE
+Copia los archivos de web/juce/<módulo>/ dentro de los módulos y engancha cada uno donde
+JUCE elige el código de cada plataforma. Se puede ejecutar más de una vez.
+"""
+import pathlib, shutil, sys
+
+here = pathlib.Path(__file__).resolve().parent
+juce = pathlib.Path(sys.argv[1]).resolve() / "modules"
+
+# Copiar la capa de navegador
+for f in (here / "juce").rglob("*"):
+    if f.is_file():
+        dst = juce / f.relative_to(here / "juce")
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(f, dst)
+
+def patch(rel, old, new, count=1):
+    p = juce / rel
+    s = p.read_bytes().decode("utf-8")
+    crlf = "\r\n" in s
+    s = s.replace("\r\n", "\n")
+    if new in s:
+        return
+    if s.count(old) < count:
+        sys.exit(f"patch_juce: no encuentro en {rel}:\n{old}")
+    s = s.replace(old, new)
+    if crlf:
+        s = s.replace("\n", "\r\n")
+    p.write_bytes(s.encode("utf-8"))
+
+# Fuentes con FreeType, como en Linux (sin fontconfig)
+patch("juce_graphics/juce_graphics.cpp",
+      "#elif JUCE_LINUX || JUCE_BSD\n #ifndef JUCE_USE_FREETYPE",
+      "#elif JUCE_LINUX || JUCE_BSD || JUCE_WASM\n #ifndef JUCE_USE_FREETYPE")
+patch("juce_graphics/juce_graphics.cpp",
+      "#elif JUCE_LINUX || JUCE_BSD\n #include \"native/juce_Fonts_linux.cpp\"",
+      "#elif JUCE_LINUX || JUCE_BSD || JUCE_WASM\n #include \"native/juce_Fonts_linux.cpp\"")
+
+# juce_core: emscripten_get_now y prioridades de hilos
+patch("juce_core/juce_core.cpp",
+      " #if JUCE_WASM\n  #include <stdio.h>",
+      " #if JUCE_WASM\n  #include <emscripten.h>\n  #include <stdio.h>")
+patch("juce_core/native/juce_ThreadPriorities_native.h",
+      "       #if JUCE_LINUX || JUCE_BSD\n        { Thread::Priority::highest,    0 },",
+      "       #if JUCE_LINUX || JUCE_BSD || JUCE_WASM\n        { Thread::Priority::highest,    0 },")
+# Ajustes: en el sistema de archivos persistente del navegador
+patch("juce_data_structures/app_properties/juce_PropertiesFile.cpp",
+      "   #elif JUCE_LINUX || JUCE_BSD || JUCE_ANDROID\n    auto dir",
+      "   #elif JUCE_LINUX || JUCE_BSD || JUCE_ANDROID || JUCE_WASM\n    auto dir")
+patch("juce_audio_processors/utilities/juce_PluginHostType.cpp",
+      "   #elif JUCE_IOS\n   #elif JUCE_ANDROID\n   #else\n    #error",
+      "   #elif JUCE_IOS\n   #elif JUCE_ANDROID\n   #elif JUCE_WASM\n   #else\n    #error")
+# Capa de navegador
+patch("juce_events/juce_events.cpp",
+      "#elif JUCE_ANDROID\n #include \"native/juce_Messaging_android.cpp\"",
+      "#elif JUCE_ANDROID\n #include \"native/juce_Messaging_android.cpp\"\n\n#elif JUCE_WASM\n #include \"native/juce_Messaging_wasm.cpp\"")
+patch("juce_gui_basics/juce_gui_basics.cpp",
+      "#elif JUCE_LINUX || JUCE_BSD\n #include \"native/juce_XSymbols_linux.cpp\"",
+      "#elif JUCE_WASM\n #include \"native/juce_Windowing_wasm.cpp\"\n\n#elif JUCE_LINUX || JUCE_BSD\n #include \"native/juce_XSymbols_linux.cpp\"")
+patch("juce_events/messages/juce_MessageManager.cpp",
+      "#if ! (JUCE_MAC || JUCE_IOS || JUCE_ANDROID)\n// implemented in platform-specific code",
+      "#if ! (JUCE_MAC || JUCE_IOS || JUCE_ANDROID || JUCE_WASM)\n// implemented in platform-specific code")
+# Audio: Web Audio en el sitio de ALSA; MIDI: Web MIDI
+patch("juce_audio_devices/juce_audio_devices.cpp",
+      "//==============================================================================\n#elif JUCE_ANDROID\n",
+      "//==============================================================================\n#elif JUCE_WASM\n #include <juce_audio_basics/midi/juce_MidiDataConcatenator.h>\n #include \"native/juce_Audio_wasm.cpp\"\n\n//==============================================================================\n#elif JUCE_ANDROID\n")
+patch("juce_audio_devices/audio_io/juce_AudioIODeviceType.cpp",
+      "#if (JUCE_LINUX || JUCE_BSD) && JUCE_ALSA\n",
+      "#if JUCE_WASM\n AudioIODeviceType* juce_createWebAudioIODeviceType();\n AudioIODeviceType* AudioIODeviceType::createAudioIODeviceType_ALSA()         { return juce_createWebAudioIODeviceType(); }\n#elif (JUCE_LINUX || JUCE_BSD) && JUCE_ALSA\n")
+# juce_core: archivos e hilos como en Linux (Emscripten tiene POSIX y pthreads)
+patch("juce_core/juce_core.cpp",
+      "#elif JUCE_WASM\n #include \"native/juce_SystemStats_wasm.cpp\"\n",
+      "#elif JUCE_WASM\n #include \"native/juce_SystemStats_wasm.cpp\"\n #include \"native/juce_Core_wasm.cpp\"\n")
+patch("juce_graphics/juce_graphics_Harfbuzz.cpp",
+      "#if JUCE_LINUX || JUCE_BSD\n #ifndef JUCE_USE_FREETYPE",
+      "#if JUCE_LINUX || JUCE_BSD || JUCE_WASM\n #ifndef JUCE_USE_FREETYPE")
+patch("juce_audio_utils/juce_audio_utils.cpp",
+      "#elif JUCE_LINUX || JUCE_BSD\n #if JUCE_USE_CDREADER\n  #include \"native/juce_AudioCDReader_linux.cpp\"",
+      "#elif JUCE_WASM\n #include \"native/juce_BluetoothMidiDevicePairingDialogue_linux.cpp\"\n\n#elif JUCE_LINUX || JUCE_BSD\n #if JUCE_USE_CDREADER\n  #include \"native/juce_AudioCDReader_linux.cpp\"")
+patch("juce_graphics/images/juce_Image.cpp",
+      "#if JUCE_LINUX || JUCE_BSD\nImagePixelData::Ptr NativeImageType::create",
+      "#if JUCE_LINUX || JUCE_BSD || JUCE_WASM\nImagePixelData::Ptr NativeImageType::create")
+patch("juce_core/juce_core.cpp",
+      "#if ! JUCE_WASM\n #include \"threads/juce_ChildProcess.cpp\"\n #include \"network/juce_WebInputStream.cpp\"\n #include \"streams/juce_URLInputSource.cpp\"\n#endif",
+      "#include \"threads/juce_ChildProcess.cpp\"\n#include \"network/juce_WebInputStream.cpp\"\n#include \"streams/juce_URLInputSource.cpp\"")
+# Con hilos, emscripten_get_now() cuenta desde 1970 (no cabe en 32 bits): contar desde el arranque
+patch("juce_core/native/juce_SystemStats_wasm.cpp",
+      "uint32 juce_millisecondsSinceStartup() noexcept\n{\n    return static_cast<uint32> (emscripten_get_now());\n}",
+      "uint32 juce_millisecondsSinceStartup() noexcept\n{\n    static const double start = emscripten_get_now();\n    return static_cast<uint32> (emscripten_get_now() - start);\n}")

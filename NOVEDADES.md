@@ -1,6 +1,12 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.28.0 — 2026-12-05
+- **Versión web**: el mismo programa en el navegador, sin instalar nada: https://enderhugin.github.io/MIDIScoreRecordingSession/app/ (ordenador o tableta; Chrome, Edge, Firefox o Safari recientes). Todo funciona igual: partitura, letra, temas, sinte GM y SoundFont, exportar audio y PDF, revisión de notas dudosas… Abrir usa el selector del navegador; guardar descarga el archivo (en Chrome y Edge lo escribe donde elijas); «Imprimir» abre el PDF en otra pestaña. Ajustes, temas y sesión se quedan guardados en el navegador. Teclado MIDI por Web MIDI (Safari no lo tiene) y piano en pantalla.
+- **Pantalla táctil** (en la web): mantener pulsado = clic derecho; dos dedos desplazan y pellizcar hace zoom; una barra abajo con Mayús, Ctrl y Alt que se quedan pulsadas (un toque: para el siguiente gesto; dos: fijas), «Rueda» (deslizar el dedo sobre algo es girar la rueda encima: figura, altura, articulación…), «Clic dcho.», deshacer, rehacer, Esc, Supr, Intro, flechas, teclado del sistema y piano.
+- Pellizcar en un trackpad también hace zoom en la partitura.
+- Los teclados MIDI que se conectan con el programa abierto se activan solos.
+
 ## 0.27.0 — 2026-12-03
 - **Glissando arrastrando**: Alt+arrastrar desde una nota. Si se suelta sobre la nota siguiente de la pista, el glissando va hasta ella; si se suelta en un sitio vacío (después de la nota y antes de la siguiente), se crea allí una nota nueva (con la figura elegida) y el glissando va hasta ella. Mientras se arrastra se ve la línea y la cabeza nueva; si no se puede (hacia atrás, a la misma altura, otra pista o con notas en medio), la línea sale en rojo y dice por qué. Se deshace con Ctrl+Z.
 

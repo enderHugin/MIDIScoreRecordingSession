@@ -1,0 +1,944 @@
+// juce-web.js
+/*  Lado navegador de JUCE para MIDI Score Recording Session (versión web).
+
+    - Ventanas: cada ventana de JUCE es un <canvas> dentro de #escritorio.
+    - Entrada: ratón, dedo y lápiz (Pointer Events), rueda, teclado, portapapeles, arrastrar archivos.
+    - Modo táctil: barra con Mayús/Ctrl/Alt que se quedan pulsadas, rueda con el dedo, clic derecho,
+      teclado del sistema y piano en pantalla; mantener pulsado = clic derecho; dos dedos = desplazar
+      y pellizcar = zoom.
+    - Audio: AudioWorklet que lee un anillo en la memoria compartida de WebAssembly.
+    - MIDI: Web MIDI, más el piano en pantalla como un teclado MIDI más.
+    - Archivos: abrir con el selector del navegador; guardar descarga el archivo (o lo escribe donde
+      se elija, en los navegadores que lo permiten). Ajustes y sesión se guardan en el navegador.
+*/
+'use strict';
+
+var Module = window.Module || {};
+window.Module = Module;
+
+(function () {
+  const desk = () => document.getElementById('escritorio');
+  const wins = new Map();
+  let zTop = 10;
+  const TITLE_H = 28;
+
+  //============================================================================
+  // Pantalla
+  Module.juceScreen = function () {
+    const bar = document.getElementById ('barra-tactil');
+    const pianoEl = document.getElementById ('piano');
+    const barH = (bar && bar.classList.contains ('visible') ? bar.offsetHeight : 0)
+               + (pianoEl && pianoEl.classList.contains ('visible') ? pianoEl.offsetHeight : 0);
+    return { w: window.innerWidth, h: Math.max (100, window.innerHeight - barH) };
+  };
+
+  let resizeTimer = 0;
+  function screenChanged () {
+    clearTimeout (resizeTimer);
+    resizeTimer = setTimeout (() => { if (Module._juce_wasmScreenChanged) Module._juce_wasmScreenChanged(); }, 60);
+  }
+  window.addEventListener ('resize', screenChanged);
+  if (window.visualViewport) window.visualViewport.addEventListener ('resize', screenChanged);
+
+  //============================================================================
+  // Ventanas
+  Module.juceWin = {
+    create (id, titleBar, transparent, resizable, main) {
+      const el = document.createElement ('div');
+      el.className = 'jwin' + (titleBar ? ' con-titulo' : '');
+      el.style.display = 'none';
+      el.style.zIndex = ++zTop;
+      let title = null;
+      if (titleBar) {
+        title = document.createElement ('div');
+        title.className = 'jtitulo';
+        const text = document.createElement ('span');
+        const close = document.createElement ('button');
+        close.className = 'jcerrar';
+        close.textContent = '✕';
+        close.title = 'Cerrar';
+        close.addEventListener ('click', (e) => { e.stopPropagation(); Module._juce_wasmClose (id); });
+        title.append (text, close);
+        el.appendChild (title);
+        dragTitle (id, title);
+      }
+      const canvas = document.createElement ('canvas');
+      canvas.dataset.id = id;
+      el.appendChild (canvas);
+      if (titleBar && resizable) {
+        const grip = document.createElement ('div');
+        grip.className = 'jagarre';
+        el.appendChild (grip);
+        dragResize (id, grip);
+      }
+      desk().appendChild (el);
+      const w = { id, main: !! main, el, title, canvas, ctx: canvas.getContext ('2d', { alpha: !! transparent }), x: 0, y: 0, w: 1, h: 1 };
+      wins.set (id, w);
+      attachPointer (w);
+    },
+    destroy (id) {
+      const w = wins.get (id);
+      if (w) { w.el.remove(); wins.delete (id); }
+    },
+    setVisible (id, v) {
+      const w = wins.get (id);
+      if (w) w.el.style.display = v ? 'block' : 'none';
+    },
+    setTitle (id, t) {
+      const w = wins.get (id);
+      if (w && w.title) w.title.firstChild.textContent = t;
+      else if (w && w.main && t) document.title = t;
+    },
+    setBounds (id, x, y, width, height, scale) {
+      const w = wins.get (id);
+      if (! w) return;
+      Object.assign (w, { x, y, w: width, h: height });
+      const top = w.title ? y - TITLE_H : y;
+      w.el.style.left = x + 'px';
+      w.el.style.top = top + 'px';
+      w.el.style.width = width + 'px';
+      w.canvas.style.width = width + 'px';
+      w.canvas.style.height = height + 'px';
+      const pw = Math.round (width * scale), ph = Math.round (height * scale);
+      if (w.canvas.width !== pw || w.canvas.height !== ph) {
+        w.canvas.width = pw;
+        w.canvas.height = ph;
+      }
+    },
+    toFront (id) {
+      const w = wins.get (id);
+      if (w) w.el.style.zIndex = (w.top ? 1000000 : 0) + ++zTop;
+    },
+    setOnTop (id, on) {
+      const w = wins.get (id);
+      if (! w) return;
+      w.top = !! on;
+      Module.juceWin.toFront (id);
+    },
+    toBehind (id, other) {
+      const w = wins.get (id), o = wins.get (other);
+      if (w && o) w.el.style.zIndex = (parseInt (o.el.style.zIndex) || 10) - 1;
+    },
+    setAlpha (id, a) {
+      const w = wins.get (id);
+      if (w) w.el.style.opacity = a;
+    },
+    blit (id, pixels, x, y, width, height) {
+      const w = wins.get (id);
+      if (! w || width <= 0 || height <= 0) return;
+      w.ctx.putImageData (new ImageData (new Uint8ClampedArray (pixels.buffer, pixels.byteOffset, width * height * 4), width, height), x, y);
+    },
+    setCursor (id, css) {
+      const w = wins.get (id);
+      if (w) w.canvas.style.cursor = css;
+    },
+    textInput (id, x, y, on) {
+      if (! touch.active) return;
+      const t = textSink();
+      if (on) { t.style.left = x + 'px'; t.style.top = y + 'px'; t.focus ({ preventScroll: true }); }
+      else t.blur();
+    }
+  };
+
+  function dragTitle (id, title) {
+    title.addEventListener ('pointerdown', (e) => {
+      if (e.target.tagName === 'BUTTON') return;
+      const w = wins.get (id);
+      const sx = e.clientX, sy = e.clientY, ox = w.x, oy = w.y;
+      title.setPointerCapture (e.pointerId);
+      Module._juce_wasmFocus (id);
+      Module.juceWin.toFront (id);
+      const move = (ev) => Module._juce_wasmMoved (id, Math.round (ox + ev.clientX - sx), Math.max (TITLE_H, Math.round (oy + ev.clientY - sy)));
+      const up = () => { title.removeEventListener ('pointermove', move); title.removeEventListener ('pointerup', up); };
+      title.addEventListener ('pointermove', move);
+      title.addEventListener ('pointerup', up);
+      e.preventDefault();
+    });
+  }
+
+  function dragResize (id, grip) {
+    grip.addEventListener ('pointerdown', (e) => {
+      const w = wins.get (id);
+      const sx = e.clientX, sy = e.clientY, ow = w.w, oh = w.h;
+      grip.setPointerCapture (e.pointerId);
+      const move = (ev) => Module._juce_wasmResized (id, Math.max (80, Math.round (ow + ev.clientX - sx)), Math.max (60, Math.round (oh + ev.clientY - sy)));
+      const up = () => { grip.removeEventListener ('pointermove', move); grip.removeEventListener ('pointerup', up); };
+      grip.addEventListener ('pointermove', move);
+      grip.addEventListener ('pointerup', up);
+      e.preventDefault();
+    });
+  }
+
+  //============================================================================
+  // Modificadores: los del teclado más los de la barra táctil
+  const sticky = { shift: 0, ctrl: 0, alt: 0 };  // 0 no, 1 para el siguiente gesto, 2 fijo
+  function keyMods (e) {
+    let m = 0;
+    if (e.shiftKey || sticky.shift) m |= 1;
+    if (e.ctrlKey || e.metaKey || sticky.ctrl) m |= 2;
+    if (e.altKey || sticky.alt) m |= 4;
+    return m;
+  }
+  function buttonMods (buttons) {
+    let m = 0;
+    if (buttons & 1) m |= 8;
+    if (buttons & 2) m |= 16;
+    if (buttons & 4) m |= 32;
+    return m;
+  }
+  function consumeSticky () {
+    let changed = false;
+    for (const k of Object.keys (sticky)) if (sticky[k] === 1) { sticky[k] = 0; changed = true; }
+    if (changed) updateBar();
+  }
+
+  //============================================================================
+  // Ratón, dedo y lápiz
+  const touchIndexes = new Map();
+  function touchIndex (pointerId) {
+    if (! touchIndexes.has (pointerId)) {
+      const used = new Set (touchIndexes.values());
+      let i = 0;
+      while (used.has (i)) ++i;
+      touchIndexes.set (pointerId, i);
+    }
+    return touchIndexes.get (pointerId);
+  }
+
+  function local (w, e) {
+    const r = w.canvas.getBoundingClientRect();
+    return [e.clientX - r.left, e.clientY - r.top];
+  }
+
+  function sendPointer (w, x, y, mods, e, kind, index) {
+    Module._juce_wasmPointer (w.id, x, y, mods, e.pressure || (mods & 56 ? 1 : 0), kind, index, performance.now());
+  }
+
+  let lastHover = null;
+  function attachPointer (w) {
+    const c = w.canvas;
+    c.addEventListener ('contextmenu', (e) => e.preventDefault());
+    c.addEventListener ('pointerdown', (e) => {
+      ensureAudio();
+      if (e.pointerType === 'touch') { touch.down (w, e); return; }
+      if (e.pointerType === 'mouse') touch.setActive (false);
+      c.setPointerCapture (e.pointerId);
+      const [x, y] = local (w, e);
+      let mods = keyMods (e) | buttonMods (e.buttons);
+      if (touch.rightClickNext) { mods = (mods & ~8) | 16; }
+      sendPointer (w, x, y, mods, e, e.pointerType === 'pen' ? 2 : 0, 0);
+      e.preventDefault();
+    });
+    c.addEventListener ('pointermove', (e) => {
+      if (e.pointerType === 'touch') { touch.move (w, e); return; }
+      const [x, y] = local (w, e);
+      let mods = keyMods (e) | buttonMods (e.buttons);
+      if (touch.rightClickNext && (mods & 8)) mods = (mods & ~8) | 16;
+      if (lastHover && lastHover !== w && ! (mods & 56)) leave (lastHover, e);
+      lastHover = w;
+      const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+      for (const ev of (evs.length ? evs : [e])) {
+        const [cx, cy] = local (w, ev);
+        sendPointer (w, cx, cy, mods, ev, e.pointerType === 'pen' ? 2 : 0, 0);
+      }
+    });
+    const up = (e) => {
+      if (e.pointerType === 'touch') { touch.up (w, e, e.type === 'pointercancel'); return; }
+      const [x, y] = local (w, e);
+      sendPointer (w, x, y, keyMods (e) | buttonMods (e.buttons), e, e.pointerType === 'pen' ? 2 : 0, 0);
+      if (touch.rightClickNext) { touch.rightClickNext = false; updateBar(); }
+      consumeSticky();
+    };
+    c.addEventListener ('pointerup', up);
+    c.addEventListener ('pointercancel', up);
+    c.addEventListener ('pointerleave', (e) => { if (e.pointerType === 'mouse' && ! e.buttons) leave (w, e); });
+    c.addEventListener ('wheel', (e) => { e.preventDefault(); wheel (w, e); }, { passive: false });
+  }
+
+  function leave (w, e) {
+    Module._juce_wasmPointer (w.id, -100000, -100000, keyMods (e), 0, 0, 0, performance.now());
+  }
+
+  // Rueda: un paso de JUCE por "muesca"; los trackpads se acumulan
+  const wheelAcc = { x: 0, y: 0 };
+  function wheel (w, e) {
+    const k = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 800 : 1;
+    wheelAcc.x += e.deltaX * k;
+    wheelAcc.y += e.deltaY * k;
+    const step = 100;
+    const [x, y] = local (w, e);
+    while (Math.abs (wheelAcc.y) >= step || Math.abs (wheelAcc.x) >= step) {
+      let dx = 0, dy = 0;
+      if (Math.abs (wheelAcc.y) >= step) { dy = wheelAcc.y > 0 ? -0.4 : 0.4; wheelAcc.y -= Math.sign (wheelAcc.y) * step; }
+      else { dx = wheelAcc.x > 0 ? -0.4 : 0.4; wheelAcc.x -= Math.sign (wheelAcc.x) * step; }
+      Module._juce_wasmWheel (w.id, x, y, dx, dy, keyMods (e), 0, performance.now());
+    }
+    clearTimeout (wheel.t);
+    wheel.t = setTimeout (() => { wheelAcc.x = wheelAcc.y = 0; }, 250);
+  }
+
+  //============================================================================
+  // Gestos táctiles
+  const touch = {
+    active: false,
+    rightClickNext: false,
+    wheelMode: false,
+    pending: null,      // primer dedo todavía sin decidir (toque, arrastre o mantener)
+    forwarded: null,    // dedo que ya se pasa a JUCE como arrastre
+    pts: new Map(),
+    two: null,
+
+    setActive (on) {
+      if (this.active === on) return;
+      this.active = on;
+      document.body.classList.toggle ('tactil', on);
+      const bar = document.getElementById ('barra-tactil');
+      if (bar) bar.classList.toggle ('visible', on);
+      screenChanged();
+    },
+
+    down (w, e) {
+      this.setActive (true);
+      w.canvas.setPointerCapture (e.pointerId);
+      const [x, y] = local (w, e);
+      this.pts.set (e.pointerId, { w, x, y, sx: x, sy: y });
+      e.preventDefault();
+
+      if (this.pts.size === 2 && ! this.forwarded) {
+        // Dos dedos: desplazar y pellizcar
+        this.cancelPending();
+        const [a, b] = [...this.pts.values()];
+        this.two = { w: a.w, cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2, d: Math.hypot (a.x - b.x, a.y - b.y), acc: 0, accX: 0 };
+        return;
+      }
+      if (this.pts.size > 1) return;
+
+      if (this.wheelMode) {
+        this.pending = { w, id: e.pointerId, x, y, wheel: true, acc: 0 };
+        return;
+      }
+      const p = { w, id: e.pointerId, x, y, e };
+      p.timer = setTimeout (() => {
+        // Mantener pulsado = clic derecho
+        if (this.pending !== p) return;
+        this.pending = null;
+        const mods = keyMods ({});
+        sendPointer (w, x, y, mods, {}, 1, 0);
+        sendPointer (w, x, y, mods | 16, { pressure: 1 }, 1, 0);
+        sendPointer (w, x, y, mods, {}, 1, 0);
+        if (navigator.vibrate) navigator.vibrate (15);
+        consumeSticky();
+        p.done = true;
+        this.forwarded = { id: e.pointerId, ignore: true };
+      }, 550);
+      this.pending = p;
+    },
+
+    move (w, e) {
+      const pt = this.pts.get (e.pointerId);
+      if (! pt) return;
+      const [x, y] = local (pt.w, e);
+      pt.x = x; pt.y = y;
+
+      if (this.two) {
+        const [a, b] = [...this.pts.values()];
+        if (! a || ! b) return;
+        const cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2, d = Math.hypot (a.x - b.x, a.y - b.y);
+        const t = this.two;
+        t.acc += cy - t.cy;
+        t.accX += cx - t.cx;
+        const step = 40;
+        while (Math.abs (t.acc) >= step) {
+          Module._juce_wasmWheel (t.w.id, cx, cy, 0, t.acc > 0 ? 0.4 : -0.4, 0, 1, performance.now());
+          t.acc -= Math.sign (t.acc) * step;
+        }
+        while (Math.abs (t.accX) >= step) {
+          Module._juce_wasmWheel (t.w.id, cx, cy, t.accX > 0 ? 0.4 : -0.4, 0, 0, 1, performance.now());
+          t.accX -= Math.sign (t.accX) * step;
+        }
+        if (t.d > 20 && d > 20 && Math.abs (d / t.d - 1) > 0.04) {
+          Module._juce_wasmMagnify (t.w.id, cx, cy, d / t.d, performance.now());
+          t.d = d;
+        }
+        t.cx = cx; t.cy = cy;
+        return;
+      }
+
+      const p = this.pending;
+      if (p && p.id === e.pointerId) {
+        if (p.wheel) {
+          // Modo rueda: deslizar arriba/abajo = girar la rueda sobre donde se tocó
+          p.acc += y - p.lastY || 0;
+          p.lastY = y;
+          const step = 24;
+          while (Math.abs (p.acc) >= step) {
+            Module._juce_wasmWheel (p.w.id, p.x, p.y, 0, p.acc > 0 ? -0.4 : 0.4, keyMods ({}), 0, performance.now());
+            p.acc -= Math.sign (p.acc) * step;
+          }
+          return;
+        }
+        if (Math.hypot (x - p.x, y - p.y) < 8) return;
+        // Empieza un arrastre
+        clearTimeout (p.timer);
+        this.pending = null;
+        this.forwarded = { id: e.pointerId, w: p.w, mods: keyMods ({}) | (this.rightClickNext ? 16 : 8) };
+        sendPointer (p.w, p.x, p.y, this.forwarded.mods & 7, {}, 1, 0);
+        sendPointer (p.w, p.x, p.y, this.forwarded.mods, { pressure: 1 }, 1, 0);
+      }
+      const f = this.forwarded;
+      if (f && f.id === e.pointerId && ! f.ignore)
+        sendPointer (f.w, x, y, f.mods, { pressure: e.pressure || 1 }, 1, 0);
+    },
+
+    up (w, e, cancelled) {
+      const pt = this.pts.get (e.pointerId);
+      this.pts.delete (e.pointerId);
+      if (this.two) {
+        if (this.pts.size === 0) this.two = null;
+        return;
+      }
+      const p = this.pending;
+      if (p && p.id === e.pointerId) {
+        clearTimeout (p.timer);
+        this.pending = null;
+        if (! p.wheel && ! cancelled) {
+          // Un toque: clic (o clic derecho si está elegido)
+          const btn = this.rightClickNext ? 16 : 8;
+          const mods = keyMods ({});
+          sendPointer (p.w, p.x, p.y, mods, {}, 1, 0);
+          sendPointer (p.w, p.x, p.y, mods | btn, { pressure: 1 }, 1, 0);
+          sendPointer (p.w, p.x, p.y, mods, {}, 1, 0);
+        }
+        this.finishGesture();
+        return;
+      }
+      const f = this.forwarded;
+      if (f && f.id === e.pointerId) {
+        this.forwarded = null;
+        if (! f.ignore && pt) sendPointer (f.w, pt.x, pt.y, f.mods & 7, {}, 1, 0);
+        this.finishGesture();
+      }
+    },
+
+    cancelPending () {
+      if (this.pending) { clearTimeout (this.pending.timer); this.pending = null; }
+    },
+
+    finishGesture () {
+      if (this.rightClickNext) this.rightClickNext = false;
+      consumeSticky();
+      updateBar();
+    }
+  };
+  Module.juceTouch = touch;
+
+  //============================================================================
+  // Teclado
+  const special = {
+    Enter: 13, Escape: 27, Backspace: 8, Tab: 9, Delete: 46, Insert: 45,
+    ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40,
+    PageUp: 33, PageDown: 34, End: 35, Home: 36,
+    MediaPlayPause: 179, MediaStop: 178, MediaTrackNext: 176, MediaTrackPrevious: 177
+  };
+  const numpad = { NumpadMultiply: 106, NumpadAdd: 107, NumpadSubtract: 109, NumpadDecimal: 110, NumpadDivide: 111, NumpadEqual: 320 };
+  const modifierKeys = new Set (['Shift', 'Control', 'Alt', 'Meta', 'AltGraph', 'CapsLock']);
+
+  function keyInfo (e) {
+    const K = (c) => 0x20000 + c;
+    if (modifierKeys.has (e.key)) return [0, 0];
+    if (e.code && e.code.startsWith ('Numpad')) {
+      if (/^Numpad[0-9]$/.test (e.code) && /^[0-9]$/.test (e.key)) return [K (96 + +e.code.slice (6)), e.key.charCodeAt (0)];
+      if (numpad[e.code]) return [K (numpad[e.code]), e.key.length === 1 ? e.key.charCodeAt (0) : 0];
+      if (e.code === 'NumpadEnter') return [K (13), 0];
+    }
+    if (special[e.key]) return [K (special[e.key]), 0];
+    const f = /^F([0-9]{1,2})$/.exec (e.key);
+    if (f) return [K (111 + +f[1]), 0];
+    if ([...e.key].length === 1) {
+      const ch = e.key.codePointAt (0);
+      const withMods = e.ctrlKey || e.metaKey || e.altKey;
+      let code = String.fromCodePoint (ch).toLowerCase().codePointAt (0);
+      if (withMods && /^Key[A-Z]$/.test (e.code)) code = e.code.charCodeAt (3) + 32;
+      else if (withMods && /^Digit[0-9]$/.test (e.code)) code = e.code.charCodeAt (5);
+      const text = (e.ctrlKey || e.metaKey) ? 0 : ch;
+      return [code, text];
+    }
+    return [0, 0];
+  }
+
+  let pendingPaste = null;
+  function onKey (e, down) {
+    if (e.target && e.target.closest && e.target.closest ('.sin-juce')) return;
+    if (e.isComposing || e.keyCode === 229) return;
+    ensureAudio();
+    const [code, text] = keyInfo (e);
+    const mods = keyMods (e);
+    if (down && code === 0x76 /* v */ && (mods & 2) && ! (mods & 4)) {
+      // Pegar: primero llega el texto (evento paste) y luego la tecla
+      pendingPaste = { code, text, mods };
+      setTimeout (() => { if (pendingPaste) { const p = pendingPaste; pendingPaste = null; Module._juce_wasmKey (0, p.code, p.text, 1, p.mods); } }, 80);
+      return;
+    }
+    const used = Module._juce_wasmKey (0, code, down ? text : 0, down ? 1 : 0, mods);
+    const browserKeys = (mods & 2) && /^[sopnfghlrz]$/i.test (e.key);
+    if (used || browserKeys || code === 0x20000 + 9 || /^F[0-9]+$/.test (e.key) && e.key !== 'F5' && e.key !== 'F11' && e.key !== 'F12')
+      e.preventDefault();
+    if (down && code !== 0 && ! modifierKeys.has (e.key)) consumeSticky();
+  }
+  window.addEventListener ('keydown', (e) => onKey (e, true), true);
+  window.addEventListener ('keyup', (e) => onKey (e, false), true);
+  window.addEventListener ('paste', (e) => {
+    if (e.target && e.target.closest && e.target.closest ('.sin-juce')) return;
+    const t = (e.clipboardData && e.clipboardData.getData ('text/plain')) || '';
+    Module.ccall ('juce_wasmPaste', null, ['string'], [t]);
+    if (pendingPaste) { const p = pendingPaste; pendingPaste = null; Module._juce_wasmKey (0, p.code, p.text, 1, p.mods); }
+    e.preventDefault();
+  });
+  window.addEventListener ('blur', () => { if (Module._juce_wasmKey) Module._juce_wasmKey (0, 0, 0, 0, 0); });
+
+  Module.juceCopy = function (text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText (text).catch (() => {});
+  };
+
+  // Texto del teclado del sistema (tabletas y móviles): cada carácter como una tecla
+  let sink = null;
+  function textSink () {
+    if (sink) return sink;
+    sink = document.createElement ('textarea');
+    sink.id = 'entrada-texto';
+    sink.setAttribute ('autocapitalize', 'off');
+    sink.setAttribute ('autocomplete', 'off');
+    sink.setAttribute ('autocorrect', 'off');
+    sink.setAttribute ('spellcheck', 'false');
+    document.body.appendChild (sink);
+    sink.addEventListener ('input', (e) => {
+      const s = sink.value;
+      sink.value = '';
+      if (e.inputType === 'deleteContentBackward') { tapKey (0x20000 + 8, 0); return; }
+      for (const ch of s) {
+        if (ch === '\n') { tapKey (0x20000 + 13, 0); continue; }
+        tapKey (ch.toLowerCase().codePointAt (0), ch.codePointAt (0));
+      }
+    });
+    sink.addEventListener ('keydown', (e) => {
+      if (e.key === 'Backspace' && sink.value === '') { tapKey (0x20000 + 8, 0); e.preventDefault(); e.stopPropagation(); }
+    }, true);
+    return sink;
+  }
+  function tapKey (code, text, extraMods) {
+    const mods = keyMods ({}) | (extraMods || 0);
+    Module._juce_wasmKey (0, code, text, 1, mods);
+    Module._juce_wasmKey (0, code, 0, 0, mods);
+    consumeSticky();
+  }
+
+  //============================================================================
+  // Barra táctil
+  function updateBar () {
+    const bar = document.getElementById ('barra-tactil');
+    if (! bar) return;
+    for (const b of bar.querySelectorAll ('[data-mod]')) {
+      const s = sticky[b.dataset.mod];
+      b.classList.toggle ('on', s === 1);
+      b.classList.toggle ('fijo', s === 2);
+    }
+    bar.querySelector ('[data-accion="rueda"]').classList.toggle ('fijo', touch.wheelMode);
+    bar.querySelector ('[data-accion="derecho"]').classList.toggle ('on', touch.rightClickNext);
+  }
+
+  function setupBar () {
+    const bar = document.getElementById ('barra-tactil');
+    if (! bar) return;
+    bar.addEventListener ('pointerdown', (e) => e.preventDefault());
+    for (const b of bar.querySelectorAll ('[data-mod]')) {
+      let lastTap = 0;
+      b.addEventListener ('click', () => {
+        const k = b.dataset.mod, now = Date.now();
+        // Un toque: para el siguiente gesto. Dos toques: fija. Otro toque: suelta.
+        if (sticky[k] === 1 && now - lastTap < 400) sticky[k] = 2;
+        else sticky[k] = sticky[k] ? 0 : 1;
+        lastTap = now;
+        updateBar();
+      });
+    }
+    const act = {
+      rueda: () => { touch.wheelMode = ! touch.wheelMode; },
+      derecho: () => { touch.rightClickNext = ! touch.rightClickNext; },
+      teclado: () => { const t = textSink(); t.style.left = '50%'; t.style.top = '40%'; t.focus ({ preventScroll: true }); },
+      piano: () => piano.toggle(),
+      esc: () => tapKey (0x20000 + 27, 0),
+      supr: () => tapKey (0x20000 + 46, 0),
+      intro: () => tapKey (0x20000 + 13, 0),
+      deshacer: () => tapKey (0x7a, 0, 2),
+      rehacer: () => tapKey (0x79, 0, 2),
+      izq: () => tapKey (0x20000 + 37, 0),
+      der: () => tapKey (0x20000 + 39, 0),
+      arr: () => tapKey (0x20000 + 38, 0),
+      abj: () => tapKey (0x20000 + 40, 0)
+    };
+    for (const b of bar.querySelectorAll ('[data-accion]'))
+      b.addEventListener ('click', () => { ensureAudio(); act[b.dataset.accion](); updateBar(); });
+  }
+
+  //============================================================================
+  // Piano en pantalla: un teclado MIDI más («Teclado en pantalla»)
+  const piano = {
+    listeners: new Set(),
+    el: null,
+    octave: 4,
+    toggle () {
+      if (! this.el) this.build();
+      const show = ! this.el.classList.contains ('visible');
+      this.el.classList.toggle ('visible', show);
+      screenChanged();
+    },
+    send (bytes) {
+      for (const h of this.listeners)
+        Module.ccall ('juce_wasmMidiIn', null, ['number', 'array', 'number', 'number'], [h, bytes, bytes.length, performance.now()]);
+    },
+    build () {
+      const el = document.createElement ('div');
+      el.id = 'piano';
+      el.className = 'sin-juce';
+      const keys = document.createElement ('div');
+      keys.className = 'teclas';
+      const ctrl = document.createElement ('div');
+      ctrl.className = 'octava';
+      const down = document.createElement ('button'), up = document.createElement ('button'), lab = document.createElement ('span');
+      down.textContent = '−'; up.textContent = '+';
+      ctrl.append (down, lab, up);
+      el.append (ctrl, keys);
+      document.body.appendChild (el);
+      this.el = el;
+      const render = () => {
+        keys.innerHTML = '';
+        lab.textContent = 'Oct. ' + this.octave;
+        const base = 12 * (this.octave + 1);
+        const black = [1, 3, 6, 8, 10];
+        let wi = 0;
+        for (let n = 0; n < 25; ++n) {
+          const note = base + n, isBlack = black.includes (n % 12);
+          const k = document.createElement ('div');
+          k.className = isBlack ? 'negra' : 'blanca';
+          if (! isBlack) { k.style.left = (wi * 100 / 15) + '%'; ++wi; }
+          else k.style.left = ((wi - 0.3) * 100 / 15) + '%';
+          k.dataset.note = note;
+          keys.appendChild (k);
+        }
+      };
+      render();
+      down.onclick = () => { this.octave = Math.max (0, this.octave - 1); render(); };
+      up.onclick = () => { this.octave = Math.min (8, this.octave + 1); render(); };
+      const held = new Map();
+      keys.addEventListener ('pointerdown', (e) => {
+        const k = e.target.closest ('[data-note]');
+        if (! k) return;
+        ensureAudio();
+        keys.setPointerCapture (e.pointerId);
+        const note = +k.dataset.note;
+        const vel = Math.max (30, Math.min (127, Math.round (40 + 87 * ((e.pressure && e.pressure !== 0.5) ? e.pressure : 0.6))));
+        held.set (e.pointerId, { note, k });
+        k.classList.add ('pulsada');
+        this.send ([0x90, note, vel]);
+        e.preventDefault();
+      });
+      const release = (e) => {
+        const h = held.get (e.pointerId);
+        if (! h) return;
+        held.delete (e.pointerId);
+        h.k.classList.remove ('pulsada');
+        this.send ([0x80, h.note, 64]);
+      };
+      keys.addEventListener ('pointerup', release);
+      keys.addEventListener ('pointercancel', release);
+    }
+  };
+
+  //============================================================================
+  // MIDI
+  let midiAccess = null;
+  const midiListeners = new Map();   // id -> Set(handle)
+  Module.juceMidiDevices = function (inputs) {
+    const list = [];
+    if (inputs) list.push ({ id: 'pantalla', name: 'Teclado en pantalla' });
+    if (midiAccess) for (const p of (inputs ? midiAccess.inputs : midiAccess.outputs).values()) list.push ({ id: p.id, name: p.name });
+    return list;
+  };
+  Module.juceMidiListen = function (id, handle, on) {
+    if (id === 'pantalla') { on ? piano.listeners.add (handle) : piano.listeners.delete (handle); return; }
+    if (! midiListeners.has (id)) midiListeners.set (id, new Set());
+    const set = midiListeners.get (id);
+    on ? set.add (handle) : set.delete (handle);
+    hookInputs();
+  };
+  function hookInputs () {
+    if (! midiAccess) return;
+    for (const input of midiAccess.inputs.values()) {
+      const set = midiListeners.get (input.id);
+      input.onmidimessage = set && set.size ? (m) => {
+        for (const h of set) Module.ccall ('juce_wasmMidiIn', null, ['number', 'array', 'number', 'number'], [h, m.data, m.data.length, m.timeStamp]);
+      } : null;
+    }
+  }
+  Module.juceMidiSend = function (id, bytes) {
+    if (! midiAccess) return;
+    const out = midiAccess.outputs.get (id);
+    if (out) try { out.send (bytes); } catch (e) {}
+  };
+  Module.juceMidiStart = function () {
+    if (! navigator.requestMIDIAccess) return;
+    navigator.requestMIDIAccess ({ sysex: false }).then ((access) => {
+      midiAccess = access;
+      access.onstatechange = () => { hookInputs(); if (Module._juce_wasmMidiDevicesChanged) Module._juce_wasmMidiDevicesChanged(); };
+      hookInputs();
+      if (Module._juce_wasmMidiDevicesChanged) Module._juce_wasmMidiDevicesChanged();
+    }).catch (() => {});
+  };
+
+  //============================================================================
+  // Audio
+  let audioCtx = null, audioNode = null, analyser = null;
+  const workletCode = `
+    class JuceRing extends AudioWorkletProcessor {
+      constructor () {
+        super ();
+        this.port.onmessage = (e) => { Object.assign (this, e.data); this.views = null; };
+      }
+      process (inputs, outputs) {
+        const out = outputs[0];
+        if (! this.memory || ! out || ! out[0]) return true;
+        const buf = this.memory.buffer;
+        if (! this.views || this.views.buf !== buf) {
+          this.views = { buf, ring: new Float32Array (buf, this.ring, this.frames * 2), ctrl: new Int32Array (buf, this.ctrl, 2) };
+        }
+        const { ring, ctrl } = this.views;
+        const n = out[0].length;
+        const written = Atomics.load (ctrl, 0), read = Atomics.load (ctrl, 1);
+        if (written - read < n) { for (const ch of out) ch.fill (0); return true; }
+        const mask = this.frames - 1, L = out[0], R = out[1] || out[0];
+        for (let i = 0; i < n; ++i) {
+          const p = ((read + i) & mask) * 2;
+          L[i] = ring[p]; R[i] = ring[p + 1];
+        }
+        Atomics.store (ctrl, 1, read + n);
+        return true;
+      }
+    }
+    registerProcessor ('juce-ring', JuceRing);`;
+
+  function context () {
+    if (! audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AC ({ latencyHint: 'interactive' });
+    }
+    return audioCtx;
+  }
+  Module.juceAudioSampleRate = () => context().sampleRate;
+  Module.juceAudioLevel = () => {
+    if (! analyser) return -1;
+    const a = new Float32Array (analyser.fftSize);
+    analyser.getFloatTimeDomainData (a);
+    return Math.max (...a.map (Math.abs));
+  };
+  Module.juceAudioInfo = () => ({ state: audioCtx ? audioCtx.state : 'none', node: !! audioNode, rate: audioCtx ? audioCtx.sampleRate : 0 });
+  Module.juceAudioStart = function (ringPtr, frames, ctrlPtr, memory) {
+    const ctx = context();
+    const url = URL.createObjectURL (new Blob ([workletCode], { type: 'application/javascript' }));
+    ctx.audioWorklet.addModule (url).then (() => {
+      if (audioNode) audioNode.disconnect();
+      audioNode = new AudioWorkletNode (ctx, 'juce-ring', { numberOfInputs: 0, outputChannelCount: [2] });
+      audioNode.port.postMessage ({ memory, ring: ringPtr, frames, ctrl: ctrlPtr });
+      audioNode.connect (ctx.destination);
+      analyser = ctx.createAnalyser();
+      audioNode.connect (analyser);
+    });
+  };
+  Module.juceAudioStop = function () {
+    if (audioNode) { audioNode.disconnect(); audioNode = null; }
+  };
+  function ensureAudio () {
+    if (audioCtx && audioCtx.state !== 'running') audioCtx.resume().catch (() => {});
+  }
+  window.addEventListener ('pointerdown', ensureAudio, true);
+  window.addEventListener ('keydown', ensureAudio, true);
+
+  //============================================================================
+  // Archivos
+  const HOME = '/home/web_user';
+  const exported = new Map();     // ruta -> { handle?, mtime }
+
+  function filterToAccept (filters) {
+    const exts = (filters || '').split (/[;, ]+/).map ((f) => f.trim()).filter ((f) => f.startsWith ('*.')).map ((f) => f.slice (1));
+    return exts.includes ('.*') ? '' : exts.join (',');
+  }
+
+  function uniquePath (dir, name) {
+    const FS = Module.FS;
+    try { FS.mkdirTree (dir); } catch (e) {}
+    return dir + '/' + name.replace (/[\/\\]/g, '_');
+  }
+
+  function withActivation (label, action) {
+    // Los selectores de archivos necesitan un gesto reciente del usuario; si no lo hay, un botón.
+    if (! navigator.userActivation || navigator.userActivation.isActive) { action(); return; }
+    const ov = document.createElement ('div');
+    ov.className = 'aviso sin-juce';
+    const box = document.createElement ('div');
+    const go = document.createElement ('button');
+    go.textContent = label;
+    const no = document.createElement ('button');
+    no.textContent = 'Cancelar';
+    box.append (go, no);
+    ov.appendChild (box);
+    document.body.appendChild (ov);
+    go.onclick = () => { ov.remove(); action(); };
+    no.onclick = () => { ov.remove(); action (true); };
+  }
+
+  Module.juceChooseFile = function (handle, isSave, multiple, filters, title, name) {
+    console.log ('juceChooseFile', handle, isSave, filters, navigator.userActivation && navigator.userActivation.isActive);
+    const done = (paths) => Module.ccall ('juce_wasmFileChosen', null, ['number', 'string'], [handle, paths.join ('\n')]);
+    if (! isSave) {
+      withActivation ('Elegir archivo…', (cancel) => {
+        if (cancel) { done ([]); return; }
+        const input = document.createElement ('input');
+        input.type = 'file';
+        input.multiple = !! multiple;
+        const accept = filterToAccept (filters);
+        if (accept) input.accept = accept;
+        let finished = false;
+        input.addEventListener ('change', async () => {
+          finished = true;
+          const paths = [];
+          for (const f of input.files) {
+            const p = uniquePath (HOME + '/Abiertos', f.name);
+            Module.FS.writeFile (p, new Uint8Array (await f.arrayBuffer()));
+            paths.push (p);
+          }
+          done (paths);
+        });
+        input.addEventListener ('cancel', () => { if (! finished) { finished = true; done ([]); } });
+        input.click();
+      });
+      return;
+    }
+
+    const ext = (filterToAccept (filters).split (',')[0]) || '';
+    let suggested = name || ('partitura' + ext);
+    if (ext && ! /\.[a-z0-9]+$/i.test (suggested)) suggested += ext;
+    if (window.showSaveFilePicker) {
+      withActivation ('Elegir dónde guardar…', async (cancel) => {
+        if (cancel) { done ([]); return; }
+        try {
+          const opts = { suggestedName: suggested };
+          if (ext) opts.types = [{ description: title || 'Archivo', accept: { 'application/octet-stream': filterToAccept (filters).split (',') } }];
+          const fh = await window.showSaveFilePicker (opts);
+          const p = uniquePath (HOME + '/Guardados', fh.name);
+          exported.set (p, { handle: fh, mtime: mtimeOf (p) });
+          done ([p]);
+        } catch (e) { done ([]); }
+      });
+      return;
+    }
+    const chosen = window.prompt ((title || 'Guardar como') + ' (se descargará):', suggested);
+    if (! chosen) { done ([]); return; }
+    const p = uniquePath (HOME + '/Guardados', chosen);
+    exported.set (p, { mtime: mtimeOf (p) });
+    done ([p]);
+  };
+
+  function mtimeOf (p) {
+    try { return Module.FS.stat (p).mtime.getTime(); } catch (e) { return -1; }
+  }
+
+  function download (p) {
+    const data = Module.FS.readFile (p);
+    const a = document.createElement ('a');
+    a.href = URL.createObjectURL (new Blob ([data]));
+    a.download = p.split ('/').pop();
+    document.body.appendChild (a);
+    a.click();
+    setTimeout (() => { URL.revokeObjectURL (a.href); a.remove(); }, 2000);
+  }
+  Module.juceDownload = download;
+  Module.juceOpenFile = function (p) {
+    if (/\.pdf$/i.test (p)) {
+      const url = URL.createObjectURL (new Blob ([Module.FS.readFile (p)], { type: 'application/pdf' }));
+      const w = window.open (url, '_blank');
+      if (w) return;
+    }
+    download (p);
+  };
+
+  // Cuando la aplicación termina de escribir un archivo guardado, se entrega
+  setInterval (async () => {
+    for (const [p, info] of exported) {
+      const m = mtimeOf (p);
+      if (m < 0 || m === info.mtime) continue;
+      const size1 = Module.FS.stat (p).size;
+      await new Promise ((r) => setTimeout (r, 150));
+      if (mtimeOf (p) !== m || Module.FS.stat (p).size !== size1) continue;   // todavía escribiendo
+      info.mtime = m;
+      if (info.handle) {
+        try { const wr = await info.handle.createWritable(); await wr.write (Module.FS.readFile (p)); await wr.close(); }
+        catch (e) { download (p); }
+      } else download (p);
+    }
+  }, 700);
+
+  // Arrastrar archivos a la ventana
+  window.addEventListener ('dragover', (e) => { e.preventDefault(); });
+  window.addEventListener ('drop', async (e) => {
+    e.preventDefault();
+    const files = [...(e.dataTransfer ? e.dataTransfer.files : [])];
+    if (! files.length) return;
+    const el = document.elementFromPoint (e.clientX, e.clientY);
+    const canvas = el && el.closest ('.jwin') ? el.closest ('.jwin').querySelector ('canvas') : null;
+    const w = canvas ? wins.get (+canvas.dataset.id) : [...wins.values()][0];
+    if (! w) return;
+    const paths = [];
+    for (const f of files) {
+      const p = uniquePath (HOME + '/Abiertos', f.name);
+      Module.FS.writeFile (p, new Uint8Array (await f.arrayBuffer()));
+      paths.push (p);
+    }
+    const [x, y] = local (w, e);
+    Module.ccall ('juce_wasmDrop', null, ['number', 'number', 'number', 'string', 'number'], [w.id, x, y, paths.join ('\n'), 0]);
+    Module.ccall ('juce_wasmDrop', null, ['number', 'number', 'number', 'string', 'number'], [w.id, x, y, paths.join ('\n'), 2]);
+  });
+
+  //============================================================================
+  // Arranque: sistema de archivos guardado en el navegador
+  Module.preRun = Module.preRun || [];
+  Module.preRun.push (function () {
+    const FS = Module.FS;
+    Module.ENV.HOME = HOME;
+    Module.ENV.JUCE_FONT_PATH = '/usr/share/fonts';
+    try { FS.mkdirTree (HOME); } catch (e) {}
+    FS.mount (FS.filesystems.IDBFS, {}, HOME);
+    Module.addRunDependency ('idbfs');
+    FS.syncfs (true, () => { Module.removeRunDependency ('idbfs'); });
+  });
+
+  let syncing = false;
+  function persist () {
+    if (syncing || ! Module.FS) return;
+    syncing = true;
+    Module.FS.syncfs (false, () => { syncing = false; });
+  }
+  setInterval (persist, 4000);
+  document.addEventListener ('visibilitychange', () => { if (document.visibilityState === 'hidden') persist(); });
+  window.addEventListener ('pagehide', persist);
+
+  Module.onRuntimeInitialized = function () {
+    Module.juceMidiStart();
+    const loading = document.getElementById ('cargando');
+    if (loading) loading.remove();
+  };
+
+  Module.print = (t) => console.log (t);
+  Module.printErr = (t) => console.warn (t);
+
+  document.addEventListener ('DOMContentLoaded', () => { setupBar(); updateBar(); });
+  if (document.readyState !== 'loading') { setupBar(); updateBar(); }
+}) ();

@@ -92,6 +92,19 @@ Las preferencias y las copias están en `%LOCALAPPDATA%\MIDIScoreRecordingSessio
 Philharmonik es multitímbrico: puedes poner el mismo plugin en una sola pista y repartir los
 instrumentos por **canales MIDI**, o un Philharmonik por pista con distinto sonido.
 
+## Usarlo en el navegador
+
+**https://enderhugin.github.io/MIDIScoreRecordingSession/app/**: el mismo programa, sin instalar nada, en el ordenador
+o en una tableta (Chrome, Edge, Firefox o Safari recientes). Abrir usa el selector de archivos del navegador y
+guardar descarga el archivo (en Chrome y Edge lo escribe donde elijas). Ajustes, temas y sesión se quedan en el
+navegador. Con teclado MIDI vía Web MIDI (Chrome, Edge, Firefox; Safari no lo tiene) y un piano en pantalla.
+
+En pantalla táctil aparece una barra abajo: Mayús, Ctrl y Alt (un toque: para el siguiente gesto; dos: fijos),
+«Rueda» (deslizar el dedo arriba o abajo sobre algo es girar la rueda encima), «Clic dcho.» (o mantener pulsado),
+deshacer, rehacer, Esc, Supr, Intro, flechas, teclado del sistema y piano. Dos dedos desplazan y pellizcar hace zoom.
+
+No están en la versión web: plugins VST3, tipos de archivo del sistema y «Buscar actualizaciones» (siempre es la última).
+
 ## Compilar desde el código
 
 Requisitos: Visual Studio 2022 (con "Desarrollo para el escritorio con C++") y CMake 3.22 o superior.
@@ -103,6 +116,10 @@ cmake --build build --config Release
 
 El ejecutable queda en `build\MIDIScoreRecordingSession_artefacts\Release\MIDIScoreRecordingSession.exe`.
 La primera vez se descarga JUCE automáticamente; si ya lo tienes, usa `-DJUCE_DIR=C:\ruta\a\JUCE`.
+
+Versión web (Linux o WSL, con Emscripten 3.1.64 activo): `web/build.sh build-web`. Descarga JUCE 8.0.4, le añade la
+capa de navegador de `web/juce/` (ventanas en canvas, teclado, ratón y toque, Web Audio, Web MIDI, archivos) con
+`web/patch_juce.py` y compila; `python3 tools/web_smoke.py build-web` la prueba en Chrome sin ventana.
 
 Herramienta de prueba sin ventanas (dibuja una partitura en un PNG y comprueba guardar/abrir/MIDI/deshacer):
 `cmake -B build -DMIDISCORERECSESSION_BUILD_TOOLS=ON` y ejecutar `RenderTest salida.png`.
@@ -116,6 +133,7 @@ src/ui      partitura, paleta, barra de transporte, pistas y mezclador, ventana 
 src/update  actualizaciones dentro del programa (motor y ventana)
 tools       RenderTest (pruebas sin interfaz), make_site.py (página e instalador), make_icon.py
 installer   plantilla del instalador de Windows y de la página de descarga
+web         versión web: capa de JUCE para el navegador, página (shell/) y compilación
 resources   fuente musical Bravura
 ```
 
@@ -136,5 +154,6 @@ También está dentro del programa, en *Ayuda ▸ Acerca de MIDI Score Recording
 - Fuente musical **Bravura** © Steinberg Media Technologies, bajo SIL Open Font License (`resources/fonts/OFL.txt`).
 - Patrones de separación silábica de **hyph-utf8** (https://github.com/hyphenation/tex-hyphen) para inglés (Gerard D.C. Kuiken, uso libre conservando el aviso), alemán y francés (MIT), portugués (BSD) y latín (MIT); el español, catalán e italiano se separan con reglas propias. Ver `src/model/HyphenPatterns.cpp`.
 - **TinySoundFont** (https://github.com/schellingb/TinySoundFont), © Bernhard Schelling, licencia MIT: reproduce los SoundFont (.sf2) en `third_party/tsf/`.
+- Versión web: fuentes **Liberation** (Sans, Serif, Mono), licencia SIL OFL 1.1 (`web/fonts/LICENSE-Liberation.txt`); compilada con **Emscripten**. La capa de JUCE para el navegador (`web/juce/`) se inspira en el trabajo de juce_emscripten (beschulz, Dreamtonics), escrita de nuevo para JUCE 8.
 - Codificador MP3 **shine** 3.1.1 (https://github.com/toots/shine), bajo GNU LGPL 2; se descarga al compilar.
 - VST es una marca registrada de Steinberg Media Technologies GmbH.
