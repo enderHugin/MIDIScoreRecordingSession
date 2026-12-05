@@ -35,7 +35,7 @@ window.Module = Module;
   let resizeTimer = 0;
   function screenChanged () {
     clearTimeout (resizeTimer);
-    resizeTimer = setTimeout (() => { if (Module._juce_wasmScreenChanged) Module._juce_wasmScreenChanged(); }, 60);
+    resizeTimer = setTimeout (() => { if (Module.calledRun && Module._juce_wasmScreenChanged) Module._juce_wasmScreenChanged(); }, 60);
   }
   window.addEventListener ('resize', screenChanged);
   if (window.visualViewport) window.visualViewport.addEventListener ('resize', screenChanged);
