@@ -47,21 +47,68 @@
 
 <noscript>Esta aplicaci&oacute;n necesita JavaScript.</noscript>
 <script>
-  // Si el navegador no puede (sin hilos compartidos), se dice en vez de quedarse en blanco
-  window.Module = {
-    setStatus (t) {
-      const m = /\((\d+(\.\d+)?)\/(\d+)\)/.exec (t || '');
-      if (m) document.getElementById ('progreso').style.width = (100 * m[1] / m[3]) + '%';
-    },
-    monitorRunDependencies () {}
-  };
-  if (! window.crossOriginIsolated && ! sessionStorage.getItem ('coiRecargado')) {
-    // coi-serviceworker recargará la página
-  } else if (typeof SharedArrayBuffer === 'undefined') {
-    document.getElementById ('estado').textContent = 'Este navegador no permite la versión web (le falta SharedArrayBuffer). Prueba con Chrome, Edge, Firefox o Safari recientes.';
-  }
+  // Arranque con diagnóstico: si algo falla, se dice en la pantalla de carga en vez de quedarse en blanco
+  (function () {
+    const estado = () => document.getElementById ('estado');
+    const say = (t, detalle) => {
+      const e = estado();
+      if (! e) return;
+      e.innerHTML = '';
+      e.append (t);
+      if (detalle) {
+        const pre = document.createElement ('pre');
+        pre.textContent = detalle;
+        pre.className = 'detalle';
+        e.appendChild (pre);
+      }
+    };
+    const retry = () => {
+      const e = estado();
+      if (! e || e.querySelector ('button')) return;
+      const b = document.createElement ('button');
+      b.textContent = 'Reintentar';
+      b.onclick = () => { sessionStorage.removeItem ('coiRecargado'); location.reload(); };
+      e.appendChild (b);
+    };
+    window.juceStartupError = (msg) => { say ('No se pudo arrancar.', msg + '\n\n' + navigator.userAgent); retry(); };
+    window.addEventListener ('error', (e) => { if (document.getElementById ('cargando')) window.juceStartupError (String (e.message || e)); });
+    window.addEventListener ('unhandledrejection', (e) => { if (document.getElementById ('cargando')) window.juceStartupError (String (e.reason)); });
+
+    window.Module = {
+      setStatus (t) { if (t) say (t.replace (/\(\d.*\)/, '').trim() || 'Cargando\u2026'); },
+      monitorRunDependencies () {},
+      onAbort (what) { window.juceStartupError ('abort: ' + what); }
+    };
+
+    if (! window.crossOriginIsolated) {
+      if (! window.isSecureContext || ! navigator.serviceWorker) {
+        say ('Este navegador no permite la versión web aquí (sin service workers: ¿ventana privada?).'); retry();
+        window.juceNoStart = true;
+      } else if (navigator.serviceWorker.controller) {
+        // El service worker está, pero esta carga no pasó por él (p. ej. Ctrl+F5): recargar normal
+        if (! sessionStorage.getItem ('coiRecarga2')) { sessionStorage.setItem ('coiRecarga2', '1'); location.reload(); }
+        else { say ('El navegador no deja activar el modo con hilos que necesita la aplicación.'); retry(); }
+        window.juceNoStart = true;
+      } else {
+        say ('Preparando la primera vez (la página se recargará sola)\u2026');
+        window.juceNoStart = true;
+        setTimeout (() => { if (! window.crossOriginIsolated) { say ('La página no se recargó sola.'); retry(); } }, 8000);
+      }
+    } else {
+      sessionStorage.removeItem ('coiRecarga2');
+      say ('Descargando la aplicación (unos 10 MB la primera vez)\u2026');
+      setTimeout (() => { if (document.getElementById ('cargando') && ! estado().querySelector ('button')) { say ('Está tardando mucho.', 'crossOriginIsolated=' + window.crossOriginIsolated + '\n' + navigator.userAgent); retry(); } }, 60000);
+    }
+  }) ();
 </script>
 <script src="juce-web.js"></script>
-<script async src="MIDIScoreRecordingSession.js"></script>
+<script>
+  if (! window.juceNoStart) {
+    const s = document.createElement ('script');
+    s.src = 'MIDIScoreRecordingSession.js';
+    s.onerror = () => window.juceStartupError ('no se pudo descargar MIDIScoreRecordingSession.js');
+    document.body.appendChild (s);
+  }
+</script>
 </body>
 </html>

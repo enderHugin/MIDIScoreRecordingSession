@@ -57,3 +57,5 @@ body.tactil #piano { bottom: calc(52px + env(safe-area-inset-bottom)); }
 .aviso { position: fixed; inset: 0; background: rgba(0,0,0,.25); display: flex; align-items: center; justify-content: center; z-index: 3000001; }
 .aviso div { background: #d4d0c8; padding: 18px; border: 1px solid #555; display: flex; gap: 10px; }
 .aviso button { height: 40px; padding: 0 16px; font-size: 15px; }
+#cargando .detalle { text-align: left; font-size: 11px; white-space: pre-wrap; max-height: 160px; overflow: auto; background: #fff; border: 1px solid #aaa; padding: 6px; user-select: text; -webkit-user-select: text; }
+#cargando button { margin-top: 10px; height: 34px; padding: 0 14px; }
