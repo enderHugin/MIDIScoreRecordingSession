@@ -38,7 +38,7 @@ private:
     juce::Array<juce::File> saved;
     std::unique_ptr<juce::FileChooser> chooser;
     juce::Rectangle<int> waveArea, envArea;
-    std::array<juce::Rectangle<int>, 4> groups;
+    std::array<juce::Rectangle<int>, 7> groups;
     bool updating = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SynthEditor)

@@ -1,6 +1,11 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.34.0 — 2026-12-05
+- **Espacio reproduce también con la ventana del instrumento delante**: las teclas que esa ventana no usa van a la principal (Espacio, F5, etc.), y sus mandos ya no se quedan el foco del teclado (los cuadros de texto sí, para escribir).
+- **La ventana del instrumento se queda delante** de la principal (como la paleta): al hacer clic en la partitura ya no se esconde detrás.
+- **Los mandos de realismo, en la ventana del sintetizador**: Vibrato y entrada (vibrato, su velocidad y retardo, entrada desde abajo), Filtro (cuánto deja pasar, cuánto se abre al atacar, cuánto tarda en cerrarse, fuerza = brillo) y Ataque y espacio (ruido, su caída, golpe, estéreo).
+
 ## 0.33.0 — 2026-12-05
 - **Transponer arrastrando**: con Mayús pulsada después del clic, si el arrastre va hacia arriba o hacia abajo (y no a los lados), las notas se transponen por **semitonos** sin moverse en el tiempo: subiendo, las teclas negras se escriben con **#**; bajando, con **b**. Vale para un bloque de notas seleccionadas. La regla dice cuánto («Transponer: +3 semitonos (con #)»). Hacia los lados, Mayús sigue siendo la mitad de resolución.
 

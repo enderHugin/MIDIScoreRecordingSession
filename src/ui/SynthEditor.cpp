@@ -8,7 +8,7 @@ namespace ss
 namespace
 {
 const juce::Colour faceColour { 0xffd4d0c8 }, screen { 0xff10241a }, trace { 0xff3dff6a };
-const char* groupNames[] = { "Timbre", "FM (frecuencia modulada)", "Envolvente", "Salida" };
+const char* groupNames[] = { "Timbre", "FM (frecuencia modulada)", "Envolvente", "Salida", "Vibrato y entrada", "Filtro", "Ataque y espacio" };
 
 struct KnobDef { const char* name; const char* tip; float SynthPatch::* member; double lo, hi, step, skewMid; const char* suffix; int group; };
 const KnobDef defs[] = {
@@ -25,6 +25,18 @@ const KnobDef defs[] = {
     { "Según altura", "Las notas agudas caen antes, como en un piano", &SynthPatch::keyTrack, 0, 1, 0.01, 0, "", 2 },
     { "Volumen", "", &SynthPatch::volume, 0, 1, 0.01, 0, "", 3 },
     { "Velocidad", "Cuánto cambia el volumen con la fuerza de la nota (0 = siempre igual)", &SynthPatch::velocity, 0, 1, 0.01, 0, "", 3 },
+    { "Vibrato", "Cuánto sube y baja la afinación (en cents): cuerdas, vientos, voz", &SynthPatch::vibDepth, 0, 60, 0.5, 0, " ct", 4 },
+    { "Velocidad vib.", "Veces por segundo que oscila el vibrato", &SynthPatch::vibRate, 2, 9, 0.1, 0, " Hz", 4 },
+    { "Retardo vib.", "Segundos hasta que entra el vibrato (entra poco a poco)", &SynthPatch::vibDelay, 0, 2, 0.01, 0, " s", 4 },
+    { "Entrada", "La nota empieza un poco baja y sube (en cents): metales, voz", &SynthPatch::scoop, 0, 100, 1, 0, " ct", 4 },
+    { "Filtro", "Armónicos que deja pasar (0 = sin filtro; poco = apagado, mucho = brillante)", &SynthPatch::cutoff, 0, 40, 0.1, 8, "", 5 },
+    { "Filtro al atacar", "Armónicos de más al empezar la nota, que luego se van (cuerda pulsada, metales)", &SynthPatch::filterEnv, 0, 40, 0.1, 8, "", 5 },
+    { "Cierre filtro", "Segundos que tarda en cerrarse el filtro", &SynthPatch::filterDecay, 0.01, 4, 0.01, 0.4, " s", 5 },
+    { "Fuerza = brillo", "Cuánto abre el filtro tocar fuerte", &SynthPatch::filterVel, 0, 1, 0.01, 0, "", 5 },
+    { "Ruido", "Soplo, arco, púa o macillo: ruido filtrado junto a la nota", &SynthPatch::noise, 0, 1, 0.01, 0, "", 6 },
+    { "Caída ruido", "Segundos que dura el ruido (0 = mientras suena la nota, como un soplo)", &SynthPatch::noiseDecay, 0, 2, 0.005, 0.1, " s", 6 },
+    { "Golpe", "Golpe inicial que cae deprisa (piano, guitarra)", &SynthPatch::punch, 0, 1, 0.01, 0, "", 6 },
+    { "Estéreo", "Abre el sonido: graves a un lado, agudos al otro", &SynthPatch::stereo, 0, 1, 0.01, 0, "", 6 },
 };
 } // namespace
 
@@ -112,7 +124,7 @@ SynthEditor::SynthEditor (BasicSynth& s) : juce::AudioProcessorEditor (s), synth
     }
     fillSounds();
     refreshKnobs();
-    setSize (960, 470);
+    setSize (960, 616);
 
     // Espacio = reproducir / parar también con esta ventana delante: los mandos no se quedan el
     // foco del teclado (un botón con el foco se pulsaría con Espacio); los cuadros de texto, sí
@@ -208,7 +220,7 @@ void SynthEditor::paint (juce::Graphics& g)
     g.fillAll (faceColour);
     // Recuadros de cada grupo
     g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
-    for (int i = 0; i < 4; ++i)
+    for (int i = 0; i < (int) groups.size(); ++i)
     {
         const auto r = groups[(size_t) i].toFloat();
         g.setColour (juce::Colour (0xffe6e3dc));
@@ -312,8 +324,17 @@ void SynthEditor::resized()
     groups[2] = row2.removeFromLeft ((row2.getWidth() - 10) * 5 / 7);
     row2.removeFromLeft (10);
     groups[3] = row2;
+    // Tercera fila: lo que lo hace sonar a instrumento de verdad
+    r.removeFromTop (8);
+    auto row3 = r.removeFromTop (knobH + 30);
+    const int third = (row3.getWidth() - 20) / 3;
+    groups[4] = row3.removeFromLeft (third);
+    row3.removeFromLeft (10);
+    groups[5] = row3.removeFromLeft (third);
+    row3.removeFromLeft (10);
+    groups[6] = row3;
 
-    std::array<int, 4> used {};
+    std::array<int, 7> used {};
     for (int i = 0; i < knobs.size(); ++i)
     {
         const int gIndex = defs[i].group;
