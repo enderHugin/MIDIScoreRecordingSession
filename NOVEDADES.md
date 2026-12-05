@@ -1,6 +1,10 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.37.1 — 2026-12-05
+- **Web: el selector de color y «Guardar como…» de la ventana de Temas ya no se quedan detrás de ella.** Pasaba con todo lo que se abría desde una ventana que está siempre encima (temas, paleta flotante, la de un instrumento): ahora los avisos y selectores que abren quedan por encima.
+- **Página de descarga:** «Usar en el navegador» es un botón al lado de «Descargar». En Linux, Mac, tabletas y móviles (que aún no tienen instalador) es el botón principal, y las tarjetas de Linux y macOS llevan a la versión del navegador.
+
 ## 0.37.0 — 2026-12-05
 - **Transcribir grabación de piano, sin Python y también en la web**: el script de Python (Transkun + ajuste a compases) está ahora dentro del programa, en C++.
   - El modelo de Transkun va en ONNX (exportado del oficial por la integración continua) y lo ejecuta ONNX Runtime; en la web, onnxruntime-web. La primera vez se descarga de la página del programa (unos 58 MB; en la web, unos 70), con permiso. El audio no sale de tu equipo.

@@ -715,7 +715,18 @@ Image detail::WindowingHelpers::createIconForFile (const File&)  { return {}; }
 
 //==============================================================================
 struct WindowUtilsInternal { inline static int numAlwaysOnTopPeers = 0; };
-bool WindowUtils::areThereAnyAlwaysOnTopWindows()  { return false; }
+
+// Si hay ventanas "siempre encima" (paleta flotante, ventana de temas, la de un instrumento...),
+// los diálogos que se abren (avisos, selector de color, guardar...) también lo son: si no, se
+// quedaban detrás de la ventana que los abría
+bool WindowUtils::areThereAnyAlwaysOnTopWindows()
+{
+    for (int i = ComponentPeer::getNumPeers(); --i >= 0;)
+        if (auto* peer = ComponentPeer::getPeer (i))
+            if (peer->getComponent().isAlwaysOnTop() && peer->getComponent().isShowing())
+                return true;
+    return false;
+}
 
 //==============================================================================
 // Cajas de mensaje: las de JUCE (AlertWindow), como en Linux

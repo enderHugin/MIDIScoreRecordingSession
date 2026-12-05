@@ -29,6 +29,9 @@
   .ver { color: var(--muted); font-size: .9rem; margin-top: 28px; }
   .main-btn { display: inline-block; margin-top: 10px; padding: 14px 22px; border-radius: 12px; background: var(--acc); color: var(--acc-fg); font-weight: 600; text-decoration: none; font-size: 1.05rem; }
   .main-btn[aria-disabled="true"] { opacity: .5; pointer-events: none; }
+  .btns { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .main-btn.web { background: transparent; color: var(--acc); box-shadow: inset 0 0 0 2px var(--acc); }
+  .main-btn.web:hover { background: var(--acc); color: var(--acc-fg); }
   .hint { color: var(--muted); font-size: .95rem; margin: 10px 0 0; }
   .shot { width: 100%; margin-top: 32px; border-radius: 10px; border: 1px solid var(--line); }
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-top: 28px; }
@@ -58,9 +61,12 @@
   </header>
 
   <p class="ver">Versión __VERSION__ · Windows 10 y 11 (64 bits)</p>
-  <a id="main" class="main-btn" href="#">Descargar</a>
+  <div class="btns">
+    <a id="main" class="main-btn" href="#">Descargar</a>
+    <a id="web" class="main-btn web" href="app/">Usar en el navegador</a>
+  </div>
   <p id="hint" class="hint"></p>
-  <p class="hint">O sin instalar nada: <a href="app/">usarlo en el navegador</a> (ordenador o tableta; Chrome, Edge, Firefox o Safari recientes).</p>
+  <p class="hint">En el navegador funciona sin instalar nada, en ordenador o tableta (Chrome, Edge, Firefox o Safari recientes).</p>
 
   <img class="shot" src="captura.png" alt="MIDI Score Recording Session: partitura, paleta y mezclador">
 
@@ -95,10 +101,10 @@
   var grid = document.getElementById('grid');
   ['windows', 'linux', 'macos'].forEach(function (os) {
     var url = app.installers[os], c = document.createElement('div');
-    c.className = 'card' + (url ? '' : ' off');
+    c.className = 'card';
     c.innerHTML = '<h3>' + label[os] + '</h3>' + (url
       ? '<p>' + how[os] + '</p><a href="' + url + '" download>Descargar</a>'
-      : '<p>Aún no disponible para ' + label[os] + '.</p>');
+      : '<p>Aún no hay instalador para ' + label[os] + '. Mientras tanto, funciona en el navegador.</p><a href="app/">Usar en el navegador</a>');
     grid.appendChild(c);
   });
   var btn = document.getElementById('main'), hint = document.getElementById('hint');
@@ -107,12 +113,14 @@
     btn.textContent = 'Descargar para ' + label[mine];
     hint.innerHTML = how[mine];
   } else if (mine) {
-    btn.textContent = 'Aún no disponible para ' + label[mine];
-    btn.setAttribute('aria-disabled', 'true');
-    hint.textContent = 'De momento hay instalador para Windows.';
+    // Sin instalador para este sistema (de momento solo Windows): lo principal es usarlo en el navegador
+    btn.style.display = 'none';
+    document.getElementById('web').classList.remove ('web');
+    hint.textContent = 'Aún no hay instalador para ' + label[mine] + ' (de momento, solo Windows): funciona igual en el navegador.';
   } else {
-    btn.textContent = 'Elige tu sistema abajo';
-    btn.href = '#grid';
+    // Tableta o móvil: el navegador
+    btn.style.display = 'none';
+    document.getElementById('web').classList.remove ('web');
   }
   if (app.repo) document.getElementById('repo').innerHTML = '· <a href="' + app.repo + '">Código fuente</a>';
 })();
