@@ -45,7 +45,7 @@ if(WEB_PROFILING)
 endif()
 target_link_options(MIDIScoreRecordingSession PRIVATE
     -pthread -sUSE_FREETYPE=1 -fexceptions
-    -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=134217728 -sMAXIMUM_MEMORY=1073741824 -sSTACK_SIZE=1048576
+    -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=33554432 -sMAXIMUM_MEMORY=1073741824 -sSTACK_SIZE=1048576
     -sPTHREAD_POOL_SIZE=4 -sEXPORTED_RUNTIME_METHODS=ccall,cwrap,FS,ENV,addRunDependency,removeRunDependency,stringToNewUTF8,UTF8ToString
     -sMODULARIZE=0 -sEXIT_RUNTIME=0 -lidbfs.js -Wl,--error-limit=0
     --embed-file ${CMAKE_CURRENT_SOURCE_DIR}/fonts@/usr/share/fonts)

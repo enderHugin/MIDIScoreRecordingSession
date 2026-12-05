@@ -80,6 +80,18 @@
       onAbort (what) { window.juceStartupError ('abort: ' + what); }
     };
 
+    // La memoria compartida: el iPad no deja reservar mucha de una vez ("Out of memory"),
+    // así que se prueba de más a menos. Empieza en 32 MB y crece hasta ese máximo si hace falta.
+    if (window.crossOriginIsolated) {
+      for (const mb of [1024, 768, 512, 384, 256, 192, 128]) {
+        try {
+          window.Module.wasmMemory = new WebAssembly.Memory ({ initial: 32 * 16, maximum: mb * 16, shared: true });
+          window.Module.juceMaxMemoryMB = mb;
+          break;
+        } catch (e) {}
+      }
+    }
+
     if (! window.crossOriginIsolated) {
       if (! window.isSecureContext || ! navigator.serviceWorker) {
         say ('Este navegador no permite la versión web aquí (sin service workers: ¿ventana privada?).'); retry();
