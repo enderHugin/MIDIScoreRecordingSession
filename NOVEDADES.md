@@ -1,6 +1,10 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.34.2 — 2026-12-05
+- **El guardado automático se hace en cuanto cambias algo**: un segundo después del último cambio (si los cambios no paran, al menos cada 10 segundos), en vez de cada 30 segundos. También mientras suena: los sonidos del sintetizador interno (lo que retocas en la ventana del instrumento) se guardan al momento; de los plugins se guarda lo del último guardado con la música parada, para no cortar el sonido.
+- **El guardado de emergencia** (cuando el programa se cierra de golpe) lleva también los sonidos del sintetizador interno, aunque falle la parte de los plugins.
+
 ## 0.34.1 — 2026-12-05
 - **Recuperar tras un cierre de golpe ya no abre una copia vieja**: si habías guardado la obra después del último guardado automático, se recuperaba ese guardado automático, más viejo, y se perdía lo guardado después (se notaba sobre todo en el tempo). Ahora al guardar se borran los guardados automáticos viejos, y al recuperar se abre lo más reciente, sea el guardado automático o tu archivo.
 - **El guardado automático no se salta mientras escuchas**: antes, si estaba sonando justo cuando tocaba guardar, se esperaba otro medio minuto (y quien retoca el tempo escuchando una y otra vez se quedaba sin guardar). Ahora guarda en cuanto para. En la versión web, que no puede guardar nada al cerrarse de golpe, guarda cada 8 segundos en vez de cada 30.

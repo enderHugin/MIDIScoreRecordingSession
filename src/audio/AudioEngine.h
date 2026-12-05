@@ -51,6 +51,9 @@ public:
 
     /** Rellena pluginXml, pluginState e inserts de cada pista antes de guardar. */
     void storeInstrumentStates (Song& song);
+    /** Solo los sonidos del sintetizador interno (leerlos es instantáneo, se puede mientras suena);
+        lo de los plugins se deja como venga en `song`. */
+    void storeInternalSynthPatches (Song& song);
     static juce::Array<juce::MidiDeviceInfo> midiOutputs() { return juce::MidiOutput::getAvailableDevices(); }
 
     // --- Transporte ---

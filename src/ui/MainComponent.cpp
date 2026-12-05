@@ -476,33 +476,57 @@ void MainComponent::clearAutosaves()
         stateFile (name).deleteFile();
 }
 
+void MainComponent::songForAutosave (Song& copy, bool full)
+{
+    if (full)
+    {
+        storeSongForSaving (copy);
+        pluginStateCache.clear();
+        for (auto& t : copy.tracks)
+            if (t.pluginXml.isNotEmpty() || ! t.inserts.empty())
+                pluginStateCache[t.id] = t;
+        return;
+    }
+    // Sin tocar los plugins: los sonidos del sintetizador interno al momento; los plugins, como en el
+    // último guardado completo
+    for (auto& t : copy.tracks)
+        if (auto it = pluginStateCache.find (t.id); it != pluginStateCache.end())
+        {
+            t.pluginXml = it->second.pluginXml;
+            t.pluginState = it->second.pluginState;
+            t.synthPatch = it->second.synthPatch;
+            t.inserts = it->second.inserts;
+        }
+    engine.storeInternalSynthPatches (copy);
+    keepSkippedPlugins (copy);
+}
+
 void MainComponent::autosaveIfNeeded()
 {
-   #if JUCE_WASM
-    constexpr juce::uint32 interval = 8000;  // en la web no hay guardado de emergencia al cerrarse: más a menudo
-   #else
-    constexpr juce::uint32 interval = 30000;
-   #endif
+    // Se guarda en cuanto se hace un cambio (con un segundo de margen, para no guardar a cada paso de
+    // un arrastre); si los cambios no paran, al menos cada 10 segundos. Y cada medio minuto se mira si
+    // hay que rehacer la marca de sesión.
     const auto now = juce::Time::getMillisecondCounter();
-    if (now - lastAutosaveCheck < interval)
-        return;
-    // Mientras suena o se graba no se guarda, pero tampoco se gasta el turno: en cuanto pare, se guarda
-    // (antes, quien retocaba el tempo escuchando una y otra vez podía quedarse sin guardado automático)
-    if (engine.isPlaying() || recording)
+    const bool pending = project.dirty && changeCount != autosavedChangeCount;
+    if (! pending)
+        firstUnsavedChangeTime = 0;
+    const bool due = pending && (now - lastChangeTime >= 1000 || now - firstUnsavedChangeTime >= 10000);
+    if (! due && now - lastAutosaveCheck < 30000)
         return;
     lastAutosaveCheck = now;
     if (! sessionMarkerActive && ! recoveryPending)
         writeSessionMarker();
-    // Solo si hay cambios sin guardar, y nunca mientras se decide si recuperar (no pisar el guardado bueno)
-    if (recoveryPending || ! project.dirty || changeCount == autosavedChangeCount)
+    // Nunca mientras se decide si recuperar (no pisar el guardado bueno), ni grabando (cambia sin parar)
+    if (! due || recoveryPending || recording)
         return;
-    // Guardado automático aparte (el archivo del usuario no se toca)
+    // Guardado automático aparte (el archivo del usuario no se toca). Sonando, sin pedir nada a los plugins.
     Song copy = project.song;
-    storeSongForSaving (copy);
+    songForAutosave (copy, ! engine.isPlaying());
     juce::String error;
     if (io::saveProject (copy, stateFile ("autoguardado.session"), error))
     {
         autosavedChangeCount = changeCount;
+        firstUnsavedChangeTime = 0;
         writeSessionMarker();
     }
 }
@@ -515,8 +539,11 @@ void MainComponent::emergencySave (std::function<void()> afterNotesSaved)
     auto* self = instance;
     if (self != nullptr)
     {
+        // Las notas y los sonidos del sintetizador interno (seguro); los plugins, como en el último guardado
+        Song quick = self->project.song;
+        self->songForAutosave (quick, false);
         juce::String error;
-        io::saveProject (self->project.song, self->stateFile ("autoguardado-emergencia.session"), error);
+        io::saveProject (quick, self->stateFile ("autoguardado-emergencia.session"), error);
     }
     if (afterNotesSaved)
         afterNotesSaved();
@@ -1539,6 +1566,9 @@ void MainComponent::changeListenerCallback (juce::ChangeBroadcaster*)
 void MainComponent::projectChanged()
 {
     ++changeCount;
+    lastChangeTime = juce::Time::getMillisecondCounter();
+    if (firstUnsavedChangeTime == 0)
+        firstUnsavedChangeTime = lastChangeTime;
     if (knownStructure != project.structureVersion)
     {
         knownStructure = project.structureVersion;

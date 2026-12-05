@@ -300,7 +300,11 @@ private:
     std::map<uint32_t, std::pair<juce::String, juce::MemoryBlock>> skippedInstruments;
     std::map<uint32_t, std::vector<Track::InsertEffect>> skippedInserts;
     int changeCount = 0, autosavedChangeCount = 0;
-    juce::uint32 lastAutosaveCheck = 0;
+    juce::uint32 lastAutosaveCheck = 0, lastChangeTime = 0, firstUnsavedChangeTime = 0;
+    /** El estado de los plugins del último guardado completo: mientras suena se reutiliza
+        (pedírselo a un plugin en plena reproducción podría cortar el sonido). */
+    std::map<uint32_t, Track> pluginStateCache;
+    void songForAutosave (Song& copy, bool full);
     bool sessionMarkerActive = false;
     bool recoveryPending = true; // hasta comprobar al arrancar si hay algo que recuperar
     static MainComponent* instance;

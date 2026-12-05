@@ -532,6 +532,22 @@ void AudioEngine::storeInstrumentStates (Song& song)
     }
 }
 
+void AudioEngine::storeInternalSynthPatches (Song& song)
+{
+    for (auto& t : song.tracks)
+    {
+        const juce::ScopedLock sl (lock);
+        if (auto* s = findSlot (t.id))
+            if (s->descriptionXml.isEmpty())
+                if (auto* synth = dynamic_cast<BasicSynth*> (s->processor.get()))
+                {
+                    t.pluginXml.clear();
+                    t.pluginState.reset();
+                    t.synthPatch = synth->getPatch().toJson();
+                }
+    }
+}
+
 //==============================================================================
 double AudioEngine::scoreTickFor (double perf) const
 {
