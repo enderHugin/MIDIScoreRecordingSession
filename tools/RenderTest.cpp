@@ -415,7 +415,88 @@ int main (int argc, char** argv)
         bool allSound = true;
         for (int prog = 0; prog < 128; prog += 1)
             allSound = allSound && render (1, prog, 60) > 0.001;
+        if (auto* demo = std::getenv ("RENDERTEST_DEMO"))
+        {
+            juce::String sfError;
+            if (auto* sf = std::getenv ("RENDERTEST_SF"))
+                gmmap::loadSoundFont (juce::File (sf), sfError);
+            // Muestra para escuchar: una frase con varios instrumentos del General MIDI interno
+            const int progs[] = { 0, 4, 24, 25, 40, 42, 48, 52, 56, 60, 65, 68, 71, 73, 33, 46 };
+            const int phrase[] = { 60, 64, 67, 72, 67, 64, 60 };
+            const double sr = 44100.0;
+            juce::AudioBuffer<float> all (2, (int) (sr * 3.2 * 16));
+            all.clear();
+            int pos = 0;
+            for (int prog : progs)
+            {
+                BasicSynth synth;
+                synth.setPatch (SynthPatch::generalMidiPatch());
+                synth.setGmProgram (prog);
+                synth.prepareToPlay (sr, 512);
+                juce::MidiBuffer midi;
+                const int step = (int) (sr * 0.32);
+                for (int n = 0; n < 7; ++n)
+                {
+                    const int note = phrase[n] - (prog >= 32 && prog < 40 ? 24 : 0);
+                    midi.addEvent (juce::MidiMessage::noteOn (1, note, (juce::uint8) (70 + 8 * (n % 3))), n * step);
+                    midi.addEvent (juce::MidiMessage::noteOff (1, note), n * step + (n == 6 ? step * 2 : step - 800));
+                }
+                juce::AudioBuffer<float> block (2, 512);
+                for (int off = 0; off < (int) (sr * 3.2); off += 512)
+                {
+                    juce::MidiBuffer slice;
+                    for (const auto m : midi)
+                        if (m.samplePosition >= off && m.samplePosition < off + 512)
+                            slice.addEvent (m.getMessage(), m.samplePosition - off);
+                    block.clear();
+                    synth.processBlock (block, slice);
+                    for (int ch = 0; ch < 2; ++ch)
+                        all.addFrom (ch, pos + off, block, ch, 0, juce::jmin (512, all.getNumSamples() - pos - off));
+                }
+                pos += (int) (sr * 3.2);
+            }
+            juce::File out (demo);
+            out.deleteFile();
+            juce::WavAudioFormat wav;
+            if (auto w = std::unique_ptr<juce::AudioFormatWriter> (wav.createWriterFor (new juce::FileOutputStream (out), sr, 2, 16, {}, 0)))
+                w->writeFromAudioSampleBuffer (all, 0, all.getNumSamples());
+            gmmap::clearSoundFont();
+        }
         check (allSound, "General MIDI interno: los 128 suenan");
+        {
+            // Con vibrato, filtro, ruido y golpe: sin saturar ni dar valores raros, en grave, medio y agudo
+            bool sane = true;
+            for (int prog = 0; prog < 128 && sane; ++prog)
+                for (int note : { 36, 60, 96 })
+                {
+                    BasicSynth synth;
+                    synth.setPatch (SynthPatch::generalMidiPatch());
+                    synth.setGmProgram (prog);
+                    synth.prepareToPlay (48000.0, 512);
+                    juce::AudioBuffer<float> buf (2, 512);
+                    juce::MidiBuffer midi;
+                    midi.addEvent (juce::MidiMessage::noteOn (1, note, (juce::uint8) 127), 0);
+                    float peak = 0.0f;
+                    for (int b = 0; b < 60; ++b)
+                    {
+                        synth.processBlock (buf, midi);
+                        midi.clear();
+                        for (int ch = 0; ch < 2; ++ch)
+                            for (int k = 0; k < 512; ++k)
+                            {
+                                const float v = buf.getSample (ch, k);
+                                if (! std::isfinite (v)) sane = false;
+                                peak = std::max (peak, std::abs (v));
+                            }
+                    }
+                    if (peak > 0.95f)
+                    {
+                        std::cout << "  programa " << prog << " nota " << note << " pico " << peak << std::endl;
+                        sane = false;
+                    }
+                }
+            check (sane, "General MIDI interno: sonidos realistas sin saturar");
+        }
         check (render (10, 0, 36) > 0.01 && render (10, 0, 38) > 0.01 && render (10, 0, 42) > 0.001 && render (10, 0, 49) > 0.001,
                "General MIDI interno: batería (bombo, caja, charles, platos)");
         {

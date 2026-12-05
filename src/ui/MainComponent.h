@@ -77,7 +77,7 @@ private:
         // Archivo
         cmdNew = 1, cmdOpen, cmdSave, cmdSaveAs, cmdImportMidi, cmdExportMidi, cmdExportAudio, cmdExportPdf, cmdPrint, cmdQuit,
         // Edición
-        cmdUndo, cmdRedo, cmdSelectAll, cmdSelectUnsure, cmdReviewUnsure, cmdSelectMeasures, cmdSelectTracks, cmdCut, cmdCopy, cmdPaste, cmdDelete,
+        cmdFullScreen, cmdCompactToolbar, cmdCompactMixer, cmdUndo, cmdRedo, cmdSelectAll, cmdSelectUnsure, cmdReviewUnsure, cmdSelectMeasures, cmdSelectTracks, cmdCut, cmdCopy, cmdPaste, cmdDelete,
         // Opciones
         cmdAutoRewind, cmdPlayResume, cmdPlaySongStart, cmdPlayFollowsEdit, cmdModernKeys, cmdMetronome, cmdSplitInput, cmdShowStepEntry, cmdMidiThru, cmdLeadIn, cmdMemory,
         cmdFollowNotes, cmdShowMeters, cmdRelief, cmdKeyboardMode, cmdFloatingPalette, cmdShortcuts, cmdOwnChannel1, cmdThemes, cmdSongTheme, cmdMidiImportPort,
@@ -246,6 +246,16 @@ private:
 
     TransportBar transport { project };
     Palette palette { project, music };
+    /** La paleta a su tamaño (Ctrl+rueda encima): acoplada o en su ventana. */
+    struct PaletteHolder : public juce::Component
+    {
+        explicit PaletteHolder (MainComponent& o) : owner (o) {}
+        void resized() override;
+        void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+        MainComponent& owner;
+    } paletteHolder { *this };
+    double paletteZoom = 1.0;
+    void fitPaletteWindow();
     StepEntryPanel stepPanel { project };
     ScoreCanvas canvas { project, music };
     Ruler ruler { project, canvas };
@@ -260,7 +270,16 @@ private:
     juce::uint32 statusNoticeUntil = 0;
     std::unique_ptr<UpdateController> updates;
     double toolbarZoom = 1.0, mixerZoom = 1.0;
+    /** Barra de botones y mezclador encogidos (para pantallas pequeñas), cada uno con su botón. */
+    bool toolbarCompact = false, mixerCompact = false;
+    juce::Rectangle<int> mixerCompactButton;
+    void setToolbarCompact (bool);
+    void setMixerCompact (bool);
+    void toggleFullScreen();
+    /** Sonidos realistas en la web: descargar el SoundFont incluido (32 MB) con su barra de progreso. */
+    void downloadRealisticSounds();
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    void mouseUp (const juce::MouseEvent&) override;
 
     // Recuperación del trabajo y plugins que hacen que se cierre
     juce::File stateFile (const char* name) const;

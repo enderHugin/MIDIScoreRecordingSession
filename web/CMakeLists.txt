@@ -26,7 +26,7 @@ add_custom_command(OUTPUT ${BD}/BinaryData.cpp ${BD}/BinaryData.h
     COMMAND ${CMAKE_COMMAND} -DIN=${ROOT}/resources/fonts/Bravura.otf -DNAME=Bravura_otf -DOUT=${BD} -P ${CMAKE_CURRENT_SOURCE_DIR}/binarydata.cmake
     DEPENDS ${ROOT}/resources/fonts/Bravura.otf ${CMAKE_CURRENT_SOURCE_DIR}/binarydata.cmake)
 
-file(GLOB_RECURSE APP_SOURCES ${ROOT}/src/*.cpp)
+file(GLOB_RECURSE APP_SOURCES CONFIGURE_DEPENDS ${ROOT}/src/*.cpp)
 add_executable(MIDIScoreRecordingSession ${APP_SOURCES} ${BD}/BinaryData.cpp)
 target_include_directories(MIDIScoreRecordingSession PRIVATE ${BD} ${ROOT}/src)
 target_compile_definitions(MIDIScoreRecordingSession PRIVATE

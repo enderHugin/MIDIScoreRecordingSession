@@ -80,6 +80,7 @@ def main() -> None:
     ap.add_argument("--base", required=True, help="dirección pública de la página (sin / al final)")
     ap.add_argument("--out", default="_site")
     ap.add_argument("--version", help="publicar con otra versión (solo para probar el actualizador)")
+    ap.add_argument("--sounds", help="GeneralUser-GS.sf2: los sonidos realistas (el instalador y la web los descargan aparte)")
     args = ap.parse_args()
 
     version = args.version or (ROOT / "VERSION").read_text(encoding="utf-8").strip()
@@ -101,6 +102,18 @@ def main() -> None:
         z.write(ROOT / "resources" / "fonts" / "OFL.txt", "LICENCIA-FUENTE-BRAVURA.txt")
     zip_sha = sha256(zip_path)
 
+    # Sonidos realistas: aparte del programa (32 MB), así las actualizaciones no los vuelven a bajar
+    sounds_sha, sounds_size = "", 0
+    if args.sounds:
+        sdir = dl / "sonidos"
+        sdir.mkdir(parents=True, exist_ok=True)
+        target = sdir / "GeneralUser-GS.sf2"
+        shutil.copyfile(args.sounds, target)
+        lic = Path(args.sounds).parent / "documentation" / "LICENSE.txt"
+        if lic.exists():
+            shutil.copyfile(lic, sdir / "LICENCIA-GeneralUser-GS.txt")
+        sounds_sha, sounds_size = sha256(target), target.stat().st_size
+
     # 2) el instalador con su configuración
     config = "\n".join([
         "$AppId = " + ps_string(APP_ID),
@@ -111,6 +124,7 @@ def main() -> None:
         "$Base = " + ps_string(base),
         "$ZipName = " + ps_string(ZIP_NAME),
         "$ZipSha256 = " + ps_string(zip_sha),
+        "$SoundsSha256 = " + ps_string(sounds_sha),
         "$Publisher = " + ps_string(PUBLISHER),
         "$Description = " + ps_string(DESCRIPTION),
         "$Desktop = $true",

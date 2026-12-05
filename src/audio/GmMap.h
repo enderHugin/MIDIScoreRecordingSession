@@ -30,6 +30,14 @@ DrumRecipe drumRecipe (int note, int kit);
 bool loadSoundFont (const juce::File& file, juce::String& error);
 void clearSoundFont();
 juce::File soundFontFile();
+/** Sonidos realistas: el SoundFont GeneralUser GS que acompaña al programa (en la web, el que se
+    descargó). Si están activados y no hay otro SoundFont elegido, los instrumentos GM suenan con él. */
+juce::File bundledSoundFontFile();
+bool realisticSounds();
+void setRealisticSounds (bool on);
+/** Al arrancar: si toca, cargar el SoundFont incluido. */
+void applyRealisticDefault();
+
 /** Una copia propia del SoundFont para un sintetizador (comparte las muestras); nullptr si no hay. */
 tsf* newSoundFontInstance();
 void closeSoundFontInstance (tsf*);

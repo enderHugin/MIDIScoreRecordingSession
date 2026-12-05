@@ -170,6 +170,43 @@ window.Module = Module;
   }
 
   //============================================================================
+  // Pantalla completa (botón de la barra, F11, barra táctil)
+  Module.juceToggleFullscreen = function () {
+    const d = document, el = d.documentElement;
+    if (d.fullscreenElement || d.webkitFullscreenElement) {
+      (d.exitFullscreen || d.webkitExitFullscreen).call (d);
+      return;
+    }
+    const go = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (go) {
+      const r = go.call (el, { navigationUI: 'hide' });
+      if (r && r.catch) r.catch (() => {});
+      return;
+    }
+    // iPhone: Safari no tiene pantalla completa para páginas; sí como app en la pantalla de inicio
+    aviso ('En el iPhone, para verla a pantalla completa: Compartir \u2192 A\u00f1adir a pantalla de inicio, y abrirla desde ese icono.');
+  };
+  document.addEventListener ('fullscreenchange', screenChanged);
+  document.addEventListener ('webkitfullscreenchange', screenChanged);
+
+  function aviso (text) {
+    const ov = document.createElement ('div');
+    ov.className = 'aviso sin-juce';
+    const box = document.createElement ('div');
+    box.style.flexDirection = 'column';
+    box.style.maxWidth = '420px';
+    const p = document.createElement ('p');
+    p.textContent = text;
+    p.style.margin = '0 0 10px';
+    const ok = document.createElement ('button');
+    ok.textContent = 'Vale';
+    box.append (p, ok);
+    ov.appendChild (box);
+    document.body.appendChild (ov);
+    ok.onclick = () => ov.remove();
+  }
+
+  //============================================================================
   // Modificadores: los del teclado más los de la barra táctil
   const sticky = { shift: 0, ctrl: 0, alt: 0 };  // 0 no, 1 para el siguiente gesto, 2 fijo
   function keyMods (e) {
@@ -481,7 +518,7 @@ window.Module = Module;
     }
     const used = Module._juce_wasmKey (0, code, down ? text : 0, down ? 1 : 0, mods);
     const browserKeys = (mods & 2) && /^[sopnfghlrz]$/i.test (e.key);
-    if (used || browserKeys || code === 0x20000 + 9 || /^F[0-9]+$/.test (e.key) && e.key !== 'F5' && e.key !== 'F11' && e.key !== 'F12')
+    if (used || browserKeys || code === 0x20000 + 9 || /^F[0-9]+$/.test (e.key) && e.key !== 'F5' && e.key !== 'F12')
       e.preventDefault();
     if (down && code !== 0 && ! modifierKeys.has (e.key)) consumeSticky();
   }
@@ -566,6 +603,7 @@ window.Module = Module;
       derecho: () => { touch.rightClickNext = ! touch.rightClickNext; },
       teclado: () => { const t = textSink(); t.style.left = '50%'; t.style.top = '40%'; t.focus ({ preventScroll: true }); },
       piano: () => piano.toggle(),
+      pantalla: () => Module.juceToggleFullscreen(),
       esc: () => tapKey (0x20000 + 27, 0),
       supr: () => tapKey (0x20000 + 46, 0),
       intro: () => tapKey (0x20000 + 13, 0),
@@ -861,6 +899,38 @@ window.Module = Module;
     setTimeout (() => { URL.revokeObjectURL (a.href); a.remove(); }, 2000);
   }
   Module.juceDownload = download;
+
+  // Descargar un archivo de la página al sistema de archivos (los sonidos realistas, 32 MB)
+  Module.juceFetchToFile = async function (url, path, id) {
+    const report = (f) => Module.ccall ('scoresession_fetchProgress', null, ['number', 'number'], [id, f]);
+    try {
+      const res = await fetch (url);
+      if (! res.ok) throw new Error ('HTTP ' + res.status);
+      const total = +res.headers.get ('Content-Length') || 0;
+      const reader = res.body.getReader();
+      const parts = [];
+      let got = 0, last = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        parts.push (value);
+        got += value.length;
+        if (total && performance.now() - last > 100) { last = performance.now(); report (Math.min (0.99, got / total)); }
+      }
+      const all = new Uint8Array (got);
+      let at = 0;
+      for (const p of parts) { all.set (p, at); at += p.length; }
+      const dir = path.substring (0, path.lastIndexOf ('/'));
+      try { Module.FS.mkdirTree (dir); } catch (e) {}
+      Module.FS.writeFile (path, all);
+      persist();
+      report (1);
+      Module.ccall ('scoresession_fetchDone', null, ['number', 'number'], [id, 1]);
+    } catch (e) {
+      console.warn ('descarga', url, e);
+      Module.ccall ('scoresession_fetchDone', null, ['number', 'number'], [id, 0]);
+    }
+  };
   Module.juceOpenFile = function (p) {
     if (/\.pdf$/i.test (p)) {
       const url = URL.createObjectURL (new Blob ([Module.FS.readFile (p)], { type: 'application/pdf' }));

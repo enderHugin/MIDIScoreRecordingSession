@@ -97,6 +97,12 @@ ATAJOS DE MENÚ (los mismos que en Midisoft)
   Ctrl+T .............. transportar     Ctrl+Q ... cuantizar
   F1 .................. esta ayuda      Ctrl+F1 .. MIDI Reset (apagar notas colgadas)
   F12 ................. teclado del ordenador como piano
+  F11 ................. pantalla completa (también el botón de arriba a la derecha)
+
+PANTALLAS PEQUEÑAS (móvil, tableta, portátil)
+  Arriba a la derecha: pantalla completa y encoger la barra de botones (solo iconos).
+  En el título "Mezclador", a la derecha: encoger el mezclador (nombre, M / S / R y volumen).
+  Ctrl + rueda sobre la paleta: más grande o más pequeña. (Todo, también en Ver.)
 
 REPRODUCIR (teclas de función de Midisoft)
   Espacio ... reproducir / parar     F5 ... reproducir    F2 ... parar    F7 ... pausa
@@ -132,7 +138,7 @@ RATÓN
                                     la de abajo se dobla o se parte (2, 4, 8, 16...)
   Alt + rueda sobre una dinámica .. más fuerte / más suave; sobre un regulador: < o >
   Alt + rueda sobre un cambio de instrumento ... el programa siguiente / anterior
-  Ctrl + rueda .... tamaño de la zona que hay debajo (partitura, mezclador o barra superior)
+  Ctrl + rueda .... tamaño de la zona que hay debajo (partitura, mezclador, barra superior o paleta)
   Ctrl + Mayús + rueda ... zoom solo a lo ancho      Mayús + rueda ... desplazamiento horizontal
   Doble clic en clave, armadura o compás ... su menú (vale también en los cambios a mitad)
 

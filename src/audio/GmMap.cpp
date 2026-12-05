@@ -240,6 +240,56 @@ void clearSoundFont()
     changed();
 }
 
+namespace
+{
+std::atomic<bool> realistic { true };
+}
+
+juce::File bundledSoundFontFile()
+{
+   #if JUCE_WASM
+    // En el navegador se descarga la primera vez y se queda guardado
+    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+               .getChildFile ("MIDIScoreRecordingSession/sonidos/GeneralUser-GS.sf2");
+   #else
+    const auto exeDir = juce::File::getSpecialLocation (juce::File::currentExecutableFile).getParentDirectory();
+    for (auto dir : { exeDir, exeDir.getParentDirectory(), exeDir.getParentDirectory().getParentDirectory() })
+    {
+        const auto f = dir.getChildFile ("sonidos/GeneralUser-GS.sf2");
+        if (f.existsAsFile())
+            return f;
+    }
+    return exeDir.getChildFile ("sonidos/GeneralUser-GS.sf2");
+   #endif
+}
+
+bool realisticSounds() { return realistic.load(); }
+
+void setRealisticSounds (bool on)
+{
+    realistic = on;
+    if (! on)
+    {
+        if (soundFontFile() == bundledSoundFontFile())
+            clearSoundFont();
+        else
+            changed();
+        return;
+    }
+    juce::String error;
+    if (bundledSoundFontFile().existsAsFile())
+        loadSoundFont (bundledSoundFontFile(), error);
+    else
+        changed();
+}
+
+void applyRealisticDefault()
+{
+    juce::String error;
+    if (realistic && soundFontFile() == juce::File() && bundledSoundFontFile().existsAsFile())
+        loadSoundFont (bundledSoundFontFile(), error);
+}
+
 juce::File soundFontFile()
 {
     const std::lock_guard<std::mutex> g (lock);
@@ -287,8 +337,9 @@ juce::var toVar (bool withLocalPaths)
         drums->setProperty (juce::String (note), recipeToVar (standardRecipe (note)));
     root->setProperty ("bateria", juce::var (drums));
     const auto sf = soundFontFile();
-    if (sf != juce::File())
+    if (sf != juce::File() && ! (sf == bundledSoundFontFile() && ! withLocalPaths))
         root->setProperty ("soundfont", withLocalPaths ? sf.getFullPathName() : sf.getFileName());
+    root->setProperty ("realista", realistic.load());
     return juce::var (root);
 }
 
@@ -331,6 +382,8 @@ bool fromVar (const juce::var& v, juce::String& error)
         customPatches = std::move (patches);
         customDrums = std::move (drums);
     }
+    if (v.hasProperty ("realista"))
+        realistic = (bool) v.getProperty ("realista", true);
     // SoundFont: si es una ruta que existe, se carga; si solo es un nombre, se busca junto al mapa (lo hace quien importa)
     const auto sf = v.getProperty ("soundfont", {}).toString();
     if (sf.isNotEmpty() && juce::File::isAbsolutePath (sf) && juce::File (sf).existsAsFile())

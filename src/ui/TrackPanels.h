@@ -50,6 +50,9 @@ public:
     void mouseDoubleClick (const juce::MouseEvent&) override;
 
     static constexpr int width = 74;
+    /** Mezclador encogido: nombre, Mute / Solo / Rec y el volumen en horizontal (pantallas pequeñas). */
+    static inline bool compact = false;
+    static constexpr int compactHeight = 62;
 
 private:
     class SquareButton;
@@ -82,6 +85,7 @@ public:
     void resized() override;
 
     static constexpr int width = 150;
+    static constexpr int compactWidth = 110;
 
 private:
     Knob reverb { "Reverb" }, chorus { "Chorus" };

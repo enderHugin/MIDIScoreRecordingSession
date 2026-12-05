@@ -1,6 +1,16 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.29.0 — 2026-12-05
+- **Sonidos realistas**: los instrumentos General MIDI suenan con muestras grabadas de instrumentos de verdad (el SoundFont libre **GeneralUser GS** de S. Christian Collins). El instalador los descarga aparte (32 MB, una vez: las actualizaciones no los vuelven a bajar); en la versión web se ofrecen la primera vez y se quedan guardados en el navegador. Se elige en Configuración › Sonidos General MIDI: sonidos realistas, sintetizador interno (ligero) u otro SoundFont. Las pistas nuevas empiezan ya en General MIDI (el piano de verdad).
+- **Sintetizador interno mucho más realista** (cuando no se usan las muestras): vibrato que entra poco a poco (cuerdas, vientos, voz), filtro que se cierra tras el ataque y se abre al tocar fuerte (piano, guitarras, metales), ruido de macillo, púa, arco o soplo, golpe inicial, entrada desde abajo de los metales y estéreo. Los 128 instrumentos, revisados con todo eso. Los sonidos guardados antes suenan igual que antes.
+- **Pantallas pequeñas**:
+  - Botón de **pantalla completa** arriba a la derecha (también F11 y Ver › Pantalla completa; en la web, la pantalla completa del navegador; en iPhone, añadiéndola a la pantalla de inicio).
+  - **Barra de botones encogida**: solo los iconos, más baja. Con su botón (arriba a la derecha) o en Ver.
+  - **Mezclador encogido**: cada pista con su nombre, M / S / R y el volumen en horizontal. Con el botón a la derecha del título «Mezclador» o en Ver.
+  - **Ctrl+rueda sobre la paleta**: más grande o más pequeña (acoplada o flotante), como ya pasaba con la barra y el mezclador.
+- Web: el teclado vuelve a funcionar al cerrar un diálogo; botón de pantalla completa en la barra táctil.
+
 ## 0.28.0 — 2026-12-05
 - **Versión web**: el mismo programa en el navegador, sin instalar nada: https://enderhugin.github.io/MIDIScoreRecordingSession/app/ (ordenador o tableta; Chrome, Edge, Firefox o Safari recientes). Todo funciona igual: partitura, letra, temas, sinte GM y SoundFont, exportar audio y PDF, revisión de notas dudosas… Abrir usa el selector del navegador; guardar descarga el archivo (en Chrome y Edge lo escribe donde elijas); «Imprimir» abre el PDF en otra pestaña. Ajustes, temas y sesión se quedan guardados en el navegador. Teclado MIDI por Web MIDI (Safari no lo tiene) y piano en pantalla.
 - **Pantalla táctil** (en la web): mantener pulsado = clic derecho; dos dedos desplazan y pellizcar hace zoom; una barra abajo con Mayús, Ctrl y Alt que se quedan pulsadas (un toque: para el siguiente gesto; dos: fijas), «Rueda» (deslizar el dedo sobre algo es girar la rueda encima: figura, altura, articulación…), «Clic dcho.», deshacer, rehacer, Esc, Supr, Intro, flechas, teclado del sistema y piano.

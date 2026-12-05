@@ -126,6 +126,9 @@ void MainComponent::registerShortcuts()
     cmd (view, "ver.partitura", cmdViewScore, "Partitura", { key ('1', ctrl) });
     cmd (view, "ver.mezclador", cmdViewMixer, "Mezclador", { key ('2', ctrl) });
     cmd (view, "ver.lista_midi", cmdViewMidiList, "Lista MIDI", { key ('3', ctrl) });
+    cmd (view, "ver.pantalla_completa", cmdFullScreen, "Pantalla completa", { key (KP::F11Key) });
+    cmd (view, "ver.barra_encogida", cmdCompactToolbar, "Barra de botones encogida");
+    cmd (view, "ver.mezclador_encogido", cmdCompactMixer, "Mezclador encogido");
     cmd (view, "ver.relieve", cmdRelief, "Aspecto con relieve (3D)");
     cmd (view, "ver.temas", cmdThemes, "Temas (colores, forma y fondo)...");
     cmd (view, "ver.tema_obra", cmdSongTheme, "Al abrir una obra, usar su tema");

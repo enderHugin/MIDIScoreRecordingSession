@@ -6,6 +6,10 @@
 #include "ScorePrint.h"
 #include "FileAssociations.h"
 #include "UnsureReview.h"
+#include "WebDownload.h"
+#if JUCE_WASM
+ #include <emscripten.h>
+#endif
 #include "../audio/GmMap.h"
 #include "../model/Hyphenation.h"
 #include "Style.h"
@@ -200,6 +204,11 @@ MainComponent::MainComponent()
     style::setRelief (props->getBoolValue ("relief", true));
     toolbarZoom = props->getDoubleValue ("toolbarZoom", 1.0);
     mixerZoom = props->getDoubleValue ("mixerZoom", 1.0);
+    paletteZoom = props->getDoubleValue ("paletteZoom", 1.0);
+    toolbarCompact = props->getBoolValue ("toolbarCompact", false);
+    mixerCompact = props->getBoolValue ("mixerCompact", false);
+    MixerStrip::compact = mixerCompact;
+    transport.setCompact (toolbarCompact);
     canvas.setScoreZoom (props->getDoubleValue ("scoreZoom", 1.0));
     showMixer = props->getBoolValue ("showMixer", true);
 
@@ -229,13 +238,16 @@ MainComponent::MainComponent()
     transport.onPlay = [this] { if (! engine.isPlaying()) startPlayback(); focusScore(); };
     transport.onRecord = [this] { toggleRecord(); focusScore(); };
     transport.onStep = [this] { toggleStep(); focusScore(); };
+    transport.onFullScreen = [this] { toggleFullScreen(); };
+    transport.onToggleCompact = [this] { setToolbarCompact (! toolbarCompact); };
     transport.onTempoScale = [this] (double s) { engine.setTempoScale (s); };
     addAndMakeVisible (transport);
 
     palette.onAction = [this] { updateFloatingWindows(); focusScore(); };
     palette.onUndock = [this] (juce::Point<int> at) { setPaletteFloating (true, at); };
     palette.setSize (Palette::preferredWidth, Palette::preferredHeight);
-    addAndMakeVisible (palette);
+    paletteHolder.addAndMakeVisible (palette);
+    addAndMakeVisible (paletteHolder);
     stepPanel.onAction = [this] { focusScore(); };
 
     canvas.onPreview = [this] (int pitch) { engine.previewNote (pitch, project.stepEntry.velocityOn); };
@@ -263,6 +275,26 @@ MainComponent::MainComponent()
                     synth->refreshGeneralMidi();
             stateFile ("mapa-gm.json").replaceWithText (juce::JSON::toString (gmmap::toVar (true)));
         };
+        // Sonidos realistas (GeneralUser GS): con el programa; en la web, se ofrece descargarlos
+        gmmap::applyRealisticDefault();
+       #if JUCE_WASM
+        if (gmmap::realisticSounds() && ! gmmap::bundledSoundFontFile().existsAsFile()
+            && ! settings.getUserSettings()->getBoolValue ("realistaPreguntado", false))
+        {
+            juce::Component::SafePointer<MainComponent> safe (this);
+            juce::Timer::callAfterDelay (1500, [safe]
+            {
+                if (safe == nullptr) return;
+                safe->settings.getUserSettings()->setValue ("realistaPreguntado", true);
+                juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, txt ("Sonidos realistas"),
+                    txt ("Ahora los instrumentos suenan con el sintetizador interno (ligero). Para que suenen como instrumentos "
+                         "de verdad hacen falta sus muestras grabadas: 32 MB que se descargan una vez y se quedan guardados.\n\n"
+                         "También se puede hacer más tarde: Configuración > Sonidos General MIDI."),
+                    txt ("Descargar"), txt ("Ahora no"), safe.getComponent(),
+                    juce::ModalCallbackFunction::create ([safe] (int r) { if (r == 1 && safe != nullptr) safe->downloadRealisticSounds(); }));
+            });
+        }
+       #endif
     }
     BasicSynth::onGmMapMenu() = [this] (BasicSynth& synth, juce::Component* button, const SynthPatch& shown)
     {
@@ -1036,6 +1068,9 @@ void MainComponent::saveOptions()
     props->setValue ("relief", style::relief());
     props->setValue ("toolbarZoom", toolbarZoom);
     props->setValue ("mixerZoom", mixerZoom);
+    props->setValue ("paletteZoom", paletteZoom);
+    props->setValue ("toolbarCompact", toolbarCompact);
+    props->setValue ("mixerCompact", mixerCompact);
     props->setValue ("scoreZoom", canvas.scoreZoom);
     props->setValue ("showMixer", showMixer);
 }
@@ -1159,10 +1194,10 @@ void MainComponent::setPaletteFloating (bool shouldFloat, std::optional<juce::Po
 
     if (shouldFloat && paletteWindow == nullptr)
     {
-        removeChildComponent (&palette);
+        removeChildComponent (&paletteHolder);
         palette.setDocked (false);
-        palette.setSize (Palette::preferredWidth, Palette::preferredHeight);
-        paletteWindow = std::make_unique<ToolWindow> ("Paleta", palette);
+        paletteHolder.setSize (juce::roundToInt (Palette::preferredWidth * paletteZoom), juce::roundToInt (Palette::preferredHeight * paletteZoom));
+        paletteWindow = std::make_unique<ToolWindow> ("Paleta", paletteHolder);
         paletteWindow->onClose = [this] { juce::MessageManager::callAsync ([this] { setPaletteFloating (false); }); };
         paletteWindow->onKey = [this] (const juce::KeyPress& k) { return keyPressed (k); };
 
@@ -1191,7 +1226,7 @@ void MainComponent::setPaletteFloating (bool shouldFloat, std::optional<juce::Po
         props->setValue ("paletteX", paletteWindow->getX());
         props->setValue ("paletteY", paletteWindow->getY());
         paletteWindow.reset();
-        addAndMakeVisible (palette);
+        addAndMakeVisible (paletteHolder);
     }
     palette.setDocked (paletteWindow == nullptr);
 
@@ -1280,6 +1315,83 @@ void MainComponent::paint (juce::Graphics& g)
     };
     drawTitle (scoreTitle, "Partitura");
     drawTitle (mixerTitle, "Mezclador");
+    // Botón de encoger / desplegar el mezclador, a la derecha de su título
+    mixerCompactButton = mixerTitle.isEmpty() ? juce::Rectangle<int>() : mixerTitle.removeFromRight (mixerTitle.getHeight() + 14);
+    if (! mixerCompactButton.isEmpty())
+    {
+        const auto c = mixerCompactButton.toFloat().getCentre();
+        const float d = mixerCompact ? -1.0f : 1.0f;   // encogido: flecha arriba (desplegar)
+        juce::Path p;
+        p.startNewSubPath (c.x - 5, c.y - d * 2.5f);
+        p.lineTo (c.x, c.y + d * 2.5f);
+        p.lineTo (c.x + 5, c.y - d * 2.5f);
+        g.setColour (theme.zone (ThemeZone::Toolbar).ink());
+        g.strokePath (p, juce::PathStrokeType (1.8f));
+    }
+}
+
+void MainComponent::mouseUp (const juce::MouseEvent& e)
+{
+    // Llega dos veces (como componente y como oyente de sí mismo): una sola cuenta
+    static juce::Time last;
+    if (e.eventComponent == this && e.eventTime != last && mixerCompactButton.contains (e.getPosition())
+        && ! e.mouseWasDraggedSinceMouseDown())
+    {
+        last = e.eventTime;
+        setMixerCompact (! mixerCompact);
+    }
+}
+
+void MainComponent::setToolbarCompact (bool c)
+{
+    toolbarCompact = c;
+    transport.setCompact (c);
+    saveOptions();
+    resized();
+}
+
+void MainComponent::setMixerCompact (bool c)
+{
+    mixerCompact = c;
+    MixerStrip::compact = c;
+    for (auto* s : strips)
+        s->resized();
+    master.resized();
+    master.repaint();
+    saveOptions();
+    resized();
+}
+
+void MainComponent::toggleFullScreen()
+{
+   #if JUCE_WASM
+    // En el navegador: la pantalla completa del navegador (la ventana ya ocupa la página)
+    EM_ASM ({ if (Module.juceToggleFullscreen) Module.juceToggleFullscreen(); });
+   #else
+    if (auto* w = findParentComponentOfClass<juce::ResizableWindow>())
+        w->setFullScreen (! w->isFullScreen());
+   #endif
+}
+
+void MainComponent::PaletteHolder::resized()
+{
+    auto& p = owner.palette;
+    const double z = owner.paletteZoom;
+    p.setBounds (0, 0, juce::roundToInt (getWidth() / z), juce::roundToInt (getHeight() / z));
+    p.setTransform (juce::AffineTransform::scale ((float) z));
+}
+
+void MainComponent::PaletteHolder::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
+{
+    // Acoplada ya lo ve la ventana principal (escucha a todos sus hijos); flotante, se lo pasa
+    if (getParentComponent() != &owner)
+        owner.mouseWheelMove (e.getEventRelativeTo (this), wheel);
+}
+
+void MainComponent::fitPaletteWindow()
+{
+    if (paletteWindow != nullptr)
+        paletteHolder.setSize (juce::roundToInt (Palette::preferredWidth * paletteZoom), juce::roundToInt (Palette::preferredHeight * paletteZoom));
 }
 
 void MainComponent::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
@@ -1295,6 +1407,12 @@ void MainComponent::mouseWheelMove (const juce::MouseEvent& e, const juce::Mouse
         toolbarZoom = juce::jlimit (0.7, 2.0, toolbarZoom * factor);
     else if (isIn (mixerViewport) || isIn (master))
         mixerZoom = juce::jlimit (0.6, 2.0, mixerZoom * factor);
+    else if (isIn (paletteHolder))
+    {
+        paletteZoom = juce::jlimit (0.6, 2.0, paletteZoom * factor);
+        fitPaletteWindow();
+        paletteHolder.resized();
+    }
     else
         return;
     saveOptions();
@@ -1311,15 +1429,16 @@ void MainComponent::resized()
         c.setBounds (0, 0, juce::roundToInt (area.getWidth() / zoom), juce::roundToInt (area.getHeight() / zoom));
         c.setTransform (juce::AffineTransform::scale ((float) zoom).translated ((float) area.getX(), (float) area.getY()));
     };
-    placeScaled (transport, r.removeFromTop (juce::roundToInt (TransportBar::preferredHeight * toolbarZoom)), toolbarZoom);
+    placeScaled (transport, r.removeFromTop (juce::roundToInt (transport.currentHeight() * toolbarZoom)), toolbarZoom);
     status.setBounds (r.removeFromBottom (20));
 
     mixerTitle = {};
     if (showMixer)
     {
-        auto mixer = r.removeFromBottom (juce::roundToInt ((mixerHeight - titleHeight) * mixerZoom) + titleHeight);
+        const int stripsHeight = mixerCompact ? MixerStrip::compactHeight + 2 : mixerHeight - titleHeight;
+        auto mixer = r.removeFromBottom (juce::roundToInt (stripsHeight * mixerZoom) + titleHeight);
         mixerTitle = mixer.removeFromTop (titleHeight);
-        placeScaled (master, mixer.removeFromRight (juce::roundToInt (MasterStrip::width * mixerZoom)), mixerZoom);
+        placeScaled (master, mixer.removeFromRight (juce::roundToInt ((mixerCompact ? MasterStrip::compactWidth : MasterStrip::width) * mixerZoom)), mixerZoom);
         placeScaled (mixerViewport, mixer, mixerZoom);
         if (showScore) r.removeFromBottom (3);
     }
@@ -1335,9 +1454,10 @@ void MainComponent::resized()
         scoreTitle = r.removeFromTop (titleHeight);
         if (paletteWindow == nullptr)
         {
-            palette.setVisible (true);
+            paletteHolder.setVisible (true);
             // Columna fija a la izquierda, a todo el alto: nunca tapa la partitura
-            palette.setBounds (r.removeFromLeft (palette.dockedWidthForHeight (r.getHeight())));
+            const int w = juce::roundToInt (palette.dockedWidthForHeight (juce::roundToInt (r.getHeight() / paletteZoom)) * paletteZoom);
+            paletteHolder.setBounds (r.removeFromLeft (w));
         }
         hScroll.setBounds (r.removeFromBottom (14));
         ruler.setBounds (r.removeFromTop (22));
@@ -1345,7 +1465,7 @@ void MainComponent::resized()
     }
     else if (paletteWindow == nullptr)
     {
-        palette.setVisible (false);
+        paletteHolder.setVisible (false);
     }
     layoutTracks();
     repaint();
@@ -1358,7 +1478,8 @@ void MainComponent::layoutTracks()
     tracksArea.resized();
 
     int x = 0;
-    const int h = juce::jmax (120, mixerViewport.getHeight() - (mixerContent.getWidth() > mixerViewport.getWidth() ? 12 : 0));
+    const int h = mixerCompact ? MixerStrip::compactHeight
+                               : juce::jmax (120, mixerViewport.getHeight() - (mixerContent.getWidth() > mixerViewport.getWidth() ? 12 : 0));
     for (auto* s : strips)
     {
         s->setBounds (x, 0, MixerStrip::width, h);
@@ -3059,6 +3180,34 @@ void MainComponent::openDroppedFile (const juce::File& f)
     }
 }
 
+void MainComponent::downloadRealisticSounds()
+{
+    // Una ventana con la barra de progreso mientras se descargan (solo en la web)
+    auto progress = std::make_shared<double> (0.0);
+    auto window = std::make_shared<std::unique_ptr<juce::AlertWindow>> (
+        std::make_unique<juce::AlertWindow> (txt ("Sonidos realistas"), txt ("Descargando las muestras (32 MB)..."), juce::MessageBoxIconType::NoIcon, this));
+    (*window)->addProgressBarComponent (*progress);
+    (*window)->enterModalState (true, nullptr, false);
+    juce::Component::SafePointer<MainComponent> safe (this);
+    const bool started = web::download ("dl/sonidos/GeneralUser-GS.sf2", gmmap::bundledSoundFontFile(),
+        [progress] (double f) { *progress = f; },
+        [safe, window, progress] (bool ok)
+        {
+            window->reset();
+            if (safe == nullptr) return;
+            if (! ok)
+            {
+                safe->showError (txt ("Sonidos realistas"), txt ("No se pudieron descargar. Prueba otra vez más tarde (Configuración > Sonidos General MIDI)."));
+                return;
+            }
+            juce::MouseCursor::showWaitCursor();
+            gmmap::setRealisticSounds (true);
+            juce::MouseCursor::hideWaitCursor();
+        });
+    if (! started)
+        window->reset();
+}
+
 void MainComponent::showGmMapMenu (juce::Component* target, const SynthPatch* shown, int shownProgram)
 {
     juce::PopupMenu m;
@@ -3078,8 +3227,15 @@ void MainComponent::showGmMapMenu (juce::Component* target, const SynthPatch* sh
     m.addItem (5, txt ("Volver al mapa de fábrica"));
     m.addSeparator();
     const auto sf = gmmap::soundFontFile();
-    m.addItem (6, sf != juce::File() ? txt ("SoundFont: ") + sf.getFileName() + txt (" (cambiar...)") : txt ("Usar un SoundFont (.sf2)..."));
-    m.addItem (7, txt ("Sin SoundFont (sonidos del sintetizador interno)"), sf != juce::File(), sf == juce::File());
+    const auto bundled = gmmap::bundledSoundFontFile();
+    const bool usingBundled = sf != juce::File() && sf == bundled;
+    if (bundled.existsAsFile())
+        m.addItem (8, txt ("Sonidos realistas (GeneralUser GS, muestras grabadas)"), true, usingBundled);
+    else
+        m.addItem (8, txt ("Sonidos realistas: descargarlos (32 MB, una vez)..."));
+    m.addItem (7, txt ("Sintetizador interno (ligero, sin muestras)"), true, sf == juce::File());
+    m.addItem (6, sf != juce::File() && ! usingBundled ? txt ("Otro SoundFont: ") + sf.getFileName() + txt (" (cambiar...)")
+                                                       : txt ("Otro SoundFont (.sf2)..."), true, sf != juce::File() && ! usingBundled);
     m.addSeparator();
     m.addItem (99, txt ("(Lo usan las pistas en modo General MIDI: las de los MIDI importados y las que eligen un instrumento GM interno)"), false);
     juce::Component::SafePointer<MainComponent> safe (this);
@@ -3138,7 +3294,19 @@ void MainComponent::showGmMapMenu (juce::Component* target, const SynthPatch* sh
                     if (! ok) safe->showError (txt ("SoundFont"), error);
                 });
                 break;
-            case 7: gmmap::clearSoundFont(); break;
+            case 7: gmmap::setRealisticSounds (false); gmmap::clearSoundFont(); break;
+            case 8:
+                if (gmmap::bundledSoundFontFile().existsAsFile())
+                {
+                    juce::MouseCursor::showWaitCursor();
+                    gmmap::setRealisticSounds (true);
+                    juce::MouseCursor::hideWaitCursor();
+                }
+                else
+                {
+                    self.downloadRealisticSounds();
+                }
+                break;
             default: break;
         }
     });
@@ -4069,6 +4237,10 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdViewMixer, "Mezclador", "Ctrl+2", true, showMixer);
             item (cmdViewMidiList, "Lista MIDI", "Ctrl+3", true, showMidiList);
             m.addSeparator();
+            item (cmdFullScreen, "Pantalla completa", "F11");
+            item (cmdCompactToolbar, "Barra de botones encogida (solo iconos)", "", true, toolbarCompact);
+            item (cmdCompactMixer, "Mezclador encogido", "", true, mixerCompact);
+            m.addSeparator();
             item (cmdRelief, "Aspecto con relieve (3D)", "", true, style::relief());
             item (cmdThemes, "Temas (colores, forma y fondo)...");
             item (cmdSongTheme, "Al abrir una obra, usar el tema con que se guardó", "", true,
@@ -4210,6 +4382,9 @@ void MainComponent::invoke (int command)
 
         case cmdViewScore:    showScore = ! showScore; resized(); menuItemsChanged(); break;
         case cmdViewMixer:    showMixer = ! showMixer; saveOptions(); resized(); menuItemsChanged(); break;
+        case cmdFullScreen:   toggleFullScreen(); break;
+        case cmdCompactToolbar: setToolbarCompact (! toolbarCompact); menuItemsChanged(); break;
+        case cmdCompactMixer: setMixerCompact (! mixerCompact); menuItemsChanged(); break;
         case cmdViewMidiList: showMidiList = ! showMidiList; updateFloatingWindows(); menuItemsChanged(); break;
 
         case cmdTrackInsert:    dialogTrackInsert(); break;

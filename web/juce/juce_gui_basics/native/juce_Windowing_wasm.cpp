@@ -142,6 +142,8 @@ public:
     ~WasmComponentPeer() override
     {
         peers().erase (id);
+        if (focusedId == id)
+            focusedId = 0;
         MAIN_THREAD_EM_ASM ({ Module.juceWin.destroy ($0); }, id);
     }
 
@@ -469,11 +471,25 @@ EMSCRIPTEN_KEEPALIVE void juce_wasmMagnify (int peerId, float x, float y, float 
 }
 
 /** Devuelve 1 si JUCE usó la tecla (para que el navegador no haga lo suyo). */
+static WasmComponentPeer* wasmKeyTarget (int peerId)
+{
+    if (auto* p = WasmComponentPeer::find (peerId))
+        return p;
+    if (auto* p = WasmComponentPeer::find (WasmComponentPeer::focusedId))
+        return p;
+    // Nadie con el foco (p. ej. se cerró el diálogo que lo tenía): la ventana modal de arriba, o la principal
+    if (auto* modal = Component::getCurrentlyModalComponent())
+        if (auto* p = dynamic_cast<WasmComponentPeer*> (modal->getPeer()))
+            return p;
+    for (auto& [i, p] : WasmComponentPeer::peers())
+        if (p->isShowing() && (p->getStyleFlags() & ComponentPeer::windowAppearsOnTaskbar) != 0)
+            return p;
+    return nullptr;
+}
+
 EMSCRIPTEN_KEEPALIVE int juce_wasmKey (int peerId, int keyCode, int textChar, int down, int mods)
 {
-    auto* peer = WasmComponentPeer::find (peerId);
-    if (peer == nullptr)
-        peer = WasmComponentPeer::find (WasmComponentPeer::focusedId);
+    auto* peer = wasmKeyTarget (peerId);
     const auto oldMods = ModifierKeys::currentModifiers;
     ModifierKeys::currentModifiers = wasmMods (mods).withFlags (oldMods.getRawFlags() & ModifierKeys::allMouseButtonModifiers);
     if (peer == nullptr)
@@ -496,9 +512,7 @@ EMSCRIPTEN_KEEPALIVE int juce_wasmKey (int peerId, int keyCode, int textChar, in
 /** Texto del teclado en pantalla (móvil/tableta). */
 EMSCRIPTEN_KEEPALIVE void juce_wasmText (int peerId, const char* utf8)
 {
-    auto* peer = WasmComponentPeer::find (peerId);
-    if (peer == nullptr)
-        peer = WasmComponentPeer::find (WasmComponentPeer::focusedId);
+    auto* peer = wasmKeyTarget (peerId);
     if (peer == nullptr)
         return;
     if (auto* target = peer->findCurrentTextInputTarget())

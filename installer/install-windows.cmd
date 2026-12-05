@@ -177,6 +177,27 @@ try {
     try { Get-ChildItem -LiteralPath $Prog -Recurse -File | Unblock-File -ErrorAction SilentlyContinue } catch { }
     Say ('version ' + $Version + ' instalada')
 
+    # Sonidos realistas (GeneralUser GS, 32 MB): aparte, y solo si faltan o han cambiado
+    if ($SoundsSha256) {
+        $sf = Join-Path $Prog 'sonidos\GeneralUser-GS.sf2'
+        $have = ''
+        if (Test-Path -LiteralPath $sf) { $have = (Get-FileHash -Algorithm SHA256 -LiteralPath $sf).Hash.ToLowerInvariant() }
+        if ($have -ne $SoundsSha256) {
+            try {
+                Say 'descargando los sonidos realistas (32 MB)...'
+                $tmp = Join-Path $Stage 'GeneralUser-GS.sf2'
+                Get-File ($Dl + '/sonidos/GeneralUser-GS.sf2') $tmp 600
+                if ((Get-FileHash -Algorithm SHA256 -LiteralPath $tmp).Hash.ToLowerInvariant() -ne $SoundsSha256) { throw 'no coincide la huella' }
+                New-Item -ItemType Directory -Force -Path (Split-Path -Parent $sf) | Out-Null
+                Copy-Item -LiteralPath $tmp -Destination $sf -Force
+                try { Get-File ($Dl + '/sonidos/LICENCIA-GeneralUser-GS.txt') (Join-Path $Prog 'sonidos\LICENCIA-GeneralUser-GS.txt') 60 } catch { }
+                Say 'sonidos realistas instalados'
+            } catch {
+                Say ('aviso: no se pudieron bajar los sonidos realistas (' + $_.Exception.Message + '); el programa los ofrece en Configuracion > Sonidos General MIDI')
+            }
+        } else { Say 'sonidos realistas: ya estaban' }
+    }
+
     # Nombres anteriores del programa: si esa version esta instalada, se quita (se conservan los ajustes).
     foreach ($oldId in 'ScoreSession', 'ScoreRecordingSession') {
         $oldUn = Join-Path $env:LOCALAPPDATA ($oldId + '\uninstall.ps1')

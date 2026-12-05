@@ -20,6 +20,19 @@ struct SynthPatch
     // Envolvente
     float attack = 0.003f, decay = 1.2f, sustain = 0.0f, release = 0.25f; // segundos / nivel 0-1
     float keyTrack = 0.7f;     // las notas agudas caen antes (como un piano)
+    // Realismo (todo a 0 = como antes)
+    float vibDepth = 0.0f;     // vibrato, en cents (0-60)
+    float vibRate = 5.5f;      // vibrato, veces por segundo (2-9)
+    float vibDelay = 0.3f;     // segundos hasta que entra el vibrato (0-2)
+    float cutoff = 0.0f;       // filtro: armónicos que pasan (0 = sin filtro, 1-40)
+    float filterEnv = 0.0f;    // armónicos de más al empezar la nota, que se van (0-40)
+    float filterDecay = 0.3f;  // segundos que tarda en cerrarse el filtro (0.01-4)
+    float filterVel = 0.0f;    // cuánto abre el filtro tocar fuerte (0-1)
+    float noise = 0.0f;        // soplo, arco o macillo: ruido filtrado (0-1)
+    float noiseDecay = 0.05f;  // segundos que dura el ruido (0 = mientras suena la nota)
+    float punch = 0.0f;        // golpe inicial que cae deprisa (piano, guitarra) (0-1)
+    float scoop = 0.0f;        // la nota entra un poco baja y sube (metales, voz), en cents (0-100)
+    float stereo = 0.0f;       // abre el sonido en estéreo: graves a un lado, agudos al otro (0-1)
     // Salida
     float volume = 0.7f, velocity = 0.8f;
     /** "General MIDI": el sonido sale del programa de la pista (128 instrumentos) y el canal 10 es batería. */

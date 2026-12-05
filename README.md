@@ -153,6 +153,7 @@ También está dentro del programa, en *Ayuda ▸ Acerca de MIDI Score Recording
 - Código: **AGPL-3.0** (ver `LICENSE`). Usa [JUCE](https://juce.com), disponible bajo AGPLv3.
 - Fuente musical **Bravura** © Steinberg Media Technologies, bajo SIL Open Font License (`resources/fonts/OFL.txt`).
 - Patrones de separación silábica de **hyph-utf8** (https://github.com/hyphenation/tex-hyphen) para inglés (Gerard D.C. Kuiken, uso libre conservando el aviso), alemán y francés (MIT), portugués (BSD) y latín (MIT); el español, catalán e italiano se separan con reglas propias. Ver `src/model/HyphenPatterns.cpp`.
+- **GeneralUser GS** v2.0.3 (https://www.schristiancollins.com), © S. Christian Collins: los sonidos realistas. Su licencia permite usarlo y redistribuirlo; no va en este repositorio: la página publicada lleva su copia en `dl/sonidos/` con su licencia.
 - **TinySoundFont** (https://github.com/schellingb/TinySoundFont), © Bernhard Schelling, licencia MIT: reproduce los SoundFont (.sf2) en `third_party/tsf/`.
 - Versión web: fuentes **Liberation** (Sans, Serif, Mono), licencia SIL OFL 1.1 (`web/fonts/LICENSE-Liberation.txt`); compilada con **Emscripten**. La capa de JUCE para el navegador (`web/juce/`) se inspira en el trabajo de juce_emscripten (beschulz, Dreamtonics), escrita de nuevo para JUCE 8.
 - Codificador MP3 **shine** 3.1.1 (https://github.com/toots/shine), bajo GNU LGPL 2; se descarga al compilar.

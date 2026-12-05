@@ -71,6 +71,26 @@ struct Voice : public juce::SynthesiserVoice
         fmEnv = 1.0;
         env = 0.0;
         stage = Stage::Attack;
+
+        // Realismo
+        noteFreq = freq;
+        sr_ = sr;
+        t = 0.0;
+        vel_ = vel;
+        vibPhase = 0.0;
+        punchEnv = p.punch > 0.0f ? 1.0 : 0.0;
+        punchMul = std::exp (std::log (0.001) / std::max (1.0, 0.12 * keyFactor * sr));
+        noiseEnv = p.noise > 0.0f ? 1.0 : 0.0;
+        noiseMul = p.noiseDecay > 0.0f ? std::exp (std::log (0.001) / std::max (1.0, p.noiseDecay * sr)) : 1.0;
+        filterEnvLevel = 1.0;
+        filterEnvMul = std::exp (std::log (0.01) / std::max (1.0, p.filterDecay * keyFactor * sr));
+        lp1 = lp2 = bp1 = bp2 = 0.0f;
+        nlp1 = nlp2 = 0.0f;
+        noiseCoef = (float) (1.0 - std::exp (-juce::MathConstants<double>::twoPi * std::min (sr * 0.4, freq * 3.0 + 800.0) / sr));
+        coefCountdown = 0;
+        const float pan = juce::jlimit (-1.0f, 1.0f, (note - 64) / 36.0f * p.stereo);
+        gainL = std::sqrt (0.5f * (1.0f - pan)) * 1.41421356f;
+        gainR = std::sqrt (0.5f * (1.0f + pan)) * 1.41421356f;
     }
 
     void stopNote (float, bool allowTailOff) override
@@ -169,6 +189,9 @@ struct Voice : public juce::SynthesiserVoice
         const auto& table = state->table;
         const double sustain = p.sustain;
         const bool fm = p.fmDepth > 0.001f, two = p.detune > 0.01f;
+        const bool vib = p.vibDepth > 0.01f, filt = p.cutoff > 0.01f, noisy = p.noise > 0.001f;
+        const bool hasPunch = p.punch > 0.001f, scooping = p.scoop > 0.1f;
+        const double invSr = 1.0 / sr_;
         for (int i = 0; i < num; ++i)
         {
             switch (stage)
@@ -179,35 +202,117 @@ struct Voice : public juce::SynthesiserVoice
                     break;
                 case Stage::Decay:
                     env = sustain + (env - sustain) * decayMul;
-                    if (sustain <= 0.0 && env < 0.0005) { finish(); return; }
+                    if (sustain <= 0.0 && env < 0.0005 && punchEnv < 0.0005) { finish(); return; }
                     break;
                 case Stage::Release:
                     env *= releaseMul;
-                    if (env < 0.0005) { finish(); return; }
+                    punchEnv *= releaseMul;
+                    if (env < 0.0005 && punchEnv < 0.0005) { finish(); return; }
                     break;
                 case Stage::Idle:
                     return;
             }
+
+            // Afinación del momento: pitch bend, vibrato (entra poco a poco) y entrada desde abajo
+            double pitch = bend;
+            if (vib)
+            {
+                const double fadeIn = juce::jlimit (0.0, 1.0, (t - p.vibDelay) / 0.35);
+                if (fadeIn > 0.0)
+                    pitch *= std::pow (2.0, fadeIn * p.vibDepth / 1200.0 * std::sin (juce::MathConstants<double>::twoPi * vibPhase));
+                vibPhase += p.vibRate * invSr;
+            }
+            if (scooping && t < 0.12)
+                pitch *= std::pow (2.0, -p.scoop / 1200.0 * (1.0 - t / 0.12) * (1.0 - t / 0.12));
+
             double offset = 0.0;
             if (fm)
             {
                 offset = std::sin (juce::MathConstants<double>::twoPi * modPhase) * p.fmDepth * fmEnv / juce::MathConstants<double>::twoPi;
-                modPhase += modInc * bend;
+                modPhase += modInc * pitch;
                 fmEnv *= fmMul;
             }
             float s = lookup (table, phase + offset);
+            float s2 = s;
             if (two)
             {
-                s = 0.5f * (s + lookup (table, phase2 + offset));
-                phase2 += inc2 * bend;
+                s2 = lookup (table, phase2 + offset);
+                phase2 += inc2 * pitch;
             }
-            phase += inc * bend;
-            const float sample = s * level * (float) env;
-            for (int ch = 0; ch < out.getNumChannels(); ++ch)
-                out.addSample (ch, start + i, sample);
+            phase += inc * pitch;
+
+            // Ruido (soplo, arco, púa, macillo), filtrado alrededor de la nota
+            float n = 0.0f;
+            if (noisy)
+            {
+                const float w = noiseSample();
+                nlp1 += noiseCoef * (w - nlp1);
+                nlp2 += noiseCoef * (nlp1 - nlp2);
+                n = (nlp1 - nlp2) * 2.5f * p.noise * (float) noiseEnv;
+                noiseEnv *= noiseMul;
+            }
+
+            float l = two ? 0.5f * (s + s2) : s;
+            float r = l;
+            if (two && p.stereo > 0.0f)
+            {
+                // La segunda onda, más hacia el otro lado: más ancho
+                l = 0.5f * (s * (1.0f + 0.4f * p.stereo) + s2 * (1.0f - 0.4f * p.stereo));
+                r = 0.5f * (s * (1.0f - 0.4f * p.stereo) + s2 * (1.0f + 0.4f * p.stereo));
+            }
+            l += n;
+            r += n;
+
+            // Filtro paso bajo que sigue a la nota: brillante al tocar fuerte o al empezar, más suave después
+            if (filt)
+            {
+                if (--coefCountdown <= 0)
+                {
+                    coefCountdown = 16;
+                    const double harmonics = p.cutoff * (1.0 + p.filterVel * (vel_ - 0.5) * 1.6)
+                                           + p.filterEnv * filterEnvLevel;
+                    const double fc = juce::jlimit (30.0, sr_ * 0.45, noteFreq * std::max (0.7, harmonics));
+                    g = (float) std::tan (juce::MathConstants<double>::pi * fc * invSr);
+                    k = 1.2f;  // algo de resonancia
+                    a1 = 1.0f / (1.0f + g * (g + k));
+                }
+                l = svf (l, lp1, bp1);
+                r = svf (r, lp2, bp2);
+            }
+            filterEnvLevel *= filterEnvMul;
+
+            double e = env;
+            if (hasPunch)
+            {
+                e += p.punch * punchEnv * (stage == Stage::Release ? 0.0 : 1.0);
+                punchEnv *= punchMul;
+            }
+            const float amp = level * (float) e;
+            if (out.getNumChannels() >= 2)
+            {
+                out.addSample (0, start + i, l * amp * gainL);
+                out.addSample (1, start + i, r * amp * gainR);
+            }
+            else
+            {
+                out.addSample (0, start + i, 0.5f * (l + r) * amp);
+            }
+            t += invSr;
         }
         // Que las fases no crezcan sin fin
         phase -= std::floor (phase); phase2 -= std::floor (phase2); modPhase -= std::floor (modPhase);
+        vibPhase -= std::floor (vibPhase);
+    }
+
+    /** Filtro de estado variable (TPT), paso bajo. */
+    float svf (float x, float& ic1, float& ic2) noexcept
+    {
+        const float v3 = x - ic2;
+        const float v1 = a1 * (ic1 + g * v3);
+        const float v2 = ic2 + g * v1;
+        ic1 = 2.0f * v1 - ic1;
+        ic2 = 2.0f * v2 - ic2;
+        return v2;
     }
 
     void finish()
@@ -223,6 +328,13 @@ struct Voice : public juce::SynthesiserVoice
     double phase = 0, phase2 = 0, modPhase = 0, inc = 0, inc2 = 0, modInc = 0, bend = 1.0;
     double env = 0, attackStep = 0, decayMul = 1, releaseMul = 1, fmEnv = 1, fmMul = 1;
     float level = 0;
+    // Realismo: vibrato, filtro, ruido, golpe, estéreo
+    double noteFreq = 440, sr_ = 44100, t = 0, vibPhase = 0;
+    double punchEnv = 0, punchMul = 1, noiseEnv = 0, noiseMul = 1, filterEnvLevel = 1, filterEnvMul = 1;
+    float vel_ = 1.0f, gainL = 1.0f, gainR = 1.0f;
+    float lp1 = 0, lp2 = 0, bp1 = 0, bp2 = 0, g = 0.5f, k = 1.2f, a1 = 0.5f;
+    float nlp1 = 0, nlp2 = 0, noiseCoef = 0.5f;
+    int coefCountdown = 0;
     // Batería
     bool drum = false;
     gmmap::DrumRecipe recipe;
@@ -235,7 +347,8 @@ struct Voice : public juce::SynthesiserVoice
 BasicSynth::BasicSynth()
     : AudioProcessor (BusesProperties().withOutput ("Salida", juce::AudioChannelSet::stereo(), true))
 {
-    setPatch (SynthPatch::builtIns().front());
+    // Por defecto, General MIDI: el instrumento del programa de la pista (con los sonidos realistas, si están)
+    setPatch (SynthPatch::generalMidiPatch());
     for (int i = 0; i < 24; ++i)
         synth.addVoice (new Voice (*this));
     synth.addSound (new AnySound());

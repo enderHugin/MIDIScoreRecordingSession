@@ -49,10 +49,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Sonidos realistas (GeneralUser GS)
+        shell: bash
+        run: |
+          git clone -q https://github.com/mrbumpy409/GeneralUser-GS.git gugs
+          git -C gugs checkout -q 684543d5e5efaef08d02be50dcda8d552478fa60
       - name: Montar y servir la página en local
         shell: bash
         run: |
-          python tools/make_site.py --exe exe/MIDIScoreRecordingSession.exe --base http://127.0.0.1:8765 --out _site
+          python tools/make_site.py --exe exe/MIDIScoreRecordingSession.exe --base http://127.0.0.1:8765 --out _site --sounds gugs/GeneralUser-GS.sf2
           (cd _site && nohup python -m http.server 8765 --bind 127.0.0.1 > ../http.log 2>&1 &)
           for i in $(seq 1 20); do curl -fsS --max-time 2 http://127.0.0.1:8765/dl/update.json > /dev/null && exit 0; sleep 1; done; exit 1
       - name: Instalar
@@ -62,7 +67,7 @@ jobs:
         shell: pwsh
         run: |
           $prog = Join-Path $env:LOCALAPPDATA 'Programs\MIDIScoreRecordingSession'
-          foreach ($f in 'MIDIScoreRecordingSession.exe', 'install_info.json', 'VERSION', 'LICENSE.txt') { if (-not (Test-Path (Join-Path $prog $f))) { throw "falta $f" } }
+          foreach ($f in 'MIDIScoreRecordingSession.exe', 'install_info.json', 'VERSION', 'LICENSE.txt', 'sonidos\GeneralUser-GS.sf2') { if (-not (Test-Path (Join-Path $prog $f))) { throw "falta $f" } }
           $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\MIDIScoreRecordingSession'
           $v = (Get-ItemProperty $key).DisplayVersion
           if ($v -ne (Get-Content VERSION -Raw).Trim()) { throw "versión registrada: $v" }
@@ -199,9 +204,14 @@ jobs:
         with:
           name: web-app
           path: web-app
+      - name: Sonidos realistas (GeneralUser GS)
+        shell: bash
+        run: |
+          git clone -q https://github.com/mrbumpy409/GeneralUser-GS.git gugs
+          git -C gugs checkout -q 684543d5e5efaef08d02be50dcda8d552478fa60
       - name: Montar la página
         run: |
-          python3 tools/make_site.py --exe exe/MIDIScoreRecordingSession.exe --base https://enderhugin.github.io/MIDIScoreRecordingSession --out _site
+          python3 tools/make_site.py --exe exe/MIDIScoreRecordingSession.exe --base https://enderhugin.github.io/MIDIScoreRecordingSession --out _site --sounds gugs/GeneralUser-GS.sf2
           mkdir -p _site/app && cp web-app/* _site/app/
       - uses: actions/upload-pages-artifact@v3
         with:

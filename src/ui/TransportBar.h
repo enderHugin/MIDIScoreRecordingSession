@@ -18,6 +18,13 @@ public:
     std::function<void()> onNew, onOpen, onSave, onPrint;
     std::function<void()> onStop, onPause, onRewind, onRewindToStart, onPlay, onForward, onRecord, onStep;
     std::function<void (double scale)> onTempoScale;
+    std::function<void()> onFullScreen, onToggleCompact;
+
+    /** Encogida: solo los iconos, más baja (para pantallas pequeñas). */
+    void setCompact (bool);
+    bool isCompact() const          { return compact; }
+    int currentHeight() const       { return compact ? compactHeight : preferredHeight; }
+    static constexpr int compactHeight = 32;
 
     struct State
     {
@@ -45,6 +52,9 @@ private:
     ToolButton* playButton = nullptr;
     ToolButton* recordButton = nullptr;
     ToolButton* stepButton = nullptr;
+    ToolButton* fullScreenButton = nullptr;
+    ToolButton* compactButton = nullptr;
+    bool compact = false;
     std::unique_ptr<Counter> counter;
     juce::Slider tempoScale;
     juce::Label tempoPercent, tempoValue;

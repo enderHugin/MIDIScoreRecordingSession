@@ -6,7 +6,37 @@ namespace ss
 {
 namespace
 {
-enum Icon { iconNew, iconOpen, iconSave, iconPrint, iconStop, iconPause, iconRewind, iconPlay, iconForward, iconRecord, iconStep };
+enum Icon { iconNew, iconOpen, iconSave, iconPrint, iconStop, iconPause, iconRewind, iconPlay, iconForward, iconRecord, iconStep,
+            iconFullScreen, iconShrink, iconExpand };
+
+/** Pantalla completa (cuatro esquinas) y encoger / desplegar la barra (flecha arriba / abajo). */
+juce::Path windowIconPath (int icon, juce::Point<float> c)
+{
+    juce::Path p;
+    if (icon == iconFullScreen)
+    {
+        const float a = 7.0f, b = 3.0f;
+        for (int sx : { -1, 1 })
+            for (int sy : { -1, 1 })
+            {
+                p.startNewSubPath (c.x + sx * a, c.y + sy * (a - b));
+                p.lineTo (c.x + sx * a, c.y + sy * a);
+                p.lineTo (c.x + sx * (a - b), c.y + sy * a);
+            }
+    }
+    else
+    {
+        const float d = icon == iconShrink ? -1.0f : 1.0f;
+        for (float off : { -3.5f, 2.5f })
+        {
+            p.startNewSubPath (c.x - 6, c.y + off - d * 2.5f);
+            p.lineTo (c.x, c.y + off + d * 2.5f);
+            p.lineTo (c.x + 6, c.y + off - d * 2.5f);
+        }
+    }
+    return p;
+}
+
 
 void drawClassicIcon (juce::Graphics& g, int icon, juce::Rectangle<float> r)
 {
@@ -57,6 +87,12 @@ void drawClassicIcon (juce::Graphics& g, int icon, juce::Rectangle<float> r)
             p.addRectangle (c.x - 7, c.y + 2, 5, 5); p.addRectangle (c.x - 2, c.y - 2, 5, 9); p.addRectangle (c.x + 3, c.y - 6, 5, 13);
             g.setColour (juce::Colour (0xffd01010));
             break;
+        case iconFullScreen:
+        case iconShrink:
+        case iconExpand:
+            g.setColour (juce::Colours::black);
+            g.strokePath (windowIconPath (icon, c), juce::PathStrokeType (1.8f, juce::PathStrokeType::mitered, juce::PathStrokeType::square));
+            return;
         default: break;
     }
     g.fillPath (p);
@@ -104,6 +140,11 @@ void drawLineIcon (juce::Graphics& g, int icon, juce::Rectangle<float> r, juce::
         case iconStep:
             p.startNewSubPath (c.x - 8, c.y + 7); p.lineTo (c.x - 8, c.y + 2); p.lineTo (c.x - 3, c.y + 2); p.lineTo (c.x - 3, c.y - 2);
             p.lineTo (c.x + 2, c.y - 2); p.lineTo (c.x + 2, c.y - 6); p.lineTo (c.x + 8, c.y - 6); p.lineTo (c.x + 8, c.y + 7); p.closeSubPath();
+            break;
+        case iconFullScreen:
+        case iconShrink:
+        case iconExpand:
+            p = windowIconPath (icon, c);
             break;
         default: break;
     }
@@ -182,7 +223,8 @@ public:
         else
             style::toolButton (g, r, latched ? juce::Colour (0xffe8e4dc) : style::face, over, pressed, false);
         const float shift = pressed ? 1.0f : 0.0f;
-        const bool labels = style::icons().labels;
+        auto* bar = findParentComponentOfClass<TransportBar>();
+        const bool labels = style::icons().labels && (bar == nullptr || ! bar->isCompact());
         auto iconArea = (labels ? r.removeFromTop (r.getHeight() - 13) : r).translated (style::relief() ? 0.0f : shift, shift);
         drawIcon (g, icon, iconArea);
         if (! labels)
@@ -191,6 +233,8 @@ public:
         g.setFont (juce::FontOptions (11.0f));
         g.drawText (getName(), r, juce::Justification::centred);
     }
+
+    void setIcon (int i)  { icon = i; repaint(); }
 
 private:
     int icon;
@@ -201,6 +245,7 @@ class TransportBar::Counter : public juce::Component
 {
 public:
     juce::String text { "1:1:0" };
+    bool compact = false;
 
     /** Cada campo con un número fijo de dígitos (los que sobran, apagados), como un display real:
         los dígitos no cambian de sitio al pasar de 9 a 10 o de 0 a 120. */
@@ -226,6 +271,11 @@ public:
         style::lcd (g, r);
         const auto shown = fixedWidth();
         // Números de display de LEDs (segmentos); con relieve, además, con resplandor
+        if (compact)
+        {
+            style::sevenSegment (g, shown, r.reduced (6.0f, 4.0f), juce::Colour (0xff3dff6a));
+            return;
+        }
         style::sevenSegment (g, shown, r.withTrimmedBottom (14).reduced (8.0f, 5.0f), juce::Colour (0xff3dff6a));
         g.setFont (juce::FontOptions (10.0f));
         g.setColour (juce::Colour (0xffc0c0c0));
@@ -284,9 +334,25 @@ TransportBar::TransportBar (Project& p) : project (p)
         addAndMakeVisible (l);
     }
     setTempoScale (1.0);
+
+    // A la derecha: pantalla completa y encoger la barra (para pantallas pequeñas)
+    fullScreenButton = add (iconFullScreen, "Pantalla", txt ("Pantalla completa (F11)"), [this] { if (onFullScreen) onFullScreen(); });
+    compactButton = add (iconShrink, "Encoger", txt ("Encoger la barra: solo los iconos"), [this] { if (onToggleCompact) onToggleCompact(); });
 }
 
 TransportBar::~TransportBar() = default;
+
+void TransportBar::setCompact (bool c)
+{
+    compact = c;
+    counter->compact = c;
+    compactButton->setIcon (c ? iconExpand : iconShrink);
+    compactButton->setTooltip (c ? txt ("Desplegar la barra: iconos con su nombre") : txt ("Encoger la barra: solo los iconos"));
+    tempoPercent.setVisible (! c);
+    tempoValue.setVisible (! c);
+    resized();
+    repaint();
+}
 
 TransportBar::ToolButton* TransportBar::add (int icon, const juce::String& caption, const juce::String& tip, std::function<void()> action)
 {
@@ -347,20 +413,42 @@ void TransportBar::paint (juce::Graphics& g)
 
 void TransportBar::resized()
 {
+    // Los dos de la derecha, pegados al borde
+    const int side = compact ? 30 : 44;
+    int right = getWidth() - 4;
+    for (auto* b : { compactButton, fullScreenButton })
+    {
+        right -= side;
+        b->setBounds (right, 3, side, getHeight() - 7);
+        right -= 1;
+    }
+
     int x = 4;
     for (int i = 0; i < buttons.size(); ++i)
     {
+        if (buttons[i] == fullScreenButton || buttons[i] == compactButton)
+            continue;
         if (std::find (separators.begin(), separators.end(), i) != separators.end())
-            x += 10;
-        const int w = buttons[i]->getName() == "Reproducir" ? 62 : 48;
+            x += compact ? 6 : 10;
+        const int w = compact ? (buttons[i]->getName() == "Reproducir" ? 36 : 30)
+                              : (buttons[i]->getName() == "Reproducir" ? 62 : 48);
         buttons[i]->setBounds (x, 3, w, getHeight() - 7);
         x += w + 1;
     }
-    x += 12;
-    counter->setBounds (x, 4, 172, getHeight() - 9);
-    x += 184;
-    tempoPercent.setBounds (x, 2, 140, 14);
-    tempoScale.setBounds (x, 15, 140, 20);
-    tempoValue.setBounds (x, 33, 140, 14);
+    x += compact ? 6 : 12;
+    counter->setBounds (x, compact ? 3 : 4, compact ? 112 : 172, getHeight() - (compact ? 7 : 9));
+    x += compact ? 118 : 184;
+    const int tw = juce::jlimit (60, 140, right - x - 4);
+    if (compact)
+    {
+        tempoScale.setBounds (x, 3, tw, getHeight() - 7);
+    }
+    else
+    {
+        tempoPercent.setBounds (x, 2, tw, 14);
+        tempoScale.setBounds (x, 15, tw, 20);
+        tempoValue.setBounds (x, 33, tw, 14);
+    }
+    tempoScale.setVisible (right - x > 50);
 }
 } // namespace ss

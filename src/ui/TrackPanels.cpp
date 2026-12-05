@@ -169,11 +169,36 @@ void MixerStrip::paint (juce::Graphics& g)
     style::panel (g, getLocalBounds().toFloat()); // la pista elegida se ve en el nombre (fondo azul oscuro)
     bevel (g, getLocalBounds().toFloat().reduced (1.0f), false);
 
-    drawLeds (g, meterArea.toFloat(), meter, ! actions.showMeters || actions.showMeters());
+    if (compact)
+    {
+        // Medidor en una línea
+        g.setColour (juce::Colours::black.withAlpha (0.5f));
+        g.fillRect (meterArea);
+        if (! actions.showMeters || actions.showMeters())
+        {
+            g.setColour (meter > 0.9f ? juce::Colour (0xffe03020) : juce::Colour (0xff30d050));
+            g.fillRect (meterArea.withWidth (juce::roundToInt ((float) meterArea.getWidth() * juce::jmin (1.0f, meter))));
+        }
+    }
+    else
+    {
+        drawLeds (g, meterArea.toFloat(), meter, ! actions.showMeters || actions.showMeters());
+    }
 
     auto* t = track();
     if (t == nullptr)
         return;
+
+    if (compact)
+    {
+        g.setFont (juce::FontOptions (11.0f));
+        g.setColour (index == project.currentTrack ? juce::Colour (0xff000080) : juce::Colours::white);
+        g.fillRect (nameArea);
+        bevel (g, nameArea.toFloat(), true);
+        g.setColour (index == project.currentTrack ? juce::Colours::white : juce::Colours::black);
+        g.drawText (juce::String (index + 1) + " " + t->name, nameArea.reduced (2, 0), juce::Justification::centredLeft, true);
+        return;
+    }
 
     // Efectos de inserción
     g.setFont (juce::FontOptions (11.0f));
@@ -204,6 +229,27 @@ void MixerStrip::paint (juce::Graphics& g)
 
 void MixerStrip::resized()
 {
+    for (auto* k : { &chorus, &reverb, &pan })
+        k->setVisible (! compact);
+    if (compact)
+    {
+        auto r = getLocalBounds().reduced (3);
+        nameArea = r.removeFromTop (16);
+        r.removeFromTop (2);
+        auto row = r.removeFromTop (18);
+        const int bw = (row.getWidth() - 4) / 3;
+        mute->setBounds (row.removeFromLeft (bw));
+        row.removeFromLeft (2);
+        solo->setBounds (row.removeFromLeft (bw));
+        row.removeFromLeft (2);
+        rec->setBounds (row);
+        meterArea = r.removeFromBottom (4);
+        instrumentArea = fxArea = {};
+        volume.setSliderStyle (juce::Slider::LinearHorizontal);
+        volume.setBounds (r);
+        return;
+    }
+    volume.setSliderStyle (juce::Slider::LinearVertical);
     auto r = getLocalBounds().reduced (4);
     nameArea = r.removeFromBottom (16);
     r.removeFromBottom (1);
@@ -320,6 +366,19 @@ void MasterStrip::paint (juce::Graphics& g)
     style::panel (g, getLocalBounds().toFloat());
     bevel (g, getLocalBounds().toFloat().reduced (1.0f), false);
 
+    if (MixerStrip::compact)
+    {
+        auto r = getLocalBounds().reduced (6);
+        g.setColour (style::ink());
+        g.setFont (juce::FontOptions (11.0f));
+        g.drawText ("Master", r.removeFromTop (16), juce::Justification::centredLeft);
+        auto m = r.removeFromBottom (4).toFloat();
+        g.setColour (juce::Colours::black.withAlpha (0.5f));
+        g.fillRect (m);
+        g.setColour (meter > 0.9f ? juce::Colour (0xffe03020) : juce::Colour (0xff30d050));
+        g.fillRect (m.withWidth (m.getWidth() * juce::jmin (1.0f, meter)));
+        return;
+    }
     auto r = getLocalBounds().reduced (6);
     auto logo = r.removeFromRight (26);
     g.setColour (style::ink());
@@ -340,6 +399,18 @@ void MasterStrip::paint (juce::Graphics& g)
 
 void MasterStrip::resized()
 {
+    reverb.setVisible (! MixerStrip::compact);
+    chorus.setVisible (! MixerStrip::compact);
+    if (MixerStrip::compact)
+    {
+        auto r = getLocalBounds().reduced (6);
+        r.removeFromTop (18);
+        r.removeFromBottom (6);
+        volume.setSliderStyle (juce::Slider::LinearHorizontal);
+        volume.setBounds (r);
+        return;
+    }
+    volume.setSliderStyle (juce::Slider::LinearVertical);
     auto r = getLocalBounds().reduced (6);
     r.removeFromRight (26);
     reverb.setBounds (r.getX(), r.getY() + 2, 90, 22);
