@@ -19,8 +19,14 @@ public:
             setResizable (editor->isResizable(), false);
         }
         centreWithSize (juce::jmax (200, getWidth()), juce::jmax (100, getHeight()));
+        // Delante de la ventana principal (como la paleta): al hacer clic en la partitura no se esconde detrás
+        setAlwaysOnTop (true);
         setVisible (true);
     }
+
+    /** Las teclas que la ventana no usa van a la principal (Espacio = reproducir / parar, etc.). */
+    std::function<bool (const juce::KeyPress&)> onKey;
+    bool keyPressed (const juce::KeyPress& key) override { return onKey != nullptr && onKey (key); }
 
     ~PluginWindow() override
     {

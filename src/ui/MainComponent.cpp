@@ -2043,6 +2043,7 @@ void MainComponent::openEditor (int trackIndex)
     const uint32_t id = track.id;
     auto window = std::make_unique<PluginWindow> (*processor, track.name + " - " + processor->getName());
     window->onClose = [this, id] { juce::MessageManager::callAsync ([this, id] { closeEditor (id); }); };
+    window->onKey = [this] (const juce::KeyPress& k) { return keyPressed (k); };
     editorWindows[id] = std::move (window);
 }
 

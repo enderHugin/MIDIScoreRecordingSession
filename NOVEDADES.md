@@ -1,6 +1,9 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.33.0 — 2026-12-05
+- **Transponer arrastrando**: con Mayús pulsada después del clic, si el arrastre va hacia arriba o hacia abajo (y no a los lados), las notas se transponen por **semitonos** sin moverse en el tiempo: subiendo, las teclas negras se escriben con **#**; bajando, con **b**. Vale para un bloque de notas seleccionadas. La regla dice cuánto («Transponer: +3 semitonos (con #)»). Hacia los lados, Mayús sigue siendo la mitad de resolución.
+
 ## 0.32.0 — 2026-12-05
 - **Línea guía**: al poner una nota con el lápiz, arrastrar notas o símbolos y al hacer un glissando, una línea vertical fina en la partitura y en la regla marca dónde va a quedar. Si cae **en un tiempo del compás** se ve distinta (continua y más marcada, con un rombo en la regla); entre tiempos, discontinua y suave.
 - **Imán a los tiempos**: a pocos píxeles de un tiempo, lo que se coloca o se arrastra va al tiempo aunque la rejilla permita un sitio más fino.

@@ -113,6 +113,20 @@ SynthEditor::SynthEditor (BasicSynth& s) : juce::AudioProcessorEditor (s), synth
     fillSounds();
     refreshKnobs();
     setSize (960, 470);
+
+    // Espacio = reproducir / parar también con esta ventana delante: los mandos no se quedan el
+    // foco del teclado (un botón con el foco se pulsaría con Espacio); los cuadros de texto, sí
+    std::function<void (juce::Component&)> noFocus = [&noFocus] (juce::Component& c)
+    {
+        for (auto* child : c.getChildren())
+        {
+            if (dynamic_cast<juce::TextEditor*> (child) == nullptr)
+                child->setWantsKeyboardFocus (false);
+            noFocus (*child);
+        }
+    };
+    noFocus (*this);
+    setWantsKeyboardFocus (true);
 }
 
 SynthEditor::~SynthEditor() = default;

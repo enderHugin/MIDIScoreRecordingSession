@@ -174,6 +174,7 @@ public:
         = copiar. Solo cuentan las teclas pulsadas después del clic: las de antes eligen qué hace el arrastre. */
     int activeDragGrid = 0;
     bool activeDragCopy = false;   // Alt después del clic: copiar lo arrastrado
+    juce::String dragInfo;         // lo que hace el arrastre, si no es mover (p. ej. "Transponer: +2 semitonos")
     std::function<void()> onDragGridChanged;
     static juce::String gridName (int ticks);
     /** Dónde va a quedar lo que se coloca o se arrastra (nota nueva, nota o símbolo arrastrado,

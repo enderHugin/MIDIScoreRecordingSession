@@ -1926,12 +1926,32 @@ void ScoreCanvas::mouseDrag (const juce::MouseEvent& e)
 
     // La regla manda (no la figura de la paleta); con Mayús / Ctrl / Alt pulsadas después del clic, más fino
     updateDragGrid (e.mods);
+    // Mayús (después del clic) arrastrando hacia arriba o abajo, no a los lados: transponer por
+    // semitonos (con sostenidos subiendo y bemoles bajando), sin moverlas en el tiempo; vale para bloques
+    const auto delta = e.position - downPos;
+    const bool chromatic = e.mods.isShiftDown() && ! downMods.isShiftDown()
+                           && std::abs (delta.y) > std::abs (delta.x) && std::abs (delta.y) > 4.0f;
+    const int semis = chromatic ? (int) std::lround (-delta.y / (sp * 0.5f * 7.0f / 12.0f)) : 0;
+
     const double rawStart = dragAnchorStart + tickForX (e.position.x) - anchorTick;
-    const int dTicks = magnet (rawStart, snapToGrid ((int) std::lround (rawStart), activeDragGrid)) - dragAnchorStart;
+    const int dTicks = chromatic ? 0 : magnet (rawStart, snapToGrid ((int) std::lround (rawStart), activeDragGrid)) - dragAnchorStart;
 
     auto& track = project.song.tracks[(size_t) ti];
     const int staff = track.staffForPitch (dragOriginals.front().second.pitch);
-    const int dSteps = staffPos (ti, staff, measureOf (dragOriginals.front().second.start)).stepForY (e.position.y) - anchorStep;
+    const int dSteps = chromatic ? 100000 + semis
+                                 : staffPos (ti, staff, measureOf (dragOriginals.front().second.start)).stepForY (e.position.y) - anchorStep;
+
+    {
+        const auto info = chromatic ? txt ("Transponer: ") + (semis > 0 ? "+" : "") + juce::String (semis)
+                                          + (std::abs (semis) == 1 ? txt (" semitono") : txt (" semitonos"))
+                                          + (semis > 0 ? txt (" (con #)") : semis < 0 ? txt (" (con b)") : juce::String())
+                                    : juce::String();
+        if (info != dragInfo)
+        {
+            dragInfo = info;
+            if (onDragGridChanged) onDragGridChanged();
+        }
+    }
 
     if (dTicks == lastDragTicks && dSteps == lastDragSteps)
         return;
@@ -1955,7 +1975,15 @@ void ScoreCanvas::mouseDrag (const juce::MouseEvent& e)
             if (auto* n = t.findNote (copied != dragCopyIds.end() ? copied->second : id))
             {
                 n->start = juce::jmax (0, original.start + dTicks);
-                if (dSteps != 0)
+                if (chromatic)
+                {
+                    n->pitch = juce::jlimit (0, 127, original.pitch + semis);
+                    // Teclas negras: con # subiendo y con b bajando; las blancas, naturales
+                    const int pc = n->pitch % 12;
+                    const bool black = pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10;
+                    n->spelling = semis == 0 ? original.spelling : black ? (semis > 0 ? 1 : -1) : 0;
+                }
+                else if (dSteps != 0)
                 {
                     const int nStaff = t.staffForPitch (original.pitch);
                     const int offset = Track::displayOffsetFor (t.clefFor (nStaff, measureOf (original.start)));
@@ -1988,8 +2016,9 @@ void ScoreCanvas::mouseUp (const juce::MouseEvent& e)
     // La copia (si se pulsó Alt después del clic) ya está hecha: se queda donde se suelta
     dragCopyActive = false;
     dragCopyIds.clear();
-    if (activeDragGrid != 0 || activeDragCopy)
+    if (activeDragGrid != 0 || activeDragCopy || dragInfo.isNotEmpty())
     {
+        dragInfo = {};
         activeDragGrid = 0;
         activeDragCopy = false;
         setMouseCursor (juce::MouseCursor::NormalCursor);
@@ -2851,7 +2880,8 @@ void Ruler::paint (juce::Graphics& g)
                 g.fillRect (juce::Rectangle<float> (x, 2.0f, 1.0f, 5.0f));
             }
         g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
-        const auto label = (canvas.activeDragCopy ? txt ("Copiar · ") : juce::String()) + txt ("Arrastre: ") + ScoreCanvas::gridName (dg);
+        const auto label = (canvas.activeDragCopy ? txt ("Copiar · ") : juce::String())
+                           + (canvas.dragInfo.isNotEmpty() ? canvas.dragInfo : txt ("Arrastre: ") + ScoreCanvas::gridName (dg));
         const auto area = juce::Rectangle<float> ((float) getWidth() - 230.0f, 1.0f, 224.0f, 13.0f);
         g.setColour (juce::Colours::white.withAlpha (0.85f));
         g.fillRect (area.withTrimmedLeft (area.getWidth() - (float) juce::GlyphArrangement::getStringWidthInt (g.getCurrentFont(), label) - 6.0f));
