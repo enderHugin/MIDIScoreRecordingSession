@@ -1,5 +1,8 @@
 // Main.cpp
 #include <iostream>
+#include "transcribe/Transkun.h"
+#include "transcribe/OnnxBackend.h"
+#include "transcribe/PianoArrange.h"
 #include "ui/MainComponent.h"
 #include "audio/PluginManager.h"
 
@@ -59,6 +62,59 @@ public:
     MainComponent* content = nullptr;
 };
 
+#if ! JUCE_WASM
+static int runTranscriptionTest (const juce::String& modelDir, const juce::String& lib, const juce::String& audioPath,
+                                 const juce::String& outBase, const juce::String& key, const juce::String& timeSig)
+{
+    juce::String error;
+    ss::transkun::Info info;
+    juce::MemoryBlock frontend;
+    const juce::File dir (modelDir);
+    dir.getChildFile ("transkun-frontend.bin").loadFileAsData (frontend);
+    juce::AudioBuffer<float> audio;
+    std::vector<ss::transkun::Note> notes;
+    ss::arrange::Result res;
+    const auto t0 = juce::Time::getMillisecondCounterHiRes();
+    bool ok = info.load (dir.getChildFile ("transkun.json").loadFileAsString(), frontend, error)
+           && ss::transkun::loadAudio (juce::File (audioPath), audio, error);
+    if (ok)
+    {
+        auto backend = ss::transkun::openBackend (dir, juce::File (lib), {}, error);
+        ok = backend != nullptr;
+        if (ok)
+        {
+            ss::transkun::Engine engine (info, *backend);
+            ok = engine.transcribe (audio, notes, error);
+        }
+    }
+    if (ok)
+    {
+        ss::arrange::Options o;
+        o.key = key;
+        o.timeSig = timeSig;
+        o.title = juce::File (outBase).getFileName();
+        ok = ss::arrange::arrange (notes, o, res, error);
+    }
+    if (ok)
+        for (auto [mf, suf] : { std::pair<juce::MidiFile*, const char*> { &res.variable, ".mid" },
+                                { &res.fixed, "_partitura.mid" }, { &res.raw, "_crudo.mid" } })
+        {
+            juce::File f (outBase + suf);
+            f.deleteFile();
+            juce::FileOutputStream os (f);
+            ok = ok && os.openedOk() && mf->writeTo (os);
+        }
+    std::cout << (ok ? "transcripcion: ok, " : "transcripcion: FALLO, ") << res.notes << " notas, " << res.measures
+              << " compases, " << ss::arrange::keyName (res.key) << ", "
+              << juce::roundToInt ((juce::Time::getMillisecondCounterHiRes() - t0) / 1000.0) << " s "
+              << error << std::endl;
+    return ok ? 0 : 1;
+}
+#else
+static int runTranscriptionTest (const juce::String&, const juce::String&, const juce::String&, const juce::String&,
+                                 const juce::String&, const juce::String&) { return 1; }
+#endif
+
 class Application : public juce::JUCEApplication
 {
 public:
@@ -107,6 +163,15 @@ public:
                 std::cout << "desactivado (fallo): " << f << std::endl;
             std::cout << "registro: " << pm.logFile().getFullPathName() << std::endl;
             setApplicationReturnValue (0);
+            quit();
+            return;
+        }
+
+        // Prueba de la transcripción de piano, sin ventanas (la usa la integración continua en Windows):
+        // --probar-transcripcion <carpeta del modelo> <onnxruntime> <audio> <salida sin .mid> <tonalidad> <compás>
+        if (const int i = args.indexOf ("--probar-transcripcion"); i >= 0 && i + 6 < args.size())
+        {
+            setApplicationReturnValue (runTranscriptionTest (args[i + 1], args[i + 2], args[i + 3], args[i + 4], args[i + 5], args[i + 6]));
             quit();
             return;
         }

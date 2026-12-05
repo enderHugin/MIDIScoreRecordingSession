@@ -1,6 +1,9 @@
 // RenderTest.cpp
 // Dibuja una partitura de ejemplo en un PNG, sin abrir ventanas. Sirve para comprobar
 // el dibujo de la notación y las operaciones de edición desde la línea de comandos.
+#include "transcribe/Transkun.h"
+#include "transcribe/OnnxBackend.h"
+#include "transcribe/PianoArrange.h"
 #include "model/Project.h"
 #include "model/SongIO.h"
 #include "ui/ScoreCanvas.h"
@@ -415,6 +418,118 @@ int main (int argc, char** argv)
         bool allSound = true;
         for (int prog = 0; prog < 128; prog += 1)
             allSound = allSound && render (1, prog, 60) > 0.001;
+        if (auto* tkDir = std::getenv ("RENDERTEST_TRANSKUN_DIR"))
+        {
+            // Transcribir con Transkun en C++ (para comparar con tools/transkun/reference_onnx.py)
+            juce::File dir { juce::String (tkDir) };
+            juce::String err;
+            transkun::Info tinfo;
+            juce::MemoryBlock fe;
+            dir.getChildFile ("transkun-frontend.bin").loadFileAsData (fe);
+            juce::AudioBuffer<float> audio;
+            std::vector<transkun::Note> notes;
+            const auto t0 = juce::Time::getMillisecondCounterHiRes();
+            bool ok = tinfo.load (dir.getChildFile ("transkun.json").loadFileAsString(), fe, err)
+                   && transkun::loadAudio (juce::File { juce::String (std::getenv ("RENDERTEST_TRANSKUN_WAV")) }, audio, err);
+            if (ok)
+            {
+                auto backend = transkun::openBackend (dir, juce::File { juce::String (std::getenv ("RENDERTEST_TRANSKUN_LIB")) }, {}, err);
+                ok = backend != nullptr;
+                if (ok)
+                {
+                    transkun::Engine engine (tinfo, *backend);
+                    ok = engine.transcribe (audio, notes, err, [] (double p) { std::printf ("  %.0f%%\n", p * 100); return true; });
+                }
+            }
+            std::printf ("transkun: %s %d notas en %.1f s %s\n", ok ? "ok" : "FALLO", (int) notes.size(),
+                         (juce::Time::getMillisecondCounterHiRes() - t0) / 1000.0, err.toRawUTF8());
+            juce::String json ("[");
+            for (size_t i = 0; i < notes.size(); ++i)
+                json << (i ? "," : "") << "[" << juce::String (notes[i].start, 6) << "," << juce::String (notes[i].end, 6)
+                     << "," << notes[i].pitch << "," << notes[i].velocity << "]";
+            json << "]";
+            if (auto* outPath = std::getenv ("RENDERTEST_TRANSKUN_OUT"))
+                juce::File { juce::String (outPath) }.replaceWithText (json);
+        }
+        if (auto* rawPath = std::getenv ("RENDERTEST_ARRANGE_RAW"))
+        {
+            // El ajuste a compases (audio_a_midi_piano.py en C++) sobre un _crudo.mid
+            std::vector<transkun::Note> raw;
+            juce::String err;
+            arrange::Result res;
+            arrange::Options ao;
+            ao.key = std::getenv ("RENDERTEST_ARRANGE_KEY") ? std::getenv ("RENDERTEST_ARRANGE_KEY") : "auto";
+            ao.timeSig = std::getenv ("RENDERTEST_ARRANGE_SIG") ? std::getenv ("RENDERTEST_ARRANGE_SIG") : "4/4";
+            ao.title = "prueba";
+            if (auto* b = std::getenv ("RENDERTEST_ARRANGE_BPM")) ao.bpm = juce::String (b).getDoubleValue();
+            if (auto* g = std::getenv ("RENDERTEST_ARRANGE_GRID")) ao.grid = g;
+            const bool ok = arrange::readRawMidi (juce::File { juce::String (rawPath) }, raw, err)
+                         && arrange::arrange (raw, ao, res, err);
+            std::printf ("ajuste: %s %d compases, %s, %.0f/min %s\n", ok ? "ok" : "FALLO", res.measures,
+                         arrange::keyName (res.key).toRawUTF8(), res.fixedBpm, err.toRawUTF8());
+            if (ok)
+            {
+                const juce::String base (std::getenv ("RENDERTEST_ARRANGE_OUT"));
+                for (auto [mf, suf] : { std::pair<juce::MidiFile*, const char*> { &res.variable, ".mid" },
+                                        { &res.fixed, "_partitura.mid" }, { &res.raw, "_crudo.mid" } })
+                {
+                    juce::File f { base + suf };
+                    f.deleteFile();
+                    juce::FileOutputStream os (f);
+                    mf->writeTo (os);
+                }
+            }
+        }
+        if (auto* pianoMidi = std::getenv ("RENDERTEST_PIANO_MIDI"))
+        {
+            // Un MIDI cualquiera, tocado con el piano (programa 0) del SoundFont o del FM: audio de prueba para transcribir
+            juce::String sfError;
+            if (auto* sf = std::getenv ("RENDERTEST_SF"))
+                gmmap::loadSoundFont (juce::File (sf), sfError);
+            juce::MidiFile mf;
+            juce::FileInputStream in { juce::File { juce::String (pianoMidi) } };
+            if (in.openedOk() && mf.readFrom (in))
+            {
+                mf.convertTimestampTicksToSeconds();
+                juce::MidiMessageSequence all;
+                for (int t = 0; t < mf.getNumTracks(); ++t)
+                    all.addSequence (*mf.getTrack (t), 0.0);
+                all.updateMatchedPairs();
+                const double sr = 44100.0;
+                const int total = (int) (sr * (all.getEndTime() + 3.0));
+                juce::AudioBuffer<float> out (2, total);
+                out.clear();
+                BasicSynth synth;
+                synth.setPatch (SynthPatch::generalMidiPatch());
+                synth.setGmProgram (0);
+                synth.prepareToPlay (sr, 512);
+                juce::AudioBuffer<float> block (2, 512);
+                int ev = 0;
+                for (int off = 0; off < total; off += 512)
+                {
+                    juce::MidiBuffer slice;
+                    while (ev < all.getNumEvents() && (int) (all.getEventPointer (ev)->message.getTimeStamp() * sr) < off + 512)
+                    {
+                        auto m = all.getEventPointer (ev++)->message;
+                        if (m.isNoteOnOrOff() || m.isController())
+                        {
+                            m.setChannel (1);
+                            slice.addEvent (m, juce::jlimit (0, 511, (int) (m.getTimeStamp() * sr) - off));
+                        }
+                    }
+                    block.clear();
+                    synth.processBlock (block, slice);
+                    for (int ch = 0; ch < 2; ++ch)
+                        out.addFrom (ch, off, block, ch, 0, juce::jmin (512, total - off));
+                }
+                juce::File wavFile { juce::String (std::getenv ("RENDERTEST_PIANO_WAV")) };
+                wavFile.deleteFile();
+                juce::WavAudioFormat wav;
+                if (auto w = std::unique_ptr<juce::AudioFormatWriter> (wav.createWriterFor (new juce::FileOutputStream (wavFile), sr, 2, 16, {}, 0)))
+                    w->writeFromAudioSampleBuffer (out, 0, total);
+            }
+            gmmap::clearSoundFont();
+        }
         if (auto* demo = std::getenv ("RENDERTEST_DEMO"))
         {
             juce::String sfError;

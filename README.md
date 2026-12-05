@@ -94,18 +94,22 @@ instrumentos por **canales MIDI**, o un Philharmonik por pista con distinto soni
 
 ## Transcribir una grabación de piano
 
-**Archivo → Transcribir grabación de piano (audio a partitura)…** (solo en la versión de escritorio): eliges
-un mp3, wav, flac… de piano solo, la tonalidad y el compás, y el programa la transcribe con
-[Transkun](https://github.com/Yujia-Yan/Transkun) (notas y pedal), separa las manos, busca el pulso,
-ajusta a compases y abre la partitura.
+**Archivo → Transcribir grabación de piano (audio a partitura)…**, en el escritorio y en la web: eliges
+un mp3, wav, flac, ogg o aiff de piano solo, la tonalidad y el compás (o en automático), y el programa
+reconoce las notas y el pedal con [Transkun](https://github.com/Yujia-Yan/Transkun) (Yujia Yan, MIT),
+separa las manos, busca el pulso (con rubato), ajusta a compases y abre la partitura.
 
-- Hace falta **Python 3.9 o más nuevo** (en Windows, desde python.org marcando *Add python.exe to PATH*).
-- La primera vez instala PyTorch y Transkun en una carpeta aparte del programa (unos 300 MB de descarga),
-  sin tocar tu Python. Si ya los tienes instalados en tu Python, usa esos.
+- No hace falta Python: el modelo va en ONNX y lo ejecuta ONNX Runtime (en la web, onnxruntime-web).
+  El resto (preparar el audio, la decodificación, el ajuste a compases) está en C++, en `src/transcribe/`.
+- La primera vez se descarga el modelo de la página del programa (unos 58 MB en el escritorio, unos
+  70 MB en la web, donde va también onnxruntime-web). Funciona en tu equipo: el audio no sale de él.
 - Junto al audio deja `nombre_partitura.mid` (tempo fijo, el que se abre), `nombre.mid` (tempo de la
-  grabación) y `nombre_crudo.mid` (sin cuantizar: elegido otra vez en el mismo menú, repite el ajuste en segundos,
-  sin volver a transcribir).
-- El script es `resources/transcripcion/audio_a_midi_piano.py`; se puede usar también por separado.
+  grabación) y `nombre_crudo.mid` (sin cuantizar: elegido otra vez en el mismo menú, repite el ajuste en
+  segundos, por ejemplo con otro compás). En la web se guardan en la carpeta del programa.
+- Da las mismas notas que el Transkun original y la misma partitura que `tools/transkun/audio_a_midi_piano.py`
+  (el script de Python del que sale): lo comprueba la integración continua en Windows con
+  `tools/transkun/prueba/`. El modelo lo exporta la propia integración continua desde el oficial
+  (`tools/transkun/export_onnx.py`).
 
 ## Usarlo en el navegador
 
@@ -171,5 +175,7 @@ También está dentro del programa, en *Ayuda ▸ Acerca de MIDI Score Recording
 - **GeneralUser GS** v2.0.3 (https://www.schristiancollins.com), © S. Christian Collins: los sonidos realistas. Su licencia permite usarlo y redistribuirlo; no va en este repositorio: la página publicada lleva su copia en `dl/sonidos/` con su licencia.
 - **TinySoundFont** (https://github.com/schellingb/TinySoundFont), © Bernhard Schelling, licencia MIT: reproduce los SoundFont (.sf2) en `third_party/tsf/`.
 - Versión web: fuentes **Liberation** (Sans, Serif, Mono), licencia SIL OFL 1.1 (`web/fonts/LICENSE-Liberation.txt`); compilada con **Emscripten**. La capa de JUCE para el navegador (`web/juce/`) se inspira en el trabajo de juce_emscripten (beschulz, Dreamtonics), escrita de nuevo para JUCE 8.
+- **Transkun** 2.0 (https://github.com/Yujia-Yan/Transkun), © 2021 Yujia Yan, licencia MIT: el modelo que reconoce el piano. No va en este repositorio: la integración continua lo exporta a ONNX y la página lo publica en `dl/transkun/` con su licencia. `tools/transkun/audio_a_midi_piano.py` es el script de Python del que sale el ajuste a compases.
+- **ONNX Runtime** y **onnxruntime-web** 1.22 (https://onnxruntime.ai), © Microsoft, licencia MIT: ejecutan el modelo. Va su cabecera en `third_party/onnxruntime/`; la biblioteca se publica en `dl/transkun/` y el programa la descarga con el modelo.
 - Codificador MP3 **shine** 3.1.1 (https://github.com/toots/shine), bajo GNU LGPL 2; se descarga al compilar.
 - VST es una marca registrada de Steinberg Media Technologies GmbH.

@@ -35,7 +35,7 @@ jobs:
           if-no-files-found: error
 
   instalar:
-    needs: compilar
+    needs: [compilar, modelo]
     runs-on: windows-latest
     env:
       MSRS_NO_LAUNCH: '1'
@@ -86,6 +86,28 @@ jobs:
           if ($p.HasExited) { throw "el programa se cerró solo (código $($p.ExitCode))" }
           $p.Refresh(); 'ventana: ' + $p.MainWindowTitle
           Stop-Process -Id $p.Id -Force
+      - uses: actions/download-artifact@v4
+        with:
+          name: dl-transkun
+          path: dl-transkun
+      - name: Transcribir una grabación de piano (sin ventanas) y comparar con el script de Python
+        shell: pwsh
+        run: |
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\MIDIScoreRecordingSession\MIDIScoreRecordingSession.exe'
+          $dl = Resolve-Path dl-transkun
+          $out = Join-Path $env:RUNNER_TEMP 'prueba'
+          $argList = @('--probar-transcripcion', "`"$dl`"", "`"$dl\win-x64\onnxruntime.dll`"", "`"$(Resolve-Path tools\transkun\prueba\prueba_piano.flac)`"", "`"$out`"", 'Bm', '3/4')
+          $t0 = Get-Date
+          $p = Start-Process -FilePath $exe -ArgumentList $argList -Wait -PassThru -NoNewWindow
+          'segundos: ' + [int]((Get-Date) - $t0).TotalSeconds
+          if ($p.ExitCode -ne 0) { throw "la transcripción falló (código $($p.ExitCode))" }
+          python -m pip install -q mido pretty_midi
+          python tools/transkun/compare_notes.py tools/transkun/prueba/prueba_piano_crudo.mid "$($out)_crudo.mid"
+          if ($LASTEXITCODE -ne 0) { throw 'las notas no son las de Transkun' }
+          python tools/transkun/compare_arranged.py tools/transkun/prueba/prueba_piano_partitura.mid "$($out)_partitura.mid" --max-diferencias 4
+          if ($LASTEXITCODE -ne 0) { throw 'la partitura no es la del script' }
+          python tools/transkun/compare_arranged.py tools/transkun/prueba/prueba_piano.mid "$($out).mid" --max-diferencias 4
+          if ($LASTEXITCODE -ne 0) { throw 'el MIDI con tempo variable no es el del script' }
       - name: Volver a instalar (actualizar encima)
         shell: cmd
         run: call _site\dl\midi-score-recording-session-instalar.cmd
@@ -191,8 +213,53 @@ jobs:
           path: web-app
           if-no-files-found: error
 
+  modelo:
+    # Transkun (transcripción de piano, MIT) exportado a ONNX desde el modelo oficial: lo usan el
+    # programa y la web para pasar una grabación de piano a partitura sin Python
+    runs-on: ubuntu-latest
+    env:
+      TRANSKUN_COMMIT: c5cb8370e17b4a1650b5971ba87ee4b0d208e5b6
+      ORT_VERSION: 1.22.0
+    steps:
+      - uses: actions/checkout@v4
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: transkun-onnx
+          key: transkun-onnx-${{ env.TRANSKUN_COMMIT }}-${{ hashFiles('tools/transkun/export_onnx.py') }}
+      - name: Exportar
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          git clone -q https://github.com/Yujia-Yan/Transkun.git transkun-src
+          git -C transkun-src checkout -q $TRANSKUN_COMMIT
+          python3 -m venv venv
+          venv/bin/pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+          venv/bin/pip install -q numpy moduleconf onnx pretty_midi mir_eval scipy
+          venv/bin/pip install -q --no-deps -e ./transkun-src
+          venv/bin/python tools/transkun/export_onnx.py transkun-onnx
+          cp transkun-src/LICENSE transkun-onnx/LICENSE-transkun.txt
+      - name: Comprobar
+        run: |
+          ls -la transkun-onnx
+          for f in transkun-backbone.onnx transkun-pairs.onnx transkun-heads.onnx transkun-frontend.bin transkun.json LICENSE-transkun.txt; do test -s transkun-onnx/$f || { echo "falta $f"; exit 1; }; done
+      - name: ONNX Runtime (Windows, Linux y web) y manifiesto
+        run: |
+          curl -sSfL -o ort-win.zip https://github.com/microsoft/onnxruntime/releases/download/v${ORT_VERSION}/onnxruntime-win-x64-${ORT_VERSION}.zip
+          unzip -q -j ort-win.zip "onnxruntime-win-x64-${ORT_VERSION}/lib/onnxruntime.dll" "onnxruntime-win-x64-${ORT_VERSION}/LICENSE" -d ort-win
+          curl -sSfL -o ort-linux.tgz https://github.com/microsoft/onnxruntime/releases/download/v${ORT_VERSION}/onnxruntime-linux-x64-${ORT_VERSION}.tgz
+          mkdir -p ort-linux && tar xzf ort-linux.tgz -C ort-linux --strip-components=1
+          npm pack -s onnxruntime-web@${ORT_VERSION} && mkdir -p ort-web && tar xzf onnxruntime-web-${ORT_VERSION}.tgz -C ort-web --strip-components=1
+          python3 tools/transkun/make_dl.py --onnx transkun-onnx --out dl-transkun \
+            --ort-win ort-win/onnxruntime.dll --ort-linux ort-linux/lib/libonnxruntime.so.${ORT_VERSION} \
+            --ort-web ort-web/dist --ort-license ort-win/LICENSE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dl-transkun
+          path: dl-transkun
+          if-no-files-found: error
+
   build:
-    needs: [instalar, web]
+    needs: [instalar, web, modelo]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -204,6 +271,10 @@ jobs:
         with:
           name: web-app
           path: web-app
+      - uses: actions/download-artifact@v4
+        with:
+          name: dl-transkun
+          path: dl-transkun
       - name: Sonidos realistas (GeneralUser GS)
         shell: bash
         run: |
@@ -213,6 +284,7 @@ jobs:
         run: |
           python3 tools/make_site.py --exe exe/MIDIScoreRecordingSession.exe --base https://enderhugin.github.io/MIDIScoreRecordingSession --out _site --sounds gugs/GeneralUser-GS.sf2
           mkdir -p _site/app && cp web-app/* _site/app/
+          mkdir -p _site/dl/transkun && cp -r dl-transkun/* _site/dl/transkun/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

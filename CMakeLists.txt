@@ -53,7 +53,7 @@ else()
 endif()
 set_target_properties(shine PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-juce_add_binary_data(MIDIScoreRecordingSessionData SOURCES resources/fonts/Bravura.otf resources/transcripcion/audio_a_midi_piano.py)
+juce_add_binary_data(MIDIScoreRecordingSessionData SOURCES resources/fonts/Bravura.otf)
 
 juce_add_gui_app(MIDIScoreRecordingSession
     PRODUCT_NAME "MIDIScoreRecordingSession"
@@ -67,6 +67,7 @@ target_sources(MIDIScoreRecordingSession PRIVATE ${APP_SOURCES})
 set(MIDISCORERECSESSION_DEFINITIONS
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
+    JUCE_USE_MP3AUDIOFORMAT=1
     JUCE_PLUGINHOST_VST3=1
     JUCE_APPLICATION_NAME_STRING="MIDI Score Recording Session"
     JUCE_APPLICATION_VERSION_STRING="${PROJECT_VERSION}")
@@ -92,7 +93,7 @@ target_link_libraries(MIDIScoreRecordingSession PRIVATE ${MIDISCORERECSESSION_LI
 option(MIDISCORERECSESSION_BUILD_TOOLS "Compilar herramientas de prueba" OFF)
 if(MIDISCORERECSESSION_BUILD_TOOLS)
     juce_add_console_app(RenderTest PRODUCT_NAME "RenderTest")
-    file(GLOB TOOL_SOURCES src/model/*.cpp src/ui/ScoreCanvas.cpp src/ui/MusicFont.cpp src/ui/Shortcuts.cpp src/ui/Theme.cpp src/ui/Style.cpp src/audio/SynthPatch.cpp src/audio/BasicSynth.cpp src/audio/GmMap.cpp src/audio/AudioExport.cpp src/ui/SynthEditor.cpp src/ui/ScorePrint.cpp src/ui/PdfGraphics.cpp src/ui/UnsureOptions.cpp)
+    file(GLOB TOOL_SOURCES src/model/*.cpp src/ui/ScoreCanvas.cpp src/ui/MusicFont.cpp src/ui/Shortcuts.cpp src/ui/Theme.cpp src/ui/Style.cpp src/audio/SynthPatch.cpp src/audio/BasicSynth.cpp src/audio/GmMap.cpp src/audio/AudioExport.cpp src/ui/SynthEditor.cpp src/ui/ScorePrint.cpp src/ui/PdfGraphics.cpp src/ui/UnsureOptions.cpp src/transcribe/Transkun.cpp src/transcribe/OnnxBackendNative.cpp src/transcribe/PianoArrange.cpp)
     target_compile_options(RenderTest PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
     target_sources(RenderTest PRIVATE tools/RenderTest.cpp ${TOOL_SOURCES})
     target_include_directories(RenderTest PRIVATE src)

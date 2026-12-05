@@ -182,6 +182,14 @@ GRABAR CON UN TECLADO MIDI
   Paso ..... entrada paso a paso: cada nota (o acorde) se escribe en el cursor
              con la figura elegida.
 
+DE UNA GRABACIÓN DE PIANO A PARTITURA (Archivo > Transcribir grabación de piano)
+  Se elige un mp3, wav, flac, ogg o aiff de piano solo, la tonalidad y el compás (o automático).
+  El modelo Transkun reconoce las notas y el pedal; luego se separan las manos, se busca el
+  pulso (admite rubato) y se ajusta a compases. Funciona en tu equipo, también en la web; la
+  primera vez se descarga el modelo. Junto al audio quedan tres MIDI: _partitura (el que se
+  abre, tempo fijo), el de tempo de la grabación y _crudo (sin cuantizar: elegido en el mismo
+  menú, repite el ajuste en segundos con otro compás o tonalidad).
+
 MIDI CON NOTAS SIN DURACIÓN
   Algunos MIDI (por ejemplo los de Online Sequencer) traen notas sin final o con el final
   antes que el principio. Al abrirlos se avisa y se puede elegir:

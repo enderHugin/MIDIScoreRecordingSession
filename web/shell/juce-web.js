@@ -901,6 +901,74 @@ window.Module = Module;
   Module.juceDownload = download;
 
   // Descargar un archivo de la página al sistema de archivos (los sonidos realistas, 32 MB)
+  // Transcripción de piano (Transkun en ONNX, con onnxruntime-web). La llama src/transcribe/
+  // OnnxBackendWeb.cpp desde su hilo: aquí se hace el trabajo y se avisa escribiendo en 'call'
+  // (memoria compartida): [0] = hecho, [1] = bien, [2..3] = salidas, [4..5] = sus tamaños.
+  const transkunMem = () => Module.wasmMemory.buffer;
+  const transkunFinish = (callPtr, ok) => {
+    const i32 = new Int32Array (transkunMem());
+    i32[(callPtr >> 2) + 1] = ok ? 1 : 0;
+    Atomics.store (i32, callPtr >> 2, 1);
+  };
+  Module.transkunOpen = async function (callPtr, dir, base) {
+    try {
+      if (! globalThis.ort) {
+        await new Promise ((res, rej) => {
+          const s = document.createElement ('script');
+          s.src = base + 'ort.wasm.min.js';
+          s.onload = res;
+          s.onerror = () => rej (new Error ('no se pudo cargar onnxruntime-web'));
+          document.head.appendChild (s);
+        });
+        ort.env.wasm.wasmPaths = new URL (base, location.href).href;
+        ort.env.wasm.numThreads = Math.max (1, Math.min (4, (navigator.hardwareConcurrency || 2) - 1));
+      }
+      const names = ['transkun-backbone.onnx', 'transkun-pairs.onnx', 'transkun-heads.onnx'];
+      const sessions = [];
+      for (const n of names) {
+        const bytes = Module.FS.readFile (dir + '/' + n);
+        sessions.push (await ort.InferenceSession.create (bytes, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' }));
+      }
+      Module.transkunSessions = sessions;
+      transkunFinish (callPtr, true);
+    } catch (e) {
+      Module.transkunError = String (e && e.message || e);
+      console.error ('transkun', e);
+      transkunFinish (callPtr, false);
+    }
+  };
+  Module.transkunRun = async function (callPtr, model, inPtr, count, dims) {
+    const inName = ['features', 'ctx', 'attr'][model];
+    const outNames = [['ctx'], ['S'], ['vel', 'of']][model];
+    let ok = false;
+    try {
+      const data = new Float32Array (transkunMem(), inPtr, count).slice();
+      const feeds = {};
+      feeds[inName] = new ort.Tensor ('float32', data, dims);
+      const res = await Module.transkunSessions[model].run (feeds);
+      for (let i = 0; i < outNames.length; ++i) {
+        const t = res[outNames[i]];
+        const n = t.data.length;
+        const p = Module._malloc (n * 4);
+        if (! p) throw new Error ('sin memoria para el resultado');
+        new Float32Array (transkunMem(), p, n).set (t.data);
+        const i32 = new Int32Array (transkunMem());
+        i32[(callPtr >> 2) + 2 + i] = p;
+        i32[(callPtr >> 2) + 4 + i] = n;
+        if (t.dispose) t.dispose();
+      }
+      ok = true;
+    } catch (e) {
+      Module.transkunError = String (e && e.message || e);
+      console.error ('transkun', e);
+    }
+    transkunFinish (callPtr, ok);
+  };
+  Module.transkunClose = function () {
+    const s = Module.transkunSessions;
+    if (s) s.forEach (x => x.release && x.release());
+    Module.transkunSessions = null;
+  };
   Module.juceFetchToFile = async function (url, path, id) {
     const report = (f) => Module.ccall ('scoresession_fetchProgress', null, ['number', 'number'], [id, f]);
     try {

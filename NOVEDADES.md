@@ -1,6 +1,14 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.37.0 — 2026-12-05
+- **Transcribir grabación de piano, sin Python y también en la web**: el script de Python (Transkun + ajuste a compases) está ahora dentro del programa, en C++.
+  - El modelo de Transkun va en ONNX (exportado del oficial por la integración continua) y lo ejecuta ONNX Runtime; en la web, onnxruntime-web. La primera vez se descarga de la página del programa (unos 58 MB; en la web, unos 70), con permiso. El audio no sale de tu equipo.
+  - Da las mismas notas que el Transkun original y la misma partitura que el script (lo comprueba la integración continua en Windows con una grabación de prueba). En la web puede cambiar alguna nota suelta por el redondeo.
+  - Lee mp3, wav, flac, ogg y aiff, a cualquier frecuencia.
+  - Ya no hace falta instalar Python ni librerías: lo de la 0.36 se quita.
+- **Web: los MIDI y WAV que se guardaban salían mal** (con los bytes al revés: «No se pudo leer el archivo MIDI» al abrirlos, y lo exportado no servía en otros programas). Arreglado.
+
 ## 0.36.0 — 2026-12-05
 - **Transcribir una grabación de piano** (Archivo > Transcribir grabación de piano, solo en escritorio): eliges un mp3, wav, flac… de piano solo y, con la tonalidad y el compás (o en automático), se transcribe con Transkun (notas y pedal), se separan las manos, se busca el pulso, se ajusta a compases y se abre la partitura.
   - Hace falta Python 3.9 o más nuevo. Si faltan las librerías (PyTorch y Transkun), el programa ofrece instalarlas una sola vez en una carpeta aparte (unos 300 MB de descarga), sin tocar tu Python.

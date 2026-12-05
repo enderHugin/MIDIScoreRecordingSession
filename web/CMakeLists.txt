@@ -31,7 +31,8 @@ add_executable(MIDIScoreRecordingSession ${APP_SOURCES} ${BD}/BinaryData.cpp)
 target_include_directories(MIDIScoreRecordingSession PRIVATE ${BD} ${ROOT}/src)
 target_compile_definitions(MIDIScoreRecordingSession PRIVATE
     JUCE_STANDALONE_APPLICATION=1
-    JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_PLUGINHOST_VST3=0 JUCE_USE_FONTCONFIG=0
+    JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_PLUGINHOST_VST3=0 JUCE_USE_FONTCONFIG=0 JUCE_USE_MP3AUDIOFORMAT=1
+    JUCE_LITTLE_ENDIAN=1  # JUCE no lo pone para WebAssembly: sin esto, los MIDI y WAV se escribían (y los WAV se leían) al revés
     JUCE_APPLICATION_NAME_STRING="MIDI Score Recording Session"
     JUCE_APPLICATION_VERSION_STRING="${APP_VERSION}"
     SCORESESSION_WEB=1)
@@ -46,7 +47,7 @@ endif()
 target_link_options(MIDIScoreRecordingSession PRIVATE
     -pthread -sUSE_FREETYPE=1 -fexceptions
     -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=33554432 -sMAXIMUM_MEMORY=1073741824 -sSTACK_SIZE=1048576
-    -sPTHREAD_POOL_SIZE=4 -sEXPORTED_RUNTIME_METHODS=ccall,cwrap,FS,ENV,addRunDependency,removeRunDependency,stringToNewUTF8,UTF8ToString
+    -sPTHREAD_POOL_SIZE=4 -sEXPORTED_FUNCTIONS=_main,_malloc,_free -sEXPORTED_RUNTIME_METHODS=ccall,cwrap,FS,ENV,addRunDependency,removeRunDependency,stringToNewUTF8,UTF8ToString
     -sMODULARIZE=0 -sEXIT_RUNTIME=0 -lidbfs.js -Wl,--error-limit=0
     --embed-file ${CMAKE_CURRENT_SOURCE_DIR}/fonts@/usr/share/fonts)
 
