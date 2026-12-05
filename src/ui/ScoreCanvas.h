@@ -197,6 +197,7 @@ private:
     /** Imán hacia los tiempos del compás (a pocos píxeles de uno, va a él). */
     int magnet (double rawTick, int snapped) const;
     void updateDragGrid (const juce::ModifierKeys& now);
+    uint32_t pendingDeselectId = 0;
     juce::ModifierKeys downMods;
     int dragAnchorStart = 0;
     int pitchForStaffStep (int trackIndex, int step, int staff = 0, int tick = 0) const noexcept;

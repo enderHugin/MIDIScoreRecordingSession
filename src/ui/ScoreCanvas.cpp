@@ -1817,7 +1817,14 @@ void ScoreCanvas::mouseDown (const juce::MouseEvent& e)
             return;
         }
 
-        if (e.mods.isShiftDown() || e.mods.isCommandDown())
+        pendingDeselectId = 0;
+        if (e.mods.isShiftDown() && ! e.mods.isCommandDown() && project.selection.count (hit.noteId) > 0)
+        {
+            // Mayús+clic en una seleccionada: se quita de la selección al soltar, si no se arrastra
+            // (arrastrando en vertical con Mayús se transpone todo el bloque)
+            pendingDeselectId = hit.noteId;
+        }
+        else if (e.mods.isShiftDown() || e.mods.isCommandDown())
         {
             if (project.selection.count (hit.noteId) > 0)
             {
@@ -1929,8 +1936,11 @@ void ScoreCanvas::mouseDrag (const juce::MouseEvent& e)
     // Mayús (después del clic) arrastrando hacia arriba o abajo, no a los lados: transponer por
     // semitonos (con sostenidos subiendo y bemoles bajando), sin moverlas en el tiempo; vale para bloques
     const auto delta = e.position - downPos;
-    const bool chromatic = e.mods.isShiftDown() && ! downMods.isShiftDown()
+    // (Mayús pulsada antes o después del clic)
+    const bool chromatic = e.mods.isShiftDown() && ! e.mods.isCommandDown()
                            && std::abs (delta.y) > std::abs (delta.x) && std::abs (delta.y) > 4.0f;
+    if (e.getDistanceFromDragStart() > 3)
+        pendingDeselectId = 0;
     const int semis = chromatic ? (int) std::lround (-delta.y / (sp * 0.5f * 7.0f / 12.0f)) : 0;
 
     const double rawStart = dragAnchorStart + tickForX (e.position.x) - anchorTick;
@@ -2013,6 +2023,16 @@ void ScoreCanvas::mouseDrag (const juce::MouseEvent& e)
 void ScoreCanvas::mouseUp (const juce::MouseEvent& e)
 {
     const GuideRefresh guideRefresh { *this };
+    if (pendingDeselectId != 0)
+    {
+        // Mayús+clic sin arrastrar en una nota seleccionada: quitarla de la selección
+        project.selection.erase (pendingDeselectId);
+        pendingDeselectId = 0;
+        drag = Drag::None;
+        project.notifyChanged (false);
+        repaint();
+        return;
+    }
     // La copia (si se pulsó Alt después del clic) ya está hecha: se queda donde se suelta
     dragCopyActive = false;
     dragCopyIds.clear();

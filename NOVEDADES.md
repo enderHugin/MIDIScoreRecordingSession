@@ -1,6 +1,9 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.35.1 — 2026-12-05
+- **Transponer arrastrando con Mayús funciona también si Mayús ya estaba pulsada antes del clic**: antes solo valía pulsándola después, y Mayús+clic sobre una nota de un bloque seleccionado la quitaba de la selección en vez de arrastrar. Ahora, con Mayús, arrastrar hacia arriba o abajo transpone el bloque por semitonos (# subiendo, b bajando); Mayús+clic sin arrastrar sigue quitando esa nota de la selección.
+
 ## 0.35.0 — 2026-12-05
 - **Bucle, como en Nuendo**, aparte de las repeticiones de la partitura:
   - **Ctrl+clic en la regla** marca el principio del bucle; el **siguiente Ctrl+clic**, el final. También **Ctrl+arrastrar** para marcarlo de una vez, y **Ctrl+doble clic** para quitarlo (o Opciones > Quitar el bucle). Se ajusta a los tiempos del compás.
