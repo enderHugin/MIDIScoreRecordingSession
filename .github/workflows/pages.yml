@@ -244,14 +244,13 @@ jobs:
           for f in transkun-backbone.onnx transkun-pairs.onnx transkun-heads.onnx transkun-frontend.bin transkun.json LICENSE-transkun.txt; do test -s transkun-onnx/$f || { echo "falta $f"; exit 1; }; done
       - name: ONNX Runtime (Windows, Linux y web) y manifiesto
         run: |
-          curl -sSfL -o ort-win.zip https://github.com/microsoft/onnxruntime/releases/download/v${ORT_VERSION}/onnxruntime-win-x64-${ORT_VERSION}.zip
-          unzip -q -j ort-win.zip "onnxruntime-win-x64-${ORT_VERSION}/lib/onnxruntime.dll" "onnxruntime-win-x64-${ORT_VERSION}/LICENSE" -d ort-win
-          curl -sSfL -o ort-linux.tgz https://github.com/microsoft/onnxruntime/releases/download/v${ORT_VERSION}/onnxruntime-linux-x64-${ORT_VERSION}.tgz
-          mkdir -p ort-linux && tar xzf ort-linux.tgz -C ort-linux --strip-components=1
+          # Las bibliotecas, del paquete NuGet oficial (trae Windows y Linux)
+          curl -sSfL -o ort.nupkg https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/${ORT_VERSION}/microsoft.ml.onnxruntime.${ORT_VERSION}.nupkg
+          mkdir -p ort && unzip -q ort.nupkg 'runtimes/win-x64/native/onnxruntime.dll' 'runtimes/linux-x64/native/libonnxruntime.so' LICENSE -d ort
           npm pack -s onnxruntime-web@${ORT_VERSION} && mkdir -p ort-web && tar xzf onnxruntime-web-${ORT_VERSION}.tgz -C ort-web --strip-components=1
           python3 tools/transkun/make_dl.py --onnx transkun-onnx --out dl-transkun \
-            --ort-win ort-win/onnxruntime.dll --ort-linux ort-linux/lib/libonnxruntime.so.${ORT_VERSION} \
-            --ort-web ort-web/dist --ort-license ort-win/LICENSE
+            --ort-win ort/runtimes/win-x64/native/onnxruntime.dll --ort-linux ort/runtimes/linux-x64/native/libonnxruntime.so \
+            --ort-web ort-web/dist --ort-license ort/LICENSE
       - uses: actions/upload-artifact@v4
         with:
           name: dl-transkun
