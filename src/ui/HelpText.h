@@ -120,6 +120,8 @@ RATÓN
       Al arrastrar notas o símbolos, la posición va a lo más fino que marca la regla (con zoom,
       más fino). Pulsando DESPUÉS del clic: Mayús = mitad, Ctrl+Mayús = cuarto,
       Mayús+Alt = tresillo, Mayús+Alt+Ctrl = tresillo / 2 (se ve en la regla, en azul).
+      Una línea fina marca dónde va a quedar (más marcada si cae en un tiempo; cerca de un
+      tiempo, el imán lo lleva al tiempo).
       Alt sola DESPUÉS del clic = copiar: lo original vuelve a su sitio y lo que se arrastra es
       una copia (soltando Alt, vuelve a ser mover).
       Las teclas pulsadas ANTES del clic siguen eligiendo qué hace (Alt = glissando, etc.).

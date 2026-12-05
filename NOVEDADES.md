@@ -1,6 +1,11 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.32.0 — 2026-12-05
+- **Línea guía**: al poner una nota con el lápiz, arrastrar notas o símbolos y al hacer un glissando, una línea vertical fina en la partitura y en la regla marca dónde va a quedar. Si cae **en un tiempo del compás** se ve distinta (continua y más marcada, con un rombo en la regla); entre tiempos, discontinua y suave.
+- **Imán a los tiempos**: a pocos píxeles de un tiempo, lo que se coloca o se arrastra va al tiempo aunque la rejilla permita un sitio más fino.
+- El botón de encoger el mezclador (a la derecha de su título) no siempre respondía: ahora es un botón de verdad.
+
 ## 0.31.0 — 2026-12-05
 - **Copiar arrastrando**: pulsando **Alt después del clic**, mientras arrastras notas o símbolos, lo original vuelve en el acto a su sitio y lo que llevas pasa a ser una copia; al soltar el botón, la copia se queda ahí. Soltando Alt antes, vuelve a ser mover. Se deshace de una vez con Ctrl+Z. La regla lo indica («Copiar · Arrastre: …»).
 - **Resolución del arrastre, nuevas teclas** (pulsadas después del clic): Mayús = la mitad, Ctrl+Mayús = un cuarto, **Mayús+Alt = tresillo**, **Mayús+Alt+Ctrl = tresillo / 2**.

@@ -176,14 +176,25 @@ public:
     bool activeDragCopy = false;   // Alt después del clic: copiar lo arrastrado
     std::function<void()> onDragGridChanged;
     static juce::String gridName (int ticks);
+    /** Dónde va a quedar lo que se coloca o se arrastra (nota nueva, nota o símbolo arrastrado,
+        destino del glissando); -1 si no hay nada. Se marca con una línea fina en la partitura y en la regla. */
+    int placementTick() const;
+    int guideTick() const noexcept { return lastGuideTick; }
+    /** El tick cae en un tiempo (pulso) de su compás. */
+    bool isOnBeat (int tick) const;
 private:
     int dragGrid (const juce::ModifierKeys& now, int tick) const;
     bool dragCopies (const juce::ModifierKeys& now) const;
     void setDragCopy (bool on);
+    void updateGuide();
+    struct GuideRefresh;
+    int lastGuideTick = -1;
     bool dragCopyActive = false;
     std::map<uint32_t, uint32_t> dragCopyIds;   // nota original -> su copia, mientras se arrastra una copia
     uint32_t dragMarkOriginalId = 0;
     int snapToGrid (int tick, int grid) const;
+    /** Imán hacia los tiempos del compás (a pocos píxeles de uno, va a él). */
+    int magnet (double rawTick, int snapped) const;
     void updateDragGrid (const juce::ModifierKeys& now);
     juce::ModifierKeys downMods;
     int dragAnchorStart = 0;

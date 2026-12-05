@@ -240,6 +240,11 @@ MainComponent::MainComponent()
     transport.onStep = [this] { toggleStep(); focusScore(); };
     transport.onFullScreen = [this] { toggleFullScreen(); };
     transport.onToggleCompact = [this] { setToolbarCompact (! toolbarCompact); };
+    mixerCompactButton.ink = [this] { return theme.zone (ThemeZone::Toolbar).ink(); };
+    mixerCompactButton.onClick = [this] { setMixerCompact (! mixerCompact); menuItemsChanged(); };
+    mixerCompactButton.pointsUp = mixerCompact;
+    mixerCompactButton.setTooltip (mixerCompact ? txt ("Desplegar el mezclador") : txt ("Encoger el mezclador: nombre, M / S / R y volumen"));
+    addAndMakeVisible (mixerCompactButton);
     transport.onTempoScale = [this] (double s) { engine.setTempoScale (s); };
     addAndMakeVisible (transport);
 
@@ -1316,31 +1321,26 @@ void MainComponent::paint (juce::Graphics& g)
     };
     drawTitle (scoreTitle, "Partitura");
     drawTitle (mixerTitle, "Mezclador");
-    // Botón de encoger / desplegar el mezclador, a la derecha de su título
-    mixerCompactButton = mixerTitle.isEmpty() ? juce::Rectangle<int>() : mixerTitle.removeFromRight (mixerTitle.getHeight() + 14);
-    if (! mixerCompactButton.isEmpty())
-    {
-        const auto c = mixerCompactButton.toFloat().getCentre();
-        const float d = mixerCompact ? -1.0f : 1.0f;   // encogido: flecha arriba (desplegar)
-        juce::Path p;
-        p.startNewSubPath (c.x - 5, c.y - d * 2.5f);
-        p.lineTo (c.x, c.y + d * 2.5f);
-        p.lineTo (c.x + 5, c.y - d * 2.5f);
-        g.setColour (theme.zone (ThemeZone::Toolbar).ink());
-        g.strokePath (p, juce::PathStrokeType (1.8f));
-    }
 }
 
-void MainComponent::mouseUp (const juce::MouseEvent& e)
+void MainComponent::mouseUp (const juce::MouseEvent&) {}
+
+void MainComponent::ChevronButton::paintButton (juce::Graphics& g, bool over, bool down)
 {
-    // Llega dos veces (como componente y como oyente de sí mismo): una sola cuenta
-    static juce::Time last;
-    if (e.eventComponent == this && e.eventTime != last && mixerCompactButton.contains (e.getPosition())
-        && ! e.mouseWasDraggedSinceMouseDown())
+    auto r = getLocalBounds().toFloat();
+    if (over || down)
     {
-        last = e.eventTime;
-        setMixerCompact (! mixerCompact);
+        g.setColour (juce::Colours::black.withAlpha (down ? 0.18f : 0.09f));
+        g.fillRoundedRectangle (r.reduced (1.0f), 3.0f);
     }
+    const auto c = r.getCentre();
+    const float d = pointsUp ? -1.0f : 1.0f;
+    juce::Path p;
+    p.startNewSubPath (c.x - 5, c.y - d * 2.5f);
+    p.lineTo (c.x, c.y + d * 2.5f);
+    p.lineTo (c.x + 5, c.y - d * 2.5f);
+    g.setColour (ink ? ink() : juce::Colours::black);
+    g.strokePath (p, juce::PathStrokeType (1.8f));
 }
 
 void MainComponent::setToolbarCompact (bool c)
@@ -1354,6 +1354,9 @@ void MainComponent::setToolbarCompact (bool c)
 void MainComponent::setMixerCompact (bool c)
 {
     mixerCompact = c;
+    mixerCompactButton.pointsUp = c;
+    mixerCompactButton.setTooltip (c ? txt ("Desplegar el mezclador") : txt ("Encoger el mezclador: nombre, M / S / R y volumen"));
+    mixerCompactButton.repaint();
     MixerStrip::compact = c;
     for (auto* s : strips)
         s->resized();
@@ -1439,11 +1442,13 @@ void MainComponent::resized()
         const int stripsHeight = mixerCompact ? MixerStrip::compactHeight + 2 : mixerHeight - titleHeight;
         auto mixer = r.removeFromBottom (juce::roundToInt (stripsHeight * mixerZoom) + titleHeight);
         mixerTitle = mixer.removeFromTop (titleHeight);
+        mixerCompactButton.setBounds (mixerTitle.withLeft (mixerTitle.getRight() - titleHeight - 14));
         placeScaled (master, mixer.removeFromRight (juce::roundToInt ((mixerCompact ? MasterStrip::compactWidth : MasterStrip::width) * mixerZoom)), mixerZoom);
         placeScaled (mixerViewport, mixer, mixerZoom);
         if (showScore) r.removeFromBottom (3);
     }
     mixerViewport.setVisible (showMixer);
+    mixerCompactButton.setVisible (showMixer);
     master.setVisible (showMixer);
 
     scoreTitle = {};

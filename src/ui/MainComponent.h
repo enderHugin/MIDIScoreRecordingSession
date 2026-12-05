@@ -272,7 +272,14 @@ private:
     double toolbarZoom = 1.0, mixerZoom = 1.0;
     /** Barra de botones y mezclador encogidos (para pantallas pequeñas), cada uno con su botón. */
     bool toolbarCompact = false, mixerCompact = false;
-    juce::Rectangle<int> mixerCompactButton;
+    /** Botón de encoger / desplegar el mezclador, a la derecha de su título. */
+    struct ChevronButton : public juce::Button
+    {
+        ChevronButton() : juce::Button ("mezclador") { setWantsKeyboardFocus (false); }
+        bool pointsUp = false;
+        std::function<juce::Colour()> ink;
+        void paintButton (juce::Graphics&, bool over, bool down) override;
+    } mixerCompactButton;
     void setToolbarCompact (bool);
     void setMixerCompact (bool);
     void toggleFullScreen();

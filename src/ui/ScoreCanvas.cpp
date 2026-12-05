@@ -224,6 +224,54 @@ bool ScoreCanvas::dragCopies (const juce::ModifierKeys& now) const
     return alt && ! shift;
 }
 
+/** Al salir de cada gesto del ratón: poner al día la línea de dónde va a quedar lo que se coloca. */
+struct ScoreCanvas::GuideRefresh
+{
+    ScoreCanvas& c;
+    ~GuideRefresh() { c.updateGuide(); }
+};
+
+int ScoreCanvas::placementTick() const
+{
+    switch (drag)
+    {
+        case Drag::Move:
+            return dragOriginals.empty() ? -1 : juce::jmax (0, dragAnchorStart + lastDragTicks);
+        case Drag::Mark:
+            if (const auto* m = const_cast<Project&> (project).findMark (dragMarkTrack, dragMarkId))
+                return m->tick;
+            return -1;
+        case Drag::Gliss:
+        {
+            const auto d = glissDropAt (glissPos);
+            return d.ok ? d.tick : -1;
+        }
+        case Drag::None:
+            return project.tool == Tool::Note && hoverTrack >= 0 && mouseInside ? hoverTick : -1;
+        case Drag::Pending:
+        case Drag::Lasso:
+        case Drag::Scissors:
+        case Drag::Lyric:
+        default:
+            return -1;
+    }
+}
+
+void ScoreCanvas::updateGuide()
+{
+    const int t = placementTick();
+    if (t != lastGuideTick)
+    {
+        const int old = lastGuideTick;
+        lastGuideTick = t;
+        // Solo las dos franjas que cambian
+        for (int k : { old, t })
+            if (k >= 0)
+                repaint (juce::Rectangle<int> ((int) xForTick (k) - 3, 0, 7, getHeight()));
+        if (onDragGridChanged) onDragGridChanged();
+    }
+}
+
 void ScoreCanvas::setDragCopy (bool on)
 {
     // Al pulsar Alt (después del clic) lo que se movía vuelve a su sitio y lo que se arrastra pasa a
@@ -341,6 +389,23 @@ juce::String ScoreCanvas::gridName (int ticks)
         if (ticks * 2 == f * 3) return juce::String (names[k]) + txt (" con puntillo");
     }
     return juce::String (ticks) + " ticks";
+}
+
+int ScoreCanvas::magnet (double rawTick, int snapped) const
+{
+    // Imán: cerca de un tiempo (pulso) del compás, va al tiempo aunque la rejilla dé otro sitio
+    const int m = measureOf (juce::jmax (0, (int) rawTick));
+    const int start = project.song.measureStart (m);
+    const int beat = juce::jmax (1, project.song.beatAt (start));
+    const int b = start + (int) std::lround ((rawTick - start) / beat) * beat;
+    return std::abs ((b - rawTick) * pxPerTick) <= 7.0 ? juce::jmax (0, b) : snapped;
+}
+
+bool ScoreCanvas::isOnBeat (int tick) const
+{
+    const int m = measureOf (juce::jmax (0, tick));
+    const int start = project.song.measureStart (m);
+    return (tick - start) % juce::jmax (1, project.song.beatAt (start)) == 0;
 }
 
 int ScoreCanvas::snapTick (double tick) const noexcept
@@ -626,6 +691,24 @@ void ScoreCanvas::paint (juce::Graphics& g)
     }
 
     paintGhost (g);
+    if (lastGuideTick >= 0)
+    {
+        // Línea fina donde va a quedar lo que se coloca
+        const float x = std::floor (xForTick (lastGuideTick)) + 0.5f;
+        if (x >= clefZoneWidth())
+        {
+            // En un tiempo del compás: más marcada (y con el imán, cuesta salir de ahí)
+            const bool onBeat = isOnBeat (lastGuideTick);
+            g.setColour (onBeat ? colours.accent.withAlpha (0.6f) : colours.accent.withAlpha (0.25f));
+            if (onBeat)
+                g.drawLine (x, 0.0f, x, (float) getHeight(), 1.6f);
+            else
+            {
+                const float dashes[] = { 3.0f, 3.0f };
+                g.drawDashedLine (juce::Line<float> (x, 0.0f, x, (float) getHeight()), dashes, 2, 1.0f);
+            }
+        }
+    }
 
     if (drag == Drag::Lasso)
     {
@@ -673,7 +756,8 @@ ScoreCanvas::GlissDrop ScoreCanvas::glissDropAt (juce::Point<float> p) const
     else
     {
         const float headW = music.width (glyph::headBlack, sp);
-        d.tick = snapTick (tickForX (p.x - headW * 0.5f));
+        const double raw = tickForX (p.x - headW * 0.5f);
+        d.tick = magnet (raw, snapTick (raw));
         const int staff = staffAtY (glissTrack, p.y);
         d.pitch = pitchForStaffStep (glissTrack, staffPos (glissTrack, staff, measureOf (d.tick)).stepForY (p.y), staff, d.tick);
     }
@@ -1551,6 +1635,7 @@ void ScoreCanvas::mouseDoubleClick (const juce::MouseEvent& e)
 
 void ScoreCanvas::mouseDown (const juce::MouseEvent& e)
 {
+    const GuideRefresh guideRefresh { *this };
     if (lyricEditor != nullptr)
     {
         // Clic fuera de la casilla: se guarda lo escrito y se termina
@@ -1779,6 +1864,7 @@ void ScoreCanvas::mouseDown (const juce::MouseEvent& e)
 
 void ScoreCanvas::mouseDrag (const juce::MouseEvent& e)
 {
+    const GuideRefresh guideRefresh { *this };
     if (drag == Drag::Gliss)
     {
         glissPos = e.position;
@@ -1794,7 +1880,8 @@ void ScoreCanvas::mouseDrag (const juce::MouseEvent& e)
     if (drag == Drag::Mark)
     {
         updateDragGrid (e.mods);
-        const int newTick = snapToGrid (dragMarkOrigTick + (int) std::lround ((e.position.x - downPos.x) / pxPerTick), activeDragGrid);
+        const double rawMark = dragMarkOrigTick + (e.position.x - downPos.x) / pxPerTick;
+        const int newTick = magnet (rawMark, snapToGrid ((int) std::lround (rawMark), activeDragGrid));
         auto* m = project.findMark (dragMarkTrack, dragMarkId);
         if (m != nullptr && m->tick != newTick)
         {
@@ -1839,8 +1926,8 @@ void ScoreCanvas::mouseDrag (const juce::MouseEvent& e)
 
     // La regla manda (no la figura de la paleta); con Mayús / Ctrl / Alt pulsadas después del clic, más fino
     updateDragGrid (e.mods);
-    const int raw = (int) std::lround (tickForX (e.position.x) - anchorTick);
-    const int dTicks = snapToGrid (dragAnchorStart + raw, activeDragGrid) - dragAnchorStart;
+    const double rawStart = dragAnchorStart + tickForX (e.position.x) - anchorTick;
+    const int dTicks = magnet (rawStart, snapToGrid ((int) std::lround (rawStart), activeDragGrid)) - dragAnchorStart;
 
     auto& track = project.song.tracks[(size_t) ti];
     const int staff = track.staffForPitch (dragOriginals.front().second.pitch);
@@ -1897,6 +1984,7 @@ void ScoreCanvas::mouseDrag (const juce::MouseEvent& e)
 
 void ScoreCanvas::mouseUp (const juce::MouseEvent& e)
 {
+    const GuideRefresh guideRefresh { *this };
     // La copia (si se pulsó Alt después del clic) ya está hecha: se queda donde se suelta
     dragCopyActive = false;
     dragCopyIds.clear();
@@ -1984,7 +2072,8 @@ void ScoreCanvas::mouseUp (const juce::MouseEvent& e)
         if (ti >= 0)
         {
             const float headW = music.width (glyph::headBlack, sp);
-            const int tick = snapTick (tickForX (downPos.x - headW * 0.5f));
+            const double rawTick = tickForX (downPos.x - headW * 0.5f);
+            const int tick = magnet (rawTick, snapTick (rawTick));
 
             if (project.tool == Tool::Note)
             {
@@ -2051,6 +2140,7 @@ void ScoreCanvas::mouseUp (const juce::MouseEvent& e)
 
 void ScoreCanvas::mouseMove (const juce::MouseEvent& e)
 {
+    const GuideRefresh guideRefresh { *this };
     // Resaltado y etiqueta de la rueda (solo con Alt, Ctrl o Mayús pulsado)
     {
         const bool hadHint = mouseInside && liveMods != 0;
@@ -2083,13 +2173,17 @@ void ScoreCanvas::mouseMove (const juce::MouseEvent& e)
     const float headW = music.width (glyph::headBlack, sp);
     hoverTrack = ti;
     hoverStaff = staffAtY (ti, e.position.y);
-    hoverTick = snapTick (tickForX (e.position.x - headW * 0.5f));
+    {
+        const double raw = tickForX (e.position.x - headW * 0.5f);
+        hoverTick = magnet (raw, snapTick (raw));
+    }
     hoverStep = staffPos (ti, hoverStaff, measureOf (hoverTick)).stepForY (e.position.y);
     repaint();
 }
 
 void ScoreCanvas::mouseExit (const juce::MouseEvent&)
 {
+    const GuideRefresh guideRefresh { *this };
     mouseInside = false;
     hoverTrack = -1;
     repaint();
@@ -2763,6 +2857,22 @@ void Ruler::paint (juce::Graphics& g)
         g.fillRect (area.withTrimmedLeft (area.getWidth() - (float) juce::GlyphArrangement::getStringWidthInt (g.getCurrentFont(), label) - 6.0f));
         g.setColour (juce::Colour (0xff0a5fd0));
         g.drawText (label, area.withTrimmedRight (3.0f), juce::Justification::centredRight);
+    }
+
+    if (const int gt = canvas.guideTick(); gt >= 0)
+    {
+        // Dónde va a quedar lo que se coloca (la misma línea que en la partitura)
+        const float x = std::floor ((float) leftInset + canvas.xForTick (gt)) + 0.5f;
+        const bool onBeat = canvas.isOnBeat (gt);
+        g.setColour (juce::Colour (0xff0a5fd0).withAlpha (onBeat ? 0.9f : 0.5f));
+        g.drawLine (x, 0.0f, x, (float) getHeight(), onBeat ? 1.6f : 1.0f);
+        if (onBeat)
+        {
+            juce::Path p;   // un rombo pequeño: "en el tiempo"
+            const float y = (float) getHeight() * 0.5f;
+            p.addQuadrilateral (x, y - 4, x + 4, y, x, y + 4, x - 4, y);
+            g.fillPath (p);
+        }
     }
 
     const float cx = (float) leftInset + canvas.xForTick (project.cursorTick);
