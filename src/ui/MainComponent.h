@@ -250,6 +250,24 @@ private:
     TransportBar transport { project };
     Palette palette { project, music };
     /** La paleta a su tamaño (Ctrl+rueda encima): acoplada o en su ventana. */
+    /** Franja que anuncia, mientras se arrastra la paleta flotante, que al soltarla se acopla. */
+    struct DockHint : public juce::Component
+    {
+        DockHint() { setInterceptsMouseClicks (false, false); }
+        void paint (juce::Graphics& g) override
+        {
+            auto r = getLocalBounds().toFloat().reduced (2.0f);
+            g.setColour (juce::Colour (0x302f7fe0));
+            g.fillRoundedRectangle (r, 6.0f);
+            g.setColour (juce::Colour (0xc02f7fe0));
+            g.drawRoundedRectangle (r, 6.0f, 2.0f);
+            g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
+            g.drawFittedText (juce::String::fromUTF8 ("Suelta para acoplar"), getLocalBounds().reduced (6), juce::Justification::centred, 3);
+        }
+    } dockHint;
+    bool paletteWouldDock() const;
+    void showDockHint (bool show);
+
     struct PaletteHolder : public juce::Component
     {
         explicit PaletteHolder (MainComponent& o) : owner (o) {}

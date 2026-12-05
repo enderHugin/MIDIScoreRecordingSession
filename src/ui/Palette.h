@@ -97,13 +97,18 @@ public:
             toFront (false);
     }
 
-    /** Al soltar la ventana después de arrastrarla (para acoplar la paleta). */
-    std::function<void()> onMoveEnd;
+    /** Mientras se arrastra (onMoving) y al soltarla (onMoveEnd): para acoplar la paleta. */
+    std::function<void()> onMoveEnd, onMoving;
+    /** Doble clic en la barra de título. */
+    std::function<void()> onTitleDoubleClick;
     void moved() override
     {
         juce::DocumentWindow::moved();
-        if (onMoveEnd && juce::ModifierKeys::getCurrentModifiersRealtime().isAnyMouseButtonDown())
+        if ((onMoveEnd || onMoving) && juce::ModifierKeys::getCurrentModifiersRealtime().isAnyMouseButtonDown())
+        {
+            if (onMoving) onMoving();
             startTimer (60);
+        }
     }
     void timerCallback() override
     {
@@ -112,6 +117,13 @@ public:
         stopTimer();
         if (onMoveEnd)
             onMoveEnd();
+    }
+    void mouseDoubleClick (const juce::MouseEvent& e) override
+    {
+        if (onTitleDoubleClick && e.y < getTitleBarHeight())
+            onTitleDoubleClick();
+        else
+            juce::DocumentWindow::mouseDoubleClick (e);
     }
 
     /** Las teclas pulsadas con la ventana activa se reenvían a la partitura. */

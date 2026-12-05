@@ -1,6 +1,9 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.37.2 — 2026-12-06
+- **Acoplar la paleta flotante es más fácil**: basta con arrastrarla cerca del margen izquierdo de la partitura (antes había que dejarla a menos de un dedo del borde). Mientras se arrastra, una franja azul avisa de que al soltar se acopla. También se acopla con doble clic en su barra de título (o en Ver > Paleta flotante).
+
 ## 0.37.1 — 2026-12-05
 - **Web: el selector de color y «Guardar como…» de la ventana de Temas ya no se quedan detrás de ella.** Pasaba con todo lo que se abría desde una ventana que está siempre encima (temas, paleta flotante, la de un instrumento): ahora los avisos y selectores que abren quedan por encima.
 - **Página de descarga:** «Usar en el navegador» es un botón al lado de «Descargar». En Linux, Mac, tabletas y móviles (que aún no tienen instalador) es el botón principal, y las tarjetas de Linux y macOS llevan a la versión del navegador.

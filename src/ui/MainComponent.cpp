@@ -1262,6 +1262,34 @@ void MainComponent::showThemeEditor()
     themeWindow = std::move (window);
 }
 
+bool MainComponent::paletteWouldDock() const
+{
+    if (paletteWindow == nullptr || ! viewport.isShowing())
+        return false;
+    // El borde izquierdo de la paleta cerca del margen izquierdo de la partitura (o más a la
+    // izquierda, incluso algo fuera de la ventana), y a la altura de la partitura o del mezclador
+    const auto w = paletteWindow->getScreenBounds();
+    const auto main = getScreenBounds();
+    const int left = viewport.getScreenX();
+    return w.getX() <= left + 120 && w.getRight() >= main.getX() - 20
+        && w.getY() < main.getBottom() && w.getBottom() > viewport.getScreenY();
+}
+
+void MainComponent::showDockHint (bool show)
+{
+    if (! show)
+    {
+        dockHint.setVisible (false);
+        return;
+    }
+    if (dockHint.getParentComponent() == nullptr)
+        addChildComponent (dockHint);
+    const int w = juce::roundToInt (Palette::preferredWidth * paletteZoom);
+    dockHint.setBounds (viewport.getX(), viewport.getY(), w, viewport.getHeight());
+    dockHint.setVisible (true);
+    dockHint.toFront (false);
+}
+
 void MainComponent::setPaletteFloating (bool shouldFloat, std::optional<juce::Point<int>> at)
 {
     auto* props = settings.getUserSettings();
@@ -1284,17 +1312,17 @@ void MainComponent::setPaletteFloating (bool shouldFloat, std::optional<juce::Po
             pos = { origin.x + 40, origin.y + 8 };
         paletteWindow->setTopLeftPosition (pos);
         paletteWindow->setVisible (true);
-        // Arrastrada hasta el borde izquierdo de la partitura: se acopla
+        // Arrastrada hasta el margen izquierdo: se acopla (mientras se arrastra, una franja lo anuncia).
+        // También con doble clic en su barra de título.
+        paletteWindow->onMoving = [this] { showDockHint (paletteWouldDock()); };
         paletteWindow->onMoveEnd = [this]
         {
-            if (paletteWindow == nullptr || ! viewport.isShowing())
-                return;
-            const auto score = viewport.getScreenBounds().withTrimmedLeft (-Palette::preferredWidth);
-            const auto w = paletteWindow->getScreenBounds();
-            if (w.getX() <= viewport.getScreenX() + 48 && w.getX() >= score.getX() - 60
-                && w.getY() < score.getBottom() && w.getBottom() > score.getY())
+            const bool dock = paletteWouldDock();
+            showDockHint (false);
+            if (dock)
                 juce::MessageManager::callAsync ([this] { setPaletteFloating (false); });
         };
+        paletteWindow->onTitleDoubleClick = [this] { juce::MessageManager::callAsync ([this] { setPaletteFloating (false); }); };
     }
     else if (! shouldFloat && paletteWindow != nullptr)
     {
