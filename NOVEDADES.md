@@ -1,6 +1,11 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.30.0 — 2026-12-05
+- **Ctrl+rueda con varias notas seleccionadas**: todas pasan a la figura siguiente o anterior a la vez y **se recolocan**: cuatro negras seguidas se vuelven cuatro corcheas seguidas que ocupan medio compás (y al revés). Si alguna no puede (ya es semifusa, por ejemplo), no cambia ninguna.
+- **Arrastrar notas y símbolos ya no depende de la figura elegida en la paleta**: la posición va a lo más fino que marca la regla (medio pulso; con zoom, la regla marca más fino y el arrastre también).
+- **Más resolución al arrastrar**, con teclas pulsadas *después* del clic: Mayús = la mitad, Ctrl+Mayús = un cuarto, Alt = tresillo, Alt+Mayús = tresillo / 2, Alt+Ctrl+Mayús = tresillo / 4. La regla lo muestra en azul mientras se arrastra («Arrastre: tresillo de corchea»…). Las teclas pulsadas *antes* del clic siguen eligiendo qué hace el arrastre (Alt = glissando, Ctrl/Mayús = selección) y no cambian la resolución.
+
 ## 0.29.0 — 2026-12-05
 - **Sonidos realistas**: los instrumentos General MIDI suenan con muestras grabadas de instrumentos de verdad (el SoundFont libre **GeneralUser GS** de S. Christian Collins). El instalador los descarga aparte (32 MB, una vez: las actualizaciones no los vuelven a bajar); en la versión web se ofrecen la primera vez y se quedan guardados en el navegador. Se elige en Configuración › Sonidos General MIDI: sonidos realistas, sintetizador interno (ligero) u otro SoundFont. Las pistas nuevas empiezan ya en General MIDI (el piano de verdad).
 - **Sintetizador interno mucho más realista** (cuando no se usan las muestras): vibrato que entra poco a poco (cuerdas, vientos, voz), filtro que se cierra tras el ataque y se abre al tocar fuerte (piano, guitarras, metales), ruido de macillo, púa, arco o soplo, golpe inicial, entrada desde abajo de los metales y estéreo. Los 128 instrumentos, revisados con todo eso. Los sonidos guardados antes suenan igual que antes.

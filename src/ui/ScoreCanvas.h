@@ -165,6 +165,21 @@ private:
     juce::Rectangle<float> labelArea (int trackIndex) const;
     Hit noteAt (juce::Point<float> p) const;
     int snapTick (double tick) const noexcept;
+public:
+    /** Lo más fino que marca la regla en ese punto (medio pulso, o más fino con zoom). */
+    int rulerStep (int tick) const;
+    /** Resolución del arrastre que está en curso (0 si no se arrastra): la de la regla, más fina con
+        Mayús (1/2), Ctrl+Mayús (1/4), Alt (tresillo), Alt+Mayús, Alt+Ctrl+Mayús. Solo cuentan las
+        teclas pulsadas después del clic: las de antes eligen qué hace el arrastre. */
+    int activeDragGrid = 0;
+    std::function<void()> onDragGridChanged;
+    static juce::String gridName (int ticks);
+private:
+    int dragGrid (const juce::ModifierKeys& now, int tick) const;
+    int snapToGrid (int tick, int grid) const;
+    void updateDragGrid (const juce::ModifierKeys& now);
+    juce::ModifierKeys downMods;
+    int dragAnchorStart = 0;
     int pitchForStaffStep (int trackIndex, int step, int staff = 0, int tick = 0) const noexcept;
     int displayStep (const Track& t, const Note& n) const;
     int endMeasure() const noexcept;

@@ -193,6 +193,61 @@ void ScoreCanvas::zoom (double factor, float anchorX)
     repaint();
 }
 
+int ScoreCanvas::rulerStep (int tick) const
+{
+    const int beat = juce::jmax (1, project.song.beatAt (juce::jmax (0, tick)));
+    int step = beat / 2;   // lo de siempre: medio pulso
+    // Con zoom, la regla marca más fino (hasta fusas), si queda sitio entre rayas
+    while (step % 2 == 0 && step / 2 >= kPPQ / 8 && step / 2 * pxPerTick >= 9.0)
+        step /= 2;
+    if (step * pxPerTick < 4.0)
+        step = beat;
+    return juce::jmax (1, step);
+}
+
+int ScoreCanvas::dragGrid (const juce::ModifierKeys& now, int tick) const
+{
+    const bool shift = now.isShiftDown() && ! downMods.isShiftDown();
+    const bool ctrl = now.isCommandDown() && ! downMods.isCommandDown();
+    const bool alt = now.isAltDown() && ! downMods.isAltDown();
+    int g = rulerStep (tick);
+    if (alt)   g = g * 2 / 3;            // tresillo
+    if (shift) g /= ctrl ? 4 : 2;        // mitad, o cuarto con Ctrl
+    return juce::jmax (1, g);
+}
+
+int ScoreCanvas::snapToGrid (int tick, int grid) const
+{
+    // Desde el principio de su compás (los compases no tienen por qué medir un múltiplo de la rejilla)
+    const int m = measureOf (juce::jmax (0, tick));
+    const int start = project.song.measureStart (m);
+    return juce::jmax (0, start + (int) std::lround ((double) (tick - start) / grid) * grid);
+}
+
+void ScoreCanvas::updateDragGrid (const juce::ModifierKeys& now)
+{
+    const int tick = drag == Drag::Mark ? dragMarkOrigTick : dragAnchorStart;
+    const int g = (drag == Drag::Move || drag == Drag::Mark) ? dragGrid (now, tick) : 0;
+    if (g != activeDragGrid)
+    {
+        activeDragGrid = g;
+        if (onDragGridChanged) onDragGridChanged();
+    }
+}
+
+juce::String ScoreCanvas::gridName (int ticks)
+{
+    static const char* names[] = { "redonda", "blanca", "negra", "corchea", "semicorchea", "fusa", "semifusa", "garrapatea" };
+    for (int k = 0; k < 8; ++k)
+    {
+        const int f = kPPQ * 4 >> k;
+        if (ticks == f) return names[k];
+        if (ticks * 3 == f * 2) return juce::String ("tresillo de ") + names[k];
+        if (ticks * 2 == f * 3) return juce::String (names[k]) + txt (" con puntillo");
+    }
+    return juce::String (ticks) + " ticks";
+}
+
 int ScoreCanvas::snapTick (double tick) const noexcept
 {
     const int g = project.gridTicks();
@@ -1407,6 +1462,7 @@ void ScoreCanvas::mouseDown (const juce::MouseEvent& e)
         endLyrics (true);
         return;
     }
+    downMods = e.mods;   // las teclas de antes del clic eligen qué hace el arrastre; las de después, su resolución
     grabKeyboardFocus();
     downPos = e.position;
     drag = Drag::None;
@@ -1607,6 +1663,7 @@ void ScoreCanvas::mouseDown (const juce::MouseEvent& e)
             anchorStep = staffPos (ti, track.staffForPitch (n->pitch), measureOf (n->start)).stepForY (e.position.y);
             project.lastPitch = n->pitch;
             if (onPreview) onPreview (n->pitch);
+            dragAnchorStart = n->start;
         }
         anchorTick = (int) tickForX (e.position.x);
         dragCheckpointed = false;
@@ -1638,8 +1695,8 @@ void ScoreCanvas::mouseDrag (const juce::MouseEvent& e)
     }
     if (drag == Drag::Mark)
     {
-        const int g = project.gridTicks();
-        const int newTick = juce::jmax (0, dragMarkOrigTick + (int) std::lround ((e.position.x - downPos.x) / pxPerTick / g) * g);
+        updateDragGrid (e.mods);
+        const int newTick = snapToGrid (dragMarkOrigTick + (int) std::lround ((e.position.x - downPos.x) / pxPerTick), activeDragGrid);
         auto* m = project.findMark (dragMarkTrack, dragMarkId);
         if (m != nullptr && m->tick != newTick)
         {
@@ -1682,8 +1739,10 @@ void ScoreCanvas::mouseDrag (const juce::MouseEvent& e)
     if (ti < 0)
         return;
 
-    const int g = project.gridTicks();
-    const int dTicks = (int) std::lround ((tickForX (e.position.x) - anchorTick) / g) * g;
+    // La regla manda (no la figura de la paleta); con Mayús / Ctrl / Alt pulsadas después del clic, más fino
+    updateDragGrid (e.mods);
+    const int raw = (int) std::lround (tickForX (e.position.x) - anchorTick);
+    const int dTicks = snapToGrid (dragAnchorStart + raw, activeDragGrid) - dragAnchorStart;
 
     auto& track = project.song.tracks[(size_t) ti];
     const int staff = track.staffForPitch (dragOriginals.front().second.pitch);
@@ -1739,6 +1798,11 @@ void ScoreCanvas::mouseDrag (const juce::MouseEvent& e)
 
 void ScoreCanvas::mouseUp (const juce::MouseEvent& e)
 {
+    if (activeDragGrid != 0)
+    {
+        activeDragGrid = 0;
+        if (onDragGridChanged) onDragGridChanged();
+    }
     if (drag == Drag::Gliss)
     {
         drag = Drag::None;
@@ -2154,6 +2218,33 @@ void ScoreCanvas::doWheel (WheelAction a, const WheelHit& hit, int dir, const ju
         case WheelAction::NoteDuration:
         {
             auto& t = project.song.tracks[(size_t) hit.note.track];
+            if (auto* n = t.findNote (hit.note.noteId); n != nullptr && project.selection.count (n->id) > 0 && project.selection.size() > 1)
+            {
+                // Varias seleccionadas: todas el doble o la mitad, y se recolocan (cuatro negras
+                // seguidas pasan a cuatro corcheas seguidas, en medio compás)
+                const double factor = dir > 0 ? 2.0 : 0.5;
+                int anchor = std::numeric_limits<int>::max();
+                bool fits = true;
+                project.forEachSelected ([&] (Track&, Note& x)
+                {
+                    anchor = std::min (anchor, x.start);
+                    const double len = x.length * factor;
+                    if (len < kPPQ / 16.0 - 0.5 || len > kPPQ * 6.0 + 0.5 || std::abs (len - std::round (len)) > 0.01)
+                        fits = false;
+                });
+                if (! fits)
+                    return;
+                project.checkpoint();
+                project.forEachSelected ([&] (Track&, Note& x)
+                {
+                    x.start = anchor + (int) std::lround ((x.start - anchor) * factor);
+                    x.length = (int) std::lround (x.length * factor);
+                });
+                for (auto& tr : project.song.tracks)
+                    tr.sortNotes();
+                project.notifyChanged();
+                return;
+            }
             if (auto* n = t.findNote (hit.note.noteId))
             {
                 // Figura más larga / más corta (conserva el puntillo)
@@ -2273,6 +2364,8 @@ void ScoreCanvas::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWh
 
 void ScoreCanvas::modifierKeysChanged (const juce::ModifierKeys& m)
 {
+    if (drag == Drag::Move || drag == Drag::Mark)
+        updateDragGrid (m);
     const int mods = Shortcuts::modsOf (m);
     if (mods != liveMods)
     {
@@ -2538,10 +2631,34 @@ void Ruler::paint (juce::Graphics& g)
             if (bar)
                 g.drawText (juce::String (m + 1), juce::Rectangle<float> (x + 3, 2, 40, 14), juce::Justification::centredLeft);
 
-            // subdivisiones
-            const float half = (float) leftInset + canvas.xForTick (t + beat / 2);
-            g.fillRect (juce::Rectangle<float> (half, (float) getHeight() - 5.0f, 1.0f, 4.0f));
+            // subdivisiones (más finas con zoom)
+            const int step = canvas.rulerStep (t);
+            for (int sub = t + step; sub < t + beat && sub < end; sub += step)
+            {
+                const float sx = (float) leftInset + canvas.xForTick (sub);
+                const bool halfBeat = (sub - t) * 2 == beat;
+                g.fillRect (juce::Rectangle<float> (sx, (float) getHeight() - (halfBeat ? 5.0f : 3.5f), 1.0f, halfBeat ? 4.0f : 2.5f));
+            }
         }
+    }
+
+    // Arrastrando con más resolución: sus marcas, en azul, y cuál es
+    if (const int dg = canvas.activeDragGrid; dg > 0)
+    {
+        g.setColour (juce::Colour (0xff0a5fd0));
+        for (int m = song.measureAt (first); song.measureStart (m) <= last; ++m)
+            for (int t = song.measureStart (m) + dg; t < song.measureStart (m + 1); t += dg)
+            {
+                const float x = (float) leftInset + canvas.xForTick (t);
+                g.fillRect (juce::Rectangle<float> (x, 2.0f, 1.0f, 5.0f));
+            }
+        g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
+        const auto label = txt ("Arrastre: ") + ScoreCanvas::gridName (dg);
+        const auto area = juce::Rectangle<float> ((float) getWidth() - 230.0f, 1.0f, 224.0f, 13.0f);
+        g.setColour (juce::Colours::white.withAlpha (0.85f));
+        g.fillRect (area.withTrimmedLeft (area.getWidth() - (float) juce::GlyphArrangement::getStringWidthInt (g.getCurrentFont(), label) - 6.0f));
+        g.setColour (juce::Colour (0xff0a5fd0));
+        g.drawText (label, area.withTrimmedRight (3.0f), juce::Justification::centredRight);
     }
 
     const float cx = (float) leftInset + canvas.xForTick (project.cursorTick);

@@ -117,6 +117,10 @@ RATÓN
   Clic en el pentagrama (nota) .... nota nueva con la figura elegida
   Clic en una nota ................ seleccionarla y oírla
   Arrastrar una nota .............. moverla (arriba/abajo = altura, lados = tiempo)
+      Al arrastrar notas o símbolos, la posición va a lo más fino que marca la regla (con zoom,
+      más fino). Pulsando DESPUÉS del clic: Mayús = mitad, Ctrl+Mayús = cuarto, Alt = tresillo,
+      Alt+Mayús = tresillo / 2, Alt+Ctrl+Mayús = tresillo / 4 (se ve en la regla, en azul).
+      Las teclas pulsadas ANTES del clic siguen eligiendo qué hace (Alt = glissando, etc.).
   Mayús/Ctrl + clic ............... añadir o quitar de la selección
   Arrastrar en vacío .............. seleccionar con un recuadro
   Clic en la regla de compases .... desde dónde reproducir (triángulo rojo)
@@ -131,7 +135,9 @@ RATÓN
   Clic derecho .................... menú con más opciones
   RUEDA DEL RATÓN (al pulsar Alt o Ctrl, se resalta lo que va a cambiar y sale una etiqueta)
   Alt + rueda sobre una nota ...... su alteración: bb  b  becuadro  #  x  (mantiene el nombre)
-  Ctrl + rueda sobre una nota ..... más larga / más corta (redonda ... semifusa; conserva el puntillo)
+  Ctrl + rueda sobre una nota ..... más larga / más corta (redonda ... semifusa; conserva el puntillo).
+                                    Si está seleccionada con otras: todas el doble o la mitad, y se
+                                    recolocan (cuatro negras seguidas -> cuatro corcheas en medio compás)
   Alt + rueda sobre la clave ...... con o sin 8va     Ctrl + rueda: sol, do en 3.ª, do en 4.ª, fa
   Alt + rueda sobre la armadura ... un sostenido más / un bemol más
   Alt + rueda sobre las cifras del compás ... la de arriba sube o baja de una en una;

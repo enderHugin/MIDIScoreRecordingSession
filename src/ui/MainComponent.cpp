@@ -254,6 +254,7 @@ MainComponent::MainComponent()
     canvas.getPlayhead = [this] { return engine.isPlaying() ? engine.positionTicks() : -1.0; };
     canvas.onTogglePlay = [this] { togglePlay(); };
     canvas.onViewChanged = [this] { updateScrollBar(); ruler.repaint(); };
+    canvas.onDragGridChanged = [this] { ruler.repaint(); };
     canvas.onLayoutChanged = [this] { layoutTracks(); };
     canvas.onNoteProperties = [this] (int ti, uint32_t id) { showNoteProperties (ti, id); };
     canvas.onFullLyrics = [this] (int trackIndex, int tick) { dialogFullLyrics (trackIndex, tick); };
