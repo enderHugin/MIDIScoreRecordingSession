@@ -48,6 +48,9 @@ void MainComponent::registerShortcuts()
     cmd (file, "archivo.guardar", cmdSave, "Guardar", { key ('S', ctrl) });
     cmd (file, "archivo.guardar_como", cmdSaveAs, "Guardar como...", { key ('S', ctrlShift) });
     cmd (file, "archivo.importar_midi", cmdImportMidi, "Importar MIDI...");
+   #if ! JUCE_WASM
+    cmd (file, "archivo.transcribir_piano", cmdTranscribePiano, "Transcribir grabación de piano (audio a partitura)...");
+   #endif
     cmd (file, "archivo.exportar_midi", cmdExportMidi, "Exportar MIDI...");
     cmd (file, "archivo.exportar_audio", cmdExportAudio, "Exportar audio (WAV o MP3)...");
     cmd (file, "archivo.exportar_pdf", cmdExportPdf, "Guardar la partitura en PDF...");
@@ -109,6 +112,8 @@ void MainComponent::registerShortcuts()
     cmd (opt, "opciones.rebobinado_automatico", cmdAutoRewind, "Reproducir: volver a donde empez\xc3\xb3", { key ('W', ctrl) });
     cmd (opt, "opciones.seguir", cmdPlayResume, "Reproducir: seguir desde donde se detuvo");
     cmd (opt, "opciones.desde_principio", cmdPlaySongStart, "Reproducir: siempre desde el principio");
+    cmd (opt, "opciones.bucle", cmdLoopPlay, "Reproducir en bucle");
+    cmd (opt, "opciones.quitar_bucle", cmdLoopClear, "Quitar el bucle");
     cmd (opt, "opciones.metronomo", cmdMetronome, "Metr\xc3\xb3nomo", { key ('M', ctrl) });
     cmd (opt, "opciones.dividir", cmdSplitInput, "Dividir la entrada en el Do central", { key ('B', ctrl) });
     cmd (opt, "opciones.pasos", cmdShowStepEntry, "Mostrar par\xc3\xa1metros de entrada por pasos");

@@ -93,7 +93,7 @@ private:
         cmdScaleVelocity, cmdTranspose, cmdQuantize, cmdLyrics, cmdFullLyrics, cmdLyricFont, cmdArticulation, cmdSlur, cmdGliss,
         // Ayuda
         cmdHelp, cmdReference, cmdUpdates, cmdKofi, cmdAbout,
-        cmdLoopPlay, cmdLoopClear
+        cmdLoopPlay, cmdLoopClear, cmdTranscribePiano
     };
 
     struct ClassicLook : public juce::LookAndFeel_V4, public style::TintedLook

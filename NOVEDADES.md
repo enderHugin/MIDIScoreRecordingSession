@@ -1,6 +1,13 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.36.0 — 2026-12-05
+- **Transcribir una grabación de piano** (Archivo > Transcribir grabación de piano, solo en escritorio): eliges un mp3, wav, flac… de piano solo y, con la tonalidad y el compás (o en automático), se transcribe con Transkun (notas y pedal), se separan las manos, se busca el pulso, se ajusta a compases y se abre la partitura.
+  - Hace falta Python 3.9 o más nuevo. Si faltan las librerías (PyTorch y Transkun), el programa ofrece instalarlas una sola vez en una carpeta aparte (unos 300 MB de descarga), sin tocar tu Python.
+  - Junto al audio quedan tres MIDI: `_partitura.mid` (tempo fijo, el que se abre), `.mid` (tempo de la grabación) y `_crudo.mid` (sin cuantizar; si lo eliges en el mismo menú, repite el ajuste en segundos, por ejemplo con otro compás).
+  - La ventana muestra lo que va haciendo; se puede cancelar.
+- Reproducir en bucle y Quitar el bucle ya se pueden asignar a un atajo de teclado.
+
 ## 0.35.2 — 2026-12-05
 - **Bucle: Ctrl+clic en la regla marca el principio y Alt+clic el final** (antes eran dos Ctrl+clic seguidos). Si el final queda antes del principio, se cambian. Ctrl+arrastrar sigue marcando el bucle entero y Ctrl+doble clic lo quita.
 - La franja del bucle en la regla ahora es **azul suave**.

@@ -92,6 +92,21 @@ Las preferencias y las copias están en `%LOCALAPPDATA%\MIDIScoreRecordingSessio
 Philharmonik es multitímbrico: puedes poner el mismo plugin en una sola pista y repartir los
 instrumentos por **canales MIDI**, o un Philharmonik por pista con distinto sonido.
 
+## Transcribir una grabación de piano
+
+**Archivo → Transcribir grabación de piano (audio a partitura)…** (solo en la versión de escritorio): eliges
+un mp3, wav, flac… de piano solo, la tonalidad y el compás, y el programa la transcribe con
+[Transkun](https://github.com/Yujia-Yan/Transkun) (notas y pedal), separa las manos, busca el pulso,
+ajusta a compases y abre la partitura.
+
+- Hace falta **Python 3.9 o más nuevo** (en Windows, desde python.org marcando *Add python.exe to PATH*).
+- La primera vez instala PyTorch y Transkun en una carpeta aparte del programa (unos 300 MB de descarga),
+  sin tocar tu Python. Si ya los tienes instalados en tu Python, usa esos.
+- Junto al audio deja `nombre_partitura.mid` (tempo fijo, el que se abre), `nombre.mid` (tempo de la
+  grabación) y `nombre_crudo.mid` (sin cuantizar: elegido otra vez en el mismo menú, repite el ajuste en segundos,
+  sin volver a transcribir).
+- El script es `resources/transcripcion/audio_a_midi_piano.py`; se puede usar también por separado.
+
 ## Usarlo en el navegador
 
 **https://enderhugin.github.io/MIDIScoreRecordingSession/app/**: el mismo programa, sin instalar nada, en el ordenador

@@ -53,7 +53,7 @@ else()
 endif()
 set_target_properties(shine PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-juce_add_binary_data(MIDIScoreRecordingSessionData SOURCES resources/fonts/Bravura.otf)
+juce_add_binary_data(MIDIScoreRecordingSessionData SOURCES resources/fonts/Bravura.otf resources/transcripcion/audio_a_midi_piano.py)
 
 juce_add_gui_app(MIDIScoreRecordingSession
     PRODUCT_NAME "MIDIScoreRecordingSession"

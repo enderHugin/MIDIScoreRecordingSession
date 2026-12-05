@@ -6,6 +6,7 @@
 #include "ScorePrint.h"
 #include "FileAssociations.h"
 #include "UnsureReview.h"
+#include "PianoTranscriber.h"
 #include "WebDownload.h"
 #if JUCE_WASM
  #include <emscripten.h>
@@ -1074,6 +1075,9 @@ void MainComponent::openRecovered (const juce::File& recovered, const juce::File
 MainComponent::~MainComponent()
 {
     stopTimer();
+   #if ! JUCE_WASM
+    transcribe::shutdown();
+   #endif
     if (auto* window = findParentComponentOfClass<juce::DocumentWindow>())
         if (auto* bar = window->getMenuBarComponent())
             bar->setLookAndFeel (nullptr); // la barra es de la ventana, que vive más que zoneLooks
@@ -4282,6 +4286,9 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdSaveAs, "Guardar como...");
             m.addSeparator();
             item (cmdImportMidi, "Importar MIDI...");
+           #if ! JUCE_WASM
+            item (cmdTranscribePiano, "Transcribir grabación de piano (audio a partitura)...");
+           #endif
             item (cmdExportMidi, "Exportar MIDI...");
             item (cmdExportAudio, "Exportar audio...");
             item (cmdExportPdf, "Guardar la partitura en PDF...");
@@ -4440,6 +4447,17 @@ void MainComponent::invoke (int command)
         case cmdSave:         save(); break;
         case cmdSaveAs:       saveAs(); break;
         case cmdExportMidi:   exportMidiDialog(); break;
+        case cmdTranscribePiano:
+           #if ! JUCE_WASM
+            transcribe::start (this, settings, stateFile ("x").getParentDirectory(),
+                               juce::String (project.song.timeSigNum) + "/" + juce::String (project.song.timeSigDen),
+                               [safe = juce::Component::SafePointer<MainComponent> (this)] (const juce::File& midi)
+                               {
+                                   if (safe != nullptr)
+                                       safe->maybeSave ([safe, midi] { if (safe != nullptr) safe->openFile (midi); });
+                               });
+           #endif
+            break;
         case cmdExportAudio:  exportAudioDialog(); break;
         case cmdPrint:        printDialog (true); break;
         case cmdExportPdf:    printDialog (false); break;
