@@ -206,6 +206,24 @@ MainComponent::MainComponent()
     toolbarZoom = props->getDoubleValue ("toolbarZoom", 1.0);
     mixerZoom = props->getDoubleValue ("mixerZoom", 1.0);
     paletteZoom = props->getDoubleValue ("paletteZoom", 1.0);
+   #if JUCE_WASM
+    // En un móvil (pantalla pequeña), la primera vez: todo lo que rodea a la partitura en pequeño,
+    // para que se vea el pentagrama (el mezclador, oculto; se saca con Ver > Mezclador)
+    if (const auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();
+        d != nullptr && juce::jmin (d->userArea.getWidth(), d->userArea.getHeight()) < 600
+        && ! props->getBoolValue ("phoneLayoutApplied", false))
+    {
+        props->setValue ("phoneLayoutApplied", true);
+        props->setValue ("toolbarCompact", true);
+        props->setValue ("mixerCompact", true);
+        props->setValue ("showMixer", false);
+        props->setValue ("paletteZoom", 0.75);
+        props->setValue ("paletteFloating", true);
+        props->setValue ("showStepEntry", false); // su ventana tapaba media pantalla (Opciones la vuelve a sacar)
+        paletteZoom = 0.75;
+        o.showStepEntry = false;
+    }
+   #endif
     toolbarCompact = props->getBoolValue ("toolbarCompact", false);
     mixerCompact = props->getBoolValue ("mixerCompact", false);
     MixerStrip::compact = mixerCompact;
@@ -377,6 +395,9 @@ MainComponent::MainComponent()
     addAndMakeVisible (ruler);
 
     viewport.setViewedComponent (&tracksArea, false);
+    // Con el dedo, la partitura no se arrastra como una página: arrastrar mueve notas, y para
+    // desplazar está arrastrar en un hueco o los dos dedos (si no, al mover una nota se movía también la vista)
+    viewport.setScrollOnDragMode (juce::Viewport::ScrollOnDragMode::never);
     viewport.setScrollBarsShown (true, false);
     addAndMakeVisible (viewport);
 
@@ -385,6 +406,7 @@ MainComponent::MainComponent()
     addAndMakeVisible (hScroll);
 
     mixerViewport.setViewedComponent (&mixerContent, false);
+    mixerViewport.setScrollOnDragMode (juce::Viewport::ScrollOnDragMode::never); // los deslizadores se mueven con el dedo
     mixerViewport.setScrollBarsShown (false, true);
     addAndMakeVisible (mixerViewport);
 

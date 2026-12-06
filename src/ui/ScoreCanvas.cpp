@@ -1915,7 +1915,37 @@ void ScoreCanvas::mouseDrag (const juce::MouseEvent& e)
     }
 
     if (drag == Drag::Pending && e.position.getDistanceFrom (downPos) > 5.0f)
-        drag = Drag::Lasso;
+    {
+        // Con el dedo, arrastrar en un hueco desplaza la partitura (con Mayús de la barra: selección
+        // con lazo, como con el ratón)
+        if (e.source.isTouch() && ! e.mods.isShiftDown())
+        {
+            drag = Drag::Pan;
+            panLast = downPos;
+        }
+        else
+            drag = Drag::Lasso;
+    }
+
+    if (drag == Drag::Pan)
+    {
+        const auto delta = e.position - panLast;
+        panLast = e.position;
+        if (! juce::exactlyEqual (delta.x, 0.0f))
+        {
+            scrollTick = juce::jmax (0.0, scrollTick - delta.x / pxPerTick);
+            if (onViewChanged) onViewChanged();
+        }
+        if (auto* vp = findParentComponentOfClass<juce::Viewport>(); vp != nullptr && ! juce::exactlyEqual (delta.y, 0.0f))
+        {
+            // panLast va en coordenadas del lienzo, que se mueve con la vista: se compensa
+            const auto before = vp->getViewPositionY();
+            vp->setViewPosition (vp->getViewPositionX(), before - juce::roundToInt (delta.y));
+            panLast.y += (float) (vp->getViewPositionY() - before);
+        }
+        repaint();
+        return;
+    }
 
     if (drag == Drag::Lasso)
     {
@@ -2023,6 +2053,11 @@ void ScoreCanvas::mouseDrag (const juce::MouseEvent& e)
 void ScoreCanvas::mouseUp (const juce::MouseEvent& e)
 {
     const GuideRefresh guideRefresh { *this };
+    if (drag == Drag::Pan)
+    {
+        drag = Drag::None;
+        return;
+    }
     if (pendingDeselectId != 0)
     {
         // Mayús+clic sin arrastrar en una nota seleccionada: quitarla de la selección
@@ -2571,8 +2606,10 @@ void ScoreCanvas::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWh
 {
     const float d = ! juce::exactlyEqual (wheel.deltaY, 0.0f) ? wheel.deltaY : wheel.deltaX;
     const int mods = Shortcuts::modsOf (e.mods);
+    // Dos dedos en la pantalla: solo desplazar (nunca cambiar la nota que haya debajo)
+    const bool fromTouch = e.source.isTouch();
 
-    if (! juce::exactlyEqual (d, 0.0f))
+    if (! juce::exactlyEqual (d, 0.0f) && ! fromTouch)
     {
         const int dir = d > 0 ? 1 : -1;
         // Sobre un elemento (nota, clave, armadura, compás, dinámica...) con su combinación
@@ -2594,12 +2631,12 @@ void ScoreCanvas::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWh
     auto* viewport = findParentComponentOfClass<juce::Viewport>();
     const bool canScrollVertically = viewport != nullptr && totalHeight() > viewport->getHeight();
 
-    if (juce::exactlyEqual (wheel.deltaX, 0.0f) && canScrollVertically && mods == 0)
+    if (juce::exactlyEqual (wheel.deltaX, 0.0f) && canScrollVertically && (mods == 0 || fromTouch))
     {
         juce::Component::mouseWheelMove (e, wheel);
         return;
     }
-    if (mods == 0 || ! juce::exactlyEqual (wheel.deltaX, 0.0f))
+    if (mods == 0 || fromTouch || ! juce::exactlyEqual (wheel.deltaX, 0.0f))
     {
         // Rueda sin modificadores sin nada que desplazar en vertical, o rueda horizontal
         const float delta = ! juce::exactlyEqual (wheel.deltaX, 0.0f) ? wheel.deltaX : wheel.deltaY;

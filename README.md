@@ -118,9 +118,13 @@ o en una tableta (Chrome, Edge, Firefox o Safari recientes). Abrir usa el select
 guardar descarga el archivo (en Chrome y Edge lo escribe donde elijas). Ajustes, temas y sesión se quedan en el
 navegador. Con teclado MIDI vía Web MIDI (Chrome, Edge, Firefox; Safari no lo tiene) y un piano en pantalla.
 
-En pantalla táctil aparece una barra abajo: Mayús, Ctrl y Alt (un toque: para el siguiente gesto; dos: fijos),
-«Rueda» (deslizar el dedo arriba o abajo sobre algo es girar la rueda encima), «Clic dcho.» (o mantener pulsado),
-deshacer, rehacer, Esc, Supr, Intro, flechas, teclado del sistema y piano. Dos dedos desplazan y pellizcar hace zoom.
+Con el dedo: arrastrar una nota (o lo seleccionado) la mueve, y la partitura se queda quieta; arrastrar en un hueco
+desplaza la partitura (con Mayús de la barra, selecciona con un lazo); dos dedos también desplazan, y pellizcar hace
+zoom. En pantalla táctil aparece una barra abajo: Mayús, Ctrl y Alt (un toque: para el siguiente gesto, o para el que
+está en marcha: tocar Alt con otro dedo mientras arrastras una nota la copia; dos toques: fijos), «Rueda» (deslizar
+el dedo arriba o abajo sobre algo es girar la rueda encima), «Clic dcho.» (o mantener pulsado), deshacer, rehacer,
+Esc, Supr, Intro, flechas, teclado del sistema y piano. En un móvil, la primera vez la barra de botones y el mezclador
+salen encogidos (el mezclador, oculto: Ver > Mezclador) y la paleta más pequeña, para que se vea el pentagrama.
 
 No están en la versión web: plugins VST3, tipos de archivo del sistema y «Buscar actualizaciones» (siempre es la última).
 

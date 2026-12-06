@@ -422,13 +422,37 @@ window.Module = Module;
         // Empieza un arrastre
         clearTimeout (p.timer);
         this.pending = null;
-        this.forwarded = { id: e.pointerId, w: p.w, mods: keyMods ({}) | (this.rightClickNext ? 16 : 8) };
+        this.forwarded = { id: e.pointerId, w: p.w, x: p.x, y: p.y, mods: keyMods ({}) | (this.rightClickNext ? 16 : 8) };
         sendPointer (p.w, p.x, p.y, this.forwarded.mods & 7, {}, 1, 0);
         sendPointer (p.w, p.x, p.y, this.forwarded.mods, { pressure: 1 }, 1, 0);
       }
       const f = this.forwarded;
-      if (f && f.id === e.pointerId && ! f.ignore)
+      if (f && f.id === e.pointerId && ! f.ignore) {
+        // Los modificadores de la barra cuentan también a mitad del arrastre (p. ej. Alt = copiar)
+        f.mods = (f.mods & 24) | keyMods ({});
+        f.x = x; f.y = y;
         sendPointer (f.w, x, y, f.mods, { pressure: e.pressure || 1 }, 1, 0);
+      }
+    },
+
+    /** Un botón de la barra (Mayús, Ctrl, Alt) tocado con el otro dedo mientras se arrastra: que se
+        note ya, sin esperar a que el dedo se mueva. Si el dedo aún no se había movido, empieza el
+        arrastre (y no salta el "mantener pulsado = clic derecho"). */
+    modsChanged () {
+      const p = this.pending;
+      if (p && ! p.wheel) {
+        clearTimeout (p.timer);
+        this.pending = null;
+        this.forwarded = { id: p.id, w: p.w, x: p.x, y: p.y, mods: keyMods ({}) | (this.rightClickNext ? 16 : 8) };
+        sendPointer (p.w, p.x, p.y, this.forwarded.mods & 7, {}, 1, 0);
+        sendPointer (p.w, p.x, p.y, this.forwarded.mods, { pressure: 1 }, 1, 0);
+        return;
+      }
+      const f = this.forwarded;
+      if (f && ! f.ignore && f.x !== undefined) {
+        f.mods = (f.mods & 24) | keyMods ({});
+        sendPointer (f.w, f.x, f.y, f.mods, { pressure: 1 }, 1, 0);
+      }
     },
 
     up (w, e, cancelled) {
@@ -450,14 +474,14 @@ window.Module = Module;
           sendPointer (p.w, p.x, p.y, mods | btn, { pressure: 1 }, 1, 0);
           sendPointer (p.w, p.x, p.y, mods, {}, 1, 0);
         }
-        this.finishGesture();
+        this.finishGesture (p.w);
         return;
       }
       const f = this.forwarded;
       if (f && f.id === e.pointerId) {
         this.forwarded = null;
         if (! f.ignore && pt) sendPointer (f.w, pt.x, pt.y, f.mods & 7, {}, 1, 0);
-        this.finishGesture();
+        this.finishGesture (f.w);
       }
     },
 
@@ -465,7 +489,9 @@ window.Module = Module;
       if (this.pending) { clearTimeout (this.pending.timer); this.pending = null; }
     },
 
-    finishGesture () {
+    finishGesture (w) {
+      // El dedo ya no está: que no se queden "debajo del ratón" las ayudas que salen al pasar por encima
+      if (w && this.pts.size === 0) sendPointer (w, -100000, -100000, 0, {}, 1, 0);
       if (this.rightClickNext) this.rightClickNext = false;
       consumeSticky();
       updateBar();
@@ -593,13 +619,16 @@ window.Module = Module;
     bar.addEventListener ('pointerdown', (e) => e.preventDefault());
     for (const b of bar.querySelectorAll ('[data-mod]')) {
       let lastTap = 0;
-      b.addEventListener ('click', () => {
+      // pointerup y no click: el navegador no genera click para un segundo dedo (el primero puede
+      // estar arrastrando una nota), y entonces Alt/Mayús/Ctrl no respondían
+      b.addEventListener ('pointerup', () => {
         const k = b.dataset.mod, now = Date.now();
-        // Un toque: para el siguiente gesto. Dos toques: fija. Otro toque: suelta.
+        // Un toque: para el siguiente gesto (o el que está en marcha). Dos toques: fija. Otro toque: suelta.
         if (sticky[k] === 1 && now - lastTap < 400) sticky[k] = 2;
         else sticky[k] = sticky[k] ? 0 : 1;
         lastTap = now;
         updateBar();
+        touch.modsChanged();
       });
     }
     const act = {
@@ -619,7 +648,7 @@ window.Module = Module;
       abj: () => tapKey (0x20000 + 40, 0)
     };
     for (const b of bar.querySelectorAll ('[data-accion]'))
-      b.addEventListener ('click', () => { ensureAudio(); act[b.dataset.accion](); updateBar(); });
+      b.addEventListener ('pointerup', () => { ensureAudio(); act[b.dataset.accion](); updateBar(); });
   }
 
   //============================================================================

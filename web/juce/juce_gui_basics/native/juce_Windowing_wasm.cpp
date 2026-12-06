@@ -461,7 +461,10 @@ EMSCRIPTEN_KEEPALIVE void juce_wasmWheel (int peerId, float x, float y, float dx
     w.isReversed = false;
     w.isSmooth = smooth != 0;
     w.isInertial = false;
-    peer->handleMouseWheel (MouseInputSource::InputSourceType::mouse, { x, y }, (int64) timeMs, w);
+    // smooth = viene de dos dedos en la pantalla: se marca como táctil (la partitura entonces solo
+    // desplaza, no cambia lo que haya debajo como haría la rueda de un ratón)
+    peer->handleMouseWheel (smooth != 0 ? MouseInputSource::InputSourceType::touch : MouseInputSource::InputSourceType::mouse,
+                            { x, y }, (int64) timeMs, w);
 }
 
 EMSCRIPTEN_KEEPALIVE void juce_wasmMagnify (int peerId, float x, float y, float factor, double timeMs)

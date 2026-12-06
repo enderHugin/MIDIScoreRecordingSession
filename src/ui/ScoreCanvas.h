@@ -269,7 +269,8 @@ private:
     Project& project;
     const MusicFont& music;
 
-    enum class Drag { None, Pending, Move, Lasso, Scissors, Mark, Lyric, Gliss };
+    enum class Drag { None, Pending, Move, Lasso, Scissors, Mark, Lyric, Gliss, Pan };
+    juce::Point<float> panLast;
     /** Alt+arrastrar desde una nota: glissando hasta otra nota (o hasta una nota nueva donde se suelta). */
     struct GlissDrop { bool ok = false; uint32_t targetId = 0; int tick = 0, pitch = 0; juce::String why; };
     GlissDrop glissDropAt (juce::Point<float> p) const;

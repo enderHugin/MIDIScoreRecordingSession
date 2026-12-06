@@ -1,6 +1,15 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.38.0 — 2026-12-06
+- **Manejo con el dedo (móvil y tableta), más natural:**
+  - **Arrastrar una nota ya no mueve también la partitura.** La vista solo se desplaza arrastrando en un hueco (con un dedo) o con dos dedos. Con Mayús de la barra, arrastrar en un hueco selecciona con un lazo, como con el ratón.
+  - **Mayús, Ctrl y Alt de la barra funcionan a mitad de un arrastre**: tocar Alt con otro dedo mientras arrastras una nota la copia (lo mismo que Alt después del clic con el ratón); Mayús, transponer o media rejilla, etc. Antes los botones no respondían a un segundo dedo, y el modificador solo contaba si se tocaba antes de empezar.
+  - Dos dedos solo desplazan: ya no pueden cambiar sin querer la nota que hay debajo (como haría la rueda del ratón).
+  - Al levantar el dedo ya no se quedan las ayudas de "pasar por encima" en pantalla.
+  - El mezclador tampoco se arrastra como una página: sus deslizadores se mueven con el dedo.
+- **En un móvil, la primera vez**: barra de botones y mezclador encogidos (el mezclador, oculto; Ver > Mezclador lo saca), paleta más pequeña y sin la ventana de Parámetros de entrada por pasos (Opciones la vuelve a sacar), para que se vea el pentagrama.
+
 ## 0.37.5 — 2026-12-06
 - **Web: «No se pudo arrancar… _juce_wasmKey is not a function».** Si se pulsaba una tecla (o la ventana cambiaba de tamaño) mientras la aplicación aún se estaba cargando, la carga se rompía. Ahora lo que llegue antes de que esté lista se ignora.
 - **Web: cada versión con sus propios archivos.** Las direcciones de los archivos de la aplicación llevan la versión, para que el navegador no mezcle, tras una actualización, archivos nuevos con otros viejos que tenga guardados.
