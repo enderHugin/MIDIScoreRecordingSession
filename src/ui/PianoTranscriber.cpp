@@ -300,7 +300,7 @@ private:
             dir.getChildFile ("transkun-frontend.bin").loadFileAsData (frontend);
             if (! info.load (dir.getChildFile ("transkun.json").loadFileAsString(), frontend, error))
                 return fail (error);
-            auto backend = transkun::openBackend (dir, runtimeLibrary (stateDir), "../dl/transkun/web/", error);
+            auto backend = transkun::openBackend (dir, runtimeLibrary (stateDir), "ort/", error);
             if (backend == nullptr)
                 return fail (error);
             if (threadShouldExit()) return;

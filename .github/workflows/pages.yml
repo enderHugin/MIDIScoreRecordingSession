@@ -284,6 +284,8 @@ jobs:
           python3 tools/make_site.py --exe exe/MIDIScoreRecordingSession.exe --base https://enderhugin.github.io/MIDIScoreRecordingSession --out _site --sounds gugs/GeneralUser-GS.sf2
           mkdir -p _site/app && cp web-app/* _site/app/
           mkdir -p _site/dl/transkun && cp -r dl-transkun/* _site/dl/transkun/
+          # onnxruntime-web dentro de app/: sus hilos (workers) tienen que quedar bajo el service worker de app/ (COOP/COEP)
+          mkdir -p _site/app/ort && cp dl-transkun/web/* _site/app/ort/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

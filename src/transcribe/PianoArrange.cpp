@@ -543,15 +543,19 @@ Vec detectarCompases (const Vec& pulsos, const std::vector<Nota>& notas, int nPu
     std::vector<int> primeros;
     for (int i = 0; i < K; ++i) if (pos[(size_t) i] == 0) primeros.push_back (i);
     if (primeros.empty()) return pulsos;
-    Vec nuevos (pulsos.begin(), pulsos.begin() + primeros[0]);
-    for (size_t pi = 0; pi + 1 < primeros.size(); ++pi)
+    Vec ibis;
+    for (int i = 1; i < K; ++i) ibis.push_back (pulsos[(size_t) i] - pulsos[(size_t) i - 1]);
+
+    // Deja el tramo a..b con 'objetivo' pulsos (quita los más débiles o parte los huecos más
+    // largos) y dice cuánto cuesta: pulsos irregulares y pulsos con bajo quitados.
+    auto ajustar = [&] (int a, int b, int objetivo, double& coste)
     {
-        const int a = primeros[pi], b = primeros[pi + 1];
         Vec seg (pulsos.begin() + a, pulsos.begin() + b), fz (fuerza.begin() + a, fuerza.begin() + b);
-        const int objetivo = nPulsos * std::max (1, pyRoundInt ((double) seg.size() / nPulsos));
+        double quitado = 0.0;
         while ((int) seg.size() > objetivo)
         {
             const size_t i = 1 + (size_t) (std::min_element (fz.begin() + 1, fz.end()) - (fz.begin() + 1));
+            quitado += fz[i];
             seg.erase (seg.begin() + (long) i);
             fz.erase (fz.begin() + (long) i);
         }
@@ -566,7 +570,46 @@ Vec detectarCompases (const Vec& pulsos, const std::vector<Nota>& notas, int nPu
             seg.insert (seg.begin() + (long) i + 1, (bordes[i] + bordes[i + 1]) / 2);
             fz.insert (fz.begin() + (long) i + 1, 0.0);
         }
+        const double tipico = median (Vec (ibis.begin() + std::max (0, a - 9), ibis.begin() + std::min ((int) ibis.size(), b + 9)));
+        double irregular = 0.0;
+        for (size_t k = 0; k < seg.size(); ++k)
+        {
+            const double d = (k + 1 < seg.size() ? seg[k + 1] : fin) - seg[k];
+            irregular += std::log (d / tipico) * std::log (d / tipico);
+        }
+        coste = irregular + quitado;
+        return seg;
+    };
+    auto mejor = [&] (int a, int b, double& coste)
+    {
+        return ajustar (a, b, nPulsos * std::max (1, pyRoundInt ((double) (b - a) / nPulsos)), coste);
+    };
+
+    // Un compás con pulsos de más o de menos suele ser un pulso mal contado (un ritardando, una
+    // nota de adorno) que ha hecho saltar el primer tiempo: antes de inventar o quitar pulsos se
+    // prueba a juntarlo con el siguiente, y se queda lo que deja los pulsos más regulares.
+    const double unir = 0.5;
+    Vec nuevos (pulsos.begin(), pulsos.begin() + primeros[0]);
+    size_t k = 0;
+    while (k + 1 < primeros.size())
+    {
+        const int a = primeros[k], b = primeros[k + 1];
+        double coste = 0.0;
+        const Vec seg = mejor (a, b, coste);
+        if ((b - a) % nPulsos != 0 && k + 2 < primeros.size())
+        {
+            const int c = primeros[k + 2];
+            double junto = 0.0, siguiente = 0.0;
+            mejor (a, c, junto);
+            mejor (b, c, siguiente);
+            if (junto + unir < coste + siguiente)
+            {
+                primeros.erase (primeros.begin() + (long) k + 1);
+                continue;
+            }
+        }
         nuevos.insert (nuevos.end(), seg.begin(), seg.end());
+        ++k;
     }
     nuevos.insert (nuevos.end(), pulsos.begin() + primeros.back(), pulsos.end());
     d0 = primeros[0];

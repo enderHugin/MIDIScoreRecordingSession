@@ -954,7 +954,7 @@ window.Module = Module;
           document.head.appendChild (s);
         });
         ort.env.wasm.wasmPaths = new URL (base, location.href).href;
-        ort.env.wasm.numThreads = Math.max (1, Math.min (4, (navigator.hardwareConcurrency || 2) - 1));
+        ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.max (1, Math.min (4, (navigator.hardwareConcurrency || 2) - 1)) : 1;
       }
       const names = ['transkun-backbone.onnx', 'transkun-pairs.onnx', 'transkun-heads.onnx'];
       const sessions = [];

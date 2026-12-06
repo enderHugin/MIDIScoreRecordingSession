@@ -513,13 +513,16 @@ def detectar_compases(pulsos, notas, n_pulsos, t_cand, s_cand):
         j = np.argmin(np.abs(t_cand - b))
         fuerza[i] = s_cand[j] + 0.05 if abs(t_cand[j] - b) < tol else 0.0
     primeros = [i for i in range(K) if pos[i] == 0]
-    nuevos = list(pulsos[: primeros[0]])
-    for a, b in zip(primeros[:-1], primeros[1:]):
-        seg = list(pulsos[a:b])
-        fz = list(fuerza[a:b])
-        objetivo = n_pulsos * max(1, int(round(len(seg) / n_pulsos)))
+    ibis = np.diff(pulsos)
+
+    def ajustar(a, b, objetivo):
+        """Deja el tramo a..b con 'objetivo' pulsos (quita los más débiles o parte los huecos
+        más largos) y dice cuánto cuesta: pulsos irregulares y pulsos con bajo quitados."""
+        seg, fz = list(pulsos[a:b]), list(fuerza[a:b])
+        quitado = 0.0
         while len(seg) > objetivo:
             i = 1 + int(np.argmin(fz[1:]))
+            quitado += fz[i]
             del seg[i]
             del fz[i]
         fin = pulsos[b]
@@ -528,7 +531,31 @@ def detectar_compases(pulsos, notas, n_pulsos, t_cand, s_cand):
             i = int(np.argmax(np.diff(bordes)))
             seg.insert(i + 1, (bordes[i] + bordes[i + 1]) / 2)
             fz.insert(i + 1, 0.0)
+        tipico = float(np.median(ibis[max(0, a - 9): b + 9]))
+        irregular = sum(float(np.log(d / tipico)) ** 2 for d in np.diff(seg + [fin]))
+        return seg, irregular + quitado
+
+    def mejor(a, b):
+        return ajustar(a, b, n_pulsos * max(1, int(round((b - a) / n_pulsos))))
+
+    # Un compás con pulsos de más o de menos suele ser un pulso mal contado (un ritardando, una
+    # nota de adorno) que ha hecho saltar el primer tiempo: antes de inventar o quitar pulsos se
+    # prueba a juntarlo con el siguiente, y se queda lo que deja los pulsos más regulares.
+    unir = 0.5
+    nuevos = list(pulsos[: primeros[0]])
+    k = 0
+    while k + 1 < len(primeros):
+        a, b = primeros[k], primeros[k + 1]
+        seg, coste = mejor(a, b)
+        if (b - a) % n_pulsos and k + 2 < len(primeros):
+            c = primeros[k + 2]
+            _, junto = mejor(a, c)
+            _, siguiente = mejor(b, c)
+            if junto + unir < coste + siguiente:
+                del primeros[k + 1]
+                continue
         nuevos.extend(seg)
+        k += 1
     nuevos.extend(pulsos[primeros[-1]:])
     return np.array(nuevos), primeros[0]
 
