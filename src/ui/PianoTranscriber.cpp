@@ -54,6 +54,13 @@ std::vector<ModelFile> modelFiles()
 
 juce::File modelDir (const juce::File& stateDir) { return stateDir.getChildFile ("transkun"); }
 
+std::atomic<int> working { 0 }; // trabajos en marcha (transcripción o descarga del modelo)
+struct Working
+{
+    Working() { ++working; }
+    ~Working() { --working; }
+};
+
 juce::File runtimeLibrary (const juce::File& stateDir)
 {
    #if JUCE_WINDOWS
@@ -204,11 +211,16 @@ private:
         });
     }
 
+    std::unique_ptr<Working> downloading;
+
     void downloadNext (size_t i)
     {
         closeButton.setButtonText (txt ("Cancelar"));
+        if (downloading == nullptr)
+            downloading = std::make_unique<Working>();
         if (i >= toDownload.size())
         {
+            downloading.reset();
             modelDir (stateDir).getChildFile ("manifest.json").replaceWithText (juce::JSON::toString (manifest));
             startThread();
             return;
@@ -226,6 +238,7 @@ private:
                 if (safe == nullptr) return;
                 if (! ok)
                 {
+                    safe->downloading.reset();
                     safe->setStatus (txt ("No se pudo descargar ") + f.local, 0.0);
                     safe->addLine (txt ("Comprueba la conexión y vuelve a probar."));
                     safe->finished();
@@ -260,6 +273,7 @@ private:
 
     void run() override
     {
+        const Working busy;
         std::vector<transkun::Note> notes;
         juce::String error;
         const auto t0 = juce::Time::getMillisecondCounterHiRes();
@@ -482,6 +496,8 @@ void askOptions (juce::Component* parent, juce::ApplicationProperties& settings,
         }), true);
 }
 } // namespace
+
+bool isWorking() { return working.load() > 0; }
 
 void shutdown()
 {

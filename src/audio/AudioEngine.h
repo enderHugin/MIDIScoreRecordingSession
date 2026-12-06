@@ -105,6 +105,7 @@ public:
     int tracksOnMidiPorts() const;
     /** Prepara la interpretación fuera de tiempo real, desde el principio. Hilo de mensajes. */
     void beginOfflineRender (double rate, int block = 512);
+    bool isRenderingOffline() const noexcept { return offline; }
     /** Calcula el siguiente bloque (left/right de 'block' muestras). Devuelve las muestras válidas,
         0 cuando ya terminó (tras el final, deja sonar las colas hasta que hay silencio). */
     int renderOfflineBlock (float* left, float* right);

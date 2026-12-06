@@ -1,6 +1,9 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.37.4 — 2026-12-06
+- **El reinicio automático para actualizar ya no interrumpe**: espera a que termine una transcripción (o la descarga del modelo), una exportación de audio, o a que se cierre cualquier diálogo abierto (guardar, abrir, un aviso...), además de la reproducción y la grabación, como antes. Antes, con un diálogo abierto, esperaba como mucho dos minutos, y una transcripción no la tenía en cuenta.
+
 ## 0.37.3 — 2026-12-06
 - **Acoplar la paleta: ahora se ve dónde quedará.** Mientras arrastras la paleta flotante cerca del margen izquierdo aparece el hueco exacto que ocupará (borde discontinuo azul y «Suelta aquí para acoplar»); al soltar, se acopla. El arrastre se sigue con los propios movimientos del ratón sobre la barra de título (antes dependía de cómo avisara el sistema del botón pulsado, y en algunos equipos no llegaba a acoplarse).
 

@@ -23,6 +23,9 @@ struct Options
 void start (juce::Component* parent, juce::ApplicationProperties& settings, const juce::File& stateDir,
             const juce::String& defaultTimeSig, std::function<void (const juce::File&)> openMidi);
 
+/** Si está transcribiendo o descargando el modelo (para no reiniciar el programa en medio). */
+bool isWorking();
+
 /** Cierra la ventana (si la hay) y para lo que esté haciendo: al salir del programa. */
 void shutdown();
 } // namespace ss::transcribe

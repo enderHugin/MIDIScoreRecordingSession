@@ -407,7 +407,8 @@ MainComponent::MainComponent()
 
     // Actualizaciones, como en los programas en Python
     UpdateController::Hooks hooks;
-    hooks.busy = [this] { return engine.isPlaying() || recording; };
+    // No reiniciar para actualizar mientras suena, se graba, se exporta audio o se transcribe
+    hooks.busy = [this] { return engine.isPlaying() || recording || engine.isRenderingOffline() || transcribe::isWorking(); };
     hooks.notify = [this] (const juce::String& text)
     {
         statusNotice = text;

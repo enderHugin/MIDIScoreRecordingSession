@@ -515,7 +515,9 @@ void UpdateController::autoInstall (const juce::var& info)
 void UpdateController::restartWhenIdle (int tries)
 {
     restarting = true;
-    if (isBusy())
+    // Ocupado de verdad (suena, se graba, se exporta, se transcribe) o con un diálogo abierto (guardar,
+    // un aviso...): se espera lo que haga falta. Un arrastre o un menú, como mucho 2 minutos.
+    if (isBusy() || juce::ModalComponentManager::getInstance()->getNumModalComponents() > 0)
     {
         later (10000, [this, tries] { restartWhenIdle (tries); });
         return;
