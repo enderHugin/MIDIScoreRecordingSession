@@ -1,5 +1,6 @@
 // Palette.h
 #pragma once
+#include <utility>
 #include "../model/Project.h"
 #include "MusicFont.h"
 #include <functional>
@@ -104,7 +105,7 @@ public:
     void moved() override
     {
         juce::DocumentWindow::moved();
-        if ((onMoveEnd || onMoving) && juce::ModifierKeys::getCurrentModifiersRealtime().isAnyMouseButtonDown())
+        if (! dragging && (onMoveEnd || onMoving) && juce::ModifierKeys::getCurrentModifiersRealtime().isAnyMouseButtonDown())
         {
             if (onMoving) onMoving();
             startTimer (60);
@@ -118,6 +119,24 @@ public:
         if (onMoveEnd)
             onMoveEnd();
     }
+    // Arrastrando por la barra de título: se avisa en cada paso y al soltar (sin depender de cómo
+    // informe cada sistema del botón del ratón)
+    void mouseDrag (const juce::MouseEvent& e) override
+    {
+        juce::DocumentWindow::mouseDrag (e);
+        if (onMoving) onMoving();
+        dragging = true;
+    }
+    void mouseUp (const juce::MouseEvent& e) override
+    {
+        juce::DocumentWindow::mouseUp (e);
+        if (std::exchange (dragging, false))
+        {
+            stopTimer();
+            if (onMoveEnd) onMoveEnd();
+        }
+    }
+    bool dragging = false;
     void mouseDoubleClick (const juce::MouseEvent& e) override
     {
         if (onTitleDoubleClick && e.y < getTitleBarHeight())

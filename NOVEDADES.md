@@ -1,6 +1,9 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.37.3 — 2026-12-06
+- **Acoplar la paleta: ahora se ve dónde quedará.** Mientras arrastras la paleta flotante cerca del margen izquierdo aparece el hueco exacto que ocupará (borde discontinuo azul y «Suelta aquí para acoplar»); al soltar, se acopla. El arrastre se sigue con los propios movimientos del ratón sobre la barra de título (antes dependía de cómo avisara el sistema del botón pulsado, y en algunos equipos no llegaba a acoplarse).
+
 ## 0.37.2 — 2026-12-06
 - **Acoplar la paleta flotante es más fácil**: basta con arrastrarla cerca del margen izquierdo de la partitura (antes había que dejarla a menos de un dedo del borde). Mientras se arrastra, una franja azul avisa de que al soltar se acopla. También se acopla con doble clic en su barra de título (o en Ver > Paleta flotante).
 

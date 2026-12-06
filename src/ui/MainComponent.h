@@ -256,13 +256,19 @@ private:
         DockHint() { setInterceptsMouseClicks (false, false); }
         void paint (juce::Graphics& g) override
         {
-            auto r = getLocalBounds().toFloat().reduced (2.0f);
-            g.setColour (juce::Colour (0x302f7fe0));
-            g.fillRoundedRectangle (r, 6.0f);
-            g.setColour (juce::Colour (0xc02f7fe0));
-            g.drawRoundedRectangle (r, 6.0f, 2.0f);
+            // El hueco que ocupará la paleta: relleno azul suave y borde discontinuo
+            auto r = getLocalBounds().toFloat().reduced (1.5f);
+            g.setColour (juce::Colour (0x402f7fe0));
+            g.fillRoundedRectangle (r, 4.0f);
+            juce::Path outline;
+            outline.addRoundedRectangle (r, 4.0f);
+            juce::Path dashed;
+            const float dashes[] = { 7.0f, 4.0f };
+            juce::PathStrokeType (2.0f).createDashedStroke (dashed, outline, dashes, 2);
+            g.setColour (juce::Colour (0xff2f7fe0));
+            g.fillPath (dashed);
             g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
-            g.drawFittedText (juce::String::fromUTF8 ("Suelta para acoplar"), getLocalBounds().reduced (6), juce::Justification::centred, 3);
+            g.drawFittedText (juce::String::fromUTF8 ("Suelta aquí para acoplar"), getLocalBounds().reduced (6), juce::Justification::centred, 4);
         }
     } dockHint;
     bool paletteWouldDock() const;

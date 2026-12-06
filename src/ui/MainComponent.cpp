@@ -1284,8 +1284,10 @@ void MainComponent::showDockHint (bool show)
     }
     if (dockHint.getParentComponent() == nullptr)
         addChildComponent (dockHint);
-    const int w = juce::roundToInt (Palette::preferredWidth * paletteZoom);
-    dockHint.setBounds (viewport.getX(), viewport.getY(), w, viewport.getHeight());
+    // Exactamente donde quedará: la columna de la izquierda, de la regla a la barra de desplazamiento
+    const auto area = ruler.getBounds().getUnion (viewport.getBounds()).getUnion (hScroll.getBounds());
+    const int w = juce::roundToInt (palette.dockedWidthForHeight (juce::roundToInt (area.getHeight() / paletteZoom)) * paletteZoom);
+    dockHint.setBounds (area.withWidth (w));
     dockHint.setVisible (true);
     dockHint.toFront (false);
 }
