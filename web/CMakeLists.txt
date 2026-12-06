@@ -52,7 +52,10 @@ target_link_options(MIDIScoreRecordingSession PRIVATE
     --embed-file ${CMAKE_CURRENT_SOURCE_DIR}/fonts@/usr/share/fonts)
 
 # La página: el HTML, el lado JavaScript de JUCE y el icono, junto al .js/.wasm
-set(SHELL_FILES index.html juce-web.js juce-web.css coi-serviceworker.js manifest.json)
+set(SHELL_FILES juce-web.js juce-web.css coi-serviceworker.js manifest.json)
+add_custom_command(TARGET MIDIScoreRecordingSession POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -DIN=${CMAKE_CURRENT_SOURCE_DIR}/shell/index.html -DOUT=$<TARGET_FILE_DIR:MIDIScoreRecordingSession>/index.html
+            -DVERSION=${APP_VERSION} -P ${CMAKE_CURRENT_SOURCE_DIR}/stamp_version.cmake)
 foreach(f ${SHELL_FILES})
     add_custom_command(TARGET MIDIScoreRecordingSession POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_CURRENT_SOURCE_DIR}/shell/${f} $<TARGET_FILE_DIR:MIDIScoreRecordingSession>/${f})

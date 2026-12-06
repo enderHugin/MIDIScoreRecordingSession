@@ -1,6 +1,10 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.37.5 — 2026-12-06
+- **Web: «No se pudo arrancar… _juce_wasmKey is not a function».** Si se pulsaba una tecla (o la ventana cambiaba de tamaño) mientras la aplicación aún se estaba cargando, la carga se rompía. Ahora lo que llegue antes de que esté lista se ignora.
+- **Web: cada versión con sus propios archivos.** Las direcciones de los archivos de la aplicación llevan la versión, para que el navegador no mezcle, tras una actualización, archivos nuevos con otros viejos que tenga guardados.
+
 ## 0.37.4 — 2026-12-06
 - **El reinicio automático para actualizar ya no interrumpe**: espera a que termine una transcripción (o la descarga del modelo), una exportación de audio, o a que se cierre cualquier diálogo abierto (guardar, abrir, un aviso...), además de la reproducción y la grabación, como antes. Antes, con un diálogo abierto, esperaba como mucho dos minutos, y una transcripción no la tenía en cuenta.
 

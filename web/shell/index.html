@@ -82,7 +82,9 @@
     window.Module = {
       setStatus (t) { if (t) say (t.replace (/\(\d.*\)/, '').trim() || 'Cargando\u2026'); },
       monitorRunDependencies () {},
-      onAbort (what) { window.juceStartupError ('abort: ' + what); }
+      onAbort (what) { window.juceStartupError ('abort: ' + what); },
+      // Cada versión con su propia dirección: el navegador no mezcla archivos de dos versiones
+      locateFile (path, prefix) { return prefix + path + '?v=__WEBVERSION__'; }
     };
 
     // La memoria compartida: el iPad no deja reservar mucha de una vez ("Out of memory"),
@@ -118,11 +120,11 @@
     }
   }) ();
 </script>
-<script src="juce-web.js"></script>
+<script src="juce-web.js?v=__WEBVERSION__"></script>
 <script>
   if (! window.juceNoStart) {
     const s = document.createElement ('script');
-    s.src = 'MIDIScoreRecordingSession.js';
+    s.src = 'MIDIScoreRecordingSession.js?v=__WEBVERSION__';
     s.onerror = () => window.juceStartupError ('no se pudo descargar MIDIScoreRecordingSession.js');
     document.body.appendChild (s);
   }

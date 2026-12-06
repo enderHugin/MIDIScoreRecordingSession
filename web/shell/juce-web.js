@@ -35,10 +35,14 @@ window.Module = Module;
   let resizeTimer = 0;
   function screenChanged () {
     clearTimeout (resizeTimer);
-    resizeTimer = setTimeout (() => { if (Module.calledRun && Module._juce_wasmScreenChanged) Module._juce_wasmScreenChanged(); }, 60);
+    resizeTimer = setTimeout (() => { if (Module.calledRun && Module._juce_wasmScreenChanged) J ('_juce_wasmScreenChanged'); }, 60);
   }
   window.addEventListener ('resize', screenChanged);
   if (window.visualViewport) window.visualViewport.addEventListener ('resize', screenChanged);
+
+  // Llamar a la aplicación solo cuando ya ha arrancado (una tecla o un cambio de tamaño durante la carga
+  // no deben romperla)
+  const J = (name, ...args) => (Module.calledRun && typeof Module[name] === 'function') ? Module[name] (...args) : 0;
 
   //============================================================================
   // Ventanas
@@ -57,7 +61,7 @@ window.Module = Module;
         close.className = 'jcerrar';
         close.textContent = '✕';
         close.title = 'Cerrar';
-        close.addEventListener ('click', (e) => { e.stopPropagation(); Module._juce_wasmClose (id); });
+        close.addEventListener ('click', (e) => { e.stopPropagation(); J ('_juce_wasmClose', id); });
         title.append (text, close);
         el.appendChild (title);
         dragTitle (id, title);
@@ -146,9 +150,9 @@ window.Module = Module;
       const w = wins.get (id);
       const sx = e.clientX, sy = e.clientY, ox = w.x, oy = w.y;
       title.setPointerCapture (e.pointerId);
-      Module._juce_wasmFocus (id);
+      J ('_juce_wasmFocus', id);
       Module.juceWin.toFront (id);
-      const move = (ev) => Module._juce_wasmMoved (id, Math.round (ox + ev.clientX - sx), Math.max (TITLE_H, Math.round (oy + ev.clientY - sy)));
+      const move = (ev) => J ('_juce_wasmMoved', id, Math.round (ox + ev.clientX - sx), Math.max (TITLE_H, Math.round (oy + ev.clientY - sy)));
       const up = () => { title.removeEventListener ('pointermove', move); title.removeEventListener ('pointerup', up); };
       title.addEventListener ('pointermove', move);
       title.addEventListener ('pointerup', up);
@@ -161,7 +165,7 @@ window.Module = Module;
       const w = wins.get (id);
       const sx = e.clientX, sy = e.clientY, ow = w.w, oh = w.h;
       grip.setPointerCapture (e.pointerId);
-      const move = (ev) => Module._juce_wasmResized (id, Math.max (80, Math.round (ow + ev.clientX - sx)), Math.max (60, Math.round (oh + ev.clientY - sy)));
+      const move = (ev) => J ('_juce_wasmResized', id, Math.max (80, Math.round (ow + ev.clientX - sx)), Math.max (60, Math.round (oh + ev.clientY - sy)));
       const up = () => { grip.removeEventListener ('pointermove', move); grip.removeEventListener ('pointerup', up); };
       grip.addEventListener ('pointermove', move);
       grip.addEventListener ('pointerup', up);
@@ -248,7 +252,7 @@ window.Module = Module;
   }
 
   function sendPointer (w, x, y, mods, e, kind, index) {
-    Module._juce_wasmPointer (w.id, x, y, mods, e.pressure || (mods & 56 ? 1 : 0), kind, index, performance.now());
+    J ('_juce_wasmPointer', w.id, x, y, mods, e.pressure || (mods & 56 ? 1 : 0), kind, index, performance.now());
   }
 
   let lastHover = null;
@@ -293,7 +297,7 @@ window.Module = Module;
   }
 
   function leave (w, e) {
-    Module._juce_wasmPointer (w.id, -100000, -100000, keyMods (e), 0, 0, 0, performance.now());
+    J ('_juce_wasmPointer', w.id, -100000, -100000, keyMods (e), 0, 0, 0, performance.now());
   }
 
   // Rueda: un paso de JUCE por "muesca"; los trackpads se acumulan
@@ -308,7 +312,7 @@ window.Module = Module;
       let dx = 0, dy = 0;
       if (Math.abs (wheelAcc.y) >= step) { dy = wheelAcc.y > 0 ? -0.4 : 0.4; wheelAcc.y -= Math.sign (wheelAcc.y) * step; }
       else { dx = wheelAcc.x > 0 ? -0.4 : 0.4; wheelAcc.x -= Math.sign (wheelAcc.x) * step; }
-      Module._juce_wasmWheel (w.id, x, y, dx, dy, keyMods (e), 0, performance.now());
+      J ('_juce_wasmWheel', w.id, x, y, dx, dy, keyMods (e), 0, performance.now());
     }
     clearTimeout (wheel.t);
     wheel.t = setTimeout (() => { wheelAcc.x = wheelAcc.y = 0; }, 250);
@@ -386,15 +390,15 @@ window.Module = Module;
         t.accX += cx - t.cx;
         const step = 40;
         while (Math.abs (t.acc) >= step) {
-          Module._juce_wasmWheel (t.w.id, cx, cy, 0, t.acc > 0 ? 0.4 : -0.4, 0, 1, performance.now());
+          J ('_juce_wasmWheel', t.w.id, cx, cy, 0, t.acc > 0 ? 0.4 : -0.4, 0, 1, performance.now());
           t.acc -= Math.sign (t.acc) * step;
         }
         while (Math.abs (t.accX) >= step) {
-          Module._juce_wasmWheel (t.w.id, cx, cy, t.accX > 0 ? 0.4 : -0.4, 0, 0, 1, performance.now());
+          J ('_juce_wasmWheel', t.w.id, cx, cy, t.accX > 0 ? 0.4 : -0.4, 0, 0, 1, performance.now());
           t.accX -= Math.sign (t.accX) * step;
         }
         if (t.d > 20 && d > 20 && Math.abs (d / t.d - 1) > 0.04) {
-          Module._juce_wasmMagnify (t.w.id, cx, cy, d / t.d, performance.now());
+          J ('_juce_wasmMagnify', t.w.id, cx, cy, d / t.d, performance.now());
           t.d = d;
         }
         t.cx = cx; t.cy = cy;
@@ -409,7 +413,7 @@ window.Module = Module;
           p.lastY = y;
           const step = 24;
           while (Math.abs (p.acc) >= step) {
-            Module._juce_wasmWheel (p.w.id, p.x, p.y, 0, p.acc > 0 ? -0.4 : 0.4, keyMods ({}), 0, performance.now());
+            J ('_juce_wasmWheel', p.w.id, p.x, p.y, 0, p.acc > 0 ? -0.4 : 0.4, keyMods ({}), 0, performance.now());
             p.acc -= Math.sign (p.acc) * step;
           }
           return;
@@ -513,10 +517,10 @@ window.Module = Module;
     if (down && code === 0x76 /* v */ && (mods & 2) && ! (mods & 4)) {
       // Pegar: primero llega el texto (evento paste) y luego la tecla
       pendingPaste = { code, text, mods };
-      setTimeout (() => { if (pendingPaste) { const p = pendingPaste; pendingPaste = null; Module._juce_wasmKey (0, p.code, p.text, 1, p.mods); } }, 80);
+      setTimeout (() => { if (pendingPaste) { const p = pendingPaste; pendingPaste = null; J ('_juce_wasmKey', 0, p.code, p.text, 1, p.mods); } }, 80);
       return;
     }
-    const used = Module._juce_wasmKey (0, code, down ? text : 0, down ? 1 : 0, mods);
+    const used = J ('_juce_wasmKey', 0, code, down ? text : 0, down ? 1 : 0, mods);
     const browserKeys = (mods & 2) && /^[sopnfghlrz]$/i.test (e.key);
     if (used || browserKeys || code === 0x20000 + 9 || /^F[0-9]+$/.test (e.key) && e.key !== 'F5' && e.key !== 'F12')
       e.preventDefault();
@@ -528,10 +532,10 @@ window.Module = Module;
     if (e.target && e.target.closest && e.target.closest ('.sin-juce')) return;
     const t = (e.clipboardData && e.clipboardData.getData ('text/plain')) || '';
     Module.ccall ('juce_wasmPaste', null, ['string'], [t]);
-    if (pendingPaste) { const p = pendingPaste; pendingPaste = null; Module._juce_wasmKey (0, p.code, p.text, 1, p.mods); }
+    if (pendingPaste) { const p = pendingPaste; pendingPaste = null; J ('_juce_wasmKey', 0, p.code, p.text, 1, p.mods); }
     e.preventDefault();
   });
-  window.addEventListener ('blur', () => { if (Module._juce_wasmKey) Module._juce_wasmKey (0, 0, 0, 0, 0); });
+  window.addEventListener ('blur', () => { if (Module._juce_wasmKey) J ('_juce_wasmKey', 0, 0, 0, 0, 0); });
 
   Module.juceCopy = function (text) {
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText (text).catch (() => {});
@@ -564,8 +568,8 @@ window.Module = Module;
   }
   function tapKey (code, text, extraMods) {
     const mods = keyMods ({}) | (extraMods || 0);
-    Module._juce_wasmKey (0, code, text, 1, mods);
-    Module._juce_wasmKey (0, code, 0, 0, mods);
+    J ('_juce_wasmKey', 0, code, text, 1, mods);
+    J ('_juce_wasmKey', 0, code, 0, 0, mods);
     consumeSticky();
   }
 
@@ -727,9 +731,9 @@ window.Module = Module;
     if (! navigator.requestMIDIAccess) return;
     navigator.requestMIDIAccess ({ sysex: false }).then ((access) => {
       midiAccess = access;
-      access.onstatechange = () => { hookInputs(); if (Module._juce_wasmMidiDevicesChanged) Module._juce_wasmMidiDevicesChanged(); };
+      access.onstatechange = () => { hookInputs(); if (Module._juce_wasmMidiDevicesChanged) J ('_juce_wasmMidiDevicesChanged'); };
       hookInputs();
-      if (Module._juce_wasmMidiDevicesChanged) Module._juce_wasmMidiDevicesChanged();
+      if (Module._juce_wasmMidiDevicesChanged) J ('_juce_wasmMidiDevicesChanged');
     }).catch (() => {});
   };
 
