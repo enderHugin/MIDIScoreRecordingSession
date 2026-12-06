@@ -1112,7 +1112,8 @@ MainComponent::~MainComponent()
         if (auto* bar = window->getMenuBarComponent())
             bar->setLookAndFeel (nullptr); // la barra es de la ventana, que vive más que zoneLooks
     if (themeSaveDue != 0)
-        theme.saveTo (stateFile ("tema.json"), false, themeImagesFolder());
+        (themeEditor != nullptr ? themeEditor->chosenTheme() : theme).saveTo (stateFile ("tema.json"), false, themeImagesFolder());
+    themeEditor = nullptr;
     themeWindow.reset();
     reviewWindow.reset();
     // Cierre normal: ya no hace falta recuperar nada
@@ -1271,11 +1272,18 @@ void MainComponent::showThemeEditor()
     {
         applyTheme();
         themeSaveDue = juce::Time::getMillisecondCounter() + 800; // se guarda al dejar de mover (no en cada paso)
-    });
+    },
+    [this] { applyTheme(); }); // probar un tema: se ve, pero no se guarda
+    themeEditor = editor;
     editor->setSize (980, 760);
 
     auto window = std::make_unique<ThemeWindow>();
-    window->onClose = [this] { juce::MessageManager::callAsync ([this] { themeWindow.reset(); }); };
+    window->onClose = [this, editor]
+    {
+        editor->revertPreview(); // cerrar sin elegir el tema que se probaba: vuelve el de antes
+        themeEditor = nullptr;
+        juce::MessageManager::callAsync ([this] { themeWindow.reset(); });
+    };
     window->setUsingNativeTitleBar (true);
     // En pantallas bajas (portátiles), con barra de desplazamiento
     const auto area = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea;
@@ -1771,7 +1779,7 @@ void MainComponent::timerCallback()
     if (themeSaveDue != 0 && juce::Time::getMillisecondCounter() >= themeSaveDue)
     {
         themeSaveDue = 0;
-        theme.saveTo (stateFile ("tema.json"), false, themeImagesFolder());
+        (themeEditor != nullptr ? themeEditor->chosenTheme() : theme).saveTo (stateFile ("tema.json"), false, themeImagesFolder());
     }
     if (statusNotice.isNotEmpty() && juce::Time::getMillisecondCounter() >= statusNoticeUntil)
         updateStatus();

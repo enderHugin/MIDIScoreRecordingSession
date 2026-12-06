@@ -183,6 +183,7 @@ private:
     juce::File themesFolder() const { return stateFile ("temas"); }
     juce::File themeImagesFolder() const { return themesFolder().getChildFile ("imagenes"); }
     void applyTheme();
+    class ThemeEditor* themeEditor = nullptr; // la ventana de temas, si está abierta
     void applyMixerTint();
     std::unique_ptr<juce::DocumentWindow> themeWindow;
     juce::uint32 themeSaveDue = 0;

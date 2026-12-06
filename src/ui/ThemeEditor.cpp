@@ -113,8 +113,10 @@ public:
 };
 
 //==============================================================================
-ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFolder, std::function<void()> change)
-    : theme (t), folder (std::move (themesFolder)), images (std::move (imagesFolder)), onChange (std::move (change))
+ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFolder, std::function<void()> change,
+                          std::function<void()> preview)
+    : theme (t), folder (std::move (themesFolder)), images (std::move (imagesFolder)), onChange (std::move (change)),
+      onPreview (std::move (preview))
 {
     auto title = [this] (juce::Label& l, const juce::String& text)
     {
@@ -154,6 +156,7 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
     plain (hint, txt ("Tono: qué color. Saturación: cuánto color toman los grises (0 = ninguno). "
                       "Brillo: más claro o más oscuro. Contraste: luces, sombras y bordes más (o menos) marcados. "
                       "Solo cambian los fondos: textos e iconos se quedan como son (en claro sobre fondo oscuro). "
+                      "Un clic en un tema lo prueba; doble clic (o Usar) se queda con él. "
                       "Los cambios se ven al momento y se guardan solos."));
     hint.setFont (juce::FontOptions (13.0f));
     hint.setColour (juce::Label::textColourId, juce::Colour (0xff505050));
@@ -173,7 +176,7 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
         if (tip.isNotEmpty()) b.setTooltip (tip);
         addAndMakeVisible (b);
     };
-    button (use, "Usar", [this] { useSelected(); }, txt ("Usar el tema elegido (también con doble clic)"));
+    button (use, "Usar", [this] { useSelected(); }, txt ("Quedarse con el tema elegido (también con doble clic; un clic solo lo prueba)"));
     button (saveAsButton, txt ("Guardar como..."), [this] { saveAs(); }, txt ("Guardar el tema actual con un nombre"));
     button (remove, "Eliminar", [this] { deleteSelected(); });
     button (import, txt ("Importar..."), [this] { importTheme(); }, txt ("Añadir un tema desde un archivo .json"));
@@ -463,6 +466,7 @@ void ThemeEditor::refreshControls()
 
 void ThemeEditor::changed()
 {
+    committed.reset(); // al tocar algo, el tema que se probaba pasa a ser el elegido
     refreshControls();
     if (onChange)
         onChange();
@@ -509,27 +513,53 @@ void ThemeEditor::selectedRowsChanged (int row)
     remove.setEnabled (row >= 0 && ! isBuiltIn (row));
 }
 
+bool ThemeEditor::loadRow (int row, Theme& out)
+{
+    if (isBuiltIn (row))
+    {
+        out = Theme::builtIns()[(size_t) row];
+        return true;
+    }
+    const int i = row - (int) Theme::builtIns().size();
+    return i >= 0 && i < saved.size() && Theme::loadFrom (saved[i], images, out);
+}
+
+void ThemeEditor::listBoxItemClicked (int row, const juce::MouseEvent&)
+{
+    // Un clic: probar el tema (se ve en todo el programa, pero no se guarda). Al cerrar sin
+    // elegirlo, vuelve el que había.
+    Theme t;
+    if (! loadRow (row, t))
+        return;
+    if (! committed)
+        committed = theme;
+    theme = t;
+    refreshControls();
+    if (onPreview) onPreview();
+    else if (onChange) onChange();
+}
+
+void ThemeEditor::revertPreview()
+{
+    if (! committed)
+        return;
+    theme = *committed;
+    committed.reset();
+    refreshControls();
+    if (onPreview) onPreview();
+}
+
 void ThemeEditor::useSelected()
 {
     const int row = list.getSelectedRow();
-    if (isBuiltIn (row))
+    Theme t;
+    if (loadRow (row, t))
     {
-        theme = Theme::builtIns()[(size_t) row];
+        theme = t;
         changed();
-        return;
     }
-    const int i = row - (int) Theme::builtIns().size();
-    if (i >= 0 && i < saved.size())
-    {
-        Theme t;
-        if (Theme::loadFrom (saved[i], images, t))
-        {
-            theme = t;
-            changed();
-        }
-        else
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Tema", txt ("No se pudo leer ese tema."));
-    }
+    else if (row >= 0)
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Tema", txt ("No se pudo leer ese tema."));
 }
 
 void ThemeEditor::saveAs()

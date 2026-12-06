@@ -1,6 +1,9 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.38.2 — 2026-12-06
+- **Temas: un clic en la lista prueba el tema** (se ve en todo el programa al momento). Doble clic o «Usar» se queda con él; si cierras la ventana sin elegirlo, vuelve el que tenías. Si tocas algún control mientras lo pruebas, pasa a ser el elegido.
+
 ## 0.38.1 — 2026-12-06
 - **La velocidad de la barra de reproducción (el deslizador del «Tempo …») se guarda con la obra.** Antes, al guardar y volver a abrir, el deslizador volvía al 100 % y el tempo que se oía (y que decía la barra) era otro. El tempo escrito de Música > Tempo ya se guardaba; ahora se guardan los dos, también en el guardado automático.
 

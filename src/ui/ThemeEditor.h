@@ -1,6 +1,7 @@
 // ThemeEditor.h
 #pragma once
 #include "Theme.h"
+#include <optional>
 
 namespace ss
 {
@@ -10,7 +11,13 @@ class ThemeEditor : public juce::Component,
                     private juce::ListBoxModel
 {
 public:
-    ThemeEditor (Theme& theme, juce::File themesFolder, juce::File imagesFolder, std::function<void()> onChange);
+    /** onChange: aplicar y guardar; onPreview: solo aplicar (un clic en la lista prueba un tema). */
+    ThemeEditor (Theme& theme, juce::File themesFolder, juce::File imagesFolder, std::function<void()> onChange,
+                 std::function<void()> onPreview = {});
+    /** Al cerrar sin elegir el tema que se estaba probando: vuelve el de antes. */
+    void revertPreview();
+    /** El tema que se guarda: el elegido (no el que se está probando). */
+    const Theme& chosenTheme() const { return committed ? *committed : theme; }
     ~ThemeEditor() override;
     void resized() override;
     void paint (juce::Graphics&) override;
@@ -29,6 +36,8 @@ private:
     int getNumRows() override;
     void paintListBoxItem (int row, juce::Graphics&, int width, int height, bool selected) override;
     void listBoxItemDoubleClicked (int row, const juce::MouseEvent&) override;
+    void listBoxItemClicked (int row, const juce::MouseEvent&) override;
+    bool loadRow (int row, Theme& out);
     void selectedRowsChanged (int) override;
 
     void fillList();
@@ -44,8 +53,9 @@ private:
 
     Theme& theme;
     juce::File folder, images;
-    std::function<void()> onChange;
+    std::function<void()> onChange, onPreview;
     juce::Array<juce::File> saved;
+    std::optional<Theme> committed; // el tema elegido, mientras se prueba otro
 
     juce::Label linkHead;
     juce::Label listTitle, zonesTitle, hueHead, satHead, briHead, conHead, backTitle, windowLabel, paperLabel, scoreLabel, staffLabel, notesLabel, textLabel, imageLabel, imageName,
