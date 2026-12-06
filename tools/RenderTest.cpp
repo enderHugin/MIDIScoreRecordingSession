@@ -107,6 +107,15 @@ int main (int argc, char** argv)
     Song reloaded;
     const bool okProject = io::saveProject (project.song, tmp.getChildFile ("t.sesion"), error)
                         && io::loadProject (tmp.getChildFile ("t.sesion"), reloaded, error);
+    {   // tempo y velocidad de reproducción: se guardan y se recuperan
+        Song a = project.song, b;
+        a.tempo = 137.5;
+        a.playbackScale = 0.8;
+        const bool ok = io::saveProject (a, tmp.getChildFile ("tempo.session"), error)
+                     && io::loadProject (tmp.getChildFile ("tempo.session"), b, error)
+                     && std::abs (b.tempo - 137.5) < 1e-9 && std::abs (b.playbackScale - 0.8) < 1e-9;
+        std::cout << "tempo guardado y recuperado: " << (ok ? "ok" : "FALLO") << std::endl;
+    }
     {   // proyectos guardados con el nombre anterior del programa (raíz "ScoreSession")
         auto f = tmp.getChildFile ("t.sesion");
         f.replaceWithText (f.loadFileAsString().replace ("<MIDIScoreRecordingSession", "<ScoreSession")

@@ -204,6 +204,9 @@ struct PlaySegment
 struct Song
 {
     double tempo = 100.0;
+    /** La velocidad de reproducción de la barra (1 = 100 %): se guarda con la obra, para que al abrirla
+        suene (y la barra diga «Tempo ...») como se dejó. */
+    double playbackScale = 1.0;
     int timeSigNum = 4;
     int timeSigDen = 4;
     int keyFifths = 0; // -7..7 (bemoles negativos, sostenidos positivos)

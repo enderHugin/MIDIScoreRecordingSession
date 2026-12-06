@@ -265,7 +265,16 @@ MainComponent::MainComponent()
     mixerCompactButton.pointsUp = mixerCompact;
     mixerCompactButton.setTooltip (mixerCompact ? txt ("Desplegar el mezclador") : txt ("Encoger el mezclador: nombre, M / S / R y volumen"));
     addAndMakeVisible (mixerCompactButton);
-    transport.onTempoScale = [this] (double s) { engine.setTempoScale (s); };
+    transport.onTempoScale = [this] (double s)
+    {
+        engine.setTempoScale (s);
+        // Se guarda con la obra (antes se perdía al guardar y volver a abrir)
+        if (std::abs (project.song.playbackScale - s) > 1e-9)
+        {
+            project.song.playbackScale = s;
+            project.notifyChanged();
+        }
+    };
     addAndMakeVisible (transport);
 
     palette.onAction = [this] { updateFloatingWindows(); focusScore(); };
@@ -3104,6 +3113,12 @@ void MainComponent::maybeSave (std::function<void()> then)
     });
 }
 
+void MainComponent::applyPlaybackScale()
+{
+    engine.setTempoScale (project.song.playbackScale);
+    transport.setTempoScale (project.song.playbackScale);
+}
+
 void MainComponent::newProject()
 {
     maybeSave ([this]
@@ -3113,6 +3128,7 @@ void MainComponent::newProject()
         insertWindows.clear();
         project.newSong();
         engine.syncTracks (project.song);
+        applyPlaybackScale();
         canvas.scrollTick = 0;
         focusScore();
     });
@@ -3154,6 +3170,7 @@ void MainComponent::openFile (const juce::File& file)
     project.setSong (std::move (song), isMidi ? juce::File() : file);
     canvas.scrollTick = 0;
     loadInstrumentsFromSong();
+    applyPlaybackScale();
     // El tema con el que se guardó la obra (si la opción está activada)
     if (songTheme.isNotEmpty() && settings.getUserSettings()->getBoolValue ("useSongTheme", true))
     {

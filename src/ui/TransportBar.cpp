@@ -353,7 +353,7 @@ TransportBar::TransportBar (Project& p) : project (p)
     tempoScale.setValue (100.0, juce::dontSendNotification);
     tempoScale.setDoubleClickReturnValue (true, 100.0);
     tempoScale.setWantsKeyboardFocus (false);
-    tempoScale.setTooltip (txt ("Velocidad de reproducción (doble clic = 100%). El tempo de la canción se cambia en Música > Tempo."));
+    tempoScale.setTooltip (txt ("Velocidad de reproducción (doble clic = 100%); se guarda con la obra. El tempo escrito de la canción se cambia en Música > Tempo."));
     tempoScale.onValueChange = [this]
     {
         if (onTempoScale) onTempoScale (tempoScale.getValue() / 100.0);

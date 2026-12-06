@@ -136,6 +136,7 @@ private:
     // Transporte
     void togglePlay();
     void startPlayback();
+    void applyPlaybackScale();
     void toggleLoopPlayback();
     bool loopPlaying = false;
     void stopPlayback();

@@ -1,6 +1,9 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.38.1 — 2026-12-06
+- **La velocidad de la barra de reproducción (el deslizador del «Tempo …») se guarda con la obra.** Antes, al guardar y volver a abrir, el deslizador volvía al 100 % y el tempo que se oía (y que decía la barra) era otro. El tempo escrito de Música > Tempo ya se guardaba; ahora se guardan los dos, también en el guardado automático.
+
 ## 0.38.0 — 2026-12-06
 - **Manejo con el dedo (móvil y tableta), más natural:**
   - **Arrastrar una nota ya no mueve también la partitura.** La vista solo se desplaza arrastrando en un hueco (con un dedo) o con dos dedos. Con Mayús de la barra, arrastrar en un hueco selecciona con un lazo, como con el ratón.

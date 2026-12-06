@@ -29,6 +29,8 @@ bool saveProject (const Song& song, const juce::File& file, juce::String& error)
     juce::XmlElement root (kRootTag);
     root.setAttribute ("version", 1);
     root.setAttribute ("tempo", song.tempo);
+    if (std::abs (song.playbackScale - 1.0) > 1e-9)
+        root.setAttribute ("playbackScale", song.playbackScale);
     root.setAttribute ("timeSigNum", song.timeSigNum);
     root.setAttribute ("timeSigDen", song.timeSigDen);
     root.setAttribute ("keyFifths", song.keyFifths);
@@ -180,6 +182,7 @@ bool loadProject (const juce::File& file, Song& song, juce::String& error)
 
     Song s;
     s.tempo = root->getDoubleAttribute ("tempo", 100.0);
+    s.playbackScale = juce::jlimit (0.25, 4.0, root->getDoubleAttribute ("playbackScale", 1.0));
     s.timeSigNum = root->getIntAttribute ("timeSigNum", 4);
     s.timeSigDen = root->getIntAttribute ("timeSigDen", 4);
     s.keyFifths = root->getIntAttribute ("keyFifths", 0);
