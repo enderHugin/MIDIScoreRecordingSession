@@ -1,6 +1,10 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.38.4 — 2026-12-06
+- **Web: la aplicación ya no se congela mientras transcribe.** El modelo calculaba en el mismo hilo que la página, que se quedaba sin responder hasta 10-15 segundos seguidos: el diálogo de guardar (y menús, clics…) no aparecía hasta que acababa ese trozo. Ahora calcula en un hilo aparte y la aplicación sigue respondiendo con normalidad durante toda la transcripción.
+- **Web: la ventana principal se queda siempre debajo.** Al hacer clic en la partitura, la ventana de la transcripción (y cualquier otra que no fuera paleta) quedaba escondida detrás, y en el navegador no hay barra de tareas para recuperarla.
+
 ## 0.38.3 — 2026-12-06
 - **Transcribir en la web se quedaba esperando para siempre** (en equipos con varios núcleos). El motor del modelo arranca varios hilos, y el navegador no los dejaba cargar desde la carpeta de descargas: se quedaba esperando sin dar error. Ahora el motor se sirve junto a la aplicación y los hilos arrancan. El modelo que ya hubieras descargado sigue valiendo.
 - **Ya no se cuelan compases falsos en piezas con tempo fluctuante.** Cuando en un ritardando se contaba un pulso de más, el primer tiempo daba un salto y quedaba un "compás" de un solo pulso, que se rellenaba con dos pulsos inventados (un compás que no existe, y todo desplazado desde ahí). Ahora, antes de inventar pulsos, se prueba a juntar ese trozo con el compás siguiente y se queda lo que deja los pulsos más regulares. En el vals de Chopin (op. 69 n.º 2) desaparece el compás falso del c. 42.

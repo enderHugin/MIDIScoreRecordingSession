@@ -78,6 +78,7 @@ window.Module = Module;
       desk().appendChild (el);
       const w = { id, main: !! main, el, title, canvas, ctx: canvas.getContext ('2d', { alpha: !! transparent }), x: 0, y: 0, w: 1, h: 1 };
       wins.set (id, w);
+      if (w.main) el.style.zIndex = 1;
       attachPointer (w);
     },
     destroy (id) {
@@ -111,7 +112,9 @@ window.Module = Module;
     },
     toFront (id) {
       const w = wins.get (id);
-      if (w) w.el.style.zIndex = (w.top ? 1000000 : 0) + ++zTop;
+      // La ventana principal ocupa toda la página: siempre debajo de las demás (en la web no hay
+      // barra de tareas para recuperar una ventana que haya quedado detrás de ella).
+      if (w) w.el.style.zIndex = w.main ? 1 : (w.top ? 1000000 : 0) + ++zTop;
     },
     setOnTop (id, on) {
       const w = wins.get (id);
@@ -954,6 +957,9 @@ window.Module = Module;
           document.head.appendChild (s);
         });
         ort.env.wasm.wasmPaths = new URL (base, location.href).href;
+        // En un worker aparte: si no, el cálculo ocupa el hilo de la página y la aplicación se
+        // queda congelada (sin dibujar ni abrir diálogos) varios segundos seguidos.
+        ort.env.wasm.proxy = true;
         ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.max (1, Math.min (4, (navigator.hardwareConcurrency || 2) - 1)) : 1;
       }
       const names = ['transkun-backbone.onnx', 'transkun-pairs.onnx', 'transkun-heads.onnx'];
