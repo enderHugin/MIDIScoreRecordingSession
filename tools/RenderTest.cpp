@@ -354,11 +354,16 @@ int main (int argc, char** argv)
         t.imageFile = "fondo.png";
         t.imageOpacity = 0.5f;
         t.imageMode = Theme::Tile;
+        t.link = { 1, 2, 1, 2, 0 }; // dos grupos (paletas+menú, mezclador+botones) y la regla suelta
         const auto f = dir.getChildFile ("sepia.json");
         Theme back;
         const bool ok = t.saveTo (f, true, images) && Theme::loadFrom (f, other, back);
-        check (ok && back.name == t.name && back.zones == t.zones && back.paper == t.paper && back.imageMode == Theme::Tile && back.shape == t.shape && back.icons == t.icons && back.linked == t.linked
+        check (ok && back.name == t.name && back.zones == t.zones && back.paper == t.paper && back.imageMode == Theme::Tile && back.shape == t.shape && back.icons == t.icons && back.link == t.link
                && other.getChildFile ("fondo.png").existsAsFile(), "temas: exportar e importar");
+        // Temas de antes (un solo enlace, "enlazadas"): esas zonas pasan al grupo A
+        const auto old = Theme::fromVar (juce::JSON::parse (R"({"nombre":"x","zonas":{},"enlazadas":["paletas","barra"]})"), images);
+        check (old.link[0] == 1 && old.link[3] == 1 && old.link[1] == 0 && old.linkedTogether (ThemeZone::Palettes, ThemeZone::Toolbar),
+               "temas: enlaces de versiones anteriores");
     }
 
     // Sintetizador interno: sonidos, que suene, y que se guarde con la obra (y el tema)

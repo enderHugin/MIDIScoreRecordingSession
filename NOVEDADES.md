@@ -1,6 +1,11 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.38.6 — 2026-12-07
+- **Temas: varios grupos de enlace.** Antes solo había una cadena: todas las zonas enlazadas iban juntas. Ahora cada clic en el eslabón pasa la zona al grupo siguiente (suelta, A, B, C), con su color y su letra. Las zonas del mismo grupo comparten los colores y cambian a la vez; cada grupo va por su lado. Por ejemplo: paletas y menú en A, mezclador y botones en B.
+- **Temas: la regla de compases tiene su propio color** (zona «Regla»). También se puede meter en un grupo. En los temas de fábrica sigue blanca.
+- Los temas guardados con versiones anteriores se abren igual: sus zonas enlazadas pasan al grupo A.
+
 ## 0.38.5 — 2026-12-07
 - **Paleta: herramienta Copiar, y botones Deshacer y Rehacer.** Copiar funciona como las tijeras (arrastrar sobre los compases), pero sin quitarlos; lo copiado se pega con el pegamento. Deshacer y rehacer, al alcance de un clic o un toque, sin teclado (útil sobre todo en la web y en el móvil).
 

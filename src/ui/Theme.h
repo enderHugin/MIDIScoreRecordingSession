@@ -11,14 +11,21 @@ namespace ss
     los textos e iconos no se tiñen y, sobre un fondo oscuro, pasan a claro. */
 using ZoneTint = style::Tint;
 
-enum class ThemeZone { Palettes, Mixer, Menu, Toolbar, count };
+enum class ThemeZone { Palettes, Mixer, Menu, Toolbar, Ruler, count };
 constexpr int kNumThemeZones = (int) ThemeZone::count;
+constexpr int kNumLinkGroups = 3;
 
 struct Theme
 {
     juce::String name { juce::String::fromUTF8 ("Cl\xc3\xa1sico") };
     std::array<ZoneTint, kNumThemeZones> zones {};
-    std::array<bool, kNumThemeZones> linked {};  // zonas enlazadas: cambiar una cambia todas las enlazadas
+    /** Grupo de enlace de cada zona: 0 = suelta; 1..kNumLinkGroups = las zonas del mismo grupo
+        cambian a la vez (puede haber varios grupos, cada uno con sus colores). */
+    std::array<int, kNumThemeZones> link {};
+    bool linkedTogether (ThemeZone a, ThemeZone b) const noexcept
+    {
+        return link[(size_t) a] != 0 && link[(size_t) a] == link[(size_t) b];
+    }
     juce::Colour window { 0xff808080 };   // fondo de la ventana (alrededor de las zonas)
     juce::Colour paper { 0xffffffff };    // fondo de la partitura
     juce::Colour staff { 0xff505050 };    // partitura: pentagrama, barras de compás

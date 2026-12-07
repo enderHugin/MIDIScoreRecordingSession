@@ -1,5 +1,6 @@
 // ScoreCanvas.cpp
 #include "ScoreCanvas.h"
+#include "Style.h"
 #include <set>
 #include <algorithm>
 #include <cmath>
@@ -2896,7 +2897,14 @@ Ruler::Ruler (Project& p, ScoreCanvas& c) : project (p), canvas (c) {}
 
 void Ruler::paint (juce::Graphics& g)
 {
-    g.fillAll (juce::Colours::white);
+    // Con el tinte de su zona del tema («Regla»): fondo teñido; marcas y números legibles encima
+    style::Tint tint;
+    if (auto* tinted = dynamic_cast<const style::TintedLook*> (&getLookAndFeel()))
+        tint = tinted->tint;
+    const auto ink = tint.ink (juce::Colours::black);
+    // Sin tinte, blanca como siempre; con tinte, del mismo color que las demás zonas con ese tinte
+    // (el blanco puro no toma color)
+    g.fillAll (tint.isNeutral() ? juce::Colours::white : tint.apply (style::face));
     g.setColour (juce::Colour (0xff808080));
     g.drawHorizontalLine (getHeight() - 1, 0.0f, (float) getWidth());
 
@@ -2942,7 +2950,7 @@ void Ruler::paint (juce::Graphics& g)
         {
             const float x = (float) leftInset + canvas.xForTick (t);
             const bool bar = t == song.measureStart (m);
-            g.setColour (juce::Colours::black);
+            g.setColour (ink);
             g.fillRect (juce::Rectangle<float> (x, bar ? 2.0f : (float) getHeight() - 8.0f, 1.0f, bar ? (float) getHeight() - 3.0f : 7.0f));
             if (bar)
                 g.drawText (juce::String (m + 1), juce::Rectangle<float> (x + 3, 2, 40, 14), juce::Justification::centredLeft);

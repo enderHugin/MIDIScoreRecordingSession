@@ -1201,7 +1201,7 @@ void MainComponent::applyTheme()
 {
     style::setShape (theme.shape);
     style::setIcons (theme.icons);
-    style::setPaletteUsesIcons (theme.linked[(size_t) ThemeZone::Toolbar] && theme.linked[(size_t) ThemeZone::Palettes]);
+    style::setPaletteUsesIcons (theme.linkedTogether (ThemeZone::Toolbar, ThemeZone::Palettes));
     for (int i = juce::Desktop::getInstance().getNumComponents(); --i >= 0;)
         juce::Desktop::getInstance().getComponent (i)->repaint(); // ventanas flotantes incluidas
     // Cada zona con su LookAndFeel teñido: los fondos se tiñen al dibujar; textos e iconos, no
@@ -1217,6 +1217,7 @@ void MainComponent::applyTheme()
     set (stepPanel, ThemeZone::Palettes);
     applyMixerTint();
     set (transport, ThemeZone::Toolbar);
+    set (ruler, ThemeZone::Ruler);
     if (auto* window = findParentComponentOfClass<juce::DocumentWindow>())
         if (auto* bar = window->getMenuBarComponent())
             set (*bar, ThemeZone::Menu);
@@ -1275,7 +1276,7 @@ void MainComponent::showThemeEditor()
     },
     [this] { applyTheme(); }); // probar un tema: se ve, pero no se guarda
     themeEditor = editor;
-    editor->setSize (980, 760);
+    editor->setSize (980, 794); // una fila por zona (paletas, mezclador, menú, botones, regla)
 
     auto window = std::make_unique<ThemeWindow>();
     window->onClose = [this, editor]

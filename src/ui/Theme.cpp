@@ -29,6 +29,7 @@ const char* Theme::zoneName (ThemeZone z)
         case ThemeZone::Mixer:    return "Mezclador";
         case ThemeZone::Menu:     return "Men\xc3\xba";
         case ThemeZone::Toolbar:  return "Botones superiores";
+        case ThemeZone::Ruler:    return "Regla";
         case ThemeZone::count:    break;
     }
     return "";
@@ -42,6 +43,7 @@ const char* Theme::zoneId (ThemeZone z)
         case ThemeZone::Mixer:    return "mezclador";
         case ThemeZone::Menu:     return "menu";
         case ThemeZone::Toolbar:  return "barra";
+        case ThemeZone::Ruler:    return "regla";
         case ThemeZone::count:    break;
     }
     return "";
@@ -65,11 +67,18 @@ juce::var Theme::toVar (bool embedImage, const juce::File& imagesDir) const
         zonesObj->setProperty (zoneId ((ThemeZone) i), juce::var (o));
     }
     root->setProperty ("zonas", juce::var (zonesObj));
+    // "enlazadas": el primer grupo (lo que entienden las versiones anteriores); "grupos": todos
     juce::Array<juce::var> links;
+    auto* groups = new juce::DynamicObject();
     for (int i = 0; i < kNumThemeZones; ++i)
-        if (linked[(size_t) i])
+    {
+        if (link[(size_t) i] == 1)
             links.add (zoneId ((ThemeZone) i));
+        if (link[(size_t) i] != 0)
+            groups->setProperty (zoneId ((ThemeZone) i), link[(size_t) i]);
+    }
     root->setProperty ("enlazadas", links);
+    root->setProperty ("grupos", juce::var (groups));
     auto* form = new juce::DynamicObject();
     form->setProperty ("redondeo", juce::roundToInt (shape.roundness * 100.0f));
     form->setProperty ("brillo", juce::roundToInt (shape.gloss * 100.0f));
@@ -123,9 +132,14 @@ Theme Theme::fromVar (const juce::var& v, const juce::File& imagesDir)
             out.bri = juce::jlimit (-1.0f, 1.0f, (float) (double) z.getProperty ("brillo", 0) / 100.0f);
             out.con = juce::jlimit (-1.0f, 1.0f, (float) (double) z.getProperty ("contraste", 0) / 100.0f);
         }
-    if (auto* links = v["enlazadas"].getArray())
+    if (auto* groups = v["grupos"].getDynamicObject())
+    {
         for (int i = 0; i < kNumThemeZones; ++i)
-            t.linked[(size_t) i] = links->contains (juce::var (zoneId ((ThemeZone) i)));
+            t.link[(size_t) i] = juce::jlimit (0, kNumLinkGroups, (int) groups->getProperty (zoneId ((ThemeZone) i)));
+    }
+    else if (auto* links = v["enlazadas"].getArray())
+        for (int i = 0; i < kNumThemeZones; ++i)
+            t.link[(size_t) i] = links->contains (juce::var (zoneId ((ThemeZone) i))) ? 1 : 0;
     auto colour = [&v] (const char* key, juce::Colour fallback)
     {
         const auto s = v.getProperty (key, {}).toString().trimCharactersAtStart ("#");
@@ -216,7 +230,9 @@ const std::vector<Theme>& Theme::builtIns()
             t.name = juce::String::fromUTF8 (name);
             for (auto& z : t.zones)
                 z = { hue, sat, bri, con };
-            t.linked.fill (true); // las cuatro zonas van a la par
+            t.link.fill (1); // todas las zonas van a la par...
+            t.link[(size_t) ThemeZone::Ruler] = 0; // ...menos la regla, que se queda blanca como siempre
+            t.zones[(size_t) ThemeZone::Ruler] = {};
             t.window = window;
             t.paper = paper;
             t.shape = shape;

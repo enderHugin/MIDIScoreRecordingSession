@@ -89,14 +89,22 @@ private:
 };
 
 //==============================================================================
-/** Eslabón de cadena: cerrado = zona enlazada con las demás enlazadas; abierto = suelta. */
+/** Eslabón de cadena: abierto y gris = zona suelta; cerrado, con su color y su letra = en el grupo A, B o C.
+    Cada clic pasa al grupo siguiente (suelta, A, B, C, suelta...). */
 class ThemeEditor::LinkButton : public juce::Button
 {
 public:
-    LinkButton() : juce::Button ("enlazar") { setClickingTogglesState (true); }
+    LinkButton() : juce::Button ("enlazar") {}
+    int group = 0;
+    static juce::Colour groupColour (int g)
+    {
+        static const juce::uint32 c[] = { 0xff8a8a8a, 0xff1a73e8, 0xffe07a10, 0xff1e9e4a };
+        return juce::Colour (c[juce::jlimit (0, kNumLinkGroups, g)]);
+    }
+    static juce::String groupName (int g) { return juce::String::charToString ((juce::juce_wchar) ('A' + g - 1)); }
     void paintButton (juce::Graphics& g, bool over, bool) override
     {
-        const bool on = getToggleState();
+        const bool on = group != 0;
         auto r = getLocalBounds().toFloat().reduced (3.0f);
         if (over)
         {
@@ -106,9 +114,16 @@ public:
         const auto c = r.getCentre();
         const float w = juce::jmin (r.getWidth(), r.getHeight() * 1.6f) * 0.42f, h = w * 0.62f;
         const float gap = on ? -w * 0.18f : w * 0.12f; // juntos (solapados) o separados
-        g.setColour (on ? juce::Colour (0xff1a73e8) : juce::Colour (0xff8a8a8a));
-        g.drawRoundedRectangle (juce::Rectangle<float> (w, h).withCentre ({ c.x - w * 0.5f - gap * 0.5f, c.y }), h * 0.5f, 2.0f);
-        g.drawRoundedRectangle (juce::Rectangle<float> (w, h).withCentre ({ c.x + w * 0.5f + gap * 0.5f, c.y }), h * 0.5f, 2.0f);
+        const float shift = on ? -6.0f : 0.0f; // con grupo, la cadena a la izquierda y la letra a la derecha
+        g.setColour (groupColour (group));
+        g.drawRoundedRectangle (juce::Rectangle<float> (w, h).withCentre ({ c.x + shift - w * 0.5f - gap * 0.5f, c.y }), h * 0.5f, 2.0f);
+        g.drawRoundedRectangle (juce::Rectangle<float> (w, h).withCentre ({ c.x + shift + w * 0.5f + gap * 0.5f, c.y }), h * 0.5f, 2.0f);
+        if (on)
+        {
+            g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
+            g.drawText (groupName (group), juce::Rectangle<float> (r.getRight() - 11.0f, r.getY(), 11.0f, r.getHeight()),
+                        juce::Justification::centred);
+        }
     }
 };
 
@@ -210,28 +225,32 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
             z.sat = (float) rows[(size_t) i].sat.getValue() / 100.0f;
             z.bri = (float) rows[(size_t) i].bri.getValue() / 100.0f;
             z.con = (float) rows[(size_t) i].con.getValue() / 100.0f;
-            // Las zonas enlazadas cambian a la vez
-            if (theme.linked[(size_t) i])
+            // Las zonas de su grupo cambian a la vez
+            if (const int grp = theme.link[(size_t) i]; grp != 0)
                 for (int j = 0; j < kNumThemeZones; ++j)
-                    if (j != i && theme.linked[(size_t) j])
+                    if (j != i && theme.link[(size_t) j] == grp)
                         theme.zones[(size_t) j] = z;
             changed();
         };
         row.link = std::make_unique<LinkButton>();
-        row.link->setTooltip (txt ("Enlazar: las zonas enlazadas cambian todas a la vez"));
+        row.link->setTooltip (txt ("Enlazar: cada clic pasa al grupo siguiente (suelta, A, B, C). "
+                                   "Las zonas del mismo grupo comparten los colores y cambian todas a la vez; "
+                                   "cada grupo va por su lado"));
         row.link->onClick = [this, i]
         {
             if (updating) return;
-            const bool on = rows[(size_t) i].link->getToggleState();
-            if (on)
-                // Al enlazarla, toma los valores de las que ya estaban enlazadas
+            auto& button = static_cast<LinkButton&> (*rows[(size_t) i].link);
+            const int grp = (button.group + 1) % (kNumLinkGroups + 1);
+            button.group = grp;
+            if (grp != 0)
+                // Al entrar en un grupo, toma los valores de las que ya estaban en él
                 for (int j = 0; j < kNumThemeZones; ++j)
-                    if (j != i && theme.linked[(size_t) j])
+                    if (j != i && theme.link[(size_t) j] == grp)
                     {
                         theme.zones[(size_t) i] = theme.zones[(size_t) j];
                         break;
                     }
-            theme.linked[(size_t) i] = on;
+            theme.link[(size_t) i] = grp;
             changed();
         };
         addAndMakeVisible (*row.link);
@@ -442,7 +461,8 @@ void ThemeEditor::refreshControls()
         rows[(size_t) i].sat.setValue (z.sat * 100.0, juce::dontSendNotification);
         rows[(size_t) i].bri.setValue (z.bri * 100.0, juce::dontSendNotification);
         rows[(size_t) i].con.setValue (z.con * 100.0, juce::dontSendNotification);
-        rows[(size_t) i].link->setToggleState (theme.linked[(size_t) i], juce::dontSendNotification);
+        static_cast<LinkButton&> (*rows[(size_t) i].link).group = theme.link[(size_t) i];
+        rows[(size_t) i].link->repaint();
     }
     const float shapeValues[] = { theme.shape.roundness, theme.shape.gloss, theme.shape.hardness, theme.shape.shadow, theme.shape.depth };
     for (size_t i = 0; i < shapeSliders.size(); ++i)
@@ -450,7 +470,7 @@ void ThemeEditor::refreshControls()
     iconSet.setSelectedItemIndex (theme.icons.set, juce::dontSendNotification);
     iconLabels.setToggleState (theme.icons.labels, juce::dontSendNotification);
     iconSwatch->setEnabled (theme.icons.set != style::Icons::Classic);
-    const bool withPalette = theme.linked[(size_t) ThemeZone::Toolbar] && theme.linked[(size_t) ThemeZone::Palettes];
+    const bool withPalette = theme.linkedTogether (ThemeZone::Toolbar, ThemeZone::Palettes);
     iconsLabel.setText (withPalette ? txt ("Iconos (y los de la paleta)") : txt ("Iconos de los botones"), juce::dontSendNotification);
     iconsLabel.setTooltip (withPalette ? txt ("«Botones superiores» está enlazado con «Paletas»: el color de los iconos vale también para los símbolos de la paleta")
                                        : txt ("Solo los botones de arriba. Enlaza «Botones superiores» con «Paletas» para que la paleta use el mismo color"));
