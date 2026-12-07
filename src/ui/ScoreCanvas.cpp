@@ -1872,7 +1872,104 @@ void ScoreCanvas::mouseDown (const juce::MouseEvent& e)
     repaint();
 }
 
+//==============================================================================
+struct ScoreCanvas::EdgeScroll : juce::Timer
+{
+    explicit EdgeScroll (ScoreCanvas& c) : canvas (c) {}
+    void timerCallback() override
+    {
+        const double now = juce::Time::getMillisecondCounterHiRes();
+        const double seconds = juce::jlimit (0.0, 0.1, (now - last) / 1000.0);
+        last = now;
+        if (! canvas.edgeScrollStep (seconds))
+            stopTimer();
+    }
+    void start()
+    {
+        if (! isTimerRunning())
+        {
+            last = juce::Time::getMillisecondCounterHiRes();
+            startTimerHz (60);
+        }
+    }
+    ScoreCanvas& canvas;
+    double last = 0.0;
+    float carryY = 0.0f; // fracciones de píxel del desplazamiento vertical
+};
+
+bool ScoreCanvas::edgeScrollStep (double seconds)
+{
+    if (! lastDrag.has_value() || ! (drag == Drag::Move || drag == Drag::Lasso || drag == Drag::Scissors))
+        return false;
+
+    // Franja de 48 px junto a cada borde: profundidad 0 al empezarla, 1 en el borde, hasta 2 más allá.
+    // Velocidad = 1100 px/s × profundidad²: muy lenta al principio (precisa), rápida pegado o fuera.
+    constexpr float zone = 48.0f;
+    auto depthNear = [] (float distanceInside) { return juce::jlimit (0.0f, 2.0f, (zone - distanceInside) / zone); };
+    auto speed = [] (float depth) { return 1100.0 * depth * depth; };
+
+    const auto screen = lastDrag->getScreenPosition().toFloat();
+    const auto local = getLocalPoint (nullptr, screen);
+    bool active = false, moved = false;
+
+    // A los lados: entre el final de la zona de las claves y el borde derecho
+    const float left = (float) clefZoneWidth(), right = (float) getWidth();
+    const float dl = depthNear (local.x - left), dr = depthNear (right - local.x);
+    const float dx = dr > 0.0f ? dr : -dl;
+    if (! juce::exactlyEqual (dx, 0.0f))
+    {
+        active = true;
+        const double before = scrollTick;
+        scrollTick = juce::jmax (0.0, scrollTick + (dx > 0 ? 1.0 : -1.0) * speed (std::abs (dx)) * seconds / pxPerTick);
+        moved = moved || ! juce::exactlyEqual (before, scrollTick);
+    }
+
+    // Arriba y abajo: los bordes de la vista con las pistas (si hay más pistas de las que caben)
+    if (auto* vp = findParentComponentOfClass<juce::Viewport>(); vp != nullptr && totalHeight() > vp->getHeight())
+    {
+        const auto area = vp->getScreenBounds().toFloat();
+        const float dt = depthNear (screen.y - area.getY()), db = depthNear (area.getBottom() - screen.y);
+        const float dy = db > 0.0f ? db : -dt;
+        if (! juce::exactlyEqual (dy, 0.0f))
+        {
+            active = true;
+            edgeScroll->carryY += (float) ((dy > 0 ? 1.0 : -1.0) * speed (std::abs (dy)) * seconds);
+            const int step = (int) edgeScroll->carryY;
+            edgeScroll->carryY -= (float) step;
+            if (step != 0)
+            {
+                const int before = vp->getViewPositionY();
+                vp->setViewPosition (vp->getViewPositionX(), before + step);
+                moved = moved || vp->getViewPositionY() != before;
+            }
+        }
+    }
+
+    if (moved)
+    {
+        if (onViewChanged) onViewChanged();
+        // Lo arrastrado sigue al puntero, que ahora está sobre otro sitio de la partitura
+        dragAt (lastDrag->withNewPosition (getLocalPoint (nullptr, screen)));
+        repaint();
+    }
+    return active;
+}
+
 void ScoreCanvas::mouseDrag (const juce::MouseEvent& e)
+{
+    dragAt (e);
+    if (drag == Drag::Move || drag == Drag::Lasso || drag == Drag::Scissors)
+    {
+        lastDrag.reset();
+        lastDrag.emplace (e);
+        if (edgeScroll == nullptr)
+            edgeScroll = std::make_unique<EdgeScroll> (*this);
+        if (edgeScrollStep (0.0))
+            edgeScroll->start();
+    }
+}
+
+void ScoreCanvas::dragAt (const juce::MouseEvent& e)
 {
     const GuideRefresh guideRefresh { *this };
     if (drag == Drag::Gliss)
@@ -1927,7 +2024,10 @@ void ScoreCanvas::mouseDrag (const juce::MouseEvent& e)
             panLast = downPos;
         }
         else
+        {
             drag = Drag::Lasso;
+            lassoAnchorTick = tickForX (downPos.x);
+        }
     }
 
     if (drag == Drag::Pan)
@@ -1952,7 +2052,7 @@ void ScoreCanvas::mouseDrag (const juce::MouseEvent& e)
 
     if (drag == Drag::Lasso)
     {
-        lasso = juce::Rectangle<float> (downPos, e.position);
+        lasso = juce::Rectangle<float> ({ xForTick (lassoAnchorTick), downPos.y }, e.position);
         repaint();
         return;
     }
@@ -2056,6 +2156,9 @@ void ScoreCanvas::mouseDrag (const juce::MouseEvent& e)
 void ScoreCanvas::mouseUp (const juce::MouseEvent& e)
 {
     const GuideRefresh guideRefresh { *this };
+    lastDrag.reset();
+    if (edgeScroll != nullptr)
+        edgeScroll->stopTimer();
     if (drag == Drag::Pan)
     {
         drag = Drag::None;

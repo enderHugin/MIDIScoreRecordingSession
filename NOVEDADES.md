@@ -1,6 +1,9 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.38.8 — 2026-12-07
+- **Arrastrar hasta el borde desplaza la partitura, a la velocidad que tú marques.** Al arrastrar notas, un lazo de selección o las tijeras o copiar cerca de un borde de la partitura (izquierda, derecha, arriba o abajo), la vista se desplaza sola. Cuanto más pegado al borde, más rápido; al empezar la franja (48 px), muy despacio, para afinar. Pegado al borde va rápido, y sacando el ratón fuera, más todavía. Lo que arrastras sigue al puntero, y el lazo queda anclado a su compás.
+
 ## 0.38.7 — 2026-12-07
 - **Actualizaciones más robustas en Windows.** El paquete descargado se comprueba y se desempaqueta directamente desde la memoria. Antes se escribía en el disco y se volvía a abrir, y si un antivirus lo estaba revisando justo entonces parecía vacío: «El paquete no contiene el programa». Si el antivirus bloquea un momento el programa nuevo al desempaquetar, se reintenta.
 - Nunca se instalan dos actualizaciones a la vez (varias ventanas del programa abiertas, o la vigilancia y el botón a la vez).

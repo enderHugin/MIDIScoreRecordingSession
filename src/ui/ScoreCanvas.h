@@ -1,5 +1,6 @@
 // ScoreCanvas.h
 #pragma once
+#include <optional>
 #include <map>
 #include "../model/Project.h"
 #include "../model/Notation.h"
@@ -107,6 +108,15 @@ public:
     void focusGained (FocusChangeType) override;
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
+
+    /** Arrastrando cerca de un borde de la partitura, la vista se desplaza sola: cuanto más
+        pegado al borde (o más allá), más rápido; al empezar la franja, muy despacio. */
+    struct EdgeScroll;
+    std::unique_ptr<EdgeScroll> edgeScroll;
+    std::optional<juce::MouseEvent> lastDrag;   // el último arrastre, para repetirlo mientras se desplaza
+    double lassoAnchorTick = 0.0;               // el lazo sigue anclado a su compás aunque se desplace la vista
+    void dragAt (const juce::MouseEvent&);       // lo que hace mouseDrag
+    bool edgeScrollStep (double seconds);        // false si ya no está en ninguna franja
     void mouseMove (const juce::MouseEvent&) override;
     void mouseExit (const juce::MouseEvent&) override;
     void mouseDoubleClick (const juce::MouseEvent&) override;
