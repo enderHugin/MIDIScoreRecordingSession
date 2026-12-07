@@ -124,6 +124,16 @@ Palette::Palette (Project& p, const MusicFont& f) : project (p), music (f)
 
     add (0, 4, [] (juce::Graphics& g, juce::Rectangle<float> r)
          {
+             // Dos hojas, una encima de otra
+             const auto c = r.getCentre();
+             g.drawRect (juce::Rectangle<float> (c.x - 8, c.y - 8, 11, 13), 1.3f);
+             g.fillRect (juce::Rectangle<float> (c.x - 3, c.y - 3, 11, 13));
+         },
+         txt ("Copiar: arrastrar sobre compases para copiarlos (sin quitarlos); se pegan con el pegamento"),
+         setTool (Tool::Copy), toolIs (Tool::Copy));
+
+    add (0, 5, [] (juce::Graphics& g, juce::Rectangle<float> r)
+         {
              // Bote de pegamento
              const auto c = r.getCentre();
              juce::Path bottle;
@@ -133,6 +143,27 @@ Palette::Palette (Project& p, const MusicFont& f) : project (p), music (f)
              g.fillRect (c.x - 4, c.y + 1, 8.0f, 3.0f);
          },
          txt ("Pegamento: clic en un compás para pegar lo cortado o copiado (5 o P)"), setTool (Tool::Glue), toolIs (Tool::Glue));
+
+    // Deshacer y rehacer: flecha curva hacia la izquierda o hacia la derecha
+    auto curvedArrow = [] (bool back)
+    {
+        return [back] (juce::Graphics& g, juce::Rectangle<float> r)
+        {
+            const auto c = r.getCentre();
+            const float s = back ? 1.0f : -1.0f;
+            juce::Path arc;
+            arc.startNewSubPath (c.x - 6 * s, c.y - 2);
+            arc.cubicTo (c.x + 2 * s, c.y - 8, c.x + 10 * s, c.y - 2, c.x + 6 * s, c.y + 6);
+            g.strokePath (arc, juce::PathStrokeType (1.6f));
+            juce::Path head;
+            head.addTriangle (c.x - 10 * s, c.y - 1, c.x - 4 * s, c.y - 7, c.x - 3 * s, c.y + 1);
+            g.fillPath (head);
+        };
+    };
+    add (0, 6, curvedArrow (true), txt ("Deshacer (Ctrl+Z)"),
+         [this, done] { project.undo(); done(); }, [] { return false; });
+    add (0, 7, curvedArrow (false), txt ("Rehacer (Ctrl+Y)"),
+         [this, done] { project.redo(); done(); }, [] { return false; });
 
     // --- Columna 2: figuras ---
     struct Figure { juce::juce_wchar symbol; int ticks; const char* name; const char* key; };

@@ -1,6 +1,9 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.38.5 — 2026-12-07
+- **Paleta: herramienta Copiar, y botones Deshacer y Rehacer.** Copiar funciona como las tijeras (arrastrar sobre los compases), pero sin quitarlos; lo copiado se pega con el pegamento. Deshacer y rehacer, al alcance de un clic o un toque, sin teclado (útil sobre todo en la web y en el móvil).
+
 ## 0.38.4 — 2026-12-06
 - **Web: la aplicación ya no se congela mientras transcribe.** El modelo calculaba en el mismo hilo que la página, que se quedaba sin responder hasta 10-15 segundos seguidos: el diálogo de guardar (y menús, clics…) no aparecía hasta que acababa ese trozo. Ahora calcula en un hilo aparte y la aplicación sigue respondiendo con normalidad durante toda la transcripción.
 - **Web: la ventana principal se queda siempre debajo.** Al hacer clic en la partitura, la ventana de la transcripción (y cualquier otra que no fuera paleta) quedaba escondida detrás, y en el navegador no hay barra de tareas para recuperarla.

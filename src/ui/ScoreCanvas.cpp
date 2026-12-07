@@ -1556,7 +1556,8 @@ juce::MouseCursor ScoreCanvas::getMouseCursor()
 {
     switch (project.tool)
     {
-        case Tool::Scissors: return juce::MouseCursor::IBeamCursor;
+        case Tool::Scissors:
+        case Tool::Copy:     return juce::MouseCursor::IBeamCursor;
         case Tool::Glue:     return juce::MouseCursor::PointingHandCursor;
         case Tool::Eraser:   return juce::MouseCursor::CrosshairCursor;
         default:             return juce::MouseCursor::NormalCursor;
@@ -1679,9 +1680,10 @@ void ScoreCanvas::mouseDown (const juce::MouseEvent& e)
         return;
     }
 
-    if (project.tool == Tool::Scissors)
+    if (project.tool == Tool::Scissors || project.tool == Tool::Copy)
     {
         drag = Drag::Scissors;
+        scissorsCopy = project.tool == Tool::Copy;
         anchorTrack = ti;
         anchorMeasure = measureAtX (e.position.x);
         project.selectMeasures (anchorMeasure, anchorMeasure, false, { project.song.tracks[(size_t) ti].id });
@@ -2148,7 +2150,9 @@ void ScoreCanvas::mouseUp (const juce::MouseEvent& e)
     if (drag == Drag::Scissors)
     {
         // Las tijeras cortan lo seleccionado al soltar (como en Midisoft); se pega con el pegamento.
-        project.cutMeasures();
+        // La herramienta de copiar hace lo mismo pero sin quitar nada.
+        if (scissorsCopy) project.copyMeasures();
+        else              project.cutMeasures();
     }
     else if (drag == Drag::Pending)
     {
@@ -2770,6 +2774,7 @@ bool ScoreCanvas::runAction (const juce::String& id)
     if (id == "herramienta.goma")        return setTool (Tool::Eraser);
     if (id == "herramienta.tijeras")     return setTool (Tool::Scissors);
     if (id == "herramienta.pegamento")   return setTool (Tool::Glue);
+    if (id == "herramienta.copiar")      return setTool (Tool::Copy);
     if (id == "figura.redonda")     return setFigure (kPPQ * 4);
     if (id == "figura.blanca")      return setFigure (kPPQ * 2);
     if (id == "figura.negra")       return setFigure (kPPQ);

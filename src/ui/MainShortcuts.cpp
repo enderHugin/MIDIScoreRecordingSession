@@ -86,6 +86,7 @@ void MainComponent::registerShortcuts()
     edit (tools, "herramienta.goma", "Goma", { key ('3'), key ('X') });
     edit (tools, "herramienta.tijeras", "Tijeras", { key ('4'), key ('K') });
     edit (tools, "herramienta.pegamento", "Pegamento", { key ('5'), key ('P') });
+    edit (tools, "herramienta.copiar", "Copiar compases", {});
 
     const char* figs = "Figuras";
     edit (figs, "figura.redonda", "Redonda", { key (KP::numberPad1), key ('1', shift) });

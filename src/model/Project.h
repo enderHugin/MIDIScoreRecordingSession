@@ -6,7 +6,7 @@
 
 namespace ss
 {
-enum class Tool { Select, Note, Eraser, Scissors, Glue };
+enum class Tool { Select, Note, Eraser, Scissors, Glue, Copy };
 
 /** Ámbito de las operaciones de Música (transportar, cuantizar, escalar velocidad). */
 enum class Scope { Selection, CurrentTrack, AllTracks };
