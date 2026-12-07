@@ -434,18 +434,31 @@ Updater::Outcome Updater::apply (const juce::var& info)
         return r;
     }
 
-    // Se desempaqueta aparte y se comprueba antes de tocar nada
+    // Una sola instalación a la vez, aunque haya varias copias del programa abiertas (o la vigilancia
+    // y el botón a la vez): si no, una borra la carpeta de trabajo de la otra a medias.
+    juce::InterProcessLock installLock (appId + "-instalando");
+    if (! installLock.enter (0))
+    {
+        r.error = T ("Ya se está instalando una actualización (desde otra ventana del programa, o la vigilancia). Prueba dentro de un momento.");
+        log ("instalar: " + r.error);
+        return r;
+    }
+
+    // Se desempaqueta aparte y se comprueba antes de tocar nada. El paquete se lee desde la memoria
+    // (no desde un .zip escrito en el disco: un antivirus que lo esté revisando justo entonces lo bloquea
+    // y parecía vacío: "el paquete no contiene el programa").
     const auto newVersion = label (info);
-    auto stage = dataDir.getChildFile ("stage").getChildFile ("actualizacion-" + newVersion);
-    stage.deleteRecursively();
+    auto stageRoot = dataDir.getChildFile ("stage");
+    for (const auto& old : stageRoot.findChildFiles (juce::File::findDirectories, false, "actualizacion-*"))
+        old.deleteRecursively(); // restos de intentos anteriores (si algo los tiene bloqueados, se quedan)
+    auto stage = stageRoot.getNonexistentChildFile ("actualizacion-" + newVersion, {}, false);
     stage.createDirectory();
-    auto zipFile = stage.getChildFile (zipName);
-    zipFile.replaceWithData (data.getData(), data.getSize());
     auto unpacked = stage.getChildFile ("archivos");
 
     juce::StringArray names;
     {
-        juce::ZipFile zip (zipFile);
+        juce::MemoryInputStream source (data, false);
+        juce::ZipFile zip (source);
         bool hasExe = false;
         for (int i = 0; i < zip.getNumEntries(); ++i)
         {
@@ -463,13 +476,25 @@ Updater::Outcome Updater::apply (const juce::var& info)
         }
         if (! hasExe)
         {
-            r.error = "El paquete no contiene el programa.";
+            r.error = zip.getNumEntries() == 0 ? T ("No se pudo leer el paquete descargado.")
+                                               : T ("El paquete no contiene el programa.");
+            log ("instalar: " + r.error + " (" + juce::String (zip.getNumEntries()) + " archivos: " + names.joinIntoString (", ") + ")");
             stage.deleteRecursively();
             return r;
         }
-        if (zip.uncompressTo (unpacked).failed())
+        // Al desempaquetar, un antivirus puede tener un momento bloqueado el .exe nuevo: unos reintentos
+        juce::Result result = juce::Result::ok();
+        for (int attempt = 0; attempt < 5; ++attempt)
         {
-            r.error = T ("No se pudo desempaquetar la versión nueva.");
+            result = zip.uncompressTo (unpacked);
+            if (result.wasOk())
+                break;
+            log ("instalar: desempaquetar (intento " + juce::String (attempt + 1) + "): " + result.getErrorMessage());
+            juce::Thread::sleep (1000);
+        }
+        if (result.failed())
+        {
+            r.error = T ("No se pudo desempaquetar la versión nueva: ") + result.getErrorMessage();
             stage.deleteRecursively();
             return r;
         }

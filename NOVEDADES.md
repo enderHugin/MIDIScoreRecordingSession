@@ -1,6 +1,11 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.38.7 — 2026-12-07
+- **Actualizaciones más robustas en Windows.** El paquete descargado se comprueba y se desempaqueta directamente desde la memoria. Antes se escribía en el disco y se volvía a abrir, y si un antivirus lo estaba revisando justo entonces parecía vacío: «El paquete no contiene el programa». Si el antivirus bloquea un momento el programa nuevo al desempaquetar, se reintenta.
+- Nunca se instalan dos actualizaciones a la vez (varias ventanas del programa abiertas, o la vigilancia y el botón a la vez).
+- El registro de actualizaciones dice más cuando algo falla.
+
 ## 0.38.6 — 2026-12-07
 - **Temas: varios grupos de enlace.** Antes solo había una cadena: todas las zonas enlazadas iban juntas. Ahora cada clic en el eslabón pasa la zona al grupo siguiente (suelta, A, B, C), con su color y su letra. Las zonas del mismo grupo comparten los colores y cambian a la vez; cada grupo va por su lado. Por ejemplo: paletas y menú en A, mezclador y botones en B.
 - **Temas: la regla de compases tiene su propio color** (zona «Regla»). También se puede meter en un grupo. En los temas de fábrica sigue blanca.
