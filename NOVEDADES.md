@@ -1,6 +1,10 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.38.9 — 2026-12-08
+- **Web: un archivo guardado podía quedarse vacío.** Al guardar, el navegador crea el archivo enseguida y la página lo rellena cuando el programa termina de escribir. Si el nombre elegido no coincidía del todo con el que guardaba el programa (por ejemplo, escrito sin la extensión: «Forest» y el programa guardaba «Forest.json»), el archivo se quedaba vacío. Ahora se reconoce y se rellena. Pasaba al exportar temas y en cualquier otro «Guardar como».
+- **Temas: importar un archivo vacío** dice que está vacío y que se vuelva a exportar, en vez de «no es un tema».
+
 ## 0.38.8 — 2026-12-07
 - **Arrastrar hasta el borde desplaza la partitura, a la velocidad que tú marques.** Al arrastrar notas, un lazo de selección o las tijeras o copiar cerca de un borde de la partitura (izquierda, derecha, arriba o abajo), la vista se desplaza sola. Cuanto más pegado al borde, más rápido; al empezar la franja (48 px), muy despacio, para afinar. Pegado al borde va rápido, y sacando el ratón fuera, más todavía. Lo que arrastras sigue al puntero, y el lazo queda anclado a su compás.
 

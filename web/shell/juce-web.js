@@ -908,7 +908,7 @@ window.Module = Module;
           if (ext) opts.types = [{ description: title || 'Archivo', accept: { 'application/octet-stream': filterToAccept (filters).split (',') } }];
           const fh = await window.showSaveFilePicker (opts);
           const p = uniquePath (HOME + '/Guardados', fh.name);
-          exported.set (p, { handle: fh, mtime: mtimeOf (p) });
+          exported.set (p, { handle: fh, mtime: mtimeOf (p), since: Date.now() });
           done ([p]);
         } catch (e) { done ([]); }
       });
@@ -917,7 +917,7 @@ window.Module = Module;
     const chosen = window.prompt ((title || 'Guardar como') + ' (se descargará):', suggested);
     if (! chosen) { done ([]); return; }
     const p = uniquePath (HOME + '/Guardados', chosen);
-    exported.set (p, { mtime: mtimeOf (p) });
+    exported.set (p, { mtime: mtimeOf (p), since: Date.now() });
     done ([p]);
   };
 
@@ -1048,18 +1048,41 @@ window.Module = Module;
   };
 
   // Cuando la aplicación termina de escribir un archivo guardado, se entrega
+  // El programa puede guardar con otra extensión que la del nombre elegido (se escribe "Forest" y
+  // guarda "Forest.json"): entonces se toma ese, el del mismo nombre escrito después de elegirlo.
+  function writtenPath (p, info) {
+    if (info.alias) return info.alias;
+    if (mtimeOf (p) >= 0) return p;
+    const slash = p.lastIndexOf ('/'), dir = p.slice (0, slash), name = p.slice (slash + 1);
+    const stem = (n) => n.replace (/\.[^.]*$/, '').toLowerCase();
+    let best = null, bestTime = info.since;
+    try {
+      for (const n of Module.FS.readdir (dir)) {
+        if (n === name || n[0] === '.' || stem (n) !== stem (name)) continue;
+        const q = dir + '/' + n;
+        if (exported.has (q)) continue;
+        const m = mtimeOf (q);
+        if (m >= bestTime) { best = q; bestTime = m; }
+      }
+    } catch (e) {}
+    if (best) info.alias = best;
+    return best;
+  }
+
   setInterval (async () => {
     for (const [p, info] of exported) {
-      const m = mtimeOf (p);
+      const src = writtenPath (p, info);
+      if (! src) continue;
+      const m = mtimeOf (src);
       if (m < 0 || m === info.mtime) continue;
-      const size1 = Module.FS.stat (p).size;
+      const size1 = Module.FS.stat (src).size;
       await new Promise ((r) => setTimeout (r, 150));
-      if (mtimeOf (p) !== m || Module.FS.stat (p).size !== size1) continue;   // todavía escribiendo
+      if (mtimeOf (src) !== m || Module.FS.stat (src).size !== size1) continue;   // todavía escribiendo
       info.mtime = m;
       if (info.handle) {
-        try { const wr = await info.handle.createWritable(); await wr.write (Module.FS.readFile (p)); await wr.close(); }
-        catch (e) { download (p); }
-      } else download (p);
+        try { const wr = await info.handle.createWritable(); await wr.write (Module.FS.readFile (src)); await wr.close(); }
+        catch (e) { download (src); }
+      } else download (src);
     }
   }, 700);
 

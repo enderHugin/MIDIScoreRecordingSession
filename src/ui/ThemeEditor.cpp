@@ -637,7 +637,10 @@ void ThemeEditor::importTheme()
         if (! Theme::loadFrom (f, images, t))
         {
             juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, txt ("Importar"),
-                                                    txt ("Ese archivo no es un tema."));
+                                                    f.getSize() == 0
+                                                        ? txt ("Ese archivo está vacío (0 bytes): el tema no llegó a guardarse en él. "
+                                                               "Si el tema sigue en tu lista, vuelve a exportarlo.")
+                                                        : txt ("Ese archivo no es un tema."));
             return;
         }
         folder.createDirectory();
