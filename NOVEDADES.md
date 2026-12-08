@@ -1,6 +1,15 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.39.8 — 2026-12-08
+- **Editor de temas en pestañas.** La ventana es más baja y ordenada. A la izquierda siguen la lista de temas y sus botones; a la derecha, cuatro pestañas:
+  - **Colores de las zonas:** tono, saturación, brillo, contraste y enlaces de cada zona, con los iconos de los botones.
+  - **Relieve y forma:** con o sin relieve, redondeo, brillo, sombra, volumen, sus tipos y el punto de luz.
+  - **Partitura y fondo:** fondo de la ventana, papel, pentagrama, notas, texto e imagen.
+  - **Pistas con color:** saturación, brillo y contraste del color de las pistas en el mezclador y en la partitura.
+  Debajo de cada pestaña hay una explicación de lo que hay en ella.
+- **El relieve es parte del tema.** «Con relieve (3D)» está ahora en la pestaña «Relieve y forma», y se guarda con cada tema, así que puede haber temas con y sin relieve. «Pizarra» viene ya plano. Ver > Aspecto con relieve sigue estando, y cambia el tema actual. Al actualizar, el tema que usabas conserva la opción que tenías puesta.
+
 ## 0.39.7 — 2026-12-08
 - **Las notas arrastradas pasan a otro pentagrama.** Al arrastrar notas hacia arriba o hacia abajo y salir de su pentagrama, pasan al que hay bajo el ratón: el otro del gran pentagrama o el de otra pista. La altura sale de ese pentagrama y de su clave, así que la nota queda justo donde la sueltas. Antes, la altura se seguía contando desde el pentagrama de origen y la nota acababa mucho más grave o más aguda, con muchas líneas adicionales. Con varias pistas en la selección, todas se desplazan igual. Con Alt (arrastrar una copia), el original se queda en su pista.
 

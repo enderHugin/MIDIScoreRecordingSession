@@ -35,6 +35,7 @@ struct Theme
     float imageOpacity = 0.35f;
     enum ImageMode { Fill, Fit, Tile, Centre };
     int imageMode = Fill;
+    bool relief = true;                   // aspecto con relieve (3D) o plano
     style::Shape shape;                   // forma de las piezas con relieve
     style::Icons icons;                   // iconos de la barra superior
     /** Pistas con color propio: el tono es de la pista; saturación, brillo y contraste, del tema.

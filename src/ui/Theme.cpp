@@ -80,6 +80,7 @@ juce::var Theme::toVar (bool embedImage, const juce::File& imagesDir) const
     root->setProperty ("enlazadas", links);
     root->setProperty ("grupos", juce::var (groups));
     auto* form = new juce::DynamicObject();
+    form->setProperty ("relieve", relief);
     form->setProperty ("redondeo", juce::roundToInt (shape.roundness * 100.0f));
     form->setProperty ("brillo", juce::roundToInt (shape.gloss * 100.0f));
     form->setProperty ("dureza", juce::roundToInt (shape.hardness * 100.0f));
@@ -171,6 +172,7 @@ Theme Theme::fromVar (const juce::var& v, const juce::File& imagesDir)
         {
             return juce::jlimit (lo, hi, (float) (double) form.getProperty (key, def * 100.0f) / 100.0f);
         };
+        t.relief = (bool) form.getProperty ("relieve", true);
         t.shape.roundness = pct ("redondeo", 1.0f, 0.0f, 3.0f);
         t.shape.gloss = pct ("brillo", 0.5f, 0.0f, 1.0f);
         t.shape.hardness = pct ("dureza", 0.0f, 0.0f, 1.0f);
@@ -292,6 +294,9 @@ const std::vector<Theme>& Theme::builtIns()
                     t.icons = { set, colour, labels };
         };
         icons ("Pizarra", style::Icons::Lines, juce::Colour (0xff2c3e57), true);
+        for (auto& t : list)
+            if (t.name == "Pizarra")
+                t.relief = false; // plano: también hay temas sin relieve
         icons ("Menta", style::Icons::Round, juce::Colour (0xff2f7d62), true);
         icons ("Lavanda", style::Icons::Round, juce::Colour (0xff6a5a9a), true);
         icons ("Grafito", style::Icons::Lines, juce::Colour (0xff20242a), false);

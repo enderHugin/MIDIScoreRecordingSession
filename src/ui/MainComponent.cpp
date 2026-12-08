@@ -202,7 +202,6 @@ MainComponent::MainComponent()
     o.showMeters = props->getBoolValue ("showMeters", o.showMeters);
     o.modernClipboardKeys = props->getBoolValue ("modernClipboardKeys", o.modernClipboardKeys);
     o.ownInstrumentOnChannel1 = props->getBoolValue ("ownInstrumentOnChannel1", o.ownInstrumentOnChannel1);
-    style::setRelief (props->getBoolValue ("relief", true));
     toolbarZoom = props->getDoubleValue ("toolbarZoom", 1.0);
     mixerZoom = props->getDoubleValue ("mixerZoom", 1.0);
     paletteZoom = props->getDoubleValue ("paletteZoom", 1.0);
@@ -394,6 +393,10 @@ MainComponent::MainComponent()
     };
     registerShortcuts();
     Theme::loadFrom (stateFile ("tema.json"), themeImagesFolder(), theme);
+    // Antes el relieve era una opción suelta; ahora es del tema (los temas guardados antes, con esa opción)
+    if (! stateFile ("tema.json").loadFileAsString().contains ("\"relieve\""))
+        if (auto* p = settings.getUserSettings())
+            theme.relief = p->getBoolValue ("relief", true);
     applyTheme();
     canvas.shortcuts = &shortcuts;
     canvas.onShortcutKey = [this] (const juce::KeyPress& k) { return handleShortcut (k); };
@@ -1358,7 +1361,6 @@ void MainComponent::saveOptions()
     props->setValue ("followNotes", o.followNotes);
     props->setValue ("showMeters", o.showMeters);
     props->setValue ("modernClipboardKeys", o.modernClipboardKeys);
-    props->setValue ("relief", style::relief());
     props->setValue ("toolbarZoom", toolbarZoom);
     props->setValue ("mixerZoom", mixerZoom);
     props->setValue ("paletteZoom", paletteZoom);
@@ -1385,6 +1387,7 @@ void MainComponent::restoreFloatingWindows()
 void MainComponent::applyTheme()
 {
     style::setShape (theme.shape);
+    style::setRelief (theme.relief);
     style::setIcons (theme.icons);
     style::setMixerTrackLook (theme.trackMixer);
     canvas.trackScoreLook = theme.trackScore;
@@ -1470,7 +1473,7 @@ void MainComponent::showThemeEditor()
     },
     [this] { applyTheme(); }); // probar un tema: se ve, pero no se guarda
     themeEditor = editor;
-    editor->setSize (980, 976); // una fila por zona (paletas, mezclador, menú, botones, regla) y los tipos de volumen y brillo
+    editor->setSize (980, 500); // pestañas: la más alta es la de las zonas (una fila por zona)
 
     auto window = std::make_unique<ThemeWindow>();
     window->onClose = [this, editor]
@@ -4687,7 +4690,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdCompactToolbar, "Barra de botones encogida (solo iconos)", "", true, toolbarCompact);
             item (cmdCompactMixer, "Mezclador encogido", "", true, mixerCompact);
             m.addSeparator();
-            item (cmdRelief, "Aspecto con relieve (3D)", "", true, style::relief());
+            item (cmdRelief, "Aspecto con relieve (3D) (del tema)", "", true, theme.relief);
             item (cmdThemes, "Temas (colores, forma y fondo)...");
             item (cmdSongTheme, "Al abrir una obra, usar el tema con que se guardó", "", true,
                   settings.getUserSettings()->getBoolValue ("useSongTheme", true));
@@ -4823,11 +4826,10 @@ void MainComponent::invoke (int command)
         case cmdFollowNotes:  toggle (o.followNotes); break;
         case cmdShowMeters:   toggle (o.showMeters); break;
         case cmdRelief:
-            style::setRelief (! style::relief());
-            saveOptions();
-            // Repintar todo, incluidas las ventanas flotantes
-            for (int i = 0; i < juce::Desktop::getInstance().getNumComponents(); ++i)
-                juce::Desktop::getInstance().getComponent (i)->repaint();
+            // El relieve es del tema: se cambia en el tema actual
+            theme.relief = ! theme.relief;
+            applyTheme();
+            themeSaveDue = juce::Time::getMillisecondCounter() + 800;
             break;
         case cmdKeyboardMode: project.pianoMode = ! project.pianoMode; project.notifyChanged (false); break;
         case cmdFloatingPalette: setPaletteFloating (paletteWindow == nullptr); break;

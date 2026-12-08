@@ -87,8 +87,16 @@ private:
     juce::Slider spotSize, spotX, spotY;
     juce::ComboBox spotAnchor;
     void showSpotControls();
+    juce::Rectangle<int> pageArea;
     // Pistas con color propio: saturación, brillo y contraste en el mezclador y en la partitura
-    juce::Label trackTitle;
+    juce::Label trackTitle, trackSatHead, trackBriHead, trackConHead;
+    juce::ToggleButton reliefToggle;
+    // Pestañas: Zonas, Relieve y forma, Partitura y fondo, Pistas con color
+    class Tabs;
+    std::unique_ptr<Tabs> tabs;
+    int page = 0;
+    std::array<std::vector<juce::Component*>, 4> pages;
+    void showPage (int p);
     struct TrackRow { juce::Label label, hueNote; juce::Slider sat, bri, con; };
     std::array<TrackRow, 2> trackRows;
     juce::Slider opacity;

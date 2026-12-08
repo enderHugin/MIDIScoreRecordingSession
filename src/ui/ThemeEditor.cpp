@@ -128,6 +128,16 @@ public:
 };
 
 //==============================================================================
+class ThemeEditor::Tabs : public juce::TabbedButtonBar
+{
+public:
+    explicit Tabs (ThemeEditor& e) : juce::TabbedButtonBar (TabsAtTop), editor (e) {}
+    void currentTabChanged (int index, const juce::String&) override { editor.showPage (index); }
+private:
+    ThemeEditor& editor;
+};
+
+//==============================================================================
 ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFolder, std::function<void()> change,
                           std::function<void()> preview)
     : theme (t), folder (std::move (themesFolder)), images (std::move (imagesFolder)), onChange (std::move (change)),
@@ -147,7 +157,7 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
     };
     title (listTitle, txt ("Temas"));
     title (zonesTitle, txt ("Color de cada zona"));
-    title (backTitle, txt ("Fondo"));
+    title (backTitle, txt ("Fondo y partitura"));
     plain (hueHead, "Tono");
     plain (linkHead, "Enlazar");
     linkHead.setJustificationType (juce::Justification::centred);
@@ -261,7 +271,12 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
     }
 
     // Pistas con color propio (el tono lo pone cada pista)
-    title (trackTitle, txt ("Pistas con color (el tono es el de cada pista)"));
+    title (trackTitle, txt ("Pistas con color propio: el tono es el de cada pista; el resto, del tema"));
+    plain (trackSatHead, txt ("Saturación"));
+    plain (trackBriHead, "Brillo");
+    plain (trackConHead, "Contraste");
+    for (auto* l : { &trackSatHead, &trackBriHead, &trackConHead })
+        l->setJustificationType (juce::Justification::centred);
     static const char* trackRowNames[] = { "Mezclador (su franja)", "Partitura (pista en edición)" };
     static const char* trackRowTips[] = {
         "La franja del mezclador de una pista con color: el tono es el suyo; esto decide saturación, brillo y contraste "
@@ -306,8 +321,12 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
         tr.con.onValueChange = onValue;
     }
 
-    // Forma (con el aspecto con relieve)
-    title (shapeTitle, txt ("Forma (se ve con Ver > Aspecto con relieve)"));
+    // Relieve y forma
+    title (shapeTitle, txt ("Forma de las piezas con relieve"));
+    reliefToggle.setButtonText (txt ("Con relieve (3D): botones, mandos y paneles con volumen, brillo y sombra"));
+    reliefToggle.setTooltip (txt ("Sin marcar: aspecto plano. Es parte del tema (también en Ver > Aspecto con relieve)"));
+    reliefToggle.onClick = [this] { if (! updating) { theme.relief = reliefToggle.getToggleState(); changed(); } };
+    addAndMakeVisible (reliefToggle);
     static const char* shapeNames[] = { "Redondeo", "Brillo", "Dureza del brillo", "Sombra", "Volumen" };
     static const char* shapeTips[] = { "0 = esquinas rectas; 100 = normal; 300 = muy redondo",
                                        "Cuánto brillo tienen botones, LEDs y mandos (0 = mate)",
@@ -427,9 +446,68 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
     mode.onChange = [this] { if (! updating) { theme.imageMode = mode.getSelectedItemIndex(); changed(); } };
     addAndMakeVisible (mode);
 
+    // Las pestañas y qué hay en cada una
+    tabs = std::make_unique<Tabs> (*this);
+    const auto tabColour = juce::Colour (0xffe4e1da);
+    tabs->addTab (txt ("Colores de las zonas"), tabColour, -1);
+    tabs->addTab (txt ("Relieve y forma"), tabColour, -1);
+    tabs->addTab (txt ("Partitura y fondo"), tabColour, -1);
+    tabs->addTab (txt ("Pistas con color"), tabColour, -1);
+    addAndMakeVisible (*tabs);
+    {
+        auto& p0 = pages[0];
+        for (auto* c : std::initializer_list<juce::Component*> { &zonesTitle, &linkHead, &hueHead, &satHead, &briHead, &conHead,
+                                                                 &iconsLabel, &iconSet, iconSwatch.get(), &iconLabels })
+            p0.push_back (c);
+        for (auto& row : rows)
+            for (auto* c : std::initializer_list<juce::Component*> { &row.label, &row.hue, &row.sat, &row.bri, &row.con, row.link.get() })
+                p0.push_back (c);
+        auto& p1 = pages[1];
+        for (auto* c : std::initializer_list<juce::Component*> { &reliefToggle, &shapeTitle, &volumeStyleLabel, &volumeStyleBox,
+                                                                 &glossStyleLabel, &glossStyleBox })
+            p1.push_back (c);
+        for (size_t i = 0; i < shapeSliders.size(); ++i) { p1.push_back (&shapeLabels[i]); p1.push_back (&shapeSliders[i]); }
+        auto& p2 = pages[2];
+        for (auto* c : std::initializer_list<juce::Component*> { &backTitle, &windowLabel, windowSwatch.get(), &paperLabel, paperSwatch.get(),
+                                                                 &scoreLabel, &staffLabel, staffSwatch.get(), &notesLabel, notesSwatch.get(),
+                                                                 &textLabel, textSwatch.get(), &imageLabel, &chooseImageButton, &clearImage,
+                                                                 &imageName, &opacityLabel, &opacity, &modeLabel, &mode })
+            p2.push_back (c);
+        auto& p3 = pages[3];
+        for (auto* c : std::initializer_list<juce::Component*> { &trackTitle, &trackSatHead, &trackBriHead, &trackConHead })
+            p3.push_back (c);
+        for (auto& tr : trackRows)
+            for (auto* c : std::initializer_list<juce::Component*> { &tr.label, &tr.hueNote, &tr.sat, &tr.bri, &tr.con })
+                p3.push_back (c);
+    }
+
     fillList();
     refreshControls();
     entryTheme = theme;
+    showPage (0);
+}
+
+void ThemeEditor::showPage (int p)
+{
+    page = juce::jlimit (0, (int) pages.size() - 1, p);
+    for (int i = 0; i < (int) pages.size(); ++i)
+        for (auto* c : pages[(size_t) i])
+            c->setVisible (i == page);
+    showSpotControls();
+    static const char* hints[] = {
+        "Tono: qué color. Saturación: cuánto color toman los grises (0 = ninguno). Brillo: más claro o más oscuro. "
+        "Contraste: luces, sombras y bordes más (o menos) marcados. Solo cambian los fondos: textos e iconos se quedan "
+        "como son (en claro sobre fondo oscuro). Las zonas enlazadas (A, B, C) cambian a la vez.",
+        "Con relieve, las piezas tienen volumen, brillo y sombra; sin él, el aspecto es plano. «Volumen» y «Brillo» dicen "
+        "cuánto; los tipos, cómo es. El punto de luz se ajusta al elegirlo como tipo de brillo.",
+        "Los colores del papel, del pentagrama, de las notas y del texto, y una imagen tras la partitura.",
+        "Una pista con color propio (menú de la pista, o Alt + rueda en su franja del mezclador) usa su tono; aquí se decide "
+        "la saturación (100% = la del color), el brillo y el contraste. En el mezclador, el contraste son las luces y "
+        "sombras de la franja; en la partitura, cuánto se marca el velo de la pista en edición." };
+    hint.setText (txt (hints[page]) + "\n" + txt ("Un clic en un tema lo prueba; doble clic (o Usar) se queda con él. "
+                  "Los cambios se ven al momento; con Usar o al cerrar se guardan como tema nuevo (o se descartan)."),
+                  juce::dontSendNotification);
+    repaint();
 }
 
 ThemeEditor::~ThemeEditor()
@@ -443,7 +521,7 @@ void ThemeEditor::paint (juce::Graphics& g)
 {
     g.fillAll (faceColour);
     // Muestra del color de cada zona, sobre el gris de siempre
-    for (int i = 0; i < kNumThemeZones; ++i)
+    for (int i = 0; i < kNumThemeZones && page == 0; ++i)
     {
         const auto& row = rows[(size_t) i];
         const auto r = juce::Rectangle<float> ((float) row.label.getRight() + 4.0f, (float) row.label.getY() + 3.0f, 22.0f, (float) row.label.getHeight() - 6.0f);
@@ -475,126 +553,155 @@ void ThemeEditor::resized()
     buttons.removeFromTop (4);
     exportButton.setBounds (buttons.removeFromTop (28));
 
-    zonesTitle.setBounds (r.removeFromTop (24));
-    auto head = r.removeFromTop (20);
-    const int labelW = 190, swatchW = 30, colW = (head.getWidth() - labelW - swatchW) / 4;
-    linkHead.setBounds (head.getX() + labelW - 58, head.getY(), 54, head.getHeight());
-    head.removeFromLeft (labelW + swatchW);
-    hueHead.setBounds (head.removeFromLeft (colW));
-    satHead.setBounds (head.removeFromLeft (colW));
-    briHead.setBounds (head.removeFromLeft (colW));
-    conHead.setBounds (head);
-    for (auto& row : rows)
+    // Pestañas arriba; abajo, la explicación de la pestaña y «Volver al Clásico»
+    if (tabs != nullptr)
+        tabs->setBounds (r.removeFromTop (30));
+    r.removeFromTop (10);
+    auto bottom = r.removeFromBottom (30);
+    classic.setBounds (bottom.removeFromRight (150));
+    r.removeFromBottom (6);
+    hint.setBounds (r.removeFromBottom (72));
+    r.removeFromBottom (6);
+    pageArea = r;
+
+    const int labelW = 190, swatchW = 30, colW = (r.getWidth() - labelW - swatchW) / 4;
+
+    // 0: colores de las zonas
     {
-        auto line = r.removeFromTop (34);
-        row.label.setBounds (line.removeFromLeft (labelW));
-        row.link->setBounds (row.label.getRight() - 50, row.label.getY() + 3, 40, row.label.getHeight() - 6);
-        line.removeFromLeft (swatchW);
-        row.hue.setBounds (line.removeFromLeft (colW).reduced (4, 6));
-        row.sat.setBounds (line.removeFromLeft (colW).reduced (4, 6));
-        row.bri.setBounds (line.removeFromLeft (colW).reduced (4, 6));
-        row.con.setBounds (line.reduced (4, 6));
-        if (&row == &rows[(size_t) ThemeZone::Toolbar])
+        auto p = r;
+        zonesTitle.setBounds (p.removeFromTop (24));
+        auto head = p.removeFromTop (20);
+        linkHead.setBounds (head.getX() + labelW - 58, head.getY(), 54, head.getHeight());
+        head.removeFromLeft (labelW + swatchW);
+        hueHead.setBounds (head.removeFromLeft (colW));
+        satHead.setBounds (head.removeFromLeft (colW));
+        briHead.setBounds (head.removeFromLeft (colW));
+        conHead.setBounds (head);
+        for (auto& row : rows)
         {
-            // Los iconos, justo debajo de su zona (y de la paleta, si están enlazadas)
-            auto icons = r.removeFromTop (32).withTrimmedLeft (24);
-            iconsLabel.setBounds (icons.removeFromLeft (labelW + swatchW - 24));
-            iconSet.setBounds (icons.removeFromLeft (190).reduced (0, 3));
-            icons.removeFromLeft (10);
-            iconSwatch->setBounds (icons.removeFromLeft (50).reduced (2, 4));
-            icons.removeFromLeft (14);
-            iconLabels.setBounds (icons.removeFromLeft (180));
+            auto line = p.removeFromTop (34);
+            row.label.setBounds (line.removeFromLeft (labelW));
+            row.link->setBounds (row.label.getRight() - 50, row.label.getY() + 3, 40, row.label.getHeight() - 6);
+            line.removeFromLeft (swatchW);
+            row.hue.setBounds (line.removeFromLeft (colW).reduced (4, 6));
+            row.sat.setBounds (line.removeFromLeft (colW).reduced (4, 6));
+            row.bri.setBounds (line.removeFromLeft (colW).reduced (4, 6));
+            row.con.setBounds (line.reduced (4, 6));
+            if (&row == &rows[(size_t) ThemeZone::Toolbar])
+            {
+                // Los iconos, justo debajo de su zona (y de la paleta, si están enlazadas)
+                auto icons = p.removeFromTop (32).withTrimmedLeft (24);
+                iconsLabel.setBounds (icons.removeFromLeft (labelW + swatchW - 24));
+                iconSet.setBounds (icons.removeFromLeft (190).reduced (0, 3));
+                icons.removeFromLeft (10);
+                iconSwatch->setBounds (icons.removeFromLeft (50).reduced (2, 4));
+                icons.removeFromLeft (14);
+                iconLabels.setBounds (icons.removeFromLeft (180));
+            }
         }
     }
-    r.removeFromTop (6);
-    shapeTitle.setBounds (r.removeFromTop (24));
-    for (size_t i = 0; i < shapeSliders.size(); i += 2)
+
+    // 1: relieve y forma
     {
-        auto line = r.removeFromTop (30);
-        auto half = line.removeFromLeft (line.getWidth() / 2);
-        shapeLabels[i].setBounds (half.removeFromLeft (130));
-        shapeSliders[i].setBounds (half.reduced (4, 4).withTrimmedRight (14));
-        if (i + 1 < shapeSliders.size())
+        auto p = r;
+        reliefToggle.setBounds (p.removeFromTop (28));
+        p.removeFromTop (8);
+        shapeTitle.setBounds (p.removeFromTop (24));
+        for (size_t i = 0; i < shapeSliders.size(); i += 2)
         {
-            shapeLabels[i + 1].setBounds (line.removeFromLeft (130));
-            shapeSliders[i + 1].setBounds (line.reduced (4, 4));
+            auto line = p.removeFromTop (30);
+            auto half = line.removeFromLeft (line.getWidth() / 2);
+            shapeLabels[i].setBounds (half.removeFromLeft (130));
+            shapeSliders[i].setBounds (half.reduced (4, 4).withTrimmedRight (14));
+            if (i + 1 < shapeSliders.size())
+            {
+                shapeLabels[i + 1].setBounds (line.removeFromLeft (130));
+                shapeSliders[i + 1].setBounds (line.reduced (4, 4));
+            }
         }
-    }
-    {
-        auto line = r.removeFromTop (30);
+        auto line = p.removeFromTop (30);
         auto half = line.removeFromLeft (line.getWidth() / 2);
         volumeStyleLabel.setBounds (half.removeFromLeft (130));
         volumeStyleBox.setBounds (half.reduced (4, 3).withTrimmedRight (14));
         glossStyleLabel.setBounds (line.removeFromLeft (130));
         glossStyleBox.setBounds (line.reduced (4, 3));
-    }
-    {
         // Punto de luz: dos filas (tamaño y anclaje; desplazamientos)
-        auto line = r.removeFromTop (30);
-        auto half = line.removeFromLeft (line.getWidth() / 2);
+        line = p.removeFromTop (30);
+        half = line.removeFromLeft (line.getWidth() / 2);
         spotSizeLabel.setBounds (half.removeFromLeft (130));
         spotSize.setBounds (half.reduced (4, 4).withTrimmedRight (14));
         spotAnchorLabel.setBounds (line.removeFromLeft (130));
         spotAnchor.setBounds (line.reduced (4, 3));
-        line = r.removeFromTop (30);
+        line = p.removeFromTop (30);
         half = line.removeFromLeft (line.getWidth() / 2);
         spotXLabel.setBounds (half.removeFromLeft (130));
         spotX.setBounds (half.reduced (4, 4).withTrimmedRight (14));
         spotYLabel.setBounds (line.removeFromLeft (130));
         spotY.setBounds (line.reduced (4, 4));
     }
-    r.removeFromTop (6);
-    trackTitle.setBounds (r.removeFromTop (24));
-    for (auto& tr : trackRows)
+
+    // 2: partitura y fondo
     {
-        auto line = r.removeFromTop (34);
-        tr.label.setBounds (line.removeFromLeft (labelW));
-        line.removeFromLeft (swatchW);
-        tr.hueNote.setBounds (line.removeFromLeft (colW));
-        tr.sat.setBounds (line.removeFromLeft (colW).reduced (4, 6));
-        tr.bri.setBounds (line.removeFromLeft (colW).reduced (4, 6));
-        tr.con.setBounds (line.reduced (4, 6));
+        auto p = r;
+        backTitle.setBounds (p.removeFromTop (24));
+        auto colourLine = p.removeFromTop (32);
+        windowLabel.setBounds (colourLine.removeFromLeft (150));
+        windowSwatch->setBounds (colourLine.removeFromLeft (60).reduced (2, 4));
+        colourLine.removeFromLeft (30);
+        paperLabel.setBounds (colourLine.removeFromLeft (160));
+        paperSwatch->setBounds (colourLine.removeFromLeft (60).reduced (2, 4));
+        auto scoreLine = p.removeFromTop (32);
+        scoreLabel.setBounds (scoreLine.removeFromLeft (90));
+        staffLabel.setBounds (scoreLine.removeFromLeft (90));
+        staffSwatch->setBounds (scoreLine.removeFromLeft (50).reduced (2, 4));
+        scoreLine.removeFromLeft (20);
+        notesLabel.setBounds (scoreLine.removeFromLeft (125));
+        notesSwatch->setBounds (scoreLine.removeFromLeft (50).reduced (2, 4));
+        scoreLine.removeFromLeft (20);
+        textLabel.setBounds (scoreLine.removeFromLeft (110));
+        textSwatch->setBounds (scoreLine.removeFromLeft (50).reduced (2, 4));
+        p.removeFromTop (8);
+        auto imageLine = p.removeFromTop (32);
+        imageLabel.setBounds (imageLine.removeFromLeft (170));
+        chooseImageButton.setBounds (imageLine.removeFromLeft (90).reduced (0, 2));
+        imageLine.removeFromLeft (6);
+        clearImage.setBounds (imageLine.removeFromLeft (70).reduced (0, 2));
+        imageLine.removeFromLeft (8);
+        imageName.setBounds (imageLine);
+        auto opacityLine = p.removeFromTop (32);
+        opacityLabel.setBounds (opacityLine.removeFromLeft (170));
+        opacity.setBounds (opacityLine.removeFromLeft (180).reduced (0, 5));
+        opacityLine.removeFromLeft (14);
+        modeLabel.setBounds (opacityLine.removeFromLeft (104));
+        mode.setBounds (opacityLine.reduced (0, 3));
     }
-    r.removeFromTop (6);
-    backTitle.setBounds (r.removeFromTop (24));
-    auto colourLine = r.removeFromTop (32);
-    windowLabel.setBounds (colourLine.removeFromLeft (150));
-    windowSwatch->setBounds (colourLine.removeFromLeft (60).reduced (2, 4));
-    colourLine.removeFromLeft (30);
-    paperLabel.setBounds (colourLine.removeFromLeft (160));
-    paperSwatch->setBounds (colourLine.removeFromLeft (60).reduced (2, 4));
-    auto scoreLine = r.removeFromTop (32);
-    scoreLabel.setBounds (scoreLine.removeFromLeft (90));
-    staffLabel.setBounds (scoreLine.removeFromLeft (90));
-    staffSwatch->setBounds (scoreLine.removeFromLeft (50).reduced (2, 4));
-    scoreLine.removeFromLeft (20);
-    notesLabel.setBounds (scoreLine.removeFromLeft (125));
-    notesSwatch->setBounds (scoreLine.removeFromLeft (50).reduced (2, 4));
-    scoreLine.removeFromLeft (20);
-    textLabel.setBounds (scoreLine.removeFromLeft (110));
-    textSwatch->setBounds (scoreLine.removeFromLeft (50).reduced (2, 4));
-    auto imageLine = r.removeFromTop (32);
-    imageLabel.setBounds (imageLine.removeFromLeft (170));
-    chooseImageButton.setBounds (imageLine.removeFromLeft (90).reduced (0, 2));
-    imageLine.removeFromLeft (6);
-    clearImage.setBounds (imageLine.removeFromLeft (70).reduced (0, 2));
-    imageLine.removeFromLeft (8);
-    imageName.setBounds (imageLine);
-    auto opacityLine = r.removeFromTop (32);
-    opacityLabel.setBounds (opacityLine.removeFromLeft (170));
-    opacity.setBounds (opacityLine.removeFromLeft (180).reduced (0, 5));
-    opacityLine.removeFromLeft (14);
-    modeLabel.setBounds (opacityLine.removeFromLeft (104));
-    mode.setBounds (opacityLine.reduced (0, 3));
-    r.removeFromTop (8);
-    auto bottom = r.removeFromBottom (30);
-    classic.setBounds (bottom.removeFromRight (150));
-    hint.setBounds (r);
+
+    // 3: pistas con color
+    {
+        auto p = r;
+        trackTitle.setBounds (p.removeFromTop (24));
+        auto head = p.removeFromTop (20);
+        head.removeFromLeft (labelW + swatchW + colW);
+        trackSatHead.setBounds (head.removeFromLeft (colW));
+        trackBriHead.setBounds (head.removeFromLeft (colW));
+        trackConHead.setBounds (head);
+        for (auto& tr : trackRows)
+        {
+            auto line = p.removeFromTop (34);
+            tr.label.setBounds (line.removeFromLeft (labelW));
+            line.removeFromLeft (swatchW);
+            tr.hueNote.setBounds (line.removeFromLeft (colW));
+            tr.sat.setBounds (line.removeFromLeft (colW).reduced (4, 6));
+            tr.bri.setBounds (line.removeFromLeft (colW).reduced (4, 6));
+            tr.con.setBounds (line.reduced (4, 6));
+        }
+    }
 }
 
 void ThemeEditor::refreshControls()
 {
     const juce::ScopedValueSetter<bool> svs (updating, true);
+    reliefToggle.setToggleState (theme.relief, juce::dontSendNotification);
     for (int k = 0; k < 2; ++k)
     {
         const auto& l = k == 0 ? theme.trackMixer : theme.trackScore;
@@ -927,7 +1034,7 @@ void ThemeEditor::chooseImage()
 void ThemeEditor::showSpotControls()
 {
     // Solo con el brillo "Punto de luz"; las filas se quedan reservadas para que nada salte de sitio
-    const bool spot = theme.shape.glossStyle == 2;
+    const bool spot = theme.shape.glossStyle == 2 && page == 1;
     for (juce::Component* c : { (juce::Component*) &spotSize, (juce::Component*) &spotX, (juce::Component*) &spotY,
                                 (juce::Component*) &spotAnchor, (juce::Component*) &spotSizeLabel,
                                 (juce::Component*) &spotAnchorLabel, (juce::Component*) &spotXLabel, (juce::Component*) &spotYLabel })
