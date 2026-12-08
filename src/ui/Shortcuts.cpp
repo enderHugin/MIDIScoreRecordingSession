@@ -46,6 +46,8 @@ const std::array<WheelDef, kNumWheelActions>& Shortcuts::wheelDefs()
           "zoom a lo ancho", WheelTarget::Anywhere, Ctrl | Shift },
         { WheelAction::ScrollSideways, "rueda.desplazar", "Desplazar la partitura a los lados",
           "desplazar a los lados", WheelTarget::Anywhere, Shift },
+        { WheelAction::TrackHue,       "rueda.pista.tono", "Mezclador: tono del color de la pista (sobre el fondo de su franja)",
+          "tono del color de la pista", WheelTarget::MixerStrip, Alt },
     } };
     return defs;
 }

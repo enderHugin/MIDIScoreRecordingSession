@@ -61,11 +61,22 @@ const juce::Colour face { 0xffd4d0c8 };
     sobre un fondo oscuro, el texto pasa a claro (ink).
     tono 0-360; saturación 0-1 (cuánto color toman los grises); brillo -1..1;
     contraste -1..1 (cuánto se separan luces y sombras del relieve y los bordes respecto al fondo). */
+/** Modos de fusión de un color sobre otro (como en los programas de dibujo). */
+enum class Blend { Normal = 0, Multiply, Screen, Overlay, SoftLight, Add, Subtract, Difference, Darken, Lighten, Colour, Hue, Luminosity, Count };
+const char* blendName (Blend b);
+/** Funde 'top' sobre 'base' con el modo dado; amount 0-1 es la opacidad de la capa. */
+juce::Colour blend (juce::Colour base, juce::Colour top, Blend mode, float amount) noexcept;
+
 struct Tint
 {
     float hue = 0.0f, sat = 0.0f, bri = 0.0f, con = 0.0f;
+    // Capa de color encima del tinte (color propio de una pista en el mezclador)
+    juce::Colour over;
+    Blend overMode = Blend::Normal;
+    float overAmount = 0.0f;
 
-    bool isNeutral() const noexcept { return sat < 0.005f && std::abs (bri) < 0.005f && std::abs (con) < 0.005f; }
+    bool hasOver() const noexcept { return overAmount > 0.001f && ! over.isTransparent(); }
+    bool isNeutral() const noexcept { return sat < 0.005f && std::abs (bri) < 0.005f && std::abs (con) < 0.005f && ! hasOver(); }
     /** Color de fondo teñido (con el contraste aplicado alrededor del color de fondo base). */
     juce::Colour apply (juce::Colour c) const noexcept;
     /** Solo tono, saturación y brillo (sin contraste). */
@@ -77,7 +88,8 @@ struct Tint
     /** Color de texto legible sobre el fondo de la zona: el normal si el fondo es claro;
         si es oscuro, el mismo con el brillo invertido (negro -> casi blanco). */
     juce::Colour ink (juce::Colour normal = juce::Colours::black) const noexcept;
-    bool operator== (const Tint& o) const noexcept { return hue == o.hue && sat == o.sat && bri == o.bri && con == o.con; }
+    bool operator== (const Tint& o) const noexcept { return hue == o.hue && sat == o.sat && bri == o.bri && con == o.con
+                                                            && over == o.over && overMode == o.overMode && overAmount == o.overAmount; }
 };
 
 /** Un LookAndFeel que lleva el tinte de su zona (el de las zonas lo es; los hijos lo heredan). */
@@ -97,6 +109,7 @@ public:
     ~TintScope();
 private:
     const Tint* previous;
+    Tint local;
     JUCE_DECLARE_NON_COPYABLE (TintScope)
 };
 const Tint& currentTint();

@@ -49,6 +49,10 @@ public:
     std::function<void()> onViewChanged;      // desplazamiento o zoom
     std::function<void()> onLayoutChanged;    // cambia el alto de alguna pista (p. ej., al escribir letra)
     std::function<void (int trackIndex)> onTrackSettings;
+    /** Menú de la pista (clic derecho en su nombre), y sus opciones dentro de otros menús (ids >= 1000). */
+    std::function<void (int trackIndex)> onTrackMenu;
+    std::function<void (juce::PopupMenu&, int trackIndex)> addTrackMenuItems;
+    std::function<void (int result, int trackIndex)> onTrackMenuItem;
     /** Doble clic en el papel vacío, debajo de la última pista: ofrecer una pista nueva. */
     std::function<void()> onEmptyPaperDoubleClick;
     std::function<void (int trackIndex, uint32_t noteId)> onNoteProperties; // doble clic en una nota

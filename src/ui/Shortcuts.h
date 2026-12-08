@@ -16,12 +16,12 @@ enum : int { None = 0, Shift = 1, Ctrl = 2, Alt = 4, Off = -1 };
 }
 
 /** Sobre qué actúa la rueda. */
-enum class WheelTarget { None, Note, Clef, Key, MeterNum, MeterDen, Dynamic, Hairpin, Program, Anywhere };
+enum class WheelTarget { None, Note, Clef, Key, MeterNum, MeterDen, Dynamic, Hairpin, Program, Anywhere, MixerStrip };
 
 enum class WheelAction
 {
     NoteAlter, NoteDuration, NoteArticulation, NoteVelocity, NoteFill, ClefOctave, ClefType, KeyFifths, MeterNum, MeterDen,
-    Dynamic, Hairpin, Program, ZoomZone, ZoomWidth, ScrollSideways, count
+    Dynamic, Hairpin, Program, ZoomZone, ZoomWidth, ScrollSideways, TrackHue, count
 };
 constexpr int kNumWheelActions = (int) WheelAction::count;
 

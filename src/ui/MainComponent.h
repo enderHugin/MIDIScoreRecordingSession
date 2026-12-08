@@ -161,6 +161,13 @@ private:
     std::unique_ptr<juce::Drawable> glyphIcon (juce::juce_wchar symbol, float staffSpace) const;
     juce::PopupMenu::Options menuOptions (juce::Component* target) const;
     void showClefMenu (int trackIndex, int staff, int measure, juce::Component* target);
+    /** Menú de una pista (clic derecho en su nombre o en su franja del mezclador): duplicar, color, ajustes. */
+    void showTrackMenu (int trackIndex);
+    void addTrackMenuItems (juce::PopupMenu& m, int trackIndex);
+    void trackMenuChosen (int result, int trackIndex);
+    void pickTrackColour (int trackIndex);
+    int lastHueTrack = -1;
+    juce::uint32 lastHueTime = 0;
     void showDynamicMenu (int trackIndex, uint32_t markId, juce::Component* target);
     void showHairpinMenu (int trackIndex, uint32_t markId, juce::Component* target);
     void showPedalMenu (int trackIndex, uint32_t markId, juce::Component* target);

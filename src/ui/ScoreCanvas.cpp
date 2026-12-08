@@ -1149,6 +1149,14 @@ void ScoreCanvas::paintTrackLabel (juce::Graphics& g, int trackIndex)
         g.drawText (t.name, juce::Rectangle<float> (6.0f, pos.lineY (4) - sp * 4.6f, 300.0f, sp * 1.8f), juce::Justification::bottomLeft, true);
         return;
     }
+    if (t.hasColour())
+    {
+        // Franja del color de la pista junto al nombre y a lo largo de sus pentagramas
+        const auto top = labelArea (trackIndex);
+        const auto bottom = staffPos (trackIndex, t.numStaves() - 1);
+        g.setColour (juce::Colour (t.colour));
+        g.fillRoundedRectangle (juce::Rectangle<float> (2.0f, top.getY() + 2.0f, 4.0f, bottom.lineY (0) - top.getY() - 2.0f), 2.5f);
+    }
     label << (trackIndex + 1) << " - " << t.name;
     g.setColour (trackIndex == project.currentTrack ? colours.accent : colours.text);
     g.setFont (juce::FontOptions (14.0f, trackIndex == project.currentTrack ? juce::Font::bold : juce::Font::plain));
@@ -1729,6 +1737,11 @@ void ScoreCanvas::mouseDown (const juce::MouseEvent& e)
 
     // Clic en el nombre o en la zona de la clave: solo selecciona la pista (y, con Alt después,
     // la pista entera se arrastra para duplicarla)
+    if (labelArea (ti).contains (e.position) && e.mods.isPopupMenu())
+    {
+        if (onTrackMenu) onTrackMenu (ti);
+        return;
+    }
     if (labelArea (ti).contains (e.position) || e.position.x < clefZoneWidth())
     {
         trackGrab = ti;
@@ -1838,6 +1851,7 @@ void ScoreCanvas::mouseDown (const juce::MouseEvent& e)
         }
         menu.addSeparator();
         menu.addItem (20, txt ("Ajustes de la pista..."));
+        if (addTrackMenuItems) addTrackMenuItems (menu, ti);
         const int tick = snapTick (tickForX (e.position.x));
         menu.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea ({ e.getScreenX(), e.getScreenY(), 1, 1 }),
                             [this, tick, ti] (int r)
@@ -1852,7 +1866,7 @@ void ScoreCanvas::mouseDown (const juce::MouseEvent& e)
                                     case 10: project.setCursor (tick); break;
                                     case 11: project.setCursor (tick); project.paste(); break;
                                     case 20: if (onTrackSettings) onTrackSettings (ti); break;
-                                    default: break;
+                                    default: if (r >= 1000 && onTrackMenuItem) onTrackMenuItem (r, ti); break;
                                 }
                                 repaint();
                             });

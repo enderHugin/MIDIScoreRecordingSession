@@ -234,6 +234,29 @@ MainComponent::MainComponent()
     actions.select = [this] (int i) { project.setCurrentTrack (i); focusScore(); };
     actions.trackSettings = [this] (int i) { showTrackSettings (i); };
     actions.openEditor = [this] (int i) { openEditor (i); };
+    actions.trackMenu = [this] (int i) { showTrackMenu (i); };
+    actions.isHueWheel = [this] (const juce::ModifierKeys& m) { return Shortcuts::modsOf (m) == shortcuts.wheelMods (WheelAction::TrackHue); };
+    actions.shiftHue = [this] (int i, int steps)
+    {
+        if (i < 0 || i >= (int) project.song.tracks.size())
+            return;
+        // Un solo paso de deshacer por cada giro seguido de la rueda
+        const auto now = juce::Time::getMillisecondCounter();
+        if (i != lastHueTrack || now - lastHueTime > 1500)
+            project.checkpoint();
+        lastHueTrack = i;
+        lastHueTime = now;
+        auto& t = project.song.tracks[(size_t) i];
+        auto c = juce::Colour (t.hasColour() ? t.colour : 0xff4aa3dfu);
+        float h, s, v;
+        c.getHSB (h, s, v);
+        if (s < 0.15f) s = 0.6f;               // un gris no tiene tono: se le da color
+        if (v < 0.2f) v = 0.6f;
+        h = std::fmod (h + (float) steps / 36.0f + 1.0f, 1.0f);   // 10 grados por paso
+        t.colour = juce::Colour::fromHSV (h, s, v, 1.0f).getARGB();
+        project.dirty = true;
+        project.notifyChanged();
+    };
     actions.instrumentName = [this] (int i) { return instrumentLabel (i); };
     actions.instrumentMenu = [this] (int i, bool selector) { showInstrumentMenu (i, selector); };
     actions.insertMenu = [this] (int i, bool selector) { showInsertMenu (i, selector); };
@@ -309,6 +332,9 @@ MainComponent::MainComponent()
     canvas.onNoteProperties = [this] (int ti, uint32_t id) { showNoteProperties (ti, id); };
     canvas.onFullLyrics = [this] (int trackIndex, int tick) { dialogFullLyrics (trackIndex, tick); };
     canvas.onTrackSettings = [this] (int i) { showTrackSettings (i); };
+    canvas.onTrackMenu = [this] (int i) { showTrackMenu (i); };
+    canvas.addTrackMenuItems = [this] (juce::PopupMenu& m, int i) { addTrackMenuItems (m, i); };
+    canvas.onTrackMenuItem = [this] (int r, int i) { trackMenuChosen (r, i); };
     canvas.onEmptyPaperDoubleClick = [this] { dialogTrackInsert(); }; // pista nueva, al final
     canvas.onScoreZoomChanged = [this] (double) { saveOptions(); layoutTracks(); ruler.repaint(); };
     addMouseListener (this, true); // Ctrl+rueda en la barra superior y el mezclador
@@ -751,6 +777,140 @@ juce::PopupMenu::Options MainComponent::menuOptions (juce::Component* target) co
     return target != nullptr ? o.withTargetComponent (target) : o.withMousePosition();
 }
 
+//==============================================================================
+namespace
+{
+    struct NamedColour { const char* name; juce::uint32 argb; };
+    const NamedColour trackColours[] = {
+        { "Rojo", 0xffd8473a }, { "Naranja", 0xffe8892c }, { "Amarillo", 0xffe8c832 }, { "Verde lima", 0xff8cc63e },
+        { "Verde", 0xff3a9d5a }, { "Turquesa", 0xff2fb3a8 }, { "Azul cielo", 0xff4aa3df }, { "Azul", 0xff3b5fc9 },
+        { "Violeta", 0xff7d55c7 }, { "Magenta", 0xffc94f9e }, { "Marr\xc3\xb3n", 0xff8d6239 }, { "Gris", 0xff8a8a8a } };
+
+    std::unique_ptr<juce::Drawable> swatchIcon (juce::Colour c)
+    {
+        juce::Image img (juce::Image::ARGB, 14, 14, true);
+        {
+            juce::Graphics g (img);
+            g.setColour (c);
+            g.fillRoundedRectangle (1.0f, 1.0f, 12.0f, 12.0f, 2.5f);
+            g.setColour (juce::Colours::black.withAlpha (0.35f));
+            g.drawRoundedRectangle (1.0f, 1.0f, 12.0f, 12.0f, 2.5f, 1.0f);
+        }
+        auto d = std::make_unique<juce::DrawableImage>();
+        d->setImage (img);
+        return d;
+    }
+
+    /** Selector de color de una pista: cada cambio se ve enseguida (con un solo paso de deshacer). */
+    class TrackColourPicker : public juce::ColourSelector, private juce::ChangeListener
+    {
+    public:
+        TrackColourPicker (Project& p, uint32_t id)
+            : juce::ColourSelector (showColourAtTop | showSliders | showColourspace | editableColour), project (p), trackId (id)
+        {
+            setName (txt ("Color de la pista"));
+            if (auto* t = project.song.findTrack (trackId))
+                setCurrentColour (juce::Colour (t->hasColour() ? t->colour : 0xff4aa3dfu), juce::dontSendNotification);
+            addChangeListener (this);
+            setSize (300, 380);
+        }
+    private:
+        void changeListenerCallback (juce::ChangeBroadcaster*) override
+        {
+            auto* t = project.song.findTrack (trackId);
+            if (t == nullptr)
+                return;
+            if (! checkpointed)
+            {
+                project.checkpoint();
+                checkpointed = true;
+                t = project.song.findTrack (trackId);
+            }
+            t->colour = getCurrentColour().withAlpha (1.0f).getARGB();
+            project.notifyChanged();
+        }
+        Project& project;
+        uint32_t trackId;
+        bool checkpointed = false;
+    };
+}
+
+void MainComponent::addTrackMenuItems (juce::PopupMenu& m, int ti)
+{
+    if (ti < 0 || ti >= (int) project.song.tracks.size())
+        return;
+    const auto& t = project.song.tracks[(size_t) ti];
+    m.addItem (1001, txt ("Duplicar pista (clonar)"));
+
+    juce::PopupMenu colours;
+    for (int i = 0; i < (int) std::size (trackColours); ++i)
+    {
+        juce::PopupMenu::Item it (txt (trackColours[i].name));
+        it.setID (1300 + i).setTicked (t.hasColour() && t.colour == trackColours[i].argb)
+          .setImage (swatchIcon (juce::Colour (trackColours[i].argb)));
+        colours.addItem (std::move (it));
+    }
+    colours.addSeparator();
+    colours.addItem (1002, txt ("Otro color..."));
+    colours.addItem (1003, txt ("Sin color"), t.hasColour());
+    juce::PopupMenu::Item colourItem (txt ("Color de la pista"));
+    colourItem.subMenu = std::make_unique<juce::PopupMenu> (colours);
+    if (t.hasColour()) colourItem.setImage (swatchIcon (juce::Colour (t.colour)));
+    m.addItem (std::move (colourItem));
+
+    juce::PopupMenu modes;
+    modes.addSectionHeader (txt ("Modo de fusi\xc3\xb3n"));
+    for (int b = 0; b < (int) style::Blend::Count; ++b)
+        modes.addItem (1100 + b, txt (style::blendName ((style::Blend) b)), t.hasColour(), t.colourBlend == b);
+    modes.addSectionHeader (txt ("Intensidad"));
+    for (int pct : { 15, 30, 45, 60, 80, 100 })
+        modes.addItem (1400 + pct, juce::String (pct) + " %", t.hasColour(), t.colourAmount == pct);
+    m.addSubMenu (txt ("Color en el mezclador (fusi\xc3\xb3n con el tema)"), modes, t.hasColour());
+}
+
+void MainComponent::trackMenuChosen (int r, int ti)
+{
+    if (ti < 0 || ti >= (int) project.song.tracks.size())
+        return;
+    auto change = [this, ti] (auto&& fn)
+    {
+        project.checkpoint();
+        fn (project.song.tracks[(size_t) ti]);
+        project.dirty = true;
+        project.notifyChanged();
+    };
+    if (r == 1001)      project.duplicateTrack (ti, ti + 1);
+    else if (r == 1002) pickTrackColour (ti);
+    else if (r == 1003) change ([] (Track& t) { t.colour = 0; });
+    else if (r == 1004) showTrackSettings (ti);
+    else if (r >= 1100 && r < 1100 + (int) style::Blend::Count) change ([r] (Track& t) { t.colourBlend = r - 1100; });
+    else if (r >= 1300 && r < 1300 + (int) std::size (trackColours))
+        change ([r] (Track& t) { t.colour = trackColours[r - 1300].argb; });
+    else if (r > 1400 && r <= 1500) change ([r] (Track& t) { t.colourAmount = r - 1400; });
+}
+
+void MainComponent::showTrackMenu (int ti)
+{
+    if (ti < 0 || ti >= (int) project.song.tracks.size())
+        return;
+    project.setCurrentTrack (ti);
+    juce::PopupMenu m;
+    m.addSectionHeader (txt ("Pista ") + juce::String (ti + 1) + " - " + project.song.tracks[(size_t) ti].name);
+    addTrackMenuItems (m, ti);
+    m.addSeparator();
+    m.addItem (1004, txt ("Ajustes de la pista..."));
+    m.showMenuAsync (juce::PopupMenu::Options(), [this, ti] (int r) { trackMenuChosen (r, ti); });
+}
+
+void MainComponent::pickTrackColour (int ti)
+{
+    if (ti < 0 || ti >= (int) project.song.tracks.size())
+        return;
+    auto picker = std::make_unique<TrackColourPicker> (project, project.song.tracks[(size_t) ti].id);
+    const auto at = juce::Desktop::getMousePosition();
+    juce::CallOutBox::launchAsynchronously (std::move (picker), { at.x, at.y, 1, 1 }, nullptr);
+}
+
 void MainComponent::showClefMenu (int ti, int staff, int measure, juce::Component* target)
 {
     if (ti < 0 || ti >= (int) project.song.tracks.size())
@@ -778,11 +938,14 @@ void MainComponent::showClefMenu (int ti, int staff, int measure, juce::Componen
         juce::PopupMenu::Item grand (txt ("Gran pentagrama (piano)"));
         grand.setID (1 + numSimple).setTicked (t.clef == Clef::Grand).setImage (glyphIcon (glyph::gClef, 7.0f));
         m.addItem (std::move (grand));
+        m.addSeparator();
+        addTrackMenuItems (m, ti);
         m.showMenuAsync (menuOptions (target), [this, ti] (int r)
         {
             const Clef choice[] = { Clef::Treble, Clef::Bass, Clef::Treble8va, Clef::Bass8va, Clef::Alto, Clef::Tenor,
                                     Clef::Treble8vb, Clef::Bass8vb, Clef::Grand };
             if (r >= 1 && r <= 9) project.setClef (ti, choice[r - 1]);
+            else if (r >= 1000) trackMenuChosen (r, ti);
         });
         return;
     }

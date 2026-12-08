@@ -1,6 +1,15 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.39.4 — 2026-12-08
+- **Menú de la pista con clic derecho.** En el mezclador (sobre la franja de la pista, fuera del instrumento y de FX), en el nombre de la pista en la partitura, en el menú de su clave y en el menú del papel. Desde ahí:
+  - **Duplicar pista (clonar):** una copia completa justo debajo, con «(2)» en el nombre.
+  - **Color de la pista:** doce colores o «Otro color...», y «Sin color».
+  - **Color en el mezclador (fusión con el tema):** cómo se mezcla el color de la pista con el del tema en su franja del mezclador, como en los programas de dibujo: normal (mezclar), multiplicar, trama, superponer, luz suave, sumar, restar, diferencia, oscurecer, aclarar, color, tono y luminosidad. También la intensidad, del 15 % al 100 %. Se tiñen el fondo, los mandos y los botones de la franja; el nombre lleva una marca del color puro.
+- **En la partitura, el color de la pista se ve como una franja** a la izquierda, desde el nombre hasta el último pentagrama, para asociarla con su franja del mezclador.
+- **Alt + rueda sobre el fondo de una franja del mezclador gira el tono del color de la pista** (10° por paso; si no tenía color, empieza con uno). Cada giro seguido se deshace de una vez. La tecla se cambia en Configuración > Atajos.
+- El color, el modo de fusión y la intensidad se guardan con la sesión.
+
 ## 0.39.3 — 2026-12-08
 - **Fuerza de las notas con la rueda.** Mayús + rueda sobre una nota sube o baja su fuerza de 5 en 5, y se ve el valor («fuerza 87 / 127»). Mientras tienes Mayús pulsada, todas las notas se ven más o menos opacas según su fuerza. La fuerza viaja con las notas al copiar y pegar, igual que la articulación y el relleno.
 - **Pista nueva desde el papel.** Debajo de la última pista siempre queda un poco de papel. Doble clic ahí abre «Insertar pista nueva».

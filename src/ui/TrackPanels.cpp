@@ -150,7 +150,21 @@ void MixerStrip::refresh()
     mute->setToggleState (t->mute, juce::dontSendNotification);
     solo->setToggleState (t->solo, juce::dontSendNotification);
     rec->setToggleState (t->record, juce::dontSendNotification);
+    // Color propio de la pista: se funde con el del tema en toda la franja (y sus mandos y botones)
+    auto& props = getProperties();
+    if (t->hasColour())
+    {
+        props.set ("tintOver", (juce::int64) t->colour);
+        props.set ("tintOverMode", t->colourBlend);
+        props.set ("tintOverAmount", t->colourAmount / 100.0);
+    }
+    else
+    {
+        props.remove ("tintOver");
+    }
     repaint();
+    for (auto* c : getChildren())
+        c->repaint();
 }
 
 void MixerStrip::updateMeter()
@@ -195,8 +209,13 @@ void MixerStrip::paint (juce::Graphics& g)
         g.setColour (index == project.currentTrack ? juce::Colour (0xff000080) : juce::Colours::white);
         g.fillRect (nameArea);
         bevel (g, nameArea.toFloat(), true);
+        if (t->hasColour())
+        {
+            g.setColour (juce::Colour (t->colour));
+            g.fillRect (nameArea.withWidth (4));
+        }
         g.setColour (index == project.currentTrack ? juce::Colours::white : juce::Colours::black);
-        g.drawText (juce::String (index + 1) + " " + t->name, nameArea.reduced (2, 0), juce::Justification::centredLeft, true);
+        g.drawText (juce::String (index + 1) + " " + t->name, nameArea.reduced (2, 0).withTrimmedLeft (t->hasColour() ? 3 : 0), juce::Justification::centredLeft, true);
         return;
     }
 
@@ -223,8 +242,13 @@ void MixerStrip::paint (juce::Graphics& g)
     g.setColour (index == project.currentTrack ? juce::Colour (0xff000080) : juce::Colours::white);
     g.fillRect (nameArea);
     bevel (g, nameArea.toFloat(), true);
+    if (t->hasColour())
+    {
+        g.setColour (juce::Colour (t->colour));
+        g.fillRect (nameArea.withWidth (4));
+    }
     g.setColour (index == project.currentTrack ? juce::Colours::white : juce::Colours::black);
-    g.drawText (juce::String (index + 1) + " " + t->name, nameArea.reduced (2, 0), juce::Justification::centredLeft, true);
+    g.drawText (juce::String (index + 1) + " " + t->name, nameArea.reduced (2, 0).withTrimmedLeft (t->hasColour() ? 3 : 0), juce::Justification::centredLeft, true);
 }
 
 void MixerStrip::resized()
@@ -279,7 +303,12 @@ void MixerStrip::mouseDown (const juce::MouseEvent& e)
     if (actions.select) actions.select (index);
     const bool onInstrument = instrumentArea.contains (e.getPosition()), onFx = fxArea.contains (e.getPosition());
     if (! onInstrument && ! onFx)
+    {
+        // Clic derecho en el resto de la franja: menú de la pista (duplicar, color...)
+        if (e.mods.isPopupMenu() && actions.trackMenu)
+            actions.trackMenu (index);
         return;
+    }
     if (e.mods.isPopupMenu())
     {
         // Clic derecho: elegir otro instrumento / añadir un efecto
@@ -294,6 +323,19 @@ void MixerStrip::mouseDown (const juce::MouseEvent& e)
     // Clic: las opciones, si no llega un segundo clic
     pending = onInstrument ? Pending::Instrument : Pending::Fx;
     startTimer (juce::jlimit (150, 450, juce::MouseEvent::getDoubleClickTimeout()));
+}
+
+void MixerStrip::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
+{
+    // Alt+rueda (configurable) sobre el fondo de la franja: gira el tono del color de la pista
+    if (e.eventComponent == this && actions.isHueWheel && actions.isHueWheel (e.mods) && actions.shiftHue)
+    {
+        const float d = ! juce::exactlyEqual (wheel.deltaY, 0.0f) ? wheel.deltaY : wheel.deltaX;
+        if (! juce::exactlyEqual (d, 0.0f))
+            actions.shiftHue (index, (wheel.isReversed ? -1 : 1) * (d > 0 ? 1 : -1));
+        return;
+    }
+    juce::Component::mouseWheelMove (e, wheel);
 }
 
 void MixerStrip::timerCallback()

@@ -12,6 +12,11 @@ struct TrackActions
     std::function<void (int trackIndex)> select;
     std::function<void (int trackIndex)> trackSettings;
     std::function<void (int trackIndex)> openEditor;
+    /** Clic derecho en la franja: menú de la pista (duplicar, color, ajustes). */
+    std::function<void (int trackIndex)> trackMenu;
+    /** Rueda sobre el fondo de la franja: ¿con estas teclas cambia el tono del color de la pista? */
+    std::function<bool (const juce::ModifierKeys&)> isHueWheel;
+    std::function<void (int trackIndex, int steps)> shiftHue;
     std::function<juce::String (int trackIndex)> instrumentName;
     /** Clic en el instrumento: opciones; clic derecho (selector = true): elegir otro instrumento. */
     std::function<void (int trackIndex, bool selector)> instrumentMenu;
@@ -48,6 +53,7 @@ public:
     void resized() override;
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDoubleClick (const juce::MouseEvent&) override;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
     static constexpr int width = 74;
     /** Mezclador encogido: nombre, Mute / Solo / Rec y el volumen en horizontal (pantallas pequeñas). */

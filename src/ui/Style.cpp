@@ -308,8 +308,88 @@ juce::Colour Tint::applyHsb (juce::Colour c) const noexcept
     return juce::Colour::fromFloatRGBA (r, g, b, c.getFloatAlpha());
 }
 
+const char* blendName (Blend b)
+{
+    switch (b)
+    {
+        case Blend::Normal:     return "Normal (mezclar)";
+        case Blend::Multiply:   return "Multiplicar";
+        case Blend::Screen:     return "Trama";
+        case Blend::Overlay:    return "Superponer";
+        case Blend::SoftLight:  return "Luz suave";
+        case Blend::Add:        return "Sumar";
+        case Blend::Subtract:   return "Restar";
+        case Blend::Difference: return "Diferencia";
+        case Blend::Darken:     return "Oscurecer";
+        case Blend::Lighten:    return "Aclarar";
+        case Blend::Colour:     return "Color";
+        case Blend::Hue:        return "Tono";
+        case Blend::Luminosity: return "Luminosidad";
+        default:                return "";
+    }
+}
+
+juce::Colour blend (juce::Colour base, juce::Colour top, Blend mode, float amount) noexcept
+{
+    amount = juce::jlimit (0.0f, 1.0f, amount);
+    if (amount <= 0.0f || top.isTransparent())
+        return base;
+    const float b[3] = { base.getFloatRed(), base.getFloatGreen(), base.getFloatBlue() };
+    const float t[3] = { top.getFloatRed(), top.getFloatGreen(), top.getFloatBlue() };
+    float r[3];
+    auto lum = [] (float x, float y, float z) { return 0.3f * x + 0.59f * y + 0.11f * z; };
+    if (mode == Blend::Colour || mode == Blend::Hue || mode == Blend::Luminosity)
+    {
+        // Componentes de tono / saturación / brillo, en HSB
+        float bh, bs, bv, th, ts, tv;
+        base.getHSB (bh, bs, bv);
+        top.getHSB (th, ts, tv);
+        juce::Colour c;
+        if (mode == Blend::Colour)    c = juce::Colour::fromHSV (th, ts, bv, 1.0f);
+        else if (mode == Blend::Hue)  c = juce::Colour::fromHSV (th, bs, bv, 1.0f);
+        else
+        {
+            // Luminosidad: la luz de la capa con el color del fondo
+            const float d = lum (t[0], t[1], t[2]) - lum (b[0], b[1], b[2]);
+            c = juce::Colour::fromFloatRGBA (juce::jlimit (0.0f, 1.0f, b[0] + d), juce::jlimit (0.0f, 1.0f, b[1] + d),
+                                             juce::jlimit (0.0f, 1.0f, b[2] + d), 1.0f);
+        }
+        r[0] = c.getFloatRed(); r[1] = c.getFloatGreen(); r[2] = c.getFloatBlue();
+    }
+    else
+    {
+        for (int i = 0; i < 3; ++i)
+        {
+            const float x = b[i], y = t[i];
+            float v = y;
+            switch (mode)
+            {
+                case Blend::Multiply:   v = x * y; break;
+                case Blend::Screen:     v = 1.0f - (1.0f - x) * (1.0f - y); break;
+                case Blend::Overlay:    v = x < 0.5f ? 2.0f * x * y : 1.0f - 2.0f * (1.0f - x) * (1.0f - y); break;
+                case Blend::SoftLight:  v = (1.0f - 2.0f * y) * x * x + 2.0f * y * x; break;
+                case Blend::Add:        v = x + y; break;
+                case Blend::Subtract:   v = x - y; break;
+                case Blend::Difference: v = std::abs (x - y); break;
+                case Blend::Darken:     v = std::min (x, y); break;
+                case Blend::Lighten:    v = std::max (x, y); break;
+                default:                v = y; break;
+            }
+            r[i] = juce::jlimit (0.0f, 1.0f, v);
+        }
+    }
+    return juce::Colour::fromFloatRGBA (b[0] + (r[0] - b[0]) * amount, b[1] + (r[1] - b[1]) * amount,
+                                        b[2] + (r[2] - b[2]) * amount, base.getFloatAlpha());
+}
+
 juce::Colour Tint::apply (juce::Colour c) const noexcept
 {
+    if (hasOver())
+    {
+        Tint plain = *this;
+        plain.overAmount = 0.0f;
+        return blend (plain.apply (c), over, overMode, overAmount);
+    }
     const auto t = applyHsb (c);
     if (std::abs (con) < 0.005f)
         return t;
@@ -323,7 +403,7 @@ juce::Colour Tint::apply (juce::Colour c) const noexcept
 
 bool Tint::darkBackground() const noexcept
 {
-    return luminance (applyHsb (face)) < 0.5f;
+    return luminance (hasOver() ? apply (face) : applyHsb (face)) < 0.5f;
 }
 
 juce::Colour Tint::ink (juce::Colour normal) const noexcept
@@ -339,6 +419,21 @@ TintScope::TintScope (const juce::Component& c) : previous (activeTint)
         activeTint = &look->tint;
     else
         activeTint = &neutralTint;
+
+    // Una capa de color propia (franja de una pista en el mezclador) en el componente o en sus padres
+    for (auto* p = &c; p != nullptr; p = p->getParentComponent())
+    {
+        const auto& props = p->getProperties();
+        if (const auto* v = props.getVarPointer ("tintOver"))
+        {
+            local = *activeTint;
+            local.over = juce::Colour ((juce::uint32) (juce::int64) *v);
+            local.overMode = (Blend) (int) props.getWithDefault ("tintOverMode", 0);
+            local.overAmount = (float) (double) props.getWithDefault ("tintOverAmount", 0.0);
+            activeTint = &local;
+            break;
+        }
+    }
 }
 
 TintScope::TintScope (const Tint& t) : previous (activeTint) { activeTint = &t; }

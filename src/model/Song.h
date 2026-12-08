@@ -139,6 +139,13 @@ struct Track
     bool mute = false;
     bool solo = false;
     bool record = false;
+    /** Color propio de la pista (transparente = ninguno). En el mezclador se funde con el del tema
+        según colourBlend (modo de fusión, como en los programas de dibujo) y colourAmount (0-100 %);
+        en la partitura se ve como una franja junto al nombre. */
+    juce::uint32 colour = 0;   // ARGB; 0 = sin color
+    int colourBlend = 0;
+    int colourAmount = 60;
+    bool hasColour() const noexcept { return (colour >> 24) != 0; }
     std::vector<Note> notes;       // ordenadas por inicio y altura
     std::vector<MidiEvent> events; // ordenados por tick
     std::vector<ClefChange> clefChanges; // ordenados por compás

@@ -55,6 +55,12 @@ bool saveProject (const Song& song, const juce::File& file, juce::String& error)
         xt->setAttribute ("solo", t.solo);
         xt->setAttribute ("reverb", t.reverb);
         xt->setAttribute ("chorus", t.chorus);
+        if (t.hasColour())
+        {
+            xt->setAttribute ("colour", juce::String::toHexString ((juce::int64) t.colour).paddedLeft ('0', 8));
+            xt->setAttribute ("colourBlend", t.colourBlend);
+            xt->setAttribute ("colourAmount", t.colourAmount);
+        }
         xt->setAttribute ("program", t.program);
         xt->setAttribute ("bank", t.bank);
         xt->setAttribute ("gsBank", t.gsBankSelect);
@@ -215,6 +221,12 @@ bool loadProject (const juce::File& file, Song& song, juce::String& error)
         t.solo = xt->getBoolAttribute ("solo");
         t.reverb = xt->getIntAttribute ("reverb", 40);
         t.chorus = xt->getIntAttribute ("chorus", 0);
+        if (xt->hasAttribute ("colour"))
+        {
+            t.colour = (juce::uint32) xt->getStringAttribute ("colour").getHexValue64();
+            t.colourBlend = juce::jmax (0, xt->getIntAttribute ("colourBlend", 0));
+            t.colourAmount = juce::jlimit (0, 100, xt->getIntAttribute ("colourAmount", 60));
+        }
         t.program = xt->getIntAttribute ("program", 0);
         t.bank = xt->getIntAttribute ("bank", 0);
         t.gsBankSelect = xt->getBoolAttribute ("gsBank", true);
