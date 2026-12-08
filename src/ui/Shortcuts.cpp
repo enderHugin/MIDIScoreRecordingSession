@@ -21,7 +21,7 @@ const std::array<WheelDef, kNumWheelActions>& Shortcuts::wheelDefs()
         { WheelAction::NoteArticulation, "rueda.nota.articulacion", "Nota: articulaci\xc3\xb3n (staccato, portato, tenuto, acento, marcato...)",
           "articulaci\xc3\xb3n: \xc2\xb7 / \xc2\xb7\xe2\x80\x93 / \xe2\x80\x93 / > / ^", WheelTarget::Note, Ctrl | Alt },
         { WheelAction::NoteVelocity,   "rueda.nota.fuerza", "Nota: m\xc3\xa1s fuerte / m\xc3\xa1s suave (velocidad)",
-          "fuerza (velocidad) +5 / -5", WheelTarget::Note, Alt | Shift },
+          "fuerza (velocidad) +5 / -5", WheelTarget::Note, Shift },
         { WheelAction::NoteFill,       "rueda.nota.duracion_suena", "Nota: cu\xc3\xa1nto suena (staccato ... legato)",
           "cu\xc3\xa1nto suena: +5% / -5%", WheelTarget::Note, Ctrl | Alt | Shift },
         { WheelAction::ClefOctave,     "rueda.clave.octava", "Clave: con o sin 8va",

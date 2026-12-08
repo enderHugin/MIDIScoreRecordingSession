@@ -1,6 +1,13 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.39.3 — 2026-12-08
+- **Fuerza de las notas con la rueda.** Mayús + rueda sobre una nota sube o baja su fuerza de 5 en 5, y se ve el valor («fuerza 87 / 127»). Mientras tienes Mayús pulsada, todas las notas se ven más o menos opacas según su fuerza. La fuerza viaja con las notas al copiar y pegar, igual que la articulación y el relleno.
+- **Pista nueva desde el papel.** Debajo de la última pista siempre queda un poco de papel. Doble clic ahí abre «Insertar pista nueva».
+- **Arrastrar notas a una pista nueva.** Si sueltas notas seleccionadas en el papel de debajo (se ve «Soltar aquí: pista nueva»), se crea una pista nueva por cada pista de origen, con su misma configuración (clave, instrumento, canal, volumen, efectos), y las notas pasan allí sin cambiar de altura.
+- **Duplicar una pista arrastrándola.** Pulsa sobre la clave de una pista, mantén el botón y pulsa Alt: la pista entera aparece en azul transparente y sigue al ratón, con una línea que marca dónde va. Al soltar, queda una copia completa ahí, con «(2)» en el nombre.
+- **Dinámicas, reguladores, pedal y ligaduras se seleccionan como las notas.** Clic para seleccionar (Ctrl o Mayús para añadir o quitar), también con el lazo. Se ven en azul. Se copian, cortan, pegan y borran junto con las notas, y al arrastrar la selección se mueven con ellas.
+
 ## 0.39.2 — 2026-12-08
 - **Mandos redondos y pilotos del mezclador con las reglas del tema.** Los mandos (Chor, Revb, Pan) y los pilotos (Mute, Solo, Rec, vúmetros) usan el mismo tipo de volumen, tipo de brillo, punto de luz y sombra que los botones.
 

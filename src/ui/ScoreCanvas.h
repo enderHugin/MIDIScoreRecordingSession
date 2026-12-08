@@ -49,6 +49,8 @@ public:
     std::function<void()> onViewChanged;      // desplazamiento o zoom
     std::function<void()> onLayoutChanged;    // cambia el alto de alguna pista (p. ej., al escribir letra)
     std::function<void (int trackIndex)> onTrackSettings;
+    /** Doble clic en el papel vacío, debajo de la última pista: ofrecer una pista nueva. */
+    std::function<void()> onEmptyPaperDoubleClick;
     std::function<void (int trackIndex, uint32_t noteId)> onNoteProperties; // doble clic en una nota
     /** Menús de las marcas (claves, dinámicas, pedal, barras); los pone la ventana principal. */
     std::function<void (int trackIndex, int staff, int measure)> onClefMenu;
@@ -114,7 +116,15 @@ public:
     struct EdgeScroll;
     std::unique_ptr<EdgeScroll> edgeScroll;
     std::optional<juce::MouseEvent> lastDrag;   // el último arrastre, para repetirlo mientras se desplaza
-    double lassoAnchorTick = 0.0;               // el lazo sigue anclado a su compás aunque se desplace la vista
+    double lassoAnchorTick = 0.0;
+    bool dropToNewTrack = false;
+    // Clic en la clave y Alt: la pista entera se arrastra (azul, transparente) para duplicarla
+    int trackGrab = -1;                         // pista cuya clave se ha pulsado (botón aún pulsado)
+    float trackGrabOffset = 0.0f;
+    juce::Image trackGhost;
+    float trackGhostY = 0.0f;
+    void startTrackCopy (float mouseY);
+    int trackDropIndex (float mouseY) const;                // arrastrando notas sobre el papel de debajo: pistas nuevas               // el lazo sigue anclado a su compás aunque se desplace la vista
     void dragAt (const juce::MouseEvent&);       // lo que hace mouseDrag
     bool edgeScrollStep (double seconds);        // false si ya no está en ninguna franja
     void mouseMove (const juce::MouseEvent&) override;
@@ -259,6 +269,9 @@ private:
     juce::Rectangle<float> partBounds (const PartHit& part) const;
     void doWheel (WheelAction a, const WheelHit& hit, int dir, const juce::MouseEvent& e, float delta);
     void paintWheelHint (juce::Graphics&);
+    /** Mayús (o la combinación de la fuerza) pulsada sobre la partitura: las notas se ven más o menos
+        transparentes según su fuerza. */
+    bool showingVelocity() const;
     const Shortcuts& keys() const;
     double lastPlayhead = -1.0, lastSoundingFrom = -1.0;
     juce::Colour paperColour { juce::Colours::white };
@@ -279,7 +292,7 @@ private:
     Project& project;
     const MusicFont& music;
 
-    enum class Drag { None, Pending, Move, Lasso, Scissors, Mark, Lyric, Gliss, Pan };
+    enum class Drag { None, Pending, Move, Lasso, Scissors, Mark, Lyric, Gliss, Pan, TrackCopy };
     bool scissorsCopy = false; // Drag::Scissors con la herramienta de copiar
     juce::Point<float> panLast;
     /** Alt+arrastrar desde una nota: glissando hasta otra nota (o hasta una nota nueva donde se suelta). */
@@ -293,6 +306,10 @@ private:
     float dragLyricX = 0.0f;
     uint32_t dragMarkId = 0;
     int dragMarkTrack = -1, dragMarkOrigTick = 0;
+    struct MarkOrig { int track; uint32_t id; int tick; };
+    std::vector<MarkOrig> dragMarkOrigs;      // marcas seleccionadas que se mueven con el arrastre
+    void collectSelectedMarks();
+    void shiftSelectedMarks (int dTicks, uint32_t except = 0);
     Drag drag = Drag::None;
     juce::Point<float> downPos;
     int anchorTick = 0, anchorStep = 0, anchorTrack = -1, anchorMeasure = 0;

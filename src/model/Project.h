@@ -159,6 +159,10 @@ public:
     /** Cambio de clave desde un compás (Clef::Grand no vale aquí). */
     /** Claves 8va / 8vb automáticas en todas las pistas (los pasajes muy agudos o graves). */
     void autoOctaveClefs();
+    /** Lleva las notas seleccionadas a pistas nuevas (una por pista de origen, con su configuración). */
+    void moveSelectionToNewTracks();
+    /** Copia la pista entera (configuración y contenido) y la pone en la posición dada. */
+    void duplicateTrack (int index, int position);
     void setClefChange (int trackIndex, int staff, int measure, Clef clef);
     void removeClefChange (int trackIndex, int staff, int measure);
     /** Marcas: dinámicas, reguladores y pedal. Devuelve el id de la nueva marca. */
@@ -212,6 +216,14 @@ public:
     uint32_t insertNote (int trackIndex, int tick, int pitch, int length, int spelling, bool overwrite);
     void clearRange (int trackIndex, int staff, int tick, int length);
 
+    template <typename Fn> void forEachSelectedMark (Fn&& fn)
+    {
+        for (int ti = 0; ti < (int) song.tracks.size(); ++ti)
+            for (auto& m : song.tracks[(size_t) ti].marks)
+                if (selection.count (m.id) > 0)
+                    fn (ti, m);
+    }
+
     template <typename Fn> void forEachSelected (Fn&& fn)
     {
         for (auto& t : song.tracks)
@@ -229,6 +241,7 @@ private:
 
     std::vector<Snapshot> undoStack, redoStack;
     std::vector<Note> clipboard;
+    std::vector<Mark> clipboardMarks;          // dinámicas, reguladores, pedal y ligaduras copiadas
 
     struct MeasureClip
     {

@@ -441,6 +441,10 @@ void Project::deleteSelection()
         t.notes.erase (std::remove_if (t.notes.begin(), t.notes.end(),
                                        [this] (const Note& n) { return selection.count (n.id) > 0; }),
                        t.notes.end());
+    for (auto& t : song.tracks)
+        t.marks.erase (std::remove_if (t.marks.begin(), t.marks.end(),
+                                       [this] (const Mark& m) { return selection.count (m.id) > 0; }),
+                       t.marks.end());
     selection.clear();
     notifyChanged();
 }
@@ -553,14 +557,22 @@ void Project::copySelection()
     }
     measureClip = {};
     clipboard.clear();
+    clipboardMarks.clear();
     int first = INT_MAX;
     forEachSelected ([&] (Track&, Note& n)
     {
         clipboard.push_back (n);
         first = std::min (first, n.start);
     });
+    forEachSelectedMark ([&] (int, Mark& m)
+    {
+        clipboardMarks.push_back (m);
+        first = std::min (first, m.tick);
+    });
     for (auto& n : clipboard)
         n.start -= first;
+    for (auto& m : clipboardMarks)
+        m.tick -= first;
 }
 
 void Project::cutSelection()
@@ -582,7 +594,7 @@ void Project::paste()
         pasteMeasuresAt (song.measureAt (cursorTick), currentTrack);
         return;
     }
-    if (clipboard.empty() || track() == nullptr)
+    if ((clipboard.empty() && clipboardMarks.empty()) || track() == nullptr)
         return;
 
     checkpoint();
@@ -592,10 +604,25 @@ void Project::paste()
     {
         const auto id = insertNote (currentTrack, cursorTick + c.start, c.pitch, c.length, c.spelling, false);
         if (auto* n = track()->findNote (id))
-            n->velocity = c.velocity;
+        {
+            // La nota entera (fuerza, articulación, relleno...), con su id y su sitio nuevos
+            Note copy = c;
+            copy.id = n->id;
+            copy.start = n->start;
+            *n = copy;
+        }
         selection.insert (id);
         end = std::max (end, cursorTick + c.start + c.length);
     }
+    for (auto c : clipboardMarks)
+    {
+        c.id = song.newId();
+        c.tick += cursorTick;
+        track()->marks.push_back (c);
+        selection.insert (c.id);
+        end = std::max (end, c.tick + (c.spans() ? c.value : 0));
+    }
+    track()->sortMarks();
     cursorTick = end;
     notifyChanged();
 }
@@ -1157,6 +1184,59 @@ void Project::insertTrack (const juce::String& name, Clef clef, int position)
     position = juce::jlimit (0, (int) song.tracks.size(), position);
     song.tracks.insert (song.tracks.begin() + position, std::move (t));
     currentTrack = position;
+    dirty = true;
+    structureChanged();
+}
+
+void Project::moveSelectionToNewTracks()
+{
+    // Una pista nueva por cada pista de la que vienen notas seleccionadas, al final y en el mismo
+    // orden, con la configuración de su pista de origen (clave, instrumento, canal, volumen, efectos...)
+    const int count = (int) song.tracks.size();
+    int firstNew = -1;
+    for (int src = 0; src < count; ++src)
+    {
+        auto& from = song.tracks[(size_t) src];
+        std::vector<Note> moved;
+        for (auto it = from.notes.begin(); it != from.notes.end();)
+            if (selection.count (it->id) > 0) { moved.push_back (*it); it = from.notes.erase (it); }
+            else ++it;
+        std::vector<Mark> movedMarks;
+        for (auto it = from.marks.begin(); it != from.marks.end();)
+            if (selection.count (it->id) > 0) { movedMarks.push_back (*it); it = from.marks.erase (it); }
+            else ++it;
+        if (moved.empty() && movedMarks.empty())
+            continue;
+        Track nt = from;
+        nt.id = song.newId();
+        nt.notes = std::move (moved);
+        nt.events.clear();
+        nt.marks = std::move (movedMarks);
+        nt.lyrics.clear();
+        song.tracks.push_back (std::move (nt));
+        if (firstNew < 0) firstNew = (int) song.tracks.size() - 1;
+    }
+    if (firstNew >= 0)
+        currentTrack = firstNew;
+    dirty = true;
+    structureChanged();
+}
+
+void Project::duplicateTrack (int index, int position)
+{
+    if (index < 0 || index >= (int) song.tracks.size())
+        return;
+    checkpoint();
+    Track t = song.tracks[(size_t) index];
+    t.id = song.newId();
+    for (auto& n : t.notes) n.id = song.newId();
+    for (auto& m : t.marks) m.id = song.newId();
+    if (! t.name.endsWith (" (2)"))
+        t.name << " (2)";
+    position = juce::jlimit (0, (int) song.tracks.size(), position);
+    song.tracks.insert (song.tracks.begin() + position, std::move (t));
+    currentTrack = position;
+    clearSelection();
     dirty = true;
     structureChanged();
 }

@@ -733,6 +733,38 @@ void ScoreCanvas::paint (juce::Graphics& g)
     if (drag == Drag::Gliss)
         paintGlissDrag (g);
 
+    if (drag == Drag::TrackCopy && trackGhost.isValid())
+    {
+        // Dónde quedará: una línea entre pistas
+        const int idx = trackDropIndex (trackGhostY + trackGrabOffset);
+        const float lineY = idx < (int) project.song.tracks.size() ? (float) rowTop (idx) : (float) totalHeight();
+        g.setColour (colours.accent);
+        g.fillRect (juce::Rectangle<float> (0.0f, lineY - 2.0f, (float) getWidth(), 4.0f));
+        // La pista, azul y transparente, con el ratón
+        g.setOpacity (0.45f);
+        g.drawImageAt (trackGhost, 0, juce::roundToInt (trackGhostY));
+        g.setOpacity (1.0f);
+        g.setColour (colours.accent.withAlpha (0.22f));
+        g.fillRect (juce::Rectangle<float> (0.0f, trackGhostY, (float) trackGhost.getWidth(), (float) trackGhost.getHeight()));
+        g.setColour (colours.accent.withAlpha (0.8f));
+        g.drawRect (juce::Rectangle<float> (0.0f, trackGhostY, (float) trackGhost.getWidth(), (float) trackGhost.getHeight()), 2.0f);
+    }
+    if (dropToNewTrack && drag == Drag::Move)
+    {
+        // Arrastrando sobre el papel de debajo: aquí se crean las pistas nuevas
+        auto area = juce::Rectangle<float> (0.0f, (float) totalHeight(), (float) getWidth(), (float) (getHeight() - totalHeight())).reduced (8.0f, 4.0f);
+        g.setColour (colours.accent.withAlpha (0.10f));
+        g.fillRoundedRectangle (area, 6.0f);
+        juce::Path outline;
+        outline.addRoundedRectangle (area, 6.0f);
+        juce::Path dashed;
+        const float dashes[] = { 7.0f, 5.0f };
+        juce::PathStrokeType (1.6f).createDashedStroke (dashed, outline, dashes, 2);
+        g.setColour (colours.accent);
+        g.fillPath (dashed);
+        g.setFont (juce::FontOptions (14.0f, juce::Font::bold));
+        g.drawText (txt ("Soltar aquí: pista nueva"), area, juce::Justification::centred, false);
+    }
     paintWheelHint (g);
 }
 
@@ -1056,7 +1088,7 @@ void ScoreCanvas::paintMarks (juce::Graphics& g, int trackIndex, int firstTick, 
         if (end < firstTick - kPPQ * 4 || m.tick > lastTick)
             continue;
         const auto r = markBounds (trackIndex, m);
-        g.setColour (hoverMark == m.id ? colours.accent : colours.ink);
+        g.setColour (hoverMark == m.id || project.selection.count (m.id) > 0 ? colours.accent : colours.ink);
         switch (m.type)
         {
             case Mark::Type::Dynamic:
@@ -1409,13 +1441,18 @@ void ScoreCanvas::paintStaffMusic (juce::Graphics& g, int trackIndex, int staff,
         const float x = xForTick (start);
         const bool anyLeft = ! stemUp && std::any_of (heads.begin(), heads.end(), [] (const Head& h) { return h.displaced; });
 
+        // Con la combinación de la fuerza pulsada (Mayús), cada nota se ve más transparente cuanto más suave
+        const bool velocityView = showingVelocity();
         auto colourFor = [&] (const Note* n)
         {
+            auto c = colours.ink;
             if (project.selection.count (n->id) > 0)
-                return colours.accent;
-            if (playhead >= 0 && n->start <= playhead && playhead < n->start + n->soundingLength())
-                return colours.sounding; // "tipo karaoke"
-            return colours.ink;
+                c = colours.accent;
+            else if (playhead >= 0 && n->start <= playhead && playhead < n->start + n->soundingLength())
+                c = colours.sounding; // "tipo karaoke"
+            if (velocityView)
+                c = c.withMultipliedAlpha (0.12f + 0.88f * (float) juce::jlimit (0, 127, n->velocity) / 127.0f);
+            return c;
         };
 
         int column = 0;
@@ -1589,7 +1626,12 @@ void ScoreCanvas::mouseDoubleClick (const juce::MouseEvent& e)
     }
     const int ti = trackAtY ((int) e.position.y);
     if (ti < 0)
+    {
+        // Debajo de la última partitura, en el papel vacío
+        if (e.position.y >= (float) totalHeight() && onEmptyPaperDoubleClick)
+            onEmptyPaperDoubleClick();
         return;
+    }
     if (labelArea (ti).expanded (4).contains (e.position))
     {
         if (onTrackSettings) onTrackSettings (ti);
@@ -1685,9 +1727,14 @@ void ScoreCanvas::mouseDown (const juce::MouseEvent& e)
     if (ti != project.currentTrack)
         project.setCurrentTrack (ti);
 
-    // Clic en el nombre o en la zona de la clave: solo selecciona la pista
+    // Clic en el nombre o en la zona de la clave: solo selecciona la pista (y, con Alt después,
+    // la pista entera se arrastra para duplicarla)
     if (labelArea (ti).contains (e.position) || e.position.x < clefZoneWidth())
     {
+        trackGrab = ti;
+        trackGrabOffset = e.position.y - (float) rowTop (ti);
+        if (e.mods.isAltDown())
+            startTrackCopy (e.position.y);
         repaint();
         return;
     }
@@ -1735,8 +1782,30 @@ void ScoreCanvas::mouseDown (const juce::MouseEvent& e)
             repaint();
             return;
         }
+        // Se seleccionan como las notas: clic (solo esta), Ctrl/Mayús+clic (añadir o quitar)
+        if (e.mods.isShiftDown() || e.mods.isCommandDown())
+        {
+            if (project.selection.count (mh.markId) > 0)
+            {
+                project.selection.erase (mh.markId);
+                project.notifyChanged (false);
+                repaint();
+                return;
+            }
+            project.selection.insert (mh.markId);
+            project.notifyChanged (false);
+        }
+        else if (project.selection.count (mh.markId) == 0)
+        {
+            project.selection = { mh.markId };
+            project.measures = {};
+            project.notifyChanged (false);
+        }
         if (auto* m = project.findMark (mh.track, mh.markId))
         {
+            collectSelectedMarks();
+            dragOriginals.clear();
+            project.forEachSelected ([&] (Track&, Note& n) { dragOriginals.emplace_back (n.id, n); });
             drag = Drag::Mark;
             dragCopyActive = false;
             dragMarkId = mh.markId;
@@ -1860,6 +1929,7 @@ void ScoreCanvas::mouseDown (const juce::MouseEvent& e)
         dragCopyIds.clear();
         dragOriginals.clear();
         project.forEachSelected ([&] (Track&, Note& n) { dragOriginals.emplace_back (n.id, n); });
+        collectSelectedMarks();
 
         const auto& track = project.song.tracks[(size_t) ti];
         if (auto* n = track.findNote (hit.noteId))
@@ -1980,9 +2050,41 @@ void ScoreCanvas::mouseDrag (const juce::MouseEvent& e)
     }
 }
 
+void ScoreCanvas::startTrackCopy (float mouseY)
+{
+    if (trackGrab < 0 || trackGrab >= (int) project.song.tracks.size())
+        return;
+    // La pista tal como se ve, para llevarla con el ratón
+    const juce::Rectangle<int> row (0, rowTop (trackGrab), getWidth(), rowHeight (project.song.tracks[(size_t) trackGrab]));
+    trackGhost = createComponentSnapshot (row, true, 1.0f);
+    trackGhostY = mouseY - trackGrabOffset;
+    drag = Drag::TrackCopy;
+    setMouseCursor (juce::MouseCursor::CopyingCursor);
+    dragInfo = txt ("Duplicar la pista: suelta donde quieras ponerla");
+    if (onDragGridChanged) onDragGridChanged();
+    repaint();
+}
+
+int ScoreCanvas::trackDropIndex (float mouseY) const
+{
+    const int n = (int) project.song.tracks.size();
+    for (int i = 0; i < n; ++i)
+        if (mouseY < (float) rowTop (i) + (float) rowHeight (project.song.tracks[(size_t) i]) * 0.5f)
+            return i;
+    return n;
+}
+
 void ScoreCanvas::dragAt (const juce::MouseEvent& e)
 {
     const GuideRefresh guideRefresh { *this };
+    if (drag == Drag::None && trackGrab >= 0 && e.mods.isAltDown())
+        startTrackCopy (e.position.y);
+    if (drag == Drag::TrackCopy)
+    {
+        trackGhostY = e.position.y - trackGrabOffset;
+        repaint();
+        return;
+    }
     if (drag == Drag::Gliss)
     {
         glissPos = e.position;
@@ -2010,7 +2112,14 @@ void ScoreCanvas::dragAt (const juce::MouseEvent& e)
                 m = project.findMark (dragMarkTrack, dragMarkId);
             }
             m->tick = newTick;
-            project.song.tracks[(size_t) dragMarkTrack].sortMarks();
+            // El resto de lo seleccionado (marcas y notas) va con ella; arrastrando una copia, solo la copia
+            const int dTicks = newTick - dragMarkOrigTick;
+            shiftSelectedMarks (dragCopyActive ? 0 : dTicks, dragMarkId);
+            for (auto& [id, original] : dragOriginals)
+                for (auto& t : project.song.tracks)
+                    if (auto* n = t.findNote (id))
+                        n->start = juce::jmax (0, original.start + (dragCopyActive ? 0 : dTicks));
+            for (auto& t : project.song.tracks) { t.sortMarks(); t.sortNotes(); }
             project.notifyChanged();
         }
         return;
@@ -2092,11 +2201,20 @@ void ScoreCanvas::dragAt (const juce::MouseEvent& e)
 
     auto& track = project.song.tracks[(size_t) ti];
     const int staff = track.staffForPitch (dragOriginals.front().second.pitch);
-    const int dSteps = chromatic ? 100000 + semis
+    // Soltando en el papel vacío de debajo: pistas nuevas; las notas no cambian de altura
+    const bool overPaper = e.position.y >= (float) totalHeight();
+    if (overPaper != dropToNewTrack)
+    {
+        dropToNewTrack = overPaper;
+        repaint();
+    }
+    const int dSteps = overPaper ? 0
+                     : chromatic ? 100000 + semis
                                  : staffPos (ti, staff, measureOf (dragOriginals.front().second.start)).stepForY (e.position.y) - anchorStep;
 
     {
-        const auto info = chromatic ? txt ("Transponer: ") + (semis > 0 ? "+" : "") + juce::String (semis)
+        const auto info = overPaper ? txt ("Soltar aquí: una pista nueva por cada pista de origen, con su configuración")
+                        : chromatic ? txt ("Transponer: ") + (semis > 0 ? "+" : "") + juce::String (semis)
                                           + (std::abs (semis) == 1 ? txt (" semitono") : txt (" semitonos"))
                                           + (semis > 0 ? txt (" (con #)") : semis < 0 ? txt (" (con b)") : juce::String())
                                     : juce::String();
@@ -2154,6 +2272,9 @@ void ScoreCanvas::dragAt (const juce::MouseEvent& e)
             }
         }
 
+    // Las marcas seleccionadas (dinámicas, pedal...) se mueven en el tiempo con las notas
+    shiftSelectedMarks (dTicks);
+
     for (auto& t : project.song.tracks)
         t.sortNotes();
 
@@ -2164,9 +2285,39 @@ void ScoreCanvas::dragAt (const juce::MouseEvent& e)
     repaint();
 }
 
+void ScoreCanvas::collectSelectedMarks()
+{
+    dragMarkOrigs.clear();
+    project.forEachSelectedMark ([&] (int ti, Mark& m) { dragMarkOrigs.push_back ({ ti, m.id, m.tick }); });
+}
+
+void ScoreCanvas::shiftSelectedMarks (int dTicks, uint32_t except)
+{
+    for (auto& o : dragMarkOrigs)
+        if (o.id != except)
+            if (auto* m = project.findMark (o.track, o.id))
+                m->tick = juce::jmax (0, o.tick + dTicks);
+    for (auto& t : project.song.tracks)
+        t.sortMarks();
+}
+
 void ScoreCanvas::mouseUp (const juce::MouseEvent& e)
 {
     const GuideRefresh guideRefresh { *this };
+    if (drag == Drag::TrackCopy)
+    {
+        drag = Drag::None;
+        trackGhost = {};
+        dragInfo = {};
+        setMouseCursor (juce::MouseCursor::NormalCursor);
+        if (onDragGridChanged) onDragGridChanged();
+        if (e.mods.isAltDown() || e.getDistanceFromDragStart() > 4)
+            project.duplicateTrack (trackGrab, trackDropIndex (e.position.y));
+        trackGrab = -1;
+        repaint();
+        return;
+    }
+    trackGrab = -1;
     lastDrag.reset();
     if (edgeScroll != nullptr)
         edgeScroll->stopTimer();
@@ -2260,6 +2411,8 @@ void ScoreCanvas::mouseUp (const juce::MouseEvent& e)
     if (drag == Drag::Mark)
     {
         drag = Drag::None;
+        dragOriginals.clear();
+        dragMarkOrigs.clear();
         return;
     }
     if (drag == Drag::Scissors)
@@ -2317,6 +2470,13 @@ void ScoreCanvas::mouseUp (const juce::MouseEvent& e)
             }
         }
     }
+    else if (drag == Drag::Move && dropToNewTrack)
+    {
+        // Soltado en el papel de debajo: a pistas nuevas (si se arrastraba una copia, la copia)
+        if (! dragCheckpointed)
+            project.checkpoint();
+        project.moveSelectionToNewTracks();
+    }
     else if (drag == Drag::Lasso)
     {
         if (! e.mods.isShiftDown())
@@ -2332,11 +2492,15 @@ void ScoreCanvas::mouseUp (const juce::MouseEvent& e)
                 if (lasso.contains (c))
                     project.selection.insert (n.id);
             }
+            for (auto& m : t.marks)
+                if (lasso.intersects (markBounds (ti, m)))
+                    project.selection.insert (m.id);
         }
         project.notifyChanged (false);
     }
 
     drag = Drag::None;
+    dropToNewTrack = false;
     dragOriginals.clear();
     repaint();
 }
@@ -2765,6 +2929,9 @@ void ScoreCanvas::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWh
 
 void ScoreCanvas::modifierKeysChanged (const juce::ModifierKeys& m)
 {
+    // Clic en la clave (aún pulsado) y luego Alt: la pista se despega para duplicarla
+    if (trackGrab >= 0 && drag == Drag::None && m.isAltDown() && m.isAnyMouseButtonDown())
+        startTrackCopy ((float) getMouseXYRelative().y);
     if (drag == Drag::Move || drag == Drag::Mark)
         updateDragGrid (m);
     const int mods = Shortcuts::modsOf (m);
@@ -2774,6 +2941,12 @@ void ScoreCanvas::modifierKeysChanged (const juce::ModifierKeys& m)
         if (mouseInside)
             repaint();
     }
+}
+
+bool ScoreCanvas::showingVelocity() const
+{
+    const auto m = keys().wheelMods (WheelAction::NoteVelocity);
+    return mouseInside && liveMods != 0 && m == liveMods && drag == Drag::None;
 }
 
 void ScoreCanvas::paintWheelHint (juce::Graphics& g)
@@ -2797,7 +2970,11 @@ void ScoreCanvas::paintWheelHint (juce::Graphics& g)
 
     // Etiqueta: lo que hace ahora, y debajo lo que hace con las otras combinaciones
     const auto& defs = Shortcuts::wheelDefs();
-    const juce::String main = Shortcuts::modsText (liveMods) + ": " + txt (defs[(size_t) *action].hint);
+    juce::String main = Shortcuts::modsText (liveMods) + ": " + txt (defs[(size_t) *action].hint);
+    // La fuerza: el valor de la nota de debajo (0 a 127, lo que va en el MIDI)
+    if (*action == WheelAction::NoteVelocity && hit.note.track >= 0 && hit.note.track < (int) project.song.tracks.size())
+        if (const auto* n = project.song.tracks[(size_t) hit.note.track].findNote (hit.note.noteId))
+            main = Shortcuts::modsText (liveMods) + ": " + txt ("fuerza") + " " + juce::String (n->velocity) + " / 127   (" + txt ("rueda: +5 / -5") + ")";
     juce::StringArray others;
     for (auto a : keys().wheelActionsOn (hit.target))
         if (a != *action)

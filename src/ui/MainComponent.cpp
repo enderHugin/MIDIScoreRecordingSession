@@ -309,6 +309,7 @@ MainComponent::MainComponent()
     canvas.onNoteProperties = [this] (int ti, uint32_t id) { showNoteProperties (ti, id); };
     canvas.onFullLyrics = [this] (int trackIndex, int tick) { dialogFullLyrics (trackIndex, tick); };
     canvas.onTrackSettings = [this] (int i) { showTrackSettings (i); };
+    canvas.onEmptyPaperDoubleClick = [this] { dialogTrackInsert(); }; // pista nueva, al final
     canvas.onScoreZoomChanged = [this] (double) { saveOptions(); layoutTracks(); ruler.repaint(); };
     addMouseListener (this, true); // Ctrl+rueda en la barra superior y el mezclador
     // Sintetizador interno: dónde se guardan sus sonidos y qué hacen sus botones
@@ -1651,7 +1652,8 @@ void MainComponent::resized()
 void MainComponent::layoutTracks()
 {
     const int width = viewport.getMaximumVisibleWidth();
-    tracksArea.setSize (width, juce::jmax (canvas.totalHeight(), viewport.getMaximumVisibleHeight()));
+    // Siempre queda papel debajo de la última pista (doble clic: pista nueva; soltar ahí: pista nueva)
+    tracksArea.setSize (width, juce::jmax (canvas.totalHeight() + 60, viewport.getMaximumVisibleHeight()));
     tracksArea.resized();
 
     int x = 0;
