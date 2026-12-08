@@ -1,6 +1,14 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.41.0 — 2026-12-08
+- **Usuarios en directo: ver a otros componiendo.** Ver > Usuarios en directo... abre una ventana con:
+  - **Tu nombre** para los demás.
+  - **Compartir lo que compongo, en directo** (apagado de entrada). Mientras está activado sales en la lista, tu partitura se envía un momento después de cada cambio, y abajo se ve «● Compartiendo en directo». También está en el menú Ver.
+  - **Avisarme cuando alguien empiece a compartir:** aparece un aviso arriba a la derecha con un botón «Mirar».
+  - **La lista de quién comparte ahora,** con su obra y desde cuándo. «Mirar» (o doble clic) abre su partitura en una ventana de solo lectura que se actualiza sola mientras compone. «Abrir una copia» la abre como obra tuya, sin título, para copiar de ella o seguir desde ahí.
+- Lo que se comparte es público mientras está activado; mirar y recibir avisos no publica nada. Va por un servidor público y gratuito de mensajes (MQTT, de HiveMQ), sin cuentas. Si alguien se va sin despedirse (se corta la conexión), desaparece de la lista.
+
 ## 0.40.0 — 2026-12-08
 - **Biblioteca compartida de MIDIs (en GitHub).** En el menú Archivo hay dos entradas nuevas: «Abrir de la biblioteca compartida...» y «Guardar en la biblioteca compartida...». Las dos abren una ventana parecida a la de abrir y guardar, con tres columnas:
   - **Usuarios:** cada uno tiene su biblioteca. La tuya sale primero; las de los demás son de solo lectura.

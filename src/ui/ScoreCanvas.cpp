@@ -1661,6 +1661,7 @@ juce::MouseCursor ScoreCanvas::getMouseCursor()
 
 void ScoreCanvas::mouseDoubleClick (const juce::MouseEvent& e)
 {
+    if (readOnly) return;
     {
         int lyricTrack = -1;
         const int tick = lyricAt (e.position, lyricTrack);
@@ -1736,6 +1737,7 @@ void ScoreCanvas::mouseDoubleClick (const juce::MouseEvent& e)
 
 void ScoreCanvas::mouseDown (const juce::MouseEvent& e)
 {
+    if (readOnly) return;
     const GuideRefresh guideRefresh { *this };
     if (lyricEditor != nullptr)
     {
@@ -2099,6 +2101,7 @@ bool ScoreCanvas::edgeScrollStep (double seconds)
 
 void ScoreCanvas::mouseDrag (const juce::MouseEvent& e)
 {
+    if (readOnly) return;
     dragAt (e);
     if (drag == Drag::Move || drag == Drag::Lasso || drag == Drag::Scissors)
     {
@@ -2386,6 +2389,7 @@ void ScoreCanvas::shiftSelectedMarks (int dTicks, uint32_t except)
 
 void ScoreCanvas::mouseUp (const juce::MouseEvent& e)
 {
+    if (readOnly) return;
     const GuideRefresh guideRefresh { *this };
     if (drag == Drag::TrackCopy)
     {
@@ -2590,6 +2594,7 @@ void ScoreCanvas::mouseUp (const juce::MouseEvent& e)
 
 void ScoreCanvas::mouseMove (const juce::MouseEvent& e)
 {
+    if (readOnly) return;
     const GuideRefresh guideRefresh { *this };
     // Resaltado y etiqueta de la rueda (solo con Alt, Ctrl o Mayús pulsado)
     {
@@ -2968,6 +2973,7 @@ void ScoreCanvas::mouseMagnify (const juce::MouseEvent& e, float scaleFactor)
 
 void ScoreCanvas::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
 {
+    if (readOnly) { juce::Component::mouseWheelMove (e, wheel); return; }
     const float d = ! juce::exactlyEqual (wheel.deltaY, 0.0f) ? wheel.deltaY : wheel.deltaX;
     const int mods = Shortcuts::modsOf (e.mods);
     // Dos dedos en la pantalla: solo desplazar (nunca cambiar la nota que haya debajo)
@@ -3012,6 +3018,7 @@ void ScoreCanvas::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWh
 
 void ScoreCanvas::modifierKeysChanged (const juce::ModifierKeys& m)
 {
+    if (readOnly) return;
     // Clic en la clave (aún pulsado) y luego Alt: la pista se despega para duplicarla
     if (trackGrab >= 0 && drag == Drag::None && m.isAltDown() && m.isAnyMouseButtonDown())
         startTrackCopy ((float) getMouseXYRelative().y);
@@ -3125,6 +3132,7 @@ bool ScoreCanvas::handlePianoKey (const juce::KeyPress& k)
 
 bool ScoreCanvas::keyPressed (const juce::KeyPress& k)
 {
+    if (readOnly) return false;
     if (onShortcutKey && onShortcutKey (k))
         return true;
     return fixedKeyPressed (k);

@@ -1011,6 +1011,39 @@ window.Module = Module;
     if (s) s.forEach (x => x.release && x.release());
     Module.transkunSessions = null;
   };
+  // MQTT por WebSocket (usuarios conectados en directo): los bytes van y vienen tal cual
+  Module.mqttSockets = {};
+  Module.mqttOpen = function (id, url) {
+    let ws;
+    try { ws = new WebSocket (url, ['mqtt']); } catch (e) {
+      setTimeout (() => Module.ccall ('scoresession_mqttClosed', null, ['number'], [id]), 0);
+      return;
+    }
+    ws.binaryType = 'arraybuffer';
+    Module.mqttSockets[id] = ws;
+    ws.onopen = () => Module.ccall ('scoresession_mqttOpen', null, ['number'], [id]);
+    ws.onmessage = (ev) => {
+      const data = new Uint8Array (ev.data);
+      const p = Module._malloc (data.length || 1);
+      new Uint8Array (Module.wasmMemory.buffer, p, data.length).set (data);
+      Module.ccall ('scoresession_mqttData', null, ['number', 'number', 'number'], [id, p, data.length]);
+      Module._free (p);
+    };
+    ws.onclose = () => {
+      if (Module.mqttSockets[id] === ws) {
+        delete Module.mqttSockets[id];
+        Module.ccall ('scoresession_mqttClosed', null, ['number'], [id]);
+      }
+    };
+  };
+  Module.mqttSend = function (id, ptr, len) {
+    const ws = Module.mqttSockets[id];
+    if (ws && ws.readyState === 1) ws.send (new Uint8Array (Module.wasmMemory.buffer, ptr, len).slice());
+  };
+  Module.mqttClose = function (id) {
+    const ws = Module.mqttSockets[id];
+    if (ws) { delete Module.mqttSockets[id]; try { ws.close(); } catch (e) {} }
+  };
   // Peticiones HTTP generales (biblioteca compartida en GitHub): el cuerpo y la respuesta, en archivos de memoria
   Module.juceHttp = async function (id, method, url, headersJson, bodyPath, respPath) {
     let status = 0;

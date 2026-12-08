@@ -393,6 +393,7 @@ MainComponent::MainComponent()
             }
     };
     registerShortcuts();
+    setupLive();
     Theme::loadFrom (stateFile ("tema.json"), themeImagesFolder(), theme);
     // Antes el relieve era una opción suelta; ahora es del tema (los temas guardados antes, con esa opción)
     if (! stateFile ("tema.json").loadFileAsString().contains ("\"relieve\""))
@@ -1294,6 +1295,10 @@ void MainComponent::openRecovered (const juce::File& recovered, const juce::File
 
 MainComponent::~MainComponent()
 {
+    watchWindows.clear();
+    watchViews.clear();
+    liveWindow.reset();
+    live.setSharing (false);
     juce::Desktop::getInstance().removeGlobalMouseListener (comboWheel.get());
     stopTimer();
     transcribe::shutdown();
@@ -1563,6 +1568,223 @@ void MainComponent::showLibrary (bool save)
     window->enterModalState (true, nullptr, false);
     libraryWindow = std::move (window);
     dialog->start();
+}
+
+//==============================================================================
+namespace
+{
+class PlainWindow : public juce::DocumentWindow
+{
+public:
+    explicit PlainWindow (const juce::String& name)
+        : juce::DocumentWindow (name, juce::Colour (0xffd4d0c8), juce::DocumentWindow::closeButton) {}
+    std::function<void()> onClose;
+    void closeButtonPressed() override { if (onClose) onClose(); }
+    bool keyPressed (const juce::KeyPress& k) override
+    {
+        if (k == juce::KeyPress::escapeKey) { closeButtonPressed(); return true; }
+        return juce::DocumentWindow::keyPressed (k);
+    }
+};
+
+/** Para probar con un servidor de mensajes propio. */
+juce::String liveTestServer (bool web)
+{
+   #if JUCE_WASM
+    juce::ignoreUnused (web);
+    char* s = (char*) EM_ASM_PTR ({
+        const v = new URLSearchParams (location.search).get ('directo') || '';
+        return stringToNewUTF8 (v);
+    });
+    const auto out = juce::String::fromUTF8 (s);
+    free (s);
+    return out;
+   #else
+    return web ? juce::String() : juce::SystemStats::getEnvironmentVariable ("MSRS_DIRECTO", {});
+   #endif
+}
+} // namespace
+
+void MainComponent::setupLive()
+{
+    auto* props = settings.getUserSettings();
+    auto id = props->getValue ("directoId");
+    if (id.length() < 8)
+    {
+        id = juce::String::toHexString (juce::Random::getSystemRandom().nextInt64()).paddedLeft ('0', 16).substring (0, 12);
+        props->setValue ("directoId", id);
+    }
+    auto name = props->getValue ("directoNombre");
+    if (name.isEmpty())
+    {
+        name = juce::SystemStats::getLogonName();
+        if (name.isEmpty() || name == "web_user") name = txt ("Usuario ") + id.substring (0, 4).toUpperCase();
+    }
+   #if JUCE_WASM
+    live.setServer ({}, liveTestServer (true));
+   #else
+    live.setServer (liveTestServer (false), {});
+   #endif
+    live.setIdentity (id, name);
+    live.onPeopleChanged = [this]
+    {
+        if (liveDialog != nullptr) liveDialog->peopleChanged();
+        for (auto& [who, view] : watchViews)
+            if (auto it = live.people().find (who); it != live.people().end())
+                view->setWho (it->second.name, it->second.title);
+    };
+    live.onArrived = [this] (const net::Live::Person& p)
+    {
+        if (! settings.getUserSettings()->getBoolValue ("directoAvisos", false)) return;
+        const auto id = p.id;
+        toast.show (p.name + txt (" ha empezado a compartir") + (p.title.isNotEmpty() ? txt (" «") + p.title + txt ("»") : juce::String()),
+                    txt ("Mirar"), [this, id] { watchUser (id); });
+    };
+    live.onScore = [this] (const juce::String& id, const juce::MemoryBlock& gz)
+    {
+        if (auto it = watchViews.find (id); it != watchViews.end())
+            it->second->scoreArrived (gz);
+    };
+    addChildComponent (toast);
+    // Con los avisos activados, se escucha desde el principio (no publica nada)
+    if (props->getBoolValue ("directoAvisos", false))
+        live.setListening (true);
+}
+
+juce::String MainComponent::liveTitle() const
+{
+    if (project.file.getFullPathName().isNotEmpty()) return project.file.getFileNameWithoutExtension();
+    if (importedFrom.getFullPathName().isNotEmpty()) return importedFrom.getFileNameWithoutExtension();
+    return {};
+}
+
+void MainComponent::setLiveSharing (bool on)
+{
+    live.setSharing (on);
+    if (on)
+    {
+        live.setIdentity (settings.getUserSettings()->getValue ("directoId"),
+                          settings.getUserSettings()->getValue ("directoNombre", live.myId()));
+        sendLiveScore();
+        statusNotice = txt ("Compartiendo en directo: los demás ven tu partitura mientras lo tengas activado");
+    }
+    else
+        statusNotice = txt ("Has dejado de compartir en directo");
+    statusNoticeUntil = juce::Time::getMillisecondCounter() + 8000;
+    updateStatus();
+    menuItemsChanged();
+}
+
+void MainComponent::sendLiveScore()
+{
+    liveScoreDue = false;
+    if (! live.isSharing()) return;
+    Song copy = project.song;
+    storeSongForSaving (copy);
+    copy.themeJson = {};
+    const auto tmp = juce::File::createTempFile (".session");
+    juce::String error;
+    if (io::saveProject (copy, tmp, error))
+    {
+        juce::MemoryBlock gz;
+        {
+            juce::MemoryOutputStream out (gz, false);
+            juce::GZIPCompressorOutputStream zip (out, 9);
+            juce::FileInputStream in (tmp);
+            zip.writeFromInputStream (in, -1);
+        }
+        live.updateScore (gz, liveTitle());
+    }
+    tmp.deleteFile();
+}
+
+void MainComponent::showLiveWindow()
+{
+    if (liveWindow != nullptr)
+    {
+        liveWindow->toFront (true);
+        return;
+    }
+    LiveDialog::Host host;
+    host.name = [this] { return settings.getUserSettings()->getValue ("directoNombre", juce::String()); };
+    host.setName = [this] (const juce::String& n)
+    {
+        settings.getUserSettings()->setValue ("directoNombre", n);
+        live.setIdentity (live.myId(), n);
+    };
+    host.notify = [this] { return settings.getUserSettings()->getBoolValue ("directoAvisos", false); };
+    host.setNotify = [this] (bool on) { settings.getUserSettings()->setValue ("directoAvisos", on); };
+    host.setSharing = [this] (bool on) { setLiveSharing (on); };
+    host.watch = [this] (const juce::String& id) { watchUser (id); };
+    if (host.name().isEmpty())
+        host.setName (live.myId().isNotEmpty() ? txt ("Usuario ") + live.myId().substring (0, 4).toUpperCase() : juce::String());
+    live.setListening (true);
+    auto* dialog = new LiveDialog (live, std::move (host));
+    liveDialog = dialog;
+    dialog->setSize (560, 520);
+    auto window = std::make_unique<PlainWindow> (txt ("Usuarios en directo"));
+    window->onClose = [this]
+    {
+        liveDialog = nullptr;
+        // Sin avisos, deja de escuchar al cerrar
+        if (! settings.getUserSettings()->getBoolValue ("directoAvisos", false))
+            live.setListening (false);
+        juce::MessageManager::callAsync ([this] { liveWindow.reset(); });
+    };
+    window->setUsingNativeTitleBar (true);
+    window->setContentOwned (dialog, true);
+    window->setResizable (true, false);
+    window->setResizeLimits (420, 360, 1200, 1400);
+    window->centreAroundComponent (this, dialog->getWidth(), dialog->getHeight());
+    window->setVisible (true);
+    liveWindow = std::move (window);
+}
+
+void MainComponent::watchUser (const juce::String& id)
+{
+    if (auto it = watchWindows.find (id); it != watchWindows.end())
+    {
+        it->second->toFront (true);
+        return;
+    }
+    juce::String name = id;
+    juce::String title;
+    if (auto p = live.people().find (id); p != live.people().end()) { name = p->second.name; title = p->second.title; }
+    auto* view = new WatchView (music, name);
+    view->setWho (name, title);
+    view->onOpenCopy = [this] (const Song& s)
+    {
+        Song copy = s;
+        maybeSave ([this, copy]
+        {
+            const auto tmp = juce::File::createTempFile (".session");
+            juce::String error;
+            if (! io::saveProject (copy, tmp, error)) return;
+            const auto lastFolder = settings.getUserSettings()->getValue ("lastFolder");
+            openFile (tmp);
+            tmp.deleteFile();
+            project.file = juce::File();
+            settings.getUserSettings()->setValue ("lastFolder", lastFolder);
+            updateTitle();
+        });
+    };
+    view->setSize (900, 520);
+    auto window = std::make_unique<PlainWindow> (txt ("Mirando a ") + name);
+    window->onClose = [this, id]
+    {
+        watchViews.erase (id);
+        live.unwatch (id);
+        juce::MessageManager::callAsync ([this, id] { watchWindows.erase (id); });
+    };
+    window->setUsingNativeTitleBar (true);
+    window->setContentOwned (view, true);
+    window->setResizable (true, false);
+    window->setResizeLimits (480, 300, 3000, 2000);
+    window->centreAroundComponent (this, view->getWidth(), view->getHeight());
+    window->setVisible (true);
+    watchViews[id] = view;
+    watchWindows[id] = std::move (window);
+    live.watch (id);
 }
 
 void MainComponent::showThemeEditor()
@@ -1876,6 +2098,7 @@ void MainComponent::mouseWheelMove (const juce::MouseEvent& e, const juce::Mouse
 void MainComponent::resized()
 {
     auto r = getLocalBounds();
+    toast.setBounds (getWidth() - 440, 70, 420, 58);
 
     // Cada zona con su tamaño (Ctrl+rueda sobre ella): se dibuja a escala
     auto placeScaled = [] (juce::Component& c, juce::Rectangle<int> area, double zoom)
@@ -1959,6 +2182,7 @@ void MainComponent::changeListenerCallback (juce::ChangeBroadcaster*)
 
 void MainComponent::projectChanged()
 {
+    if (live.isSharing()) liveScoreDue = true;
     ++changeCount;
     lastChangeTime = juce::Time::getMillisecondCounter();
     if (firstUnsavedChangeTime == 0)
@@ -2066,6 +2290,7 @@ void MainComponent::updateStatus()
     }
 
     if (recording) text << "  |  GRABANDO";
+    if (live.isSharing()) text << txt ("  |  \xe2\x97\x8f Compartiendo en directo");
     if (stepMode) text << "  |  Paso a paso (teclado MIDI)";
     text << "  |  " << (project.pianoMode ? txt ("Teclado: piano, octava ") + juce::String (project.pianoOctave)
                                           : txt ("Teclado: letras"))
@@ -2087,6 +2312,9 @@ TransportBar::State MainComponent::transportState() const
 
 void MainComponent::timerCallback()
 {
+    // En directo: la obra se manda un poco después de dejar de cambiarla
+    if (liveScoreDue && juce::Time::getMillisecondCounter() - lastChangeTime > 600)
+        sendLiveScore();
     autosaveIfNeeded();
     if (themeSaveDue != 0 && juce::Time::getMillisecondCounter() >= themeSaveDue)
     {
@@ -4796,6 +5024,9 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdViewMixer, "Mezclador", "Ctrl+2", true, showMixer);
             item (cmdViewMidiList, "Lista MIDI", "Ctrl+3", true, showMidiList);
             m.addSeparator();
+            item (cmdLiveUsers, "Usuarios en directo...");
+            item (cmdLiveShare, "Compartir lo que compongo, en directo", "", true, live.isSharing());
+            m.addSeparator();
             item (cmdFullScreen, "Pantalla completa", "F11");
             item (cmdCompactToolbar, "Barra de botones encogida (solo iconos)", "", true, toolbarCompact);
             item (cmdCompactMixer, "Mezclador encogido", "", true, mixerCompact);
@@ -4878,6 +5109,8 @@ void MainComponent::invoke (int command)
         case cmdSaveAs:       saveAs(); break;
         case cmdLibraryOpen:  showLibrary (false); break;
         case cmdLibrarySave:  showLibrary (true); break;
+        case cmdLiveUsers:    showLiveWindow(); break;
+        case cmdLiveShare:    setLiveSharing (! live.isSharing()); break;
         case cmdExportMidi:   exportMidiDialog(); break;
         case cmdTranscribePiano:
             transcribe::start (this, settings, stateFile ("x").getParentDirectory(),

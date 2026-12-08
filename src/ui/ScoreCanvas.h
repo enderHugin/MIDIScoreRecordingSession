@@ -34,6 +34,8 @@ public:
     // Vista horizontal
     double pxPerTick = 0.13;
     double scrollTick = 0.0;
+    /** Solo para mirar (la partitura de otro usuario en directo): no se edita nada. */
+    bool readOnly = false;
     /** Hueco tras la cabecera: cabe la alteración (o el doble sostenido) de la primera nota. */
     float leftPad() const noexcept { return 6.0f + sp * 2.4f; }
     int clefZoneWidth() const noexcept;

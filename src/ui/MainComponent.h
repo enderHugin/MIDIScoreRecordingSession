@@ -6,6 +6,7 @@
 #include "../model/Project.h"
 #include "Dialogs.h"
 #include "MusicFont.h"
+#include "LiveUI.h"
 #include "Palette.h"
 #include "PluginWindow.h"
 #include "ScoreCanvas.h"
@@ -93,7 +94,7 @@ private:
         cmdScaleVelocity, cmdTranspose, cmdQuantize, cmdLyrics, cmdFullLyrics, cmdLyricFont, cmdArticulation, cmdSlur, cmdGliss,
         // Ayuda
         cmdHelp, cmdReference, cmdUpdates, cmdKofi, cmdAbout,
-        cmdLoopPlay, cmdLoopClear, cmdTranscribePiano, cmdAutoOctaveClefs, cmdLibraryOpen, cmdLibrarySave
+        cmdLoopPlay, cmdLoopClear, cmdTranscribePiano, cmdAutoOctaveClefs, cmdLibraryOpen, cmdLibrarySave, cmdLiveUsers, cmdLiveShare
     };
 
     struct ClassicLook : public juce::LookAndFeel_V4, public style::TintedLook
@@ -194,6 +195,20 @@ private:
     void applyMixerTint();
     std::unique_ptr<juce::DocumentWindow> themeWindow;
     std::unique_ptr<juce::DocumentWindow> libraryWindow;
+    // En directo: quién comparte lo que compone (servidor público de mensajes)
+    net::Live live;
+    Toast toast;
+    std::unique_ptr<juce::DocumentWindow> liveWindow;
+    LiveDialog* liveDialog = nullptr;
+    std::map<juce::String, std::unique_ptr<juce::DocumentWindow>> watchWindows;
+    std::map<juce::String, WatchView*> watchViews;
+    bool liveScoreDue = false;
+    void setupLive();
+    void showLiveWindow();
+    void setLiveSharing (bool);
+    void watchUser (const juce::String& id);
+    void sendLiveScore();
+    juce::String liveTitle() const;
     /** Biblioteca compartida (GitHub): abrir (save = false) o guardar lo actual. */
     void showLibrary (bool save);
     std::unique_ptr<juce::MouseListener> comboWheel; // la rueda cambia los desplegables de todo el programa
