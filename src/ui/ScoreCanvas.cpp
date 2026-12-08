@@ -316,44 +316,72 @@ void ScoreCanvas::setDragCopy (bool on)
     }
     std::set<uint32_t> nowDragged;
     for (auto& [id, original] : dragOriginals)
-        for (auto& t : project.song.tracks)
+    {
+        if (on)
         {
-            if (on)
+            int k = -1;
+            if (auto* n = findAnyNote (id, &k))
             {
-                if (auto* n = t.findNote (id))
-                {
-                    Note copy = *n;
-                    copy.id = project.song.newId();
-                    *n = original;
-                    t.notes.push_back (copy);
-                    dragCopyIds[id] = copy.id;
-                    nowDragged.insert (copy.id);
-                    break;
-                }
-            }
-            else if (auto it = dragCopyIds.find (id); it != dragCopyIds.end())
-            {
-                if (const auto* c = t.findNote (it->second))
-                {
-                    const Note moved = *c;
-                    t.notes.erase (std::remove_if (t.notes.begin(), t.notes.end(), [&] (const Note& x) { return x.id == moved.id; }), t.notes.end());
-                    if (auto* n = t.findNote (id))
-                    {
-                        n->start = moved.start;
-                        n->pitch = moved.pitch;
-                        n->spelling = moved.spelling;
-                    }
-                    nowDragged.insert (id);
-                    break;
-                }
+                // La copia se queda donde va el arrastre; el original vuelve a su sitio (y a su pista)
+                Note copy = *n;
+                copy.id = project.song.newId();
+                *n = original;
+                project.song.tracks[(size_t) k].notes.push_back (copy);
+                if (const auto o = dragOrigTrack.find (id); o != dragOrigTrack.end())
+                    moveNoteTo (id, o->second);
+                dragCopyIds[id] = copy.id;
+                nowDragged.insert (copy.id);
             }
         }
+        else if (auto it = dragCopyIds.find (id); it != dragCopyIds.end())
+        {
+            int k = -1;
+            if (const auto* c = findAnyNote (it->second, &k))
+            {
+                const Note moved = *c;
+                auto& t = project.song.tracks[(size_t) k];
+                t.notes.erase (std::remove_if (t.notes.begin(), t.notes.end(), [&] (const Note& x) { return x.id == moved.id; }), t.notes.end());
+                if (auto* n = moveNoteTo (id, k))
+                {
+                    n->start = moved.start;
+                    n->pitch = moved.pitch;
+                    n->spelling = moved.spelling;
+                }
+                nowDragged.insert (id);
+            }
+        }
+    }
     if (! on)
         dragCopyIds.clear();
     for (auto& t : project.song.tracks)
         t.sortNotes();
     project.selection = nowDragged;
     project.notifyChanged();
+}
+
+Note* ScoreCanvas::findAnyNote (uint32_t id, int* track)
+{
+    for (int k = 0; k < (int) project.song.tracks.size(); ++k)
+        if (auto* n = project.song.tracks[(size_t) k].findNote (id))
+        {
+            if (track != nullptr) *track = k;
+            return n;
+        }
+    return nullptr;
+}
+
+Note* ScoreCanvas::moveNoteTo (uint32_t id, int track)
+{
+    int k = -1;
+    auto* n = findAnyNote (id, &k);
+    if (n == nullptr || k == track || track < 0 || track >= (int) project.song.tracks.size())
+        return n;
+    const Note copy = *n;
+    auto& from = project.song.tracks[(size_t) k].notes;
+    from.erase (std::remove_if (from.begin(), from.end(), [id] (const Note& x) { return x.id == id; }), from.end());
+    auto& to = project.song.tracks[(size_t) track].notes;
+    to.push_back (copy);
+    return &to.back();
 }
 
 int ScoreCanvas::snapToGrid (int tick, int grid) const
@@ -1953,19 +1981,28 @@ void ScoreCanvas::mouseDown (const juce::MouseEvent& e)
         dragCopyIds.clear();
         dragOriginals.clear();
         project.forEachSelected ([&] (Track&, Note& n) { dragOriginals.emplace_back (n.id, n); });
+        dragOrigTrack.clear();
+        for (int k = 0; k < (int) project.song.tracks.size(); ++k)
+            for (auto& n : project.song.tracks[(size_t) k].notes)
+                if (project.selection.count (n.id) > 0)
+                    dragOrigTrack[n.id] = k;
         collectSelectedMarks();
 
         const auto& track = project.song.tracks[(size_t) ti];
         if (auto* n = track.findNote (hit.noteId))
         {
             anchorStep = staffPos (ti, track.staffForPitch (n->pitch), measureOf (n->start)).stepForY (e.position.y);
+            // Lo que va del clic a la cabeza de la nota (en pasos), para que no salte al arrastrar
+            dragAnchorNote = *n;
+            dragAnchorTrack = ti;
+            dragAnchorOffset = anchorStep - displayStep (track, *n);
             project.lastPitch = n->pitch;
             if (onPreview) onPreview (n->pitch);
             dragAnchorStart = n->start;
         }
         anchorTick = (int) tickForX (e.position.x);
         dragCheckpointed = false;
-        lastDragTicks = lastDragSteps = 0;
+        lastDragTicks = lastDragSteps = lastDragShift = 0;
         project.notifyChanged (false);
         repaint();
         return;
@@ -2223,8 +2260,6 @@ void ScoreCanvas::dragAt (const juce::MouseEvent& e)
     const double rawStart = dragAnchorStart + tickForX (e.position.x) - anchorTick;
     const int dTicks = chromatic ? 0 : magnet (rawStart, snapToGrid ((int) std::lround (rawStart), activeDragGrid)) - dragAnchorStart;
 
-    auto& track = project.song.tracks[(size_t) ti];
-    const int staff = track.staffForPitch (dragOriginals.front().second.pitch);
     // Soltando en el papel vacío de debajo: pistas nuevas; las notas no cambian de altura
     const bool overPaper = e.position.y >= (float) totalHeight();
     if (overPaper != dropToNewTrack)
@@ -2232,9 +2267,29 @@ void ScoreCanvas::dragAt (const juce::MouseEvent& e)
         dropToNewTrack = overPaper;
         repaint();
     }
-    const int dSteps = overPaper ? 0
-                     : chromatic ? 100000 + semis
-                                 : staffPos (ti, staff, measureOf (dragOriginals.front().second.start)).stepForY (e.position.y) - anchorStep;
+    // Al salir de su pentagrama, las notas pasan al que hay bajo el ratón: el otro del gran pentagrama
+    // u otra pista (con varias pistas, todas se desplazan igual). La altura sale de ese pentagrama y su clave.
+    int shift = 0;
+    if (! overPaper && dragAnchorTrack >= 0 && ! dragOrigTrack.empty())
+    {
+        int lo = INT_MAX, hi = INT_MIN;
+        for (auto& [id, k] : dragOrigTrack) { lo = std::min (lo, k); hi = std::max (hi, k); }
+        const int under = trackAtY ((int) e.position.y);
+        if (under >= 0)
+            shift = juce::jlimit (-lo, (int) project.song.tracks.size() - 1 - hi, under - dragAnchorTrack);
+    }
+    int dSteps = 0;
+    if (chromatic)
+        dSteps = 100000 + semis;
+    else if (! overPaper && dragAnchorTrack >= 0)
+    {
+        const int tt = dragAnchorTrack + shift;
+        const int tStaff = staffAtY (tt, e.position.y);
+        const int written = staffPos (tt, tStaff, measureOf (dragAnchorNote.start)).stepForY (e.position.y) - dragAnchorOffset;
+        const int target = pitchForStaffStep (tt, written, tStaff, dragAnchorNote.start);
+        dSteps = spell (target, project.song.keyFifths, 0).step()
+               - spell (dragAnchorNote.pitch, project.song.keyFifths, dragAnchorNote.spelling).step();
+    }
 
     {
         const auto info = overPaper ? txt ("Soltar aquí: una pista nueva por cada pista de origen, con su configuración")
@@ -2249,7 +2304,7 @@ void ScoreCanvas::dragAt (const juce::MouseEvent& e)
         }
     }
 
-    if (dTicks == lastDragTicks && dSteps == lastDragSteps)
+    if (dTicks == lastDragTicks && dSteps == lastDragSteps && shift == lastDragShift)
         return;
 
     if (! dragCheckpointed)
@@ -2261,14 +2316,18 @@ void ScoreCanvas::dragAt (const juce::MouseEvent& e)
     const bool pitchChanged = dSteps != lastDragSteps;
     lastDragTicks = dTicks;
     lastDragSteps = dSteps;
+    lastDragShift = shift;
 
     int previewPitch = -1;
     for (auto& [id, original] : dragOriginals)
-        for (int k = 0; k < (int) project.song.tracks.size(); ++k)
+    {
+        const auto copied = dragCopyIds.find (id);
+        const uint32_t movingId = copied != dragCopyIds.end() ? copied->second : id;
+        if (const auto o = dragOrigTrack.find (id); o != dragOrigTrack.end())
+            moveNoteTo (movingId, o->second + shift);
         {
-            auto& t = project.song.tracks[(size_t) k];
-            const auto copied = dragCopyIds.find (id);
-            if (auto* n = t.findNote (copied != dragCopyIds.end() ? copied->second : id))
+            auto* n = findAnyNote (movingId);
+            if (n != nullptr)
             {
                 n->start = juce::jmax (0, original.start + dTicks);
                 if (chromatic)
@@ -2281,10 +2340,9 @@ void ScoreCanvas::dragAt (const juce::MouseEvent& e)
                 }
                 else if (dSteps != 0)
                 {
-                    const int nStaff = t.staffForPitch (original.pitch);
-                    const int offset = Track::displayOffsetFor (t.clefFor (nStaff, measureOf (original.start)));
-                    const auto s = spell (original.pitch + offset, project.song.keyFifths, original.spelling);
-                    n->pitch = pitchForStaffStep (k, s.step() + dSteps, nStaff, original.start);
+                    // Por grados de la escala (en la armadura), sea cual sea el pentagrama o la clave
+                    const int step = spell (original.pitch, project.song.keyFifths, original.spelling).step() + dSteps;
+                    n->pitch = juce::jlimit (0, 127, midiFromStep (step, keyAlter (project.song.keyFifths, letterOfStep (step))));
                     n->spelling = 0;
                 }
                 else
@@ -2295,6 +2353,7 @@ void ScoreCanvas::dragAt (const juce::MouseEvent& e)
                 if (previewPitch < 0) previewPitch = n->pitch;
             }
         }
+    }
 
     // Las marcas seleccionadas (dinámicas, pedal...) se mueven en el tiempo con las notas
     shiftSelectedMarks (dTicks);

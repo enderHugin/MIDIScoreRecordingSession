@@ -1,6 +1,9 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.39.7 — 2026-12-08
+- **Las notas arrastradas pasan a otro pentagrama.** Al arrastrar notas hacia arriba o hacia abajo y salir de su pentagrama, pasan al que hay bajo el ratón: el otro del gran pentagrama o el de otra pista. La altura sale de ese pentagrama y de su clave, así que la nota queda justo donde la sueltas. Antes, la altura se seguía contando desde el pentagrama de origen y la nota acababa mucho más grave o más aguda, con muchas líneas adicionales. Con varias pistas en la selección, todas se desplazan igual. Con Alt (arrastrar una copia), el original se queda en su pista.
+
 ## 0.39.6 — 2026-12-08
 - **La pista en edición, con su color.** En la partitura, la pista en la que escribes lleva un velo suave, normalmente azul. Si la pista tiene color propio, ahora el velo tiene su tono, el mismo que su franja del mezclador.
 - **Temas: nueva sección «Pistas con color».** El tono lo pone cada pista; el tema decide el resto, en dos filas:

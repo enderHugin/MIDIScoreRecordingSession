@@ -216,6 +216,13 @@ private:
     struct GuideRefresh;
     int lastGuideTick = -1;
     bool dragCopyActive = false;
+    std::map<uint32_t, int> dragOrigTrack;      // pista de cada nota arrastrada al empezar
+    Note dragAnchorNote;                       // la nota agarrada, como estaba
+    int dragAnchorTrack = -1, dragAnchorOffset = 0, lastDragShift = 0;
+    /** Busca una nota en cualquier pista (track: dónde está). */
+    Note* findAnyNote (uint32_t id, int* track = nullptr);
+    /** La lleva a otra pista (si no está ya) y devuelve dónde ha quedado. */
+    Note* moveNoteTo (uint32_t id, int track);
     std::map<uint32_t, uint32_t> dragCopyIds;   // nota original -> su copia, mientras se arrastra una copia
     uint32_t dragMarkOriginalId = 0;
     int snapToGrid (int tick, int grid) const;
