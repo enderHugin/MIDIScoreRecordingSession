@@ -100,27 +100,12 @@ juce::ColourGradient sheenGradient (juce::Rectangle<float> r, float alpha)
 
 /** Pieza "de goma": sin líneas de borde; sombra blanda debajo, cuerpo con volumen y brillo arriba.
     Devuelve el rectángulo del cuerpo (para centrar el icono encima). */
-juce::Rectangle<float> rubber (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour fill, float radius, bool pressed, bool hover)
+/** Volumen, bisel y brillo de una pieza con la forma que sea (botón, mando redondo, piloto),
+    siguiendo el tipo de volumen y de brillo del tema. body: el rectángulo que la contiene. */
+void rubberShape (juce::Graphics& g, const juce::Path& shape, juce::Rectangle<float> body, float radius,
+                  juce::Colour fill, bool pressed, bool hover)
 {
-    // Con más sombra en el tema, la pieza deja un poco más de sitio alrededor para que la sombra
-    // quepa entera (si no, se cortaba en recto contra el borde del botón)
-    const int room = 2 + juce::jlimit (0, 2, juce::roundToInt ((currentShape.shadow - 1.0f) * 2.0f));
-    auto body = r.reduced ((float) room).withTrimmedBottom (1.0f);
-    if (pressed)
-        body = body.translated (0.0f, 1.0f);
-    radius = juce::jmin (rounded (radius), body.getHeight() * 0.5f, body.getWidth() * 0.5f);
     const float d = currentShape.depth * ck();
-    juce::Path shape;
-    shape.addRoundedRectangle (body, radius);
-
-    if (! pressed)
-    {
-        softShadowWithin (g, shape, 0.38f, room + 1, { 0, 1 }); // sombra que lo separa del fondo (abajo hay 1 px más)
-        softShadowWithin (g, shape, 0.18f, 1, { 0, 1 });        // contacto
-    }
-    else
-        softShadowWithin (g, shape, 0.18f, room - 1, { 0, 0 });
-
     // Volumen
     const auto base = hover && ! pressed ? fill.brighter (0.08f) : fill;
     // Pulsado (o seleccionado en la paleta): el mismo tipo de volumen, pero hundido (al revés)
@@ -153,10 +138,9 @@ juce::Rectangle<float> rubber (juce::Graphics& g, juce::Rectangle<float> r, juce
         g.reduceClipRegion (shape);
         const float w = juce::jlimit (1.0f, 3.0f, 1.5f * d);
         juce::Path lit, dark;
-        lit.addRoundedRectangle (body.translated (w, w), radius);
-        dark.addRoundedRectangle (body.translated (-w, -w), radius);
-        juce::Path rim;
-        rim.addRoundedRectangle (body, radius);
+        lit = shape; lit.applyTransform (juce::AffineTransform::translation (w, w));
+        dark = shape; dark.applyTransform (juce::AffineTransform::translation (-w, -w));
+        juce::Path rim (shape);
         rim.setUsingNonZeroWinding (false);
         juce::Path litEdge (rim), darkEdge (rim);
         litEdge.addPath (lit);
@@ -234,6 +218,8 @@ juce::Rectangle<float> rubber (juce::Graphics& g, juce::Rectangle<float> r, juce
             default:
             {
                 // Brillo de goma: franja suave en la mitad de arriba
+                juce::Graphics::ScopedSaveState save (g);
+                g.reduceClipRegion (shape);
                 juce::Path sheen;
                 // Mismo margen en todos los botones, sean anchos o estrechos
                 const float inset = juce::jmin (3.0f, body.getWidth() * 0.1f);
@@ -251,6 +237,29 @@ juce::Rectangle<float> rubber (juce::Graphics& g, juce::Rectangle<float> r, juce
         g.setGradientFill (vertical (bottom, juce::Colours::transparentBlack, juce::Colours::black.withAlpha (ca (0.10f))));
         g.fillRect (bottom);
     }
+}
+
+juce::Rectangle<float> rubber (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour fill, float radius, bool pressed, bool hover)
+{
+    // Con más sombra en el tema, la pieza deja un poco más de sitio alrededor para que la sombra
+    // quepa entera (si no, se cortaba en recto contra el borde del botón)
+    const int room = 2 + juce::jlimit (0, 2, juce::roundToInt ((currentShape.shadow - 1.0f) * 2.0f));
+    auto body = r.reduced ((float) room).withTrimmedBottom (1.0f);
+    if (pressed)
+        body = body.translated (0.0f, 1.0f);
+    radius = juce::jmin (rounded (radius), body.getHeight() * 0.5f, body.getWidth() * 0.5f);
+    juce::Path shape;
+    shape.addRoundedRectangle (body, radius);
+
+    if (! pressed)
+    {
+        softShadowWithin (g, shape, 0.38f, room + 1, { 0, 1 }); // sombra que lo separa del fondo (abajo hay 1 px más)
+        softShadowWithin (g, shape, 0.18f, 1, { 0, 1 });        // contacto
+    }
+    else
+        softShadowWithin (g, shape, 0.18f, room - 1, { 0, 0 });
+
+    rubberShape (g, shape, body, radius, fill, pressed, hover);
     return body;
 }
 } // namespace
@@ -406,30 +415,17 @@ void ledUncached (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour colo
         return;
     }
     const float c = juce::jmin (rounded (2.0f), r.getHeight() * 0.5f);
-    {
-        juce::Path rim;
-        rim.addRoundedRectangle (r, c);
-        softShadow (g, rim, 0.45f, 2, { 0, 1 });
-    }
+    juce::Path rim;
+    rim.addRoundedRectangle (r, c);
+    softShadowWithin (g, rim, 0.45f, 2, { 0, 1 });
     if (lit)
     {
         // Halo
         g.setColour (colour.withAlpha (0.28f));
         g.fillRoundedRectangle (r.expanded (1.5f), c + 1.5f);
-        // Cuerpo con degradado
-        g.setGradientFill (juce::ColourGradient (colour.brighter (0.6f), r.getCentreX(), r.getY(),
-                                                 colour.darker (0.35f), r.getCentreX(), r.getBottom(), false));
-        g.fillRoundedRectangle (r, c);
     }
-    else
-    {
-        g.setGradientFill (vertical (r, colour.withSaturation (0.25f).withBrightness (0.30f),
-                                     colour.withSaturation (0.30f).withBrightness (0.18f)));
-        g.fillRoundedRectangle (r, c);
-    }
-    // Reflejo
-    g.setColour (juce::Colours::white.withAlpha (juce::jmin (1.0f, (lit ? 0.55f : 0.18f) * currentShape.gloss * 2.0f)));
-    g.fillRoundedRectangle (r.reduced (1.0f).withHeight (juce::jmax (1.0f, r.getHeight() * 0.35f)), c);
+    // El mismo volumen y brillo que los botones del tema: encendido, su color; apagado, oscuro
+    rubberShape (g, rim, r, c, lit ? colour.brighter (0.15f) : colour.withSaturation (0.28f).withBrightness (0.24f), false, false);
 }
 
 void led (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour colour, bool lit)
@@ -497,17 +493,11 @@ void knob (juce::Graphics& g, juce::Rectangle<float> k, float angle)
         g.drawLine (c.x, c.y, c.x + radius * std::sin (angle), c.y - radius * std::cos (angle), 1.6f);
         return;
     }
-    // Mando de goma: sombra blanda, cuerpo con volumen, brillo arriba a la izquierda, marca azul
+    // Mando de goma: sombra blanda y el mismo volumen y brillo que los botones del tema; marca azul
     juce::Path disc;
     disc.addEllipse (k);
-    softShadow (g, disc, 0.35f, 3, { 1, 2 });
-    g.setGradientFill (juce::ColourGradient (bg (juce::Colour (0xfff4f3f0)), k.getX() + k.getWidth() * 0.3f, k.getY() + k.getHeight() * 0.2f,
-                                             bg (juce::Colour (0xff97938b)), k.getRight() - k.getWidth() * 0.1f, k.getBottom(), true));
-    g.fillPath (disc);
-    auto shine = k.reduced (k.getWidth() * 0.2f).translated (-k.getWidth() * 0.08f, -k.getHeight() * 0.14f);
-    g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (ca (juce::jmin (1.0f, 0.75f * currentShape.gloss * 2.0f))), shine.getCentreX(), shine.getCentreY(),
-                                             juce::Colours::white.withAlpha (0.0f), shine.getRight(), shine.getBottom(), true));
-    g.fillEllipse (shine);
+    softShadowWithin (g, disc, 0.35f, 3, { 0, 1 });
+    rubberShape (g, disc, k, k.getWidth() * 0.5f, bg (juce::Colour (0xffd9d6cf)), false, false);
     const juce::Point<float> tip (c.x + radius * 0.85f * std::sin (angle), c.y - radius * 0.85f * std::cos (angle));
     const juce::Point<float> from (c.x + radius * 0.3f * std::sin (angle), c.y - radius * 0.3f * std::cos (angle));
     g.setColour (juce::Colour (0xff1c3f8c));

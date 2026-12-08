@@ -1,6 +1,9 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.39.2 — 2026-12-08
+- **Mandos redondos y pilotos del mezclador con las reglas del tema.** Los mandos (Chor, Revb, Pan) y los pilotos (Mute, Solo, Rec, vúmetros) usan el mismo tipo de volumen, tipo de brillo, punto de luz y sombra que los botones.
+
 ## 0.39.1 — 2026-12-08
 - **Icono nuevo, con orden.** Una hoja de partitura dibujada con una sola regla: los mismos márgenes y el mismo grosor de línea en todo; título centrado y autor a la derecha; tres pentagramas iguales, con su clave y su barra; y una escala de do mayor que sube de pentagrama en pentagrama y acaba en blanca con doble barra final. Para 16 y 32 px hay una versión simplificada de la misma hoja.
 - **Esc cierra la ventana de delante**: Temas, Parámetros de entrada por pasos, paletas, Transcribir, Actualizaciones, notas dudosas, plugins.
