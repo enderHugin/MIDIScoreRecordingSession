@@ -16,6 +16,9 @@ public:
                  std::function<void()> onPreview = {});
     /** Al cerrar sin elegir el tema que se estaba probando: vuelve el de antes. */
     void revertPreview();
+    /** Cerrar la ventana: si se cambió algo, ofrece guardarlo como tema nuevo o descartarlo
+        (vuelve el tema de antes de abrir el editor). close() se llama si de verdad se cierra. */
+    void requestClose (std::function<void()> close);
     /** El tema que se guarda: el elegido (no el que se está probando). */
     const Theme& chosenTheme() const { return committed ? *committed : theme; }
     ~ThemeEditor() override;
@@ -43,12 +46,17 @@ private:
     void fillList();
     void useSelected();
     void saveAs();
+    /** Diálogo «Guardar tema» con un nombre propuesto; done (true) si se guardó. */
+    void saveDialog (const juce::String& suggested, std::function<void (bool)> done);
+    /** Nombre libre basado en el tema de partida: «Bosque 2», «Bosque 3»... */
+    juce::String autoName() const;
     void deleteSelected();
     void importTheme();
     void exportTheme();
     void chooseImage();
     void refreshControls();
-    void changed();
+    /** edit = true: se ha tocado un parámetro (queda modificado); false: se ha cargado un tema entero. */
+    void changed (bool edit = true);
     bool isBuiltIn (int row) const { return row >= 0 && row < (int) Theme::builtIns().size(); }
 
     Theme& theme;
@@ -56,6 +64,8 @@ private:
     std::function<void()> onChange, onPreview;
     juce::Array<juce::File> saved;
     std::optional<Theme> committed; // el tema elegido, mientras se prueba otro
+    Theme entryTheme;                // el de antes de abrir el editor
+    bool modified = false;           // parámetros tocados desde el último tema cargado o guardado
 
     juce::Label linkHead;
     juce::Label listTitle, zonesTitle, hueHead, satHead, briHead, conHead, backTitle, windowLabel, paperLabel, scoreLabel, staffLabel, notesLabel, textLabel, imageLabel, imageName,

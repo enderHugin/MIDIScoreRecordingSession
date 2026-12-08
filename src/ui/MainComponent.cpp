@@ -1473,9 +1473,13 @@ void MainComponent::showThemeEditor()
     auto window = std::make_unique<ThemeWindow>();
     window->onClose = [this, editor]
     {
-        editor->revertPreview(); // cerrar sin elegir el tema que se probaba: vuelve el de antes
-        themeEditor = nullptr;
-        juce::MessageManager::callAsync ([this] { themeWindow.reset(); });
+        // Cerrar sin elegir el tema que se probaba: vuelve el de antes. Con cambios sin guardar,
+        // pregunta: guardarlos como tema nuevo o descartarlos.
+        editor->requestClose ([this]
+        {
+            themeEditor = nullptr;
+            juce::MessageManager::callAsync ([this] { themeWindow.reset(); });
+        });
     };
     window->setUsingNativeTitleBar (true);
     // En pantallas bajas (portátiles), con barra de desplazamiento

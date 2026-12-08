@@ -1,6 +1,15 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.39.5 — 2026-12-08
+- **Editor de temas: los cambios ya no se pierden ni se mezclan con el tema de partida.**
+  - **Usar**, si has tocado algún parámetro, abre «Guardar tema» con un nombre nuevo inventado a partir del tema del que partiste («Clásico 2», «Clásico 3»...; de «Bosque 2» sale «Bosque 3»). Puedes cambiar el nombre. Al guardar, ese tema nuevo queda en uso.
+  - **Cerrar sin guardar** (la X o Esc), con cambios, avisa: «Se guardará un tema nuevo con el nombre «Clásico 2». ¿Editar?».
+    - **Sí:** abre «Guardar tema» para elegir el nombre; al guardar se cierra.
+    - **No:** descarta los cambios y vuelve el tema que tenías al abrir el editor.
+    - **Seguir editando:** vuelve al editor sin cerrar.
+  - Cargar un tema de la lista, «Volver al Clásico» o importar no cuentan como cambios.
+
 ## 0.39.4 — 2026-12-08
 - **Menú de la pista con clic derecho.** En el mezclador (sobre la franja de la pista, fuera del instrumento y de FX), en el nombre de la pista en la partitura, en el menú de su clave y en el menú del papel. Desde ahí:
   - **Duplicar pista (clonar):** una copia completa justo debajo, con «(2)» en el nombre.

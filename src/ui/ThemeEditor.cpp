@@ -172,7 +172,7 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
                       "Brillo: más claro o más oscuro. Contraste: luces, sombras y bordes más (o menos) marcados. "
                       "Solo cambian los fondos: textos e iconos se quedan como son (en claro sobre fondo oscuro). "
                       "Un clic en un tema lo prueba; doble clic (o Usar) se queda con él. "
-                      "Los cambios se ven al momento y se guardan solos."));
+                      "Los cambios se ven al momento; con Usar o al cerrar se guardan como tema nuevo (o se descartan)."));
     hint.setFont (juce::FontOptions (13.0f));
     hint.setColour (juce::Label::textColourId, juce::Colour (0xff505050));
     hint.setJustificationType (juce::Justification::topLeft);
@@ -198,7 +198,7 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
     button (exportButton, txt ("Exportar..."), [this] { exportTheme(); }, txt ("Guardar el tema actual en un archivo .json (con la imagen dentro)"));
     button (chooseImageButton, txt ("Elegir..."), [this] { chooseImage(); });
     button (clearImage, "Quitar", [this] { theme.imageFile = {}; changed(); });
-    button (classic, txt ("Volver al Clásico"), [this] { theme = Theme(); changed(); });
+    button (classic, txt ("Volver al Clásico"), [this] { theme = Theme(); changed (false); });
 
     for (int i = 0; i < kNumThemeZones; ++i)
     {
@@ -383,6 +383,7 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
 
     fillList();
     refreshControls();
+    entryTheme = theme;
 }
 
 ThemeEditor::~ThemeEditor()
@@ -573,8 +574,9 @@ void ThemeEditor::refreshControls()
     repaint();
 }
 
-void ThemeEditor::changed()
+void ThemeEditor::changed (bool edit)
 {
+    modified = edit;
     committed.reset(); // al tocar algo, el tema que se probaba pasa a ser el elegido
     refreshControls();
     if (onChange)
@@ -660,12 +662,19 @@ void ThemeEditor::revertPreview()
 
 void ThemeEditor::useSelected()
 {
+    if (modified)
+    {
+        // Con cambios sin guardar, «Usar» se queda con ellos: como tema nuevo, con nombre
+        revertPreview();
+        saveDialog (autoName(), {});
+        return;
+    }
     const int row = list.getSelectedRow();
     Theme t;
     if (loadRow (row, t))
     {
         theme = t;
-        changed();
+        changed (false);
     }
     else if (row >= 0)
         juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Tema", txt ("No se pudo leer ese tema."));
@@ -673,16 +682,46 @@ void ThemeEditor::useSelected()
 
 void ThemeEditor::saveAs()
 {
+    saveDialog (theme.name, {});
+}
+
+juce::String ThemeEditor::autoName() const
+{
+    // Sin el número del final, si ya era una variante («Bosque 2» -> «Bosque»)
+    auto base = theme.name.trim();
+    const auto last = base.fromLastOccurrenceOf (" ", false, false);
+    if (last.isNotEmpty() && last.containsOnly ("0123456789") && base.contains (" "))
+        base = base.upToLastOccurrenceOf (" ", false, false).trim();
+    if (base.isEmpty())
+        base = txt ("Tema");
+    auto taken = [this] (const juce::String& name)
+    {
+        for (auto& b : Theme::builtIns())
+            if (b.name.equalsIgnoreCase (name))
+                return true;
+        return folder.getChildFile (juce::File::createLegalFileName (name) + ".json").existsAsFile();
+    };
+    for (int n = 2;; ++n)
+        if (const auto name = base + " " + juce::String (n); ! taken (name))
+            return name;
+}
+
+void ThemeEditor::saveDialog (const juce::String& suggested, std::function<void (bool)> done)
+{
     auto* w = new juce::AlertWindow (txt ("Guardar tema"), txt ("Nombre del tema:"), juce::MessageBoxIconType::NoIcon);
-    w->addTextEditor ("name", theme.name);
+    w->addTextEditor ("name", suggested);
     w->addButton ("Guardar", 1, juce::KeyPress (juce::KeyPress::returnKey));
     w->addButton ("Cancelar", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-    w->enterModalState (true, juce::ModalCallbackFunction::create ([this, w] (int r)
+    w->setAlwaysOnTop (true);
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([this, w, done] (int r)
     {
         const auto name = w->getTextEditorContents ("name").trim();
         const auto fileName = juce::File::createLegalFileName (name);
         if (r != 1 || fileName.isEmpty())
+        {
+            if (done) done (false);
             return;
+        }
         folder.createDirectory();
         theme.name = name;
         theme.saveTo (folder.getChildFile (fileName + ".json"), false, images);
@@ -690,7 +729,43 @@ void ThemeEditor::saveAs()
         for (int i = 0; i < saved.size(); ++i)
             if (saved[i].getFileNameWithoutExtension() == fileName)
                 list.selectRow ((int) Theme::builtIns().size() + i);
-        changed();
+        changed (false);
+        if (done) done (true);
+    }), true);
+}
+
+void ThemeEditor::requestClose (std::function<void()> close)
+{
+    revertPreview(); // si se estaba probando otro tema, vuelve el elegido (con sus cambios)
+    if (! modified)
+    {
+        close();
+        return;
+    }
+    const auto name = autoName();
+    auto* w = new juce::AlertWindow (txt ("Salir sin guardar"),
+                                     txt ("Has cambiado el tema. Se guardará un tema nuevo con el nombre «") + name
+                                         + txt ("».\n\n¿Editar?\n\nSí: elegir el nombre y guardar.\n"
+                                                "No: descartar los cambios y volver al tema que tenías al abrir el editor."),
+                                     juce::MessageBoxIconType::QuestionIcon);
+    w->addButton (txt ("Sí"), 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton ("No", 2);
+    w->addButton (txt ("Seguir editando"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    w->setAlwaysOnTop (true);
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([this, name, close] (int r)
+    {
+        if (r == 1)
+        {
+            saveDialog (name, [close] (bool saved) { if (saved) close(); });
+        }
+        else if (r == 2)
+        {
+            theme = entryTheme;
+            modified = false;
+            refreshControls();
+            if (onChange) onChange();
+            close();
+        }
     }), true);
 }
 
@@ -739,7 +814,7 @@ void ThemeEditor::importTheme()
         t.saveTo (target, false, images); // la imagen ya está en la carpeta de imágenes
         theme = t;
         fillList();
-        changed();
+        changed (false);
     });
 }
 
