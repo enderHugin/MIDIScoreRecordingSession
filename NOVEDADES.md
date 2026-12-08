@@ -1,6 +1,13 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.39.6 — 2026-12-08
+- **La pista en edición, con su color.** En la partitura, la pista en la que escribes lleva un velo suave, normalmente azul. Si la pista tiene color propio, ahora el velo tiene su tono, el mismo que su franja del mezclador.
+- **Temas: nueva sección «Pistas con color».** El tono lo pone cada pista; el tema decide el resto, en dos filas:
+  - **Mezclador (su franja):** saturación (0–200 %, 100 % = la del color), brillo y contraste (luces, sombras y bordes de la franja). El modo de fusión y la intensidad siguen en el menú de cada pista.
+  - **Partitura (pista en edición):** saturación, brillo y contraste, que aquí es cuánto se marca el velo (0 = como el azul de siempre).
+  - Se guarda con el tema, y cuenta como cambio del tema (al usar o cerrar el editor ofrece guardarlo como tema nuevo).
+
 ## 0.39.5 — 2026-12-08
 - **Editor de temas: los cambios ya no se pierden ni se mezclan con el tema de partida.**
   - **Usar**, si has tocado algún parámetro, abre «Guardar tema» con un nombre nuevo inventado a partir del tema del que partiste («Clásico 2», «Clásico 3»...; de «Bosque 2» sale «Bosque 3»). Puedes cambiar el nombre. Al guardar, ese tema nuevo queda en uso.

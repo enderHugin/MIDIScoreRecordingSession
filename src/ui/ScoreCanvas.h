@@ -6,6 +6,7 @@
 #include "../model/Notation.h"
 #include "MusicFont.h"
 #include "Shortcuts.h"
+#include "Style.h"
 #include <functional>
 
 namespace ss
@@ -284,6 +285,10 @@ private:
     float backgroundOpacity = 0.35f;
     int backgroundMode = 0;
     juce::Colour rowColour() const;
+public:
+    /** Cómo se ve, en la pista en edición, el color propio de la pista (del tema). */
+    style::TrackLook trackScoreLook;
+private:
     /** Papel + imagen (fija respecto a lo visible) + franja de la pista actual. */
     void paintBackdrop (juce::Graphics& g, juce::Rectangle<int> area, bool currentRow);
     juce::Point<float> hoverPos;

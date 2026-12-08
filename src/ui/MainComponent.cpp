@@ -1386,6 +1386,8 @@ void MainComponent::applyTheme()
 {
     style::setShape (theme.shape);
     style::setIcons (theme.icons);
+    style::setMixerTrackLook (theme.trackMixer);
+    canvas.trackScoreLook = theme.trackScore;
     style::setPaletteUsesIcons (theme.linkedTogether (ThemeZone::Toolbar, ThemeZone::Palettes));
     for (int i = juce::Desktop::getInstance().getNumComponents(); --i >= 0;)
         juce::Desktop::getInstance().getComponent (i)->repaint(); // ventanas flotantes incluidas
@@ -1468,7 +1470,7 @@ void MainComponent::showThemeEditor()
     },
     [this] { applyTheme(); }); // probar un tema: se ve, pero no se guarda
     themeEditor = editor;
-    editor->setSize (980, 884); // una fila por zona (paletas, mezclador, menú, botones, regla) y los tipos de volumen y brillo
+    editor->setSize (980, 976); // una fila por zona (paletas, mezclador, menú, botones, regla) y los tipos de volumen y brillo
 
     auto window = std::make_unique<ThemeWindow>();
     window->onClose = [this, editor]

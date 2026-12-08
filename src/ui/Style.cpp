@@ -427,7 +427,9 @@ TintScope::TintScope (const juce::Component& c) : previous (activeTint)
         if (const auto* v = props.getVarPointer ("tintOver"))
         {
             local = *activeTint;
-            local.over = juce::Colour ((juce::uint32) (juce::int64) *v);
+            // El tono, de la pista; saturación, brillo y contraste, del tema
+            local.over = mixerTrackLook().adjust (juce::Colour ((juce::uint32) (juce::int64) *v));
+            local.con = juce::jlimit (-1.0f, 1.0f, local.con + mixerTrackLook().con);
             local.overMode = (Blend) (int) props.getWithDefault ("tintOverMode", 0);
             local.overAmount = (float) (double) props.getWithDefault ("tintOverAmount", 0.0);
             activeTint = &local;
@@ -439,6 +441,10 @@ TintScope::TintScope (const juce::Component& c) : previous (activeTint)
 TintScope::TintScope (const Tint& t) : previous (activeTint) { activeTint = &t; }
 TintScope::~TintScope() { activeTint = previous; }
 const Tint& currentTint() { return *activeTint; }
+
+namespace { TrackLook mixerLook; }
+void setMixerTrackLook (const TrackLook& l) { mixerLook = l; }
+const TrackLook& mixerTrackLook() { return mixerLook; }
 
 bool relief() { return reliefOn; }
 void setRelief (bool on) { reliefOn = on; }

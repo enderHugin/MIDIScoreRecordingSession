@@ -260,6 +260,52 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
         row.con.onValueChange = onValue;
     }
 
+    // Pistas con color propio (el tono lo pone cada pista)
+    title (trackTitle, txt ("Pistas con color (el tono es el de cada pista)"));
+    static const char* trackRowNames[] = { "Mezclador (su franja)", "Partitura (pista en edición)" };
+    static const char* trackRowTips[] = {
+        "La franja del mezclador de una pista con color: el tono es el suyo; esto decide saturación, brillo y contraste "
+        "(luces y sombras de la franja). Cómo se funde con el tema, en el menú de la pista",
+        "El velo de la pista en edición en la partitura, si la pista tiene color: con su tono; esto decide saturación, "
+        "brillo y contraste (cuánto se marca el velo)" };
+    for (int k = 0; k < 2; ++k)
+    {
+        auto& tr = trackRows[(size_t) k];
+        plain (tr.label, txt (trackRowNames[k]));
+        tr.label.setTooltip (txt (trackRowTips[k]));
+        plain (tr.hueNote, txt ("el de la pista"));
+        tr.hueNote.setColour (juce::Label::textColourId, juce::Colour (0xff707070));
+        tr.hueNote.setJustificationType (juce::Justification::centred);
+        auto setupT = [this] (juce::Slider& sl, double lo, double hi, const juce::String& suffix)
+        {
+            sl.setSliderStyle (juce::Slider::LinearHorizontal);
+            sl.setTextBoxStyle (juce::Slider::TextBoxRight, false, 46, 20);
+            sl.setRange (lo, hi, 1.0);
+            sl.setTextValueSuffix (suffix);
+            addAndMakeVisible (sl);
+        };
+        setupT (tr.sat, 0, 200, "%");
+        setupT (tr.bri, -100, 100, "");
+        setupT (tr.con, -100, 100, "");
+        tr.sat.setTooltip (txt ("Saturación del color de la pista (100% = la suya; 0 = gris; 200% = más viva)"));
+        tr.bri.setTooltip (txt ("Brillo del color de la pista (-100 negro ... +100 blanco)"));
+        tr.con.setTooltip (k == 0 ? txt ("Contraste de la franja: luces, sombras y bordes más o menos marcados")
+                                  : txt ("Cuánto se marca el velo de la pista en edición (0 = como el azul de siempre)"));
+        auto onValue = [this, k]
+        {
+            if (updating) return;
+            auto& tr2 = trackRows[(size_t) k];
+            auto& l = k == 0 ? theme.trackMixer : theme.trackScore;
+            l.sat = (float) tr2.sat.getValue() / 100.0f;
+            l.bri = (float) tr2.bri.getValue() / 100.0f;
+            l.con = (float) tr2.con.getValue() / 100.0f;
+            changed();
+        };
+        tr.sat.onValueChange = onValue;
+        tr.bri.onValueChange = onValue;
+        tr.con.onValueChange = onValue;
+    }
+
     // Forma (con el aspecto con relieve)
     title (shapeTitle, txt ("Forma (se ve con Ver > Aspecto con relieve)"));
     static const char* shapeNames[] = { "Redondeo", "Brillo", "Dureza del brillo", "Sombra", "Volumen" };
@@ -498,6 +544,18 @@ void ThemeEditor::resized()
         spotY.setBounds (line.reduced (4, 4));
     }
     r.removeFromTop (6);
+    trackTitle.setBounds (r.removeFromTop (24));
+    for (auto& tr : trackRows)
+    {
+        auto line = r.removeFromTop (34);
+        tr.label.setBounds (line.removeFromLeft (labelW));
+        line.removeFromLeft (swatchW);
+        tr.hueNote.setBounds (line.removeFromLeft (colW));
+        tr.sat.setBounds (line.removeFromLeft (colW).reduced (4, 6));
+        tr.bri.setBounds (line.removeFromLeft (colW).reduced (4, 6));
+        tr.con.setBounds (line.reduced (4, 6));
+    }
+    r.removeFromTop (6);
     backTitle.setBounds (r.removeFromTop (24));
     auto colourLine = r.removeFromTop (32);
     windowLabel.setBounds (colourLine.removeFromLeft (150));
@@ -537,6 +595,13 @@ void ThemeEditor::resized()
 void ThemeEditor::refreshControls()
 {
     const juce::ScopedValueSetter<bool> svs (updating, true);
+    for (int k = 0; k < 2; ++k)
+    {
+        const auto& l = k == 0 ? theme.trackMixer : theme.trackScore;
+        trackRows[(size_t) k].sat.setValue (l.sat * 100.0, juce::dontSendNotification);
+        trackRows[(size_t) k].bri.setValue (l.bri * 100.0, juce::dontSendNotification);
+        trackRows[(size_t) k].con.setValue (l.con * 100.0, juce::dontSendNotification);
+    }
     for (int i = 0; i < kNumThemeZones; ++i)
     {
         const auto& z = theme.zones[(size_t) i];

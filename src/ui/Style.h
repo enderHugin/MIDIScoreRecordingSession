@@ -67,6 +67,26 @@ const char* blendName (Blend b);
 /** Funde 'top' sobre 'base' con el modo dado; amount 0-1 es la opacidad de la capa. */
 juce::Colour blend (juce::Colour base, juce::Colour top, Blend mode, float amount) noexcept;
 
+/** Cómo se ve el color propio de una pista (su tono lo pone la pista; esto, el tema):
+    saturación (multiplica, 1 = la del color), brillo (-1 negro ... +1 blanco) y contraste
+    (en el mezclador, luces y sombras de la franja; en la partitura, cuánto se marca la franja). */
+struct TrackLook
+{
+    float sat = 1.0f, bri = 0.0f, con = 0.0f;
+    juce::Colour adjust (juce::Colour c) const noexcept
+    {
+        float h, s, v;
+        c.getHSB (h, s, v);
+        auto out = juce::Colour::fromHSV (h, juce::jlimit (0.0f, 1.0f, s * sat), v, c.getFloatAlpha());
+        if (bri > 0.0f) out = out.interpolatedWith (juce::Colours::white, juce::jmin (1.0f, bri));
+        if (bri < 0.0f) out = out.interpolatedWith (juce::Colours::black, juce::jmin (1.0f, -bri));
+        return out;
+    }
+    bool operator== (const TrackLook& o) const noexcept { return sat == o.sat && bri == o.bri && con == o.con; }
+};
+void setMixerTrackLook (const TrackLook&);
+const TrackLook& mixerTrackLook();
+
 struct Tint
 {
     float hue = 0.0f, sat = 0.0f, bri = 0.0f, con = 0.0f;

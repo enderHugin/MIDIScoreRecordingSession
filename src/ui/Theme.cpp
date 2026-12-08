@@ -98,6 +98,20 @@ juce::var Theme::toVar (bool embedImage, const juce::File& imagesDir) const
     ic->setProperty ("color", "#" + icons.colour.toDisplayString (false));
     ic->setProperty ("texto", icons.labels);
     root->setProperty ("iconos", juce::var (ic));
+    {
+        auto lookVar = [] (const style::TrackLook& l)
+        {
+            auto* o = new juce::DynamicObject();
+            o->setProperty ("saturacion", juce::roundToInt (l.sat * 100.0f));
+            o->setProperty ("brillo", juce::roundToInt (l.bri * 100.0f));
+            o->setProperty ("contraste", juce::roundToInt (l.con * 100.0f));
+            return juce::var (o);
+        };
+        auto* tracks = new juce::DynamicObject();
+        tracks->setProperty ("mezclador", lookVar (trackMixer));
+        tracks->setProperty ("partitura", lookVar (trackScore));
+        root->setProperty ("pistasConColor", juce::var (tracks));
+    }
     root->setProperty ("fondoVentana", "#" + window.toDisplayString (false));
     root->setProperty ("papel", "#" + paper.toDisplayString (false));
     {
@@ -168,6 +182,18 @@ Theme Theme::fromVar (const juce::var& v, const juce::File& imagesDir)
         t.shape.spotAnchor = juce::jlimit (0, 8, (int) form.getProperty ("puntoAnclaje", 0));
         t.shape.spotX = pct ("puntoH", 0.0f, -1.0f, 1.0f);
         t.shape.spotY = pct ("puntoV", 0.0f, -1.0f, 1.0f);
+    }
+    if (const auto tracks = v["pistasConColor"]; tracks.isObject())
+    {
+        auto readLook = [] (const juce::var& o, style::TrackLook& l)
+        {
+            if (! o.isObject()) return;
+            l.sat = juce::jlimit (0.0f, 2.0f, (float) (double) o.getProperty ("saturacion", 100) / 100.0f);
+            l.bri = juce::jlimit (-1.0f, 1.0f, (float) (double) o.getProperty ("brillo", 0) / 100.0f);
+            l.con = juce::jlimit (-1.0f, 1.0f, (float) (double) o.getProperty ("contraste", 0) / 100.0f);
+        };
+        readLook (tracks["mezclador"], t.trackMixer);
+        readLook (tracks["partitura"], t.trackScore);
     }
     if (const auto ic = v["iconos"]; ic.isObject())
     {

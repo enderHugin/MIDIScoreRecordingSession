@@ -87,6 +87,10 @@ private:
     juce::Slider spotSize, spotX, spotY;
     juce::ComboBox spotAnchor;
     void showSpotControls();
+    // Pistas con color propio: saturación, brillo y contraste en el mezclador y en la partitura
+    juce::Label trackTitle;
+    struct TrackRow { juce::Label label, hueNote; juce::Slider sat, bri, con; };
+    std::array<TrackRow, 2> trackRows;
     juce::Slider opacity;
     juce::ComboBox mode;
     std::unique_ptr<juce::FileChooser> chooser;

@@ -37,6 +37,9 @@ struct Theme
     int imageMode = Fill;
     style::Shape shape;                   // forma de las piezas con relieve
     style::Icons icons;                   // iconos de la barra superior
+    /** Pistas con color propio: el tono es de la pista; saturación, brillo y contraste, del tema.
+        trackMixer: su franja del mezclador; trackScore: el velo de la pista en edición en la partitura. */
+    style::TrackLook trackMixer, trackScore;
 
     ZoneTint& zone (ThemeZone z) { return zones[(size_t) z]; }
     const ZoneTint& zone (ThemeZone z) const { return zones[(size_t) z]; }

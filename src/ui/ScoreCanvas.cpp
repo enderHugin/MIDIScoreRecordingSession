@@ -504,8 +504,18 @@ void ScoreCanvas::repaintPlayhead (double tick)
 
 juce::Colour ScoreCanvas::rowColour() const
 {
-    // La franja de la pista actual: un velo azulado sobre el papel (y la imagen)
-    return backgroundImage.isValid() ? juce::Colour (0x220a5fd0) : paperColour.interpolatedWith (colours.accent, 0.045f);
+    // La franja de la pista actual: un velo azulado sobre el papel (y la imagen). Si la pista tiene
+    // color propio, con su tono; saturación, brillo y contraste (cuánto se marca), del tema.
+    auto tint = colours.accent;
+    float strength = 1.0f;
+    if (project.currentTrack >= 0 && project.currentTrack < (int) project.song.tracks.size())
+        if (const auto& t = project.song.tracks[(size_t) project.currentTrack]; t.hasColour())
+        {
+            tint = trackScoreLook.adjust (juce::Colour (t.colour));
+            strength = std::pow (4.0f, trackScoreLook.con);
+        }
+    return backgroundImage.isValid() ? tint.withAlpha (juce::jlimit (0.0f, 1.0f, (float) 0x22 / 255.0f * strength))
+                                     : paperColour.interpolatedWith (tint, juce::jlimit (0.0f, 1.0f, 0.045f * strength));
 }
 
 void ScoreCanvas::paintBackdrop (juce::Graphics& g, juce::Rectangle<int> area, bool currentRow)
