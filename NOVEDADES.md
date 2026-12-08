@@ -1,6 +1,10 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.38.10 — 2026-12-08
+- **Web: un PDF (o cualquier archivo guardado) podía salir roto.** Con la página ocupada, por ejemplo al hacer un PDF grande, dos pasadas de entrega podían escribir a la vez en el archivo elegido. A veces el que quedaba era una copia a medias, y el visor decía «error al cargar el documento». Ahora el archivo se entrega una sola vez, entero.
+- El nombre que se propone para el PDF ya no acaba en «..pdf» cuando el título termina en punto.
+
 ## 0.38.9 — 2026-12-08
 - **Web: un archivo guardado podía quedarse vacío.** Al guardar, el navegador crea el archivo enseguida y la página lo rellena cuando el programa termina de escribir. Si el nombre elegido no coincidía del todo con el que guardaba el programa (por ejemplo, escrito sin la extensión: «Forest» y el programa guardaba «Forest.json»), el archivo se quedaba vacío. Ahora se reconoce y se rellena. Pasaba al exportar temas y en cualquier otro «Guardar como».
 - **Temas: importar un archivo vacío** dice que está vacío y que se vuelva a exportar, en vez de «no es un tema».

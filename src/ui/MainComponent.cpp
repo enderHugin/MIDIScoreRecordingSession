@@ -4281,7 +4281,8 @@ void MainComponent::printDialog (bool toPrinter)
             return;
         }
         auto start = juce::File (settings.getUserSettings()->getValue ("lastFolder"))
-                         .getChildFile (juce::File::createLegalFileName (options.title.isNotEmpty() ? options.title : name) + ".pdf");
+                         .getChildFile (juce::File::createLegalFileName (options.title.isNotEmpty() ? options.title : name)
+                                            .trimCharactersAtEnd (". ") + ".pdf"); // sin "Powell..pdf" si el título acaba en punto
         chooser = std::make_unique<juce::FileChooser> (txt ("Guardar la partitura en PDF"), start, "*.pdf");
         chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting,
                               [run] (const juce::FileChooser& fc)

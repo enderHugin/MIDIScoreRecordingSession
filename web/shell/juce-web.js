@@ -1069,7 +1069,15 @@ window.Module = Module;
     return best;
   }
 
+  // Una entrega cada vez: si la página va cargada (p. ej. haciendo un PDF grande), dos pasadas podían
+  // escribir a la vez en el mismo archivo y quedar uno a medias (un PDF que no se abre).
+  let delivering = false;
   setInterval (async () => {
+    if (delivering) return;
+    delivering = true;
+    try { await deliverSaved(); } finally { delivering = false; }
+  }, 700);
+  async function deliverSaved() {
     for (const [p, info] of exported) {
       const src = writtenPath (p, info);
       if (! src) continue;
@@ -1084,7 +1092,7 @@ window.Module = Module;
         catch (e) { download (src); }
       } else download (src);
     }
-  }, 700);
+  }
 
   // Arrastrar archivos a la ventana
   window.addEventListener ('dragover', (e) => { e.preventDefault(); });
