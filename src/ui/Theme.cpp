@@ -85,6 +85,8 @@ juce::var Theme::toVar (bool embedImage, const juce::File& imagesDir) const
     form->setProperty ("dureza", juce::roundToInt (shape.hardness * 100.0f));
     form->setProperty ("sombra", juce::roundToInt (shape.shadow * 100.0f));
     form->setProperty ("volumen", juce::roundToInt (shape.depth * 100.0f));
+    form->setProperty ("tipoVolumen", shape.volumeStyle);
+    form->setProperty ("tipoBrillo", shape.glossStyle);
     root->setProperty ("forma", juce::var (form));
     auto* ic = new juce::DynamicObject();
     static const char* sets[] = { "clasicos", "lineas", "redondos" };
@@ -156,6 +158,8 @@ Theme Theme::fromVar (const juce::var& v, const juce::File& imagesDir)
         t.shape.hardness = pct ("dureza", 0.0f, 0.0f, 1.0f);
         t.shape.shadow = pct ("sombra", 1.0f, 0.0f, 2.0f);
         t.shape.depth = pct ("volumen", 1.0f, 0.0f, 2.0f);
+        t.shape.volumeStyle = juce::jlimit (0, 3, (int) form.getProperty ("tipoVolumen", 0));
+        t.shape.glossStyle = juce::jlimit (0, 3, (int) form.getProperty ("tipoBrillo", 0));
     }
     if (const auto ic = v["iconos"]; ic.isObject())
     {

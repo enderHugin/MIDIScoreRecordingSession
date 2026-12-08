@@ -6,6 +6,12 @@
 #include "transcribe/PianoArrange.h"
 #include "model/Project.h"
 #include "model/SongIO.h"
+#if __has_include(<valgrind/callgrind.h>)
+ #include <valgrind/callgrind.h>
+#else
+ #define CALLGRIND_START_INSTRUMENTATION
+ #define CALLGRIND_STOP_INSTRUMENTATION
+#endif
 #include "ui/ScoreCanvas.h"
 #include "ui/Shortcuts.h"
 #include "ui/Theme.h"
@@ -1022,10 +1028,63 @@ int main (int argc, char** argv)
         project.song.tracks[0].sortNotes();
     }
 
+    // Medida de rendimiento (RENDERTEST_BENCH=obra.mid): cuánto tarda en dibujarse entera y una franja
+    const auto bench = juce::SystemStats::getEnvironmentVariable ("RENDERTEST_BENCH", {});
+    if (bench.isNotEmpty())
+    {
+        juce::String e;
+        io::importMidi (juce::File (bench), project.song, e);
+        project.currentTrack = 0;
+    }
+
     MusicFont font;
     ScoreCanvas canvas (project, font);
     canvas.setSize (1400, canvas.totalHeight());
     canvas.pxPerTick = 0.16;
+    if (bench.isNotEmpty())
+    {
+        canvas.setSize (1366, juce::jmin (900, canvas.totalHeight()));
+        double playhead = 0.0;
+        canvas.getPlayhead = [&] { return playhead; };
+        juce::Image img (juce::Image::ARGB, canvas.getWidth(), canvas.getHeight(), true);
+        auto time = [&] (int runs, juce::Rectangle<int> clip)
+        {
+            const double t0 = juce::Time::getMillisecondCounterHiRes();
+            for (int k = 0; k < runs; ++k)
+            {
+                playhead = canvas.scrollTick + 200.0 * k;
+                juce::Graphics g (img);
+                g.reduceClipRegion (clip);
+                canvas.paintEntireComponent (g, false);
+            }
+            return (juce::Time::getMillisecondCounterHiRes() - t0) / runs;
+        };
+        canvas.scrollTick = project.song.measureStart (juce::SystemStats::getEnvironmentVariable ("RENDERTEST_BENCH_MEASURE", "4").getIntValue());
+        std::cout << "dibujo entero: " << time (20, canvas.getLocalBounds()) << " ms" << std::endl;
+        CALLGRIND_START_INSTRUMENTATION;
+        std::cout << "franja de 60 px: " << time (60, { 640, 0, 60, canvas.getHeight() }) << " ms" << std::endl;
+        CALLGRIND_STOP_INSTRUMENTATION;
+        // Lo pintado a franjas tiene que ser igual que lo pintado entero
+        playhead = -1.0;
+        canvas.getPlayhead = nullptr;
+        juce::Image whole (juce::Image::ARGB, canvas.getWidth(), canvas.getHeight(), true), strips = whole.createCopy();
+        { juce::Graphics g (whole); canvas.paintEntireComponent (g, false); }
+        for (int x = 0; x < canvas.getWidth(); x += 37)
+        {
+            juce::Graphics g (strips);
+            g.reduceClipRegion (x, 0, 37, canvas.getHeight());
+            canvas.paintEntireComponent (g, false);
+        }
+        int diff = 0;
+        for (int y = 0; y < whole.getHeight(); ++y)
+            for (int x = 0; x < whole.getWidth(); ++x)
+                diff += whole.getPixelAt (x, y) != strips.getPixelAt (x, y) ? 1 : 0;
+        std::cout << "pixeles distintos pintando a franjas: " << diff << std::endl;
+        juce::PNGImageFormat png;
+        juce::FileOutputStream a (juce::File ("/tmp/bench_entera.png")); a.setPosition (0); a.truncate(); png.writeImageToStream (whole, a);
+        juce::FileOutputStream b (juce::File ("/tmp/bench_franjas.png")); b.setPosition (0); b.truncate(); png.writeImageToStream (strips, b);
+        return 0;
+    }
 
     juce::Image image (juce::Image::ARGB, canvas.getWidth(), canvas.getHeight(), true);
     {

@@ -109,7 +109,7 @@ int bottomLineStep (Clef clef, int staff) noexcept
 
 bool isBassLike (Clef clef, int staff) noexcept
 {
-    return clef == Clef::Bass || clef == Clef::Bass8va || (clef == Clef::Grand && staff == 1);
+    return clefWithoutOctave (clef) == Clef::Bass || (clef == Clef::Grand && staff == 1);
 }
 
 int ticksOf (Dur d) noexcept

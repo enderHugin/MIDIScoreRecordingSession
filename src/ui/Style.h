@@ -17,9 +17,16 @@ struct Shape
     float hardness = 0.0f;   // dureza del brillo: 0 = difuminado, 1 = borde nítido (charol)
     float shadow = 1.0f;     // sombras: 0 = ninguna, 2 = el doble
     float depth = 1.0f;      // volumen (degradado de arriba abajo): 0 = plano, 2 = el doble
+    /** Cómo se hace el volumen: 0 = degradado de arriba abajo, 1 = cojín (abombado, centro claro),
+        2 = cóncavo (claro abajo), 3 = bisel (plano con borde de luz y de sombra). */
+    int volumeStyle = 0;
+    /** Cómo es el brillo: 0 = franja arriba, 1 = reflejo en diagonal, 2 = punto de luz en la esquina,
+        3 = línea de luz en el borde de arriba. */
+    int glossStyle = 0;
     bool operator== (const Shape& o) const noexcept
     {
-        return roundness == o.roundness && gloss == o.gloss && hardness == o.hardness && shadow == o.shadow && depth == o.depth;
+        return roundness == o.roundness && gloss == o.gloss && hardness == o.hardness && shadow == o.shadow && depth == o.depth
+            && volumeStyle == o.volumeStyle && glossStyle == o.glossStyle;
     }
 };
 const Shape& shape();

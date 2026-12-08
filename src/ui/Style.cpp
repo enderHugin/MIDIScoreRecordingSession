@@ -41,7 +41,7 @@ juce::String shapeKey()
 {
     const auto& s = currentShape;
     return juce::String (s.roundness, 2) + "," + juce::String (s.gloss, 2) + "," + juce::String (s.hardness, 2) + ","
-           + juce::String (s.shadow, 2) + "," + juce::String (s.depth, 2);
+           + juce::String (s.shadow, 2) + "," + juce::String (s.depth, 2) + "," + juce::String (s.volumeStyle) + "," + juce::String (s.glossStyle);
 }
 
 void flatBevel (juce::Graphics& g, juce::Rectangle<float> r, bool sunken, juce::Colour dark = juce::Colour (0xff808080))
@@ -71,6 +71,18 @@ void softShadow (juce::Graphics& g, const juce::Path& shape, float alpha, int bl
                       offset).drawForPath (g, shape);
 }
 
+/** Sombra que cabe en el sitio que hay alrededor de la pieza (room px): si se sale del componente,
+    se ve cortada en recto. La cantidad de sombra del tema cambia su intensidad, no su tamaño. */
+void softShadowWithin (juce::Graphics& g, const juce::Path& shape, float alpha, int room, juce::Point<int> offset)
+{
+    const float k = currentShape.shadow;
+    if (k <= 0.01f || room <= 0)
+        return;
+    const int reach = juce::jmax (std::abs (offset.x), std::abs (offset.y));
+    const int radius = juce::jmax (1, room - reach);
+    juce::DropShadow (juce::Colours::black.withAlpha (ca (juce::jmin (1.0f, alpha * k))), radius, offset).drawForPath (g, shape);
+}
+
 /** Brillo de arriba: con dureza, el borde de abajo es nítido (charol); sin ella, se difumina. */
 juce::ColourGradient sheenGradient (juce::Rectangle<float> r, float alpha)
 {
@@ -89,7 +101,10 @@ juce::ColourGradient sheenGradient (juce::Rectangle<float> r, float alpha)
     Devuelve el rectángulo del cuerpo (para centrar el icono encima). */
 juce::Rectangle<float> rubber (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour fill, float radius, bool pressed, bool hover)
 {
-    auto body = r.reduced (2.0f).withTrimmedBottom (1.0f);
+    // Con más sombra en el tema, la pieza deja un poco más de sitio alrededor para que la sombra
+    // quepa entera (si no, se cortaba en recto contra el borde del botón)
+    const int room = 2 + juce::jlimit (0, 2, juce::roundToInt ((currentShape.shadow - 1.0f) * 2.0f));
+    auto body = r.reduced ((float) room).withTrimmedBottom (1.0f);
     if (pressed)
         body = body.translated (0.0f, 1.0f);
     radius = juce::jmin (rounded (radius), body.getHeight() * 0.5f, body.getWidth() * 0.5f);
@@ -99,17 +114,53 @@ juce::Rectangle<float> rubber (juce::Graphics& g, juce::Rectangle<float> r, juce
 
     if (! pressed)
     {
-        softShadow (g, shape, 0.30f, 4, { 0, 2 });   // sombra que lo separa del fondo
-        softShadow (g, shape, 0.18f, 1, { 0, 1 });   // contacto
+        softShadowWithin (g, shape, 0.38f, room + 1, { 0, 1 }); // sombra que lo separa del fondo (abajo hay 1 px más)
+        softShadowWithin (g, shape, 0.18f, 1, { 0, 1 });        // contacto
     }
     else
-        softShadow (g, shape, 0.18f, 2, { 0, 0 });
+        softShadowWithin (g, shape, 0.18f, room - 1, { 0, 0 });
 
-    // Volumen: más claro arriba, más oscuro abajo
+    // Volumen
     const auto base = hover && ! pressed ? fill.brighter (0.08f) : fill;
-    g.setGradientFill (pressed ? vertical (body, base.darker (0.20f * d), base.darker (0.02f))
-                               : vertical (body, base.brighter (0.18f * d), base.darker (0.16f * d)));
+    if (pressed)
+        g.setGradientFill (vertical (body, base.darker (0.20f * d), base.darker (0.02f)));
+    else switch (currentShape.volumeStyle)
+    {
+        case 1: // cojín: abombado, con el centro (un poco arriba) más claro y los bordes más oscuros
+            g.setGradientFill (juce::ColourGradient (base.brighter (0.22f * d), body.getCentreX(), body.getY() + body.getHeight() * 0.38f,
+                                                     base.darker (0.22f * d), body.getX(), body.getBottom(), true));
+            break;
+        case 2: // cóncavo: más oscuro arriba y más claro abajo (como una cubeta)
+            g.setGradientFill (vertical (body, base.darker (0.16f * d), base.brighter (0.14f * d)));
+            break;
+        case 3: // bisel: plano; los bordes se dibujan después
+            g.setColour (base);
+            break;
+        default: // degradado: más claro arriba, más oscuro abajo
+            g.setGradientFill (vertical (body, base.brighter (0.18f * d), base.darker (0.16f * d)));
+            break;
+    }
     g.fillPath (shape);
+    if (! pressed && currentShape.volumeStyle == 3 && d > 0.01f)
+    {
+        // Bisel: luz en el borde de arriba e izquierda, sombra en el de abajo y derecha
+        juce::Graphics::ScopedSaveState save (g);
+        g.reduceClipRegion (shape);
+        const float w = juce::jlimit (1.0f, 3.0f, 1.5f * d);
+        juce::Path lit, dark;
+        lit.addRoundedRectangle (body.translated (w, w), radius);
+        dark.addRoundedRectangle (body.translated (-w, -w), radius);
+        juce::Path rim;
+        rim.addRoundedRectangle (body, radius);
+        rim.setUsingNonZeroWinding (false);
+        juce::Path litEdge (rim), darkEdge (rim);
+        litEdge.addPath (lit);
+        darkEdge.addPath (dark);
+        g.setColour (juce::Colours::white.withAlpha (ca (juce::jmin (1.0f, 0.55f * d))));
+        g.fillPath (litEdge);
+        g.setColour (juce::Colours::black.withAlpha (ca (juce::jmin (1.0f, 0.28f * d))));
+        g.fillPath (darkEdge);
+    }
 
     if (pressed)
     {
@@ -122,14 +173,61 @@ juce::Rectangle<float> rubber (juce::Graphics& g, juce::Rectangle<float> r, juce
     }
     else
     {
-        // Brillo de goma: franja suave en la mitad de arriba
-        juce::Path sheen;
-        // Mismo margen en todos los botones, sean anchos o estrechos
-        const float inset = juce::jmin (3.0f, body.getWidth() * 0.1f);
-        auto top = body.reduced (inset, 1.0f).withHeight (body.getHeight() * 0.46f);
-        sheen.addRoundedRectangle (top, juce::jmax (0.0f, radius - 1.5f));
-        g.setGradientFill (sheenGradient (top, hover ? 0.62f : 0.50f));
-        g.fillPath (sheen);
+        const float strength = hover ? 0.62f : 0.50f;
+        const float glossAlpha = ca (juce::jlimit (0.0f, 1.0f, strength * currentShape.gloss * 2.0f));
+        switch (currentShape.glossStyle)
+        {
+            case 1: // reflejo en diagonal: una banda de luz que cruza de arriba a la izquierda
+            {
+                juce::Graphics::ScopedSaveState save (g);
+                g.reduceClipRegion (shape);
+                juce::ColourGradient grad (juce::Colours::white.withAlpha (glossAlpha * 0.9f), body.getX(), body.getY(),
+                                           juce::Colours::white.withAlpha (0.0f), body.getCentreX(), body.getCentreY(), false);
+                const float h = currentShape.hardness;
+                if (h > 0.01f)
+                    grad.addColour (juce::jlimit (0.05, 0.95, 0.55 + 0.4 * h), juce::Colours::white.withAlpha (glossAlpha * 0.5f * h));
+                g.setGradientFill (grad);
+                g.fillRect (body);
+                break;
+            }
+            case 2: // punto de luz: un reflejo redondo arriba a la izquierda
+            {
+                juce::Graphics::ScopedSaveState save (g);
+                g.reduceClipRegion (shape);
+                const float rad = juce::jmin (body.getWidth(), body.getHeight()) * 0.55f;
+                const juce::Point<float> c (body.getX() + body.getWidth() * 0.3f, body.getY() + body.getHeight() * 0.28f);
+                juce::ColourGradient grad (juce::Colours::white.withAlpha (glossAlpha), c.x, c.y,
+                                           juce::Colours::white.withAlpha (0.0f), c.x + rad, c.y, true);
+                const float h = currentShape.hardness;
+                if (h > 0.01f)
+                    grad.addColour (juce::jlimit (0.05, 0.95, 0.35 + 0.5 * h), juce::Colours::white.withAlpha (glossAlpha * 0.6f));
+                g.setGradientFill (grad);
+                g.fillEllipse (juce::Rectangle<float> (rad * 2.0f, rad * 2.0f).withCentre (c));
+                break;
+            }
+            case 3: // línea de luz justo por dentro del borde de arriba
+            {
+                juce::Graphics::ScopedSaveState save (g);
+                g.reduceClipRegion (shape);
+                auto line = body.reduced (juce::jmax (1.0f, radius * 0.6f), 0.0f).withHeight (juce::jmax (1.5f, body.getHeight() * 0.12f))
+                                .translated (0.0f, 1.0f);
+                g.setGradientFill (vertical (line, juce::Colours::white.withAlpha (glossAlpha), juce::Colours::white.withAlpha (glossAlpha * 0.15f)));
+                g.fillRoundedRectangle (line, line.getHeight() * 0.5f);
+                break;
+            }
+            default:
+            {
+                // Brillo de goma: franja suave en la mitad de arriba
+                juce::Path sheen;
+                // Mismo margen en todos los botones, sean anchos o estrechos
+                const float inset = juce::jmin (3.0f, body.getWidth() * 0.1f);
+                auto top = body.reduced (inset, 1.0f).withHeight (body.getHeight() * 0.46f);
+                sheen.addRoundedRectangle (top, juce::jmax (0.0f, radius - 1.5f));
+                g.setGradientFill (sheenGradient (top, strength));
+                g.fillPath (sheen);
+                break;
+            }
+        }
         // Rebote de luz abajo
         juce::Graphics::ScopedSaveState save (g);
         g.reduceClipRegion (shape);

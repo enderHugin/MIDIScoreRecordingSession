@@ -157,6 +157,8 @@ public:
     void deleteMeasures (int from, int to);
     void setClef (int trackIndex, Clef clef);
     /** Cambio de clave desde un compás (Clef::Grand no vale aquí). */
+    /** Claves 8va / 8vb automáticas en todas las pistas (los pasajes muy agudos o graves). */
+    void autoOctaveClefs();
     void setClefChange (int trackIndex, int staff, int measure, Clef clef);
     void removeClefChange (int trackIndex, int staff, int measure);
     /** Marcas: dinámicas, reguladores y pedal. Devuelve el id de la nueva marca. */

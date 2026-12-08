@@ -408,6 +408,7 @@ public:
         setResizable (true, false);
         centreWithSize (getWidth(), getHeight());
         setVisible (true);
+        enterModalState (true, nullptr, false); // lo de detrás, bloqueado mientras esté abierta
     }
     void closeButtonPressed() override;
 };

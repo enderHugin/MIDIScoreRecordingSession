@@ -76,7 +76,10 @@ window.Module = Module;
         dragResize (id, grip);
       }
       desk().appendChild (el);
-      const w = { id, main: !! main, el, title, canvas, ctx: canvas.getContext ('2d', { alpha: !! transparent }), x: 0, y: 0, w: 1, h: 1 };
+      // Solo la primera ventana normal es la principal (la que ocupa la página y va siempre debajo);
+      // las demás con barra de tareas (Temas, Transcribir...) son diálogos y van encima.
+      const isMain = !! main && ! [...wins.values()].some ((o) => o.main);
+      const w = { id, main: isMain, el, title, canvas, ctx: canvas.getContext ('2d', { alpha: !! transparent }), x: 0, y: 0, w: 1, h: 1 };
       wins.set (id, w);
       if (w.main) el.style.zIndex = 1;
       attachPointer (w);

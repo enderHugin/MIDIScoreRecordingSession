@@ -335,6 +335,8 @@ TrackSettingsPanel::TrackSettingsPanel (const Track& track, const juce::String& 
     clef.addItem ("Clave de fa 8va", 5);
     clef.addItem (txt ("Clave de do en 3.ª (contralto)"), 6);
     clef.addItem (txt ("Clave de do en 4.ª (tenor)"), 7);
+    clef.addItem ("Clave de sol 8vb", 8);
+    clef.addItem ("Clave de fa 8vb", 9);
     clef.setSelectedId ((int) track.clef + 1, juce::dontSendNotification);
     addAndMakeVisible (clef);
 

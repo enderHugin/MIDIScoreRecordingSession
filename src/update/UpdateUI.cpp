@@ -18,8 +18,6 @@ juce::String stateText (const Updater::Check& r)
 /** ¿Hay un arrastre, un menú o un diálogo abierto? Entonces no se reinicia todavía. */
 bool uiBusy()
 {
-    if (juce::ModalComponentManager::getInstance()->getNumModalComponents() > 0)
-        return true;
     for (auto& source : juce::Desktop::getInstance().getMouseSources())
         if (source.isDragging())
             return true;
@@ -42,6 +40,7 @@ public:
         centreWithSize (content.getWidth(), content.getHeight());
         setAlwaysOnTop (true);
         setVisible (true);
+        enterModalState (true, nullptr, false); // lo de detrás, bloqueado mientras esté abierta
     }
 
     void closeButtonPressed() override { content.ctl.windowClosed(); }
@@ -517,7 +516,12 @@ void UpdateController::restartWhenIdle (int tries)
     restarting = true;
     // Ocupado de verdad (suena, se graba, se exporta, se transcribe) o con un diálogo abierto (guardar,
     // un aviso...): se espera lo que haga falta. Un arrastre o un menú, como mucho 2 minutos.
-    if (isBusy() || juce::ModalComponentManager::getInstance()->getNumModalComponents() > 0)
+    // La propia ventana de Actualizaciones no cuenta (también bloquea lo de detrás, y es desde donde se pide)
+    auto* modal = juce::ModalComponentManager::getInstance();
+    bool otherDialog = false;
+    for (int i = 0; i < modal->getNumModalComponents(); ++i)
+        otherDialog = otherDialog || modal->getModalComponent (i) != window.get();
+    if (isBusy() || otherDialog)
     {
         later (10000, [this, tries] { restartWhenIdle (tries); });
         return;

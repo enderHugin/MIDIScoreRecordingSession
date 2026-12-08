@@ -742,8 +742,10 @@ void MainComponent::showClefMenu (int ti, int staff, int measure, juce::Componen
     struct C { Clef clef; const char* name; juce::juce_wchar sym; };
     const C clefs[] = { { Clef::Treble, "Clave de sol", glyph::gClef }, { Clef::Bass, "Clave de fa", glyph::fClef },
                         { Clef::Treble8va, "Clave de sol 8va", glyph::gClef8va }, { Clef::Bass8va, "Clave de fa 8va", glyph::fClef8va },
-                        { Clef::Alto, "Clave de do en 3.\xc2\xaa (contralto)", glyph::cClef }, { Clef::Tenor, "Clave de do en 4.\xc2\xaa (tenor)", glyph::cClef } };
-    constexpr int numSimple = 6;
+                        { Clef::Alto, "Clave de do en 3.\xc2\xaa (contralto)", glyph::cClef }, { Clef::Tenor, "Clave de do en 4.\xc2\xaa (tenor)", glyph::cClef },
+                        { Clef::Treble8vb, "Clave de sol 8vb (suena una octava m\xc3\xa1s grave)", glyph::gClef8vb },
+                        { Clef::Bass8vb, "Clave de fa 8vb (suena una octava m\xc3\xa1s grave)", glyph::fClef8vb } };
+    constexpr int numSimple = 8;
     juce::PopupMenu m;
 
     if (measure < 0)
@@ -761,8 +763,9 @@ void MainComponent::showClefMenu (int ti, int staff, int measure, juce::Componen
         m.addItem (std::move (grand));
         m.showMenuAsync (menuOptions (target), [this, ti] (int r)
         {
-            const Clef choice[] = { Clef::Treble, Clef::Bass, Clef::Treble8va, Clef::Bass8va, Clef::Alto, Clef::Tenor, Clef::Grand };
-            if (r >= 1 && r <= 7) project.setClef (ti, choice[r - 1]);
+            const Clef choice[] = { Clef::Treble, Clef::Bass, Clef::Treble8va, Clef::Bass8va, Clef::Alto, Clef::Tenor,
+                                    Clef::Treble8vb, Clef::Bass8vb, Clef::Grand };
+            if (r >= 1 && r <= 9) project.setClef (ti, choice[r - 1]);
         });
         return;
     }
@@ -797,9 +800,10 @@ void MainComponent::showClefMenu (int ti, int staff, int measure, juce::Componen
     {
         if (r < 100) return;
         const int st = r / 100 - 1, i = r % 100;
-        const Clef choice[] = { Clef::Treble, Clef::Bass, Clef::Treble8va, Clef::Bass8va, Clef::Alto, Clef::Tenor };
+        const Clef choice[] = { Clef::Treble, Clef::Bass, Clef::Treble8va, Clef::Bass8va, Clef::Alto, Clef::Tenor,
+                                Clef::Treble8vb, Clef::Bass8vb };
         if (i == 9) project.removeClefChange (ti, st, measure);
-        else if (i < 6) project.setClefChange (ti, st, measure, choice[i]);
+        else if (i < 8) project.setClefChange (ti, st, measure, choice[i]);
     });
 }
 
@@ -1276,7 +1280,7 @@ void MainComponent::showThemeEditor()
     },
     [this] { applyTheme(); }); // probar un tema: se ve, pero no se guarda
     themeEditor = editor;
-    editor->setSize (980, 794); // una fila por zona (paletas, mezclador, menú, botones, regla)
+    editor->setSize (980, 824); // una fila por zona (paletas, mezclador, menú, botones, regla) y los tipos de volumen y brillo
 
     auto window = std::make_unique<ThemeWindow>();
     window->onClose = [this, editor]
@@ -1300,6 +1304,9 @@ void MainComponent::showThemeEditor()
     window->setTopLeftPosition (juce::jmax (area.getX(), area.getRight() - window->getWidth() - 10), area.getY() + 30);
     window->setAlwaysOnTop (true);
     window->setVisible (true);
+    // Con una ventana delante no se puede usar lo de detrás (menús, botones, paletas): se evita que
+    // dos cosas cambien a la vez. Se cierra destruyéndola, y con eso deja de bloquear.
+    window->enterModalState (true, nullptr, false);
     themeWindow = std::move (window);
 }
 
@@ -1822,12 +1829,22 @@ void MainComponent::timerCallback()
     for (auto* s : strips) s->updateMeter();
     master.updateMeter();
 
-    // Las ventanas flotantes se ocultan cuando se usa otro programa o hay un diálogo abierto
-    const bool foreground = juce::Process::isForegroundProcess()
-                         && juce::ModalComponentManager::getInstance()->getNumModalComponents() == 0;
+    // Las ventanas flotantes se ocultan cuando se usa otro programa o hay un diálogo abierto. Con el
+    // editor de temas (también bloquea lo de detrás) la paleta se queda, para ver cómo cambia.
+    auto* modal = juce::ModalComponentManager::getInstance();
+    bool dialog = false, onlyThemes = modal->getNumModalComponents() > 0;
+    for (int i = 0; i < modal->getNumModalComponents(); ++i)
+    {
+        dialog = true;
+        onlyThemes = onlyThemes && modal->getModalComponent (i) == themeWindow.get();
+    }
+    const bool app = juce::Process::isForegroundProcess();
     for (auto* w : { paletteWindow.get(), stepWindow.get(), midiListWindow.get() })
-        if (w != nullptr && w->isVisible() != foreground)
-            w->setVisible (foreground);
+    {
+        const bool show = app && (! dialog || (onlyThemes && w == paletteWindow.get()));
+        if (w != nullptr && w->isVisible() != show)
+            w->setVisible (show);
+    }
 }
 
 //==============================================================================
@@ -2654,15 +2671,16 @@ void MainComponent::dialogClef()
     const auto* t = project.track();
     const int current = t == nullptr ? 0 : (int) t->clef;
     // Orden como en Midisoft: sol, fa, sol 8va, fa 8va (y el gran pentagrama de piano)
-    static const Clef order[] = { Clef::Treble, Clef::Bass, Clef::Treble8va, Clef::Bass8va, Clef::Grand };
+    static const Clef order[] = { Clef::Treble, Clef::Bass, Clef::Treble8va, Clef::Bass8va, Clef::Grand, Clef::Treble8vb, Clef::Bass8vb };
     int selected = 0;
-    for (int i = 0; i < 5; ++i) if ((int) order[i] == current) selected = i;
-    f->addRadio ("clef", "Tipo de clave:", { "Clave de sol", "Clave de fa", "Clave de sol 8va", "Clave de fa 8va", "Piano (sol + fa)" }, selected);
+    for (int i = 0; i < 7; ++i) if ((int) order[i] == current) selected = i;
+    f->addRadio ("clef", "Tipo de clave:", { "Clave de sol", "Clave de fa", "Clave de sol 8va", "Clave de fa 8va", "Piano (sol + fa)",
+                                              "Clave de sol 8vb", "Clave de fa 8vb" }, selected);
     f->addNote (txt ("La clave se aplica a toda la pista."));
     Form::show (std::move (f), "Cambiar clave", [this] (Form& form)
     {
-        static const Clef orderOk[] = { Clef::Treble, Clef::Bass, Clef::Treble8va, Clef::Bass8va, Clef::Grand };
-        project.setClef (form.getInt ("track"), orderOk[juce::jlimit (0, 4, form.getInt ("clef"))]);
+        static const Clef orderOk[] = { Clef::Treble, Clef::Bass, Clef::Treble8va, Clef::Bass8va, Clef::Grand, Clef::Treble8vb, Clef::Bass8vb };
+        project.setClef (form.getInt ("track"), orderOk[juce::jlimit (0, 6, form.getInt ("clef"))]);
     });
 }
 
@@ -4352,6 +4370,13 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         it.isTicked = ticked;
         m.addItem (it);
     };
+    // En la versión web, lo que el navegador no permite se ve en gris y dice por qué
+    [[maybe_unused]] auto notInBrowser = [&m] (const char* text, const char* why = "no disponible en la versión web")
+    {
+        juce::PopupMenu::Item it (txt (text) + "  (" + txt (why) + ")");
+        it.isEnabled = false;
+        m.addItem (it);
+    };
     const auto& o = project.options;
     const bool hasSelection = ! project.selection.empty() || project.measures.active();
 
@@ -4369,7 +4394,10 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdExportAudio, "Exportar audio...");
             item (cmdExportPdf, "Guardar la partitura en PDF...");
             item (cmdPrint, "Imprimir...");
-           #if ! JUCE_WASM   // en el navegador se sale cerrando la pestaña
+           #if JUCE_WASM
+            m.addSeparator();
+            notInBrowser ("Salir", "en el navegador se sale cerrando la pestaña");
+           #else
             m.addSeparator();
             item (cmdQuit, "Salir", modern ? "Alt+F4" : "Ctrl+X");
            #endif
@@ -4411,16 +4439,22 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdSplitInput, "Dividir la entrada en el Do central", "Ctrl+B", true, o.splitAtMiddleC);
             item (cmdShowStepEntry, "Mostrar parámetros de entrada por pasos", "", true, o.showStepEntry);
             item (cmdMidiThru, "MIDI Thru", "", true, o.midiThru);
+           #if JUCE_WASM
+            notInBrowser ("Al importar MIDI, tocarlo por el sintetizador GS de Windows");
+           #else
             item (cmdMidiImportPort, "Al importar MIDI, tocarlo por el sintetizador GS de Windows (si no, el General MIDI interno)", "", true,
                   settings.getUserSettings()->getBoolValue ("midiImportOnPort", false));
+           #endif
             item (cmdOwnChannel1, "Plugins y sintetizador interno: tocar siempre por el canal 1 (cada pista tiene el suyo)", "", true, o.ownInstrumentOnChannel1);
             item (cmdLeadIn, "Compás de entrada al grabar", "", true, o.leadIn);
+           #if ! JUCE_WASM // el navegador no la dice
             {
                 juce::PopupMenu::Item mem (txt ("Memoria del sistema: ") + juce::String (juce::SystemStats::getMemorySizeInMegabytes()) + " MB");
                 mem.itemID = cmdMemory;
                 mem.isEnabled = false;
                 m.addItem (mem);
             }
+           #endif
             m.addSeparator();
             item (cmdFollowNotes, "Seguir las notas en la partitura", "", true, o.followNotes);
             item (cmdShowMeters, "Mostrar vúmetros", "", true, o.showMeters);
@@ -4432,11 +4466,15 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             break;
         case 3: // Configuración
             item (cmdAudioSettings, "Dispositivos de audio y MIDI...");
-           #if ! JUCE_WASM   // en el navegador no hay plugins ni tipos de archivo del sistema
+           #if JUCE_WASM   // en el navegador no hay plugins ni tipos de archivo del sistema
+            notInBrowser ("Plugins VST3...");
+           #else
             item (cmdScanPlugins, "Plugins VST3...");
            #endif
             item (cmdGmMap, "Sonidos General MIDI (mapa completo, SoundFont .sf2)...");
-           #if ! JUCE_WASM
+           #if JUCE_WASM
+            notInBrowser ("Tipos de archivo (abrir con doble clic)...");
+           #else
             item (cmdFileAssociations, "Tipos de archivo (abrir con doble clic)...");
            #endif
             break;
@@ -4471,6 +4509,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdDeleteMeasure, "Borrar compás...");
             m.addSeparator();
             item (cmdClef, "Clave...", modern ? "Ctrl+Mayús+C" : "Ctrl+C");
+            item (cmdAutoOctaveClefs, "Claves 8va / 8vb automáticas (pasajes muy agudos o graves)");
             item (cmdTimeSignature, "Compás...", "Ctrl+G");
             item (cmdKeySignature, "Armadura...", "Ctrl+K");
             item (cmdTempo, "Tempo...", "Ctrl+E");
@@ -4490,8 +4529,10 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         case 7: // Ayuda
             item (cmdHelp, "Atajos de teclado", "F1");
             item (cmdReference, "Equivalencias con Midisoft");
-           #if ! JUCE_WASM   // la versión web es siempre la última
             m.addSeparator();
+           #if JUCE_WASM
+            notInBrowser ("Buscar actualizaciones...", "la versión web es siempre la última: recarga la página");
+           #else
             item (cmdUpdates, "Buscar actualizaciones...");
            #endif
             m.addSeparator();
@@ -4624,6 +4665,7 @@ void MainComponent::invoke (int command)
         case cmdInsertMeasure: dialogInsertMeasure(); break;
         case cmdDeleteMeasure: dialogDeleteMeasure(); break;
         case cmdClef:          dialogClef(); break;
+        case cmdAutoOctaveClefs: project.autoOctaveClefs(); canvas.repaint(); break;
         case cmdTimeSignature: dialogTimeSignature(); break;
         case cmdKeySignature:  dialogKeySignature(); break;
         case cmdTempo:         dialogTempo(); break;

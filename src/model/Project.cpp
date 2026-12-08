@@ -1,5 +1,6 @@
 // Project.cpp
 #include "Project.h"
+#include "SongIO.h"
 #include <limits>
 #include "Notation.h"
 #include <algorithm>
@@ -830,6 +831,15 @@ void Project::setClefChange (int trackIndex, int staff, int measure, Clef clef)
         return;
     checkpoint();
     song.tracks[(size_t) trackIndex].setClefChange (staff, juce::jmax (0, measure), clef);
+    dirty = true;
+    structureChanged();
+}
+
+void Project::autoOctaveClefs()
+{
+    checkpoint();
+    for (auto& t : song.tracks)
+        io::chooseOctaveClefs (song, t);
     dirty = true;
     structureChanged();
 }

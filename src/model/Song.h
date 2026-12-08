@@ -15,8 +15,33 @@ inline juce::String txt (const char* utf8) { return juce::String::fromUTF8 (utf8
 constexpr int kPPQ = 480;
 
 /** Claves como en Midisoft (sol, fa, sol 8va, fa 8va) más el gran pentagrama de piano. */
-enum class Clef { Treble = 0, Bass = 1, Grand = 2, Treble8va = 3, Bass8va = 4, Alto = 5, Tenor = 6 };
-inline constexpr int kNumClefs = 7;
+enum class Clef { Treble = 0, Bass = 1, Grand = 2, Treble8va = 3, Bass8va = 4, Alto = 5, Tenor = 6,
+                  Treble8vb = 7, Bass8vb = 8 }; // 8vb: suenan una octava por debajo de lo escrito
+
+/** Octava de una clave: +1 (8va, suena más aguda), -1 (8vb, más grave) o 0. */
+inline int clefOctave (Clef c) noexcept
+{
+    return c == Clef::Treble8va || c == Clef::Bass8va ? 1 : c == Clef::Treble8vb || c == Clef::Bass8vb ? -1 : 0;
+}
+/** La misma clave sin octava (sol o fa), o tal cual si no es de sol ni de fa. */
+inline Clef clefWithoutOctave (Clef c) noexcept
+{
+    switch (c)
+    {
+        case Clef::Treble8va: case Clef::Treble8vb: return Clef::Treble;
+        case Clef::Bass8va:   case Clef::Bass8vb:   return Clef::Bass;
+        default: return c;
+    }
+}
+/** Clave de sol o de fa con la octava pedida (las de do no tienen versión 8va/8vb). */
+inline Clef clefWithOctave (Clef c, int octave) noexcept
+{
+    const Clef plain = clefWithoutOctave (c);
+    if (plain == Clef::Treble) return octave > 0 ? Clef::Treble8va : octave < 0 ? Clef::Treble8vb : Clef::Treble;
+    if (plain == Clef::Bass)   return octave > 0 ? Clef::Bass8va   : octave < 0 ? Clef::Bass8vb   : Clef::Bass;
+    return c;
+}
+inline constexpr int kNumClefs = 9;
 
 /** Compás (2/4, 3/4, 6/8...). */
 struct TimeSig
@@ -153,14 +178,14 @@ struct Track
     int staffForPitch (int pitch) const noexcept { return clef == Clef::Grand && pitch < 60 ? 1 : 0; }
     int numStaves() const noexcept { return clef == Clef::Grand ? 2 : 1; }
     /** Las claves 8va suenan una octava por encima de lo escrito. */
-    int displayOffset() const noexcept { return clef == Clef::Treble8va || clef == Clef::Bass8va ? -12 : 0; }
+    int displayOffset() const noexcept { return -12 * clefOctave (clef); }
     bool usesMidiOutput() const noexcept { return midiOutput.isNotEmpty(); }
 
     /** Clave de un pentagrama en un compás (teniendo en cuenta los cambios). */
     Clef clefFor (int staff, int measure) const noexcept;
     /** Clave de un pentagrama al empezar la pista (sin cambios). */
     Clef baseClef (int staff) const noexcept;
-    static int displayOffsetFor (Clef c) noexcept { return c == Clef::Treble8va || c == Clef::Bass8va ? -12 : 0; }
+    static int displayOffsetFor (Clef c) noexcept { return -12 * clefOctave (c); }
     void sortMarks();
     /** Sílaba en ese tick (nullptr si no hay). */
     const Lyric* lyricAt (int tick) const noexcept;

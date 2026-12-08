@@ -70,6 +70,8 @@ private:
     juce::Label shapeTitle;
     std::array<juce::Label, 5> shapeLabels;
     std::array<juce::Slider, 5> shapeSliders;
+    juce::Label volumeStyleLabel, glossStyleLabel;
+    juce::ComboBox volumeStyleBox, glossStyleBox;
     juce::Slider opacity;
     juce::ComboBox mode;
     std::unique_ptr<juce::FileChooser> chooser;

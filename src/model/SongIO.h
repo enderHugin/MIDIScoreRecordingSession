@@ -20,5 +20,8 @@ std::vector<juce::MidiMessage> glissSetup (int channel);
     a la siguiente, y vuelta al centro al acabar. add (tick, mensaje). */
 void glissEvents (const Track& t, const Note& n, int channel, const std::function<void (double tick, const juce::MidiMessage&)>& add);
 Clef guessClef (const std::vector<Note>& notes);
+/** Pone claves 8va / 8vb en los pasajes muy agudos o muy graves de la pista (cada pentagrama por su
+    lado), para que no queden tantas notas lejos del pentagrama. Rehace los cambios de octava. */
+void chooseOctaveClefs (const Song& song, Track& t);
 juce::MidiMessage toMidiMessage (const MidiEvent& e, int channel);
 } // namespace ss::io

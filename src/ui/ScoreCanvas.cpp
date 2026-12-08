@@ -118,6 +118,8 @@ static juce::juce_wchar clefGlyph (Clef c) noexcept
         case Clef::Bass:      return glyph::fClef;
         case Clef::Bass8va:   return glyph::fClef8va;
         case Clef::Treble8va: return glyph::gClef8va;
+        case Clef::Bass8vb:   return glyph::fClef8vb;
+        case Clef::Treble8vb: return glyph::gClef8vb;
         case Clef::Alto:
         case Clef::Tenor:     return glyph::cClef;
         default:              return glyph::gClef;
@@ -128,7 +130,7 @@ static int clefLine (Clef c) noexcept
 {
     switch (c)
     {
-        case Clef::Bass: case Clef::Bass8va: return 3;
+        case Clef::Bass: case Clef::Bass8va: case Clef::Bass8vb: return 3;
         case Clef::Alto:                      return 2;
         case Clef::Tenor:                     return 3;
         default:                              return 1;
@@ -559,10 +561,19 @@ void ScoreCanvas::paint (juce::Graphics& g)
     paintBackdrop (g, getLocalBounds(), false);
 
     const auto& song = project.song;
-    const int firstTick = juce::jmax (0, (int) scrollTick - kPPQ * 4);
-    const int lastTick = (int) (scrollTick + visibleTicks()) + kPPQ;
+    int firstTick = juce::jmax (0, (int) scrollTick - kPPQ * 4);
+    int lastTick = (int) (scrollTick + visibleTicks()) + kPPQ;
     const int zone = clefZoneWidth();
     const auto clip = g.getClipBounds();
+    // Si solo se repinta una franja (la cabeza de reproducción, una nota), solo se calculan los
+    // compases que toca, con uno de margen a cada lado: antes se rehacía toda la partitura visible.
+    if (! printing && clip.getRight() > zone)
+    {
+        const int m0 = juce::jmax (0, measureOf (tickForX ((float) juce::jmax (zone, clip.getX()))) - 1);
+        const int m1 = measureOf (tickForX ((float) clip.getRight())) + 2;
+        firstTick = juce::jmax (firstTick, song.measureStart (m0));
+        lastTick = juce::jmin (lastTick, song.measureStart (m1));
+    }
     const double playhead = getPlayhead ? getPlayhead() : -1.0;
 
     for (int i = 0; i < (int) song.tracks.size(); ++i)
@@ -1172,7 +1183,7 @@ void ScoreCanvas::paintKeySignature (juce::Graphics& g, const StaffPos& pos, flo
         int st = fifths > 0 ? sharpSteps[k] : flatSteps[k];
         switch (pos.clef)
         {
-            case Clef::Bass: case Clef::Bass8va: st -= 14; break;
+            case Clef::Bass: case Clef::Bass8va: case Clef::Bass8vb: st -= 14; break;
             case Clef::Alto:  st -= 7; break;
             case Clef::Tenor: st -= 7; if (fifths > 0 && st > pos.bottomStep + 8) st -= 7; break;
             default: break;
@@ -2514,23 +2525,21 @@ void ScoreCanvas::doWheel (WheelAction a, const WheelHit& hit, int dir, const ju
             Clef next = cur;
             if (a == WheelAction::ClefType)
             {
-                // sol -> do (contralto) -> do (tenor) -> fa (conserva el 8va)
-                const bool octave = cur == Clef::Treble8va || cur == Clef::Bass8va;
+                // sol -> do (contralto) -> do (tenor) -> fa (conserva el 8va o el 8vb)
+                const int octave = clefOctave (cur);
+                const Clef plain = clefWithoutOctave (cur);
                 const Clef order[] = { Clef::Treble, Clef::Alto, Clef::Tenor, Clef::Bass };
                 int idx = 0;
                 for (int k = 0; k < 4; ++k)
-                    if (order[k] == cur || (k == 0 && cur == Clef::Treble8va) || (k == 3 && cur == Clef::Bass8va))
+                    if (order[k] == plain)
                         idx = k;
-                next = order[juce::jlimit (0, 3, idx - dir)];
-                if (octave && next == Clef::Treble) next = Clef::Treble8va;
-                if (octave && next == Clef::Bass) next = Clef::Bass8va;
+                next = clefWithOctave (order[juce::jlimit (0, 3, idx - dir)], octave);
             }
             else
             {
-                if (cur == Clef::Treble) next = Clef::Treble8va;
-                else if (cur == Clef::Treble8va) next = Clef::Treble;
-                else if (cur == Clef::Bass) next = Clef::Bass8va;
-                else if (cur == Clef::Bass8va) next = Clef::Bass;
+                // sin octava -> 8va -> 8vb -> sin octava (hacia arriba o hacia abajo con la rueda)
+                const int octave = clefOctave (cur);
+                next = clefWithOctave (cur, octave == 0 ? (dir > 0 ? 1 : -1) : (octave == 1 ? (dir > 0 ? -1 : 0) : (dir > 0 ? 0 : 1)));
             }
             if (next != cur)
                 applyClef (hit.part, next);

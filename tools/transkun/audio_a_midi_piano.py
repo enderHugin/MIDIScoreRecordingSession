@@ -693,6 +693,32 @@ def construir_salidas(notas, pedales, pulsos, d0, compas, divisiones, key, base_
         b = max(a + 1, int(round((float(t2b(p.end)) - d0 - origen) * ticks_pulso)))
         pedales_q.append((a, b, p.cc, p.val))
 
+    # Duraciones de partitura: lo que se escribe no es cuándo se suelta la tecla. En cada mano, un
+    # hueco corto antes del siguiente ataque (o con el pedal pisado) se rellena (si no, salen silencios
+    # que no están en la música), y un pequeño solape sobre el siguiente ataque (hasta un pulso) se
+    # corta (si no, ligaduras y voces raras). Un staccato de verdad (mucho más corto) se queda.
+    import bisect
+    ataques = {}
+    for on, fin, pitch, vel, mano in notas_q:
+        ataques.setdefault(mano, set()).add(on)
+    ataques = {m: sorted(s) for m, s in ataques.items()}
+    sosten = [(a, b) for a, b, cc, val in pedales_q if cc == 64]
+
+    def pedal_abajo(a, b):
+        return any(pa < b and pb > a for pa, pb in sosten)
+
+    for i, (on, fin, pitch, vel, mano) in enumerate(notas_q):
+        lista = ataques[mano]
+        k = bisect.bisect_right(lista, on)
+        if k >= len(lista):
+            continue
+        sig = lista[k]
+        if fin < sig and (sig - fin <= (sig - on) // 2 or pedal_abajo(fin, sig)):
+            fin = sig
+        elif fin > sig and fin - sig <= ticks_pulso:
+            fin = sig
+        notas_q[i] = (on, fin, pitch, vel, mano)
+
     # mapa de tempo: un valor por pulso (la duración real de ese pulso en la grabación)
     ultimo_pulso = int(np.ceil(max(q_off.max(), q_on.max()))) + 1
     duraciones = []

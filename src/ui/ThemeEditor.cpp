@@ -267,7 +267,7 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
                                        "Cuánto brillo tienen botones, LEDs y mandos (0 = mate)",
                                        "0 = brillo difuminado; 100 = borde nítido, como charol",
                                        "Sombras bajo las piezas (0 = ninguna; 200 = el doble)",
-                                       "Degradado de claro arriba a oscuro abajo (0 = plano; 200 = el doble)" };
+                                       "Cuánto volumen tienen las piezas (0 = plano; 200 = el doble); cómo es, en «Tipo de volumen»" };
     static const double maxima[] = { 300, 100, 100, 200, 200 };
     for (size_t i = 0; i < shapeSliders.size(); ++i)
     {
@@ -288,6 +288,27 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
             changed();
         };
         addAndMakeVisible (s);
+    }
+
+    // Otras formas de hacer el volumen y el brillo
+    plain (volumeStyleLabel, txt ("Tipo de volumen"));
+    plain (glossStyleLabel, txt ("Tipo de brillo"));
+    volumeStyleBox.addItemList ({ txt ("Degradado (claro arriba)"), txt ("Cojín (abombado)"), txt ("Cóncavo (claro abajo)"),
+                                  txt ("Bisel (plano con bordes)") }, 1);
+    glossStyleBox.addItemList ({ txt ("Franja arriba"), txt ("Reflejo en diagonal"), txt ("Punto de luz"),
+                                 txt ("Línea de luz arriba") }, 1);
+    volumeStyleBox.setTooltip (txt ("Cómo se ve el volumen de botones y piezas; «Volumen» dice cuánto"));
+    glossStyleBox.setTooltip (txt ("Cómo es el brillo de botones y piezas; «Brillo» y «Dureza del brillo» dicen cuánto y lo nítido"));
+    for (auto* box : { &volumeStyleBox, &glossStyleBox })
+    {
+        box->onChange = [this]
+        {
+            if (updating) return;
+            theme.shape.volumeStyle = juce::jmax (0, volumeStyleBox.getSelectedItemIndex());
+            theme.shape.glossStyle = juce::jmax (0, glossStyleBox.getSelectedItemIndex());
+            changed();
+        };
+        addAndMakeVisible (*box);
     }
 
     // Iconos de la barra superior
@@ -414,6 +435,14 @@ void ThemeEditor::resized()
             shapeSliders[i + 1].setBounds (line.reduced (4, 4));
         }
     }
+    {
+        auto line = r.removeFromTop (30);
+        auto half = line.removeFromLeft (line.getWidth() / 2);
+        volumeStyleLabel.setBounds (half.removeFromLeft (130));
+        volumeStyleBox.setBounds (half.reduced (4, 3).withTrimmedRight (14));
+        glossStyleLabel.setBounds (line.removeFromLeft (130));
+        glossStyleBox.setBounds (line.reduced (4, 3));
+    }
     r.removeFromTop (6);
     backTitle.setBounds (r.removeFromTop (24));
     auto colourLine = r.removeFromTop (32);
@@ -467,6 +496,8 @@ void ThemeEditor::refreshControls()
     const float shapeValues[] = { theme.shape.roundness, theme.shape.gloss, theme.shape.hardness, theme.shape.shadow, theme.shape.depth };
     for (size_t i = 0; i < shapeSliders.size(); ++i)
         shapeSliders[i].setValue (shapeValues[i] * 100.0, juce::dontSendNotification);
+    volumeStyleBox.setSelectedItemIndex (juce::jlimit (0, 3, theme.shape.volumeStyle), juce::dontSendNotification);
+    glossStyleBox.setSelectedItemIndex (juce::jlimit (0, 3, theme.shape.glossStyle), juce::dontSendNotification);
     iconSet.setSelectedItemIndex (theme.icons.set, juce::dontSendNotification);
     iconLabels.setToggleState (theme.icons.labels, juce::dontSendNotification);
     iconSwatch->setEnabled (theme.icons.set != style::Icons::Classic);

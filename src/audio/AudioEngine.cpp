@@ -34,8 +34,14 @@ void AudioEngine::initialise (const juce::XmlElement* savedState)
 {
     deviceManager.initialise (0, 2, savedState, true);
 
-    // La primera vez, activa todos los teclados MIDI conectados.
-    if (savedState == nullptr)
+    // La primera vez, activa todos los teclados MIDI conectados. En la web, siempre: el permiso del
+    // navegador llega tarde o se da después, y con lo guardado de antes el teclado se quedaba apagado.
+   #if JUCE_WASM
+    const bool enableAll = true;
+   #else
+    const bool enableAll = savedState == nullptr;
+   #endif
+    if (enableAll)
         for (auto& d : juce::MidiInput::getAvailableDevices())
             deviceManager.setMidiInputDeviceEnabled (d.identifier, true);
     for (auto& d : juce::MidiInput::getAvailableDevices())
@@ -50,7 +56,11 @@ void AudioEngine::initialise (const juce::XmlElement* savedState)
 void AudioEngine::enableNewMidiInputs()
 {
     for (auto& d : juce::MidiInput::getAvailableDevices())
+       #if JUCE_WASM
+        if (knownMidiInputs.insert (d.identifier).second || ! deviceManager.isMidiInputDeviceEnabled (d.identifier))
+       #else
         if (knownMidiInputs.insert (d.identifier).second)
+       #endif
             deviceManager.setMidiInputDeviceEnabled (d.identifier, true);
 }
 

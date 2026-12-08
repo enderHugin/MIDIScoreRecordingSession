@@ -156,6 +156,7 @@ void MainComponent::registerShortcuts()
     cmd (music, "musica.insertar_compas", cmdInsertMeasure, "Insertar comp\xc3\xa1s...");
     cmd (music, "musica.borrar_compas", cmdDeleteMeasure, "Borrar comp\xc3\xa1s...");
     cmd (music, "musica.clave", cmdClef, "Clave...");
+    cmd (music, "musica.claves_octava", cmdAutoOctaveClefs, "Claves 8va / 8vb autom\xc3\xa1ticas");
     cmd (music, "musica.compas", cmdTimeSignature, "Comp\xc3\xa1s...", { key ('G', ctrl) });
     cmd (music, "musica.armadura", cmdKeySignature, "Armadura...", { key ('K', ctrl) });
     cmd (music, "musica.tempo", cmdTempo, "Tempo...", { key ('E', ctrl) });

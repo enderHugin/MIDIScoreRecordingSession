@@ -1,6 +1,16 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.39.0 — 2026-12-08
+- **Ventanas: con un diálogo delante, lo de detrás queda bloqueado.** Con Temas, Transcribir o Actualizaciones abiertos, no se pueden usar los menús, los botones ni la partitura hasta cerrarlos. Así no pueden cambiar dos cosas a la vez. Con Temas abierto, la paleta sigue a la vista para ver cómo cambia. La ventana de notas de duración dudosa no bloquea, porque se usa junto con la partitura.
+- **Web: lo que el navegador no permite se ve en gris y dice por qué.** Por ejemplo: Plugins VST3, Tipos de archivo, el sintetizador GS de Windows, Salir («en el navegador se sale cerrando la pestaña») y Buscar actualizaciones («la versión web es siempre la última»).
+- **Web: los teclados MIDI se activan siempre.** Si la primera vez que abriste la web el teclado no estaba conectado o el navegador aún no había dado permiso, quedaba apagado para siempre. Ahora se enciende cada teclado conectado.
+- **Claves 8va y 8vb.** Hay claves de sol y de fa 8vb (suenan una octava más grave), además de las 8va. Al importar un MIDI, o al abrir una transcripción, los pasajes muy agudos o muy graves pasan a clave 8va u 8vb, y vuelven a la normal al acabar. Para obras que ya tienes: Música > Claves 8va / 8vb automáticas (se deshace con Ctrl+Z).
+- **Transcripción: duraciones de partitura.** Lo que se escribe ya no es solo cuándo se soltó la tecla. En cada mano, un hueco corto antes de la nota siguiente, o con el pedal pisado, se rellena; un pequeño solape sobre la nota siguiente se corta. Un staccato de verdad se queda. En el vals de Chopin desaparecen los silencios sueltos entre acordes (51 en la mano izquierda), y los solapes bajan de 201 a 8.
+- **Más rápido al dibujar.** Al repintar solo una franja (la cabeza de reproducción, una nota) se calculan solo los compases que toca, no toda la partitura visible: la mitad de trabajo por fotograma con muchas pistas.
+- **Las sombras de los botones ya no salen cortadas en recto.** La sombra cabe siempre en el sitio que tiene el botón; con más «Sombra» en el tema, el botón deja más margen.
+- **Temas: tipo de volumen y tipo de brillo.** Volumen: degradado, cojín (abombado), cóncavo o bisel. Brillo: franja arriba, reflejo en diagonal, punto de luz o línea de luz arriba.
+
 ## 0.38.10 — 2026-12-08
 - **Web: un PDF (o cualquier archivo guardado) podía salir roto.** Con la página ocupada, por ejemplo al hacer un PDF grande, dos pasadas de entrega podían escribir a la vez en el archivo elegido. A veces el que quedaba era una copia a medias, y el visor decía «error al cargar el documento». Ahora el archivo se entrega una sola vez, entero.
 - El nombre que se propone para el PDF ya no acaba en «..pdf» cuando el título termina en punto.

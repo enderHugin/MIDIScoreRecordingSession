@@ -7,7 +7,8 @@ namespace ss
 /** Símbolos musicales de la fuente Bravura (estándar SMuFL). */
 namespace glyph
 {
-    constexpr juce::juce_wchar gClef = 0xE050, fClef = 0xE062, gClef8va = 0xE053, fClef8va = 0xE065;
+    constexpr juce::juce_wchar gClef = 0xE050, fClef = 0xE062, gClef8va = 0xE053, fClef8va = 0xE065,
+                             gClef8vb = 0xE052, fClef8vb = 0xE064;
     constexpr juce::juce_wchar headWhole = 0xE0A2, headHalf = 0xE0A3, headBlack = 0xE0A4;
     constexpr juce::juce_wchar flag8Up = 0xE240, flag8Down = 0xE241;
     constexpr juce::juce_wchar flag16Up = 0xE242, flag16Down = 0xE243;

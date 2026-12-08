@@ -842,6 +842,40 @@ void construirSalidas (const std::vector<Nota>& notas, const std::vector<Pedal>&
         pedalesQ.push_back ({ a, b, p.cc, p.val });
     }
 
+    // Duraciones de partitura: lo que se escribe no es cuándo se suelta la tecla. En cada mano, un
+    // hueco corto antes del siguiente ataque (o con el pedal pisado) se rellena (si no, salen silencios
+    // que no están en la música), y un pequeño solape sobre el siguiente ataque (hasta un pulso) se
+    // corta (si no, ligaduras y voces raras). Un staccato de verdad (mucho más corto) se queda.
+    {
+        std::map<int, std::vector<int>> ataques;
+        for (auto& n : notasQ)
+            ataques[n.mano].push_back (n.on);
+        for (auto& [m, v] : ataques)
+        {
+            std::sort (v.begin(), v.end());
+            v.erase (std::unique (v.begin(), v.end()), v.end());
+        }
+        auto pedalAbajo = [&] (int a, int b)
+        {
+            for (auto& p : pedalesQ)
+                if (p.cc == 64 && p.on < b && p.off > a)
+                    return true;
+            return false;
+        };
+        for (auto& n : notasQ)
+        {
+            const auto& lista = ataques[n.mano];
+            const auto it = std::upper_bound (lista.begin(), lista.end(), n.on);
+            if (it == lista.end())
+                continue;
+            const int sig = *it;
+            if (n.off < sig && (sig - n.off <= (sig - n.on) / 2 || pedalAbajo (n.off, sig)))
+                n.off = sig;
+            else if (n.off > sig && n.off - sig <= ticksPulso)
+                n.off = sig;
+        }
+    }
+
     // Mapa de tempo: un valor por pulso (lo que dura ese pulso en la grabación)
     const double qMax = std::max (*std::max_element (qOff.begin(), qOff.end()), *std::max_element (qOn.begin(), qOn.end()));
     const int ultimoPulso = (int) std::ceil (qMax) + 1;

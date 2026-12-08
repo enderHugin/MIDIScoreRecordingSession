@@ -1,5 +1,6 @@
 // SongIO.cpp
 #include "SongIO.h"
+#include <array>
 #include <set>
 #include "GeneralMidi.h"
 #include "../audio/SynthPatch.h"
@@ -381,6 +382,86 @@ bool exportMidi (const Song& song, const juce::File& file, juce::String& error)
     return true;
 }
 
+void chooseOctaveClefs (const Song& song, Track& t)
+{
+    const int measures = song.numMeasures();
+    for (int st = 0; st < t.numStaves(); ++st)
+    {
+        // La clave de cada compás sin octava (solo las de sol y de fa pueden llevar 8va / 8vb)
+        std::vector<Clef> plain ((size_t) measures);
+        for (int m = 0; m < measures; ++m)
+            plain[(size_t) m] = clefWithoutOctave (t.clefFor (st, m));
+
+        // Lo cómodo de leer: hasta unas 3 líneas adicionales por encima o por debajo del pentagrama
+        auto comfortable = [] (Clef c) -> std::pair<int, int>
+        {
+            if (c == Clef::Treble) return { 57, 84 }; // La3 ... Do6
+            if (c == Clef::Bass)   return { 36, 64 }; // Do2 ... Mi4
+            return { 0, 127 };
+        };
+        // Coste de cada compás con cada octava: semitonos fuera de lo cómodo, y un poco por usar 8va / 8vb
+        std::vector<std::array<double, 3>> cost ((size_t) measures, { 0.0, 0.0, 0.0 });
+        std::vector<bool> hasNotes ((size_t) measures, false);
+        for (auto& n : t.notes)
+        {
+            if (t.staffForPitch (n.pitch) != st) continue;
+            const int m = juce::jlimit (0, measures - 1, song.measureAt (n.start));
+            const auto [lo, hi] = comfortable (plain[(size_t) m]);
+            hasNotes[(size_t) m] = true;
+            for (int o = -1; o <= 1; ++o)
+            {
+                const int written = n.pitch - 12 * o;
+                cost[(size_t) m][(size_t) (o + 1)] += written > hi ? written - hi : written < lo ? lo - written : 0;
+            }
+        }
+        for (int m = 0; m < measures; ++m)
+        {
+            const bool octaveOk = plain[(size_t) m] == Clef::Treble || plain[(size_t) m] == Clef::Bass;
+            for (int o : { -1, 1 })
+                cost[(size_t) m][(size_t) (o + 1)] += octaveOk ? (hasNotes[(size_t) m] ? 7.0 : 0.0) : 1.0e9;
+        }
+
+        // Camino más barato (cada cambio de clave cuesta: no cambiar por una nota suelta)
+        constexpr double change = 12.0;
+        std::vector<std::array<double, 3>> best ((size_t) measures);
+        std::vector<std::array<int, 3>> from ((size_t) measures);
+        for (int o = 0; o < 3; ++o)
+            best[0][(size_t) o] = cost[0][(size_t) o] + (o != 1 ? change * 0.5 : 0.0);
+        for (int m = 1; m < measures; ++m)
+            for (int o = 0; o < 3; ++o)
+            {
+                double b = 1.0e18; int f = 1;
+                for (int p = 0; p < 3; ++p)
+                {
+                    const double c = best[(size_t) m - 1][(size_t) p] + (p != o ? change : 0.0);
+                    if (c < b) { b = c; f = p; }
+                }
+                best[(size_t) m][(size_t) o] = b + cost[(size_t) m][(size_t) o];
+                from[(size_t) m][(size_t) o] = f;
+            }
+        std::vector<int> octave ((size_t) measures, 0);
+        int o = 1;
+        for (int k = 0; k < 3; ++k)
+            if (best[(size_t) measures - 1][(size_t) k] < best[(size_t) measures - 1][(size_t) o]) o = k;
+        for (int m = measures - 1; m >= 0; --m)
+        {
+            octave[(size_t) m] = o - 1;
+            if (m > 0) o = from[(size_t) m][(size_t) o];
+        }
+
+        // Se rehacen los cambios de clave de este pentagrama con la octava elegida
+        std::vector<Clef> wanted ((size_t) measures);
+        for (int m = 0; m < measures; ++m)
+            wanted[(size_t) m] = clefWithOctave (plain[(size_t) m], octave[(size_t) m]);
+        t.clefChanges.erase (std::remove_if (t.clefChanges.begin(), t.clefChanges.end(),
+                                             [st] (const ClefChange& c) { return c.staff == st; }),
+                             t.clefChanges.end());
+        for (int m = 0; m < measures; ++m)
+            if (m == 0 ? wanted[0] != t.baseClef (st) : wanted[(size_t) m] != wanted[(size_t) m - 1])
+                t.setClefChange (st, m, wanted[(size_t) m]);
+    }
+}
+
 Clef guessClef (const std::vector<Note>& notes)
 {
     if (notes.empty())
@@ -752,6 +833,9 @@ bool importMidi (const juce::File& file, Song& song, juce::String& error)
 
     if (s.tracks.empty())
         s.addTrack ("Pista 1", Clef::Treble);
+    // Pasajes muy agudos o muy graves: claves 8va / 8vb, para que no queden tantas notas fuera del pentagrama
+    for (auto& t : s.tracks)
+        chooseOctaveClefs (s, t);
 
     song = std::move (s);
     return true;
