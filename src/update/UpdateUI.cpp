@@ -44,6 +44,13 @@ public:
     }
 
     void closeButtonPressed() override { content.ctl.windowClosed(); }
+    bool keyPressed (const juce::KeyPress& k) override
+    {
+        // Esc cierra la ventana (como su botón de cerrar)
+        if (k == juce::KeyPress::escapeKey) { closeButtonPressed(); return true; }
+        return juce::DocumentWindow::keyPressed (k);
+    }
+
     void startCheck() { content.startCheck(); }
     void reveal() { content.reveal(); }
     void applyResult (const Updater::Check& r, bool ask) { content.applyResult (r, ask); }

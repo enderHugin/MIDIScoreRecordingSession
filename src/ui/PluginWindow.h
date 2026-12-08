@@ -26,7 +26,11 @@ public:
 
     /** Las teclas que la ventana no usa van a la principal (Espacio = reproducir / parar, etc.). */
     std::function<bool (const juce::KeyPress&)> onKey;
-    bool keyPressed (const juce::KeyPress& key) override { return onKey != nullptr && onKey (key); }
+    bool keyPressed (const juce::KeyPress& key) override
+    {
+        if (key == juce::KeyPress::escapeKey) { closeButtonPressed(); return true; } // Esc cierra la ventana
+        return onKey != nullptr && onKey (key);
+    }
 
     ~PluginWindow() override
     {

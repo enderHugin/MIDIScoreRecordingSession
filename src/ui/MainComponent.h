@@ -186,6 +186,7 @@ private:
     class ThemeEditor* themeEditor = nullptr; // la ventana de temas, si está abierta
     void applyMixerTint();
     std::unique_ptr<juce::DocumentWindow> themeWindow;
+    std::unique_ptr<juce::MouseListener> comboWheel; // la rueda cambia los desplegables de todo el programa
     juce::uint32 themeSaveDue = 0;
     void showThemeEditor();
     void showMarkMenu (int trackIndex, uint32_t markId);

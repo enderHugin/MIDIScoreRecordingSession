@@ -72,6 +72,11 @@ private:
     std::array<juce::Slider, 5> shapeSliders;
     juce::Label volumeStyleLabel, glossStyleLabel;
     juce::ComboBox volumeStyleBox, glossStyleBox;
+    // Punto de luz (solo con ese tipo de brillo): tamaño, anclaje y desplazamiento
+    juce::Label spotSizeLabel, spotAnchorLabel, spotXLabel, spotYLabel;
+    juce::Slider spotSize, spotX, spotY;
+    juce::ComboBox spotAnchor;
+    void showSpotControls();
     juce::Slider opacity;
     juce::ComboBox mode;
     std::unique_ptr<juce::FileChooser> chooser;

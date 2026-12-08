@@ -238,6 +238,22 @@ MainComponent::MainComponent()
     actions.instrumentMenu = [this] (int i, bool selector) { showInstrumentMenu (i, selector); };
     actions.insertMenu = [this] (int i, bool selector) { showInsertMenu (i, selector); };
     actions.openInserts = [this] (int i) { openAllInserts (i); };
+
+    // La rueda del ratón cambia cualquier desplegable al pasar por encima (en todas las ventanas)
+    struct ComboWheel : juce::MouseListener
+    {
+        void mouseEnter (const juce::MouseEvent& e) override
+        {
+            for (auto* c = e.eventComponent; c != nullptr; c = c->getParentComponent())
+                if (auto* box = dynamic_cast<juce::ComboBox*> (c))
+                {
+                    box->setScrollWheelEnabled (true);
+                    break;
+                }
+        }
+    };
+    comboWheel = std::make_unique<ComboWheel>();
+    juce::Desktop::getInstance().addGlobalMouseListener (comboWheel.get());
     actions.insertSummary = [this] (int i) { return insertSummary (i); };
     actions.level = [this] (int i)
     {
@@ -1110,6 +1126,7 @@ void MainComponent::openRecovered (const juce::File& recovered, const juce::File
 
 MainComponent::~MainComponent()
 {
+    juce::Desktop::getInstance().removeGlobalMouseListener (comboWheel.get());
     stopTimer();
     transcribe::shutdown();
     if (auto* window = findParentComponentOfClass<juce::DocumentWindow>())
@@ -1263,6 +1280,13 @@ public:
     ThemeWindow() : juce::DocumentWindow (txt ("Temas"), juce::Colour (0xffd4d0c8), juce::DocumentWindow::closeButton) {}
     std::function<void()> onClose;
     void closeButtonPressed() override { if (onClose) onClose(); }
+    bool keyPressed (const juce::KeyPress& k) override
+    {
+        // Esc cierra la ventana (como su botón de cerrar)
+        if (k == juce::KeyPress::escapeKey) { closeButtonPressed(); return true; }
+        return juce::DocumentWindow::keyPressed (k);
+    }
+
 };
 } // namespace
 
@@ -1280,7 +1304,7 @@ void MainComponent::showThemeEditor()
     },
     [this] { applyTheme(); }); // probar un tema: se ve, pero no se guarda
     themeEditor = editor;
-    editor->setSize (980, 824); // una fila por zona (paletas, mezclador, menú, botones, regla) y los tipos de volumen y brillo
+    editor->setSize (980, 884); // una fila por zona (paletas, mezclador, menú, botones, regla) y los tipos de volumen y brillo
 
     auto window = std::make_unique<ThemeWindow>();
     window->onClose = [this, editor]
@@ -1300,8 +1324,8 @@ void MainComponent::showThemeEditor()
     window->setContentOwned (holder, true);
     window->setResizable (true, false);
     window->setResizeLimits (400, 300, editor->getWidth() + 40, editor->getHeight() + 40);
-    // A un lado, para que se vea el programa
-    window->setTopLeftPosition (juce::jmax (area.getX(), area.getRight() - window->getWidth() - 10), area.getY() + 30);
+    // Siempre en el centro y a su tamaño, aunque la última vez se cerrara en otro sitio o con otro tamaño
+    window->setCentrePosition (area.getCentre());
     window->setAlwaysOnTop (true);
     window->setVisible (true);
     // Con una ventana delante no se puede usar lo de detrás (menús, botones, paletas): se evita que
@@ -3664,6 +3688,11 @@ void MainComponent::showUnsureReview()
         Window() : juce::DocumentWindow (txt ("Notas de duración dudosa"), juce::Colour (0xffd4d0c8), juce::DocumentWindow::closeButton) {}
         std::function<void()> onClose;
         void closeButtonPressed() override { if (onClose) onClose(); }
+        bool keyPressed (const juce::KeyPress& k) override
+        {
+            if (k == juce::KeyPress::escapeKey) { closeButtonPressed(); return true; } // Esc cierra
+            return juce::DocumentWindow::keyPressed (k);
+        }
     };
     auto window = std::make_unique<Window>();
     window->setUsingNativeTitleBar (true);

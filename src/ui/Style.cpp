@@ -41,7 +41,8 @@ juce::String shapeKey()
 {
     const auto& s = currentShape;
     return juce::String (s.roundness, 2) + "," + juce::String (s.gloss, 2) + "," + juce::String (s.hardness, 2) + ","
-           + juce::String (s.shadow, 2) + "," + juce::String (s.depth, 2) + "," + juce::String (s.volumeStyle) + "," + juce::String (s.glossStyle);
+           + juce::String (s.shadow, 2) + "," + juce::String (s.depth, 2) + "," + juce::String (s.volumeStyle) + "," + juce::String (s.glossStyle)
+           + "," + juce::String (s.spotSize, 2) + "," + juce::String (s.spotAnchor) + "," + juce::String (s.spotX, 2) + "," + juce::String (s.spotY, 2);
 }
 
 void flatBevel (juce::Graphics& g, juce::Rectangle<float> r, bool sunken, juce::Colour dark = juce::Colour (0xff808080))
@@ -122,26 +123,30 @@ juce::Rectangle<float> rubber (juce::Graphics& g, juce::Rectangle<float> r, juce
 
     // Volumen
     const auto base = hover && ! pressed ? fill.brighter (0.08f) : fill;
-    if (pressed)
-        g.setGradientFill (vertical (body, base.darker (0.20f * d), base.darker (0.02f)));
-    else switch (currentShape.volumeStyle)
+    // Pulsado (o seleccionado en la paleta): el mismo tipo de volumen, pero hundido (al revés)
+    switch (currentShape.volumeStyle)
     {
         case 1: // cojín: abombado, con el centro (un poco arriba) más claro y los bordes más oscuros
-            g.setGradientFill (juce::ColourGradient (base.brighter (0.22f * d), body.getCentreX(), body.getY() + body.getHeight() * 0.38f,
-                                                     base.darker (0.22f * d), body.getX(), body.getBottom(), true));
+            g.setGradientFill (pressed
+                ? juce::ColourGradient (base.darker (0.18f * d), body.getCentreX(), body.getY() + body.getHeight() * 0.38f,
+                                        base.brighter (0.06f * d), body.getX(), body.getBottom(), true)
+                : juce::ColourGradient (base.brighter (0.22f * d), body.getCentreX(), body.getY() + body.getHeight() * 0.38f,
+                                        base.darker (0.22f * d), body.getX(), body.getBottom(), true));
             break;
-        case 2: // cóncavo: más oscuro arriba y más claro abajo (como una cubeta)
-            g.setGradientFill (vertical (body, base.darker (0.16f * d), base.brighter (0.14f * d)));
+        case 2: // cóncavo: más oscuro arriba y más claro abajo (como una cubeta); pulsado, más hondo
+            g.setGradientFill (pressed ? vertical (body, base.darker (0.26f * d), base.brighter (0.04f * d))
+                                       : vertical (body, base.darker (0.16f * d), base.brighter (0.14f * d)));
             break;
         case 3: // bisel: plano; los bordes se dibujan después
-            g.setColour (base);
+            g.setColour (pressed ? base.darker (0.06f * d) : base);
             break;
-        default: // degradado: más claro arriba, más oscuro abajo
-            g.setGradientFill (vertical (body, base.brighter (0.18f * d), base.darker (0.16f * d)));
+        default: // degradado: más claro arriba, más oscuro abajo; pulsado, al revés
+            g.setGradientFill (pressed ? vertical (body, base.darker (0.20f * d), base.darker (0.02f))
+                                       : vertical (body, base.brighter (0.18f * d), base.darker (0.16f * d)));
             break;
     }
     g.fillPath (shape);
-    if (! pressed && currentShape.volumeStyle == 3 && d > 0.01f)
+    if (currentShape.volumeStyle == 3 && d > 0.01f)
     {
         // Bisel: luz en el borde de arriba e izquierda, sombra en el de abajo y derecha
         juce::Graphics::ScopedSaveState save (g);
@@ -156,9 +161,12 @@ juce::Rectangle<float> rubber (juce::Graphics& g, juce::Rectangle<float> r, juce
         juce::Path litEdge (rim), darkEdge (rim);
         litEdge.addPath (lit);
         darkEdge.addPath (dark);
-        g.setColour (juce::Colours::white.withAlpha (ca (juce::jmin (1.0f, 0.55f * d))));
+        // Pulsado: la sombra arriba a la izquierda y la luz abajo a la derecha (hundido)
+        g.setColour (pressed ? juce::Colours::black.withAlpha (ca (juce::jmin (1.0f, 0.30f * d)))
+                             : juce::Colours::white.withAlpha (ca (juce::jmin (1.0f, 0.55f * d))));
         g.fillPath (litEdge);
-        g.setColour (juce::Colours::black.withAlpha (ca (juce::jmin (1.0f, 0.28f * d))));
+        g.setColour (pressed ? juce::Colours::white.withAlpha (ca (juce::jmin (1.0f, 0.40f * d)))
+                             : juce::Colours::black.withAlpha (ca (juce::jmin (1.0f, 0.28f * d))));
         g.fillPath (darkEdge);
     }
 
@@ -194,8 +202,12 @@ juce::Rectangle<float> rubber (juce::Graphics& g, juce::Rectangle<float> r, juce
             {
                 juce::Graphics::ScopedSaveState save (g);
                 g.reduceClipRegion (shape);
-                const float rad = juce::jmin (body.getWidth(), body.getHeight()) * 0.55f;
-                const juce::Point<float> c (body.getX() + body.getWidth() * 0.3f, body.getY() + body.getHeight() * 0.28f);
+                const float rad = juce::jmin (body.getWidth(), body.getHeight()) * 0.55f * juce::jlimit (0.2f, 3.0f, currentShape.spotSize);
+                // Anclaje en una rejilla de 3 x 3 y desplazamiento a partir de ahí
+                static const float place[] = { 0.28f, 0.5f, 0.72f };
+                const int anchor = juce::jlimit (0, 8, currentShape.spotAnchor);
+                const juce::Point<float> c (body.getX() + body.getWidth() * (place[anchor % 3] + currentShape.spotX * 0.5f),
+                                            body.getY() + body.getHeight() * (place[anchor / 3] + currentShape.spotY * 0.5f));
                 juce::ColourGradient grad (juce::Colours::white.withAlpha (glossAlpha), c.x, c.y,
                                            juce::Colours::white.withAlpha (0.0f), c.x + rad, c.y, true);
                 const float h = currentShape.hardness;
@@ -209,10 +221,14 @@ juce::Rectangle<float> rubber (juce::Graphics& g, juce::Rectangle<float> r, juce
             {
                 juce::Graphics::ScopedSaveState save (g);
                 g.reduceClipRegion (shape);
-                auto line = body.reduced (juce::jmax (1.0f, radius * 0.6f), 0.0f).withHeight (juce::jmax (1.5f, body.getHeight() * 0.12f))
+                // Dureza: blanda = una franja más ancha que se desvanece hacia abajo; dura = una línea fina y nítida
+                const float h = currentShape.hardness;
+                auto line = body.reduced (juce::jmax (1.0f, radius * 0.6f), 0.0f)
+                                .withHeight (juce::jmax (1.5f, body.getHeight() * (0.20f - 0.12f * h)))
                                 .translated (0.0f, 1.0f);
-                g.setGradientFill (vertical (line, juce::Colours::white.withAlpha (glossAlpha), juce::Colours::white.withAlpha (glossAlpha * 0.15f)));
-                g.fillRoundedRectangle (line, line.getHeight() * 0.5f);
+                g.setGradientFill (vertical (line, juce::Colours::white.withAlpha (glossAlpha),
+                                             juce::Colours::white.withAlpha (glossAlpha * (0.05f + 0.9f * h))));
+                g.fillRoundedRectangle (line, line.getHeight() * (0.5f - 0.35f * h));
                 break;
             }
             default:

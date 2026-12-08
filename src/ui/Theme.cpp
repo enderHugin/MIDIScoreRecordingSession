@@ -87,6 +87,10 @@ juce::var Theme::toVar (bool embedImage, const juce::File& imagesDir) const
     form->setProperty ("volumen", juce::roundToInt (shape.depth * 100.0f));
     form->setProperty ("tipoVolumen", shape.volumeStyle);
     form->setProperty ("tipoBrillo", shape.glossStyle);
+    form->setProperty ("puntoTamano", juce::roundToInt (shape.spotSize * 100.0f));
+    form->setProperty ("puntoAnclaje", shape.spotAnchor);
+    form->setProperty ("puntoH", juce::roundToInt (shape.spotX * 100.0f));
+    form->setProperty ("puntoV", juce::roundToInt (shape.spotY * 100.0f));
     root->setProperty ("forma", juce::var (form));
     auto* ic = new juce::DynamicObject();
     static const char* sets[] = { "clasicos", "lineas", "redondos" };
@@ -160,6 +164,10 @@ Theme Theme::fromVar (const juce::var& v, const juce::File& imagesDir)
         t.shape.depth = pct ("volumen", 1.0f, 0.0f, 2.0f);
         t.shape.volumeStyle = juce::jlimit (0, 3, (int) form.getProperty ("tipoVolumen", 0));
         t.shape.glossStyle = juce::jlimit (0, 3, (int) form.getProperty ("tipoBrillo", 0));
+        t.shape.spotSize = pct ("puntoTamano", 1.0f, 0.2f, 3.0f);
+        t.shape.spotAnchor = juce::jlimit (0, 8, (int) form.getProperty ("puntoAnclaje", 0));
+        t.shape.spotX = pct ("puntoH", 0.0f, -1.0f, 1.0f);
+        t.shape.spotY = pct ("puntoV", 0.0f, -1.0f, 1.0f);
     }
     if (const auto ic = v["iconos"]; ic.isObject())
     {

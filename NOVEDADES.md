@@ -1,6 +1,14 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.39.1 — 2026-12-08
+- **Icono nuevo, con orden.** Una hoja de partitura dibujada con una sola regla: los mismos márgenes y el mismo grosor de línea en todo; título centrado y autor a la derecha; tres pentagramas iguales, con su clave y su barra; y una escala de do mayor que sube de pentagrama en pentagrama y acaba en blanca con doble barra final. Para 16 y 32 px hay una versión simplificada de la misma hoja.
+- **Esc cierra la ventana de delante**: Temas, Parámetros de entrada por pasos, paletas, Transcribir, Actualizaciones, notas dudosas, plugins.
+- **El editor de temas se abre siempre en el centro y a su tamaño**, aunque la última vez se cerrara en otro sitio.
+- **La rueda del ratón cambia los desplegables** al pasar por encima, en todo el programa.
+- **Temas, punto de luz:** con ese tipo de brillo hay tamaño, anclaje (arriba, centro o abajo, a la izquierda, en el centro o a la derecha) y desplazamiento horizontal y vertical.
+- **Temas:** los botones pulsados o seleccionados (los cian de la paleta) siguen el tipo de volumen elegido, hundidos a su manera. «Dureza del brillo» también cambia la línea de luz: blanda, una franja que se desvanece; dura, una línea fina y nítida.
+
 ## 0.39.0 — 2026-12-08
 - **Ventanas: con un diálogo delante, lo de detrás queda bloqueado.** Con Temas, Transcribir o Actualizaciones abiertos, no se pueden usar los menús, los botones ni la partitura hasta cerrarlos. Así no pueden cambiar dos cosas a la vez. Con Temas abierto, la paleta sigue a la vista para ver cómo cambia. La ventana de notas de duración dudosa no bloquea, porque se usa junto con la partitura.
 - **Web: lo que el navegador no permite se ve en gris y dice por qué.** Por ejemplo: Plugins VST3, Tipos de archivo, el sintetizador GS de Windows, Salir («en el navegador se sale cerrando la pestaña») y Buscar actualizaciones («la versión web es siempre la última»).

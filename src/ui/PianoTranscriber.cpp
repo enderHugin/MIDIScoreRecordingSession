@@ -411,6 +411,13 @@ public:
         enterModalState (true, nullptr, false); // lo de detrás, bloqueado mientras esté abierta
     }
     void closeButtonPressed() override;
+    bool keyPressed (const juce::KeyPress& k) override
+    {
+        // Esc cierra la ventana (como su botón de cerrar)
+        if (k == juce::KeyPress::escapeKey) { closeButtonPressed(); return true; }
+        return juce::DocumentWindow::keyPressed (k);
+    }
+
 };
 
 std::unique_ptr<TranscribeWindow> window;

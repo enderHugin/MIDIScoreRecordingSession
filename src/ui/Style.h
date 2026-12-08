@@ -23,10 +23,17 @@ struct Shape
     /** Cómo es el brillo: 0 = franja arriba, 1 = reflejo en diagonal, 2 = punto de luz en la esquina,
         3 = línea de luz en el borde de arriba. */
     int glossStyle = 0;
+    /** El punto de luz (tipo de brillo 2): tamaño (1 = normal), anclaje (0..8: arriba izquierda,
+        arriba centro, arriba derecha, centro izquierda... abajo derecha) y desplazamiento (-1..1, en
+        fracciones de la mitad del ancho o del alto). */
+    float spotSize = 1.0f;
+    int spotAnchor = 0;
+    float spotX = 0.0f, spotY = 0.0f;
     bool operator== (const Shape& o) const noexcept
     {
         return roundness == o.roundness && gloss == o.gloss && hardness == o.hardness && shadow == o.shadow && depth == o.depth
-            && volumeStyle == o.volumeStyle && glossStyle == o.glossStyle;
+            && volumeStyle == o.volumeStyle && glossStyle == o.glossStyle
+            && spotSize == o.spotSize && spotAnchor == o.spotAnchor && spotX == o.spotX && spotY == o.spotY;
     }
 };
 const Shape& shape();

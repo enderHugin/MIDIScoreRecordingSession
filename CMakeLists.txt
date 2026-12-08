@@ -59,6 +59,7 @@ juce_add_gui_app(MIDIScoreRecordingSession
     PRODUCT_NAME "MIDIScoreRecordingSession"
     COMPANY_NAME "enderHugin"
     ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/resources/icon.png"
+    ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/resources/icon_small.png"   # 16 y 32 px: la misma hoja, simplificada
     VERSION ${PROJECT_VERSION})
 
 file(GLOB_RECURSE APP_SOURCES CONFIGURE_DEPENDS src/*.cpp src/*.h)

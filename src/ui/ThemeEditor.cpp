@@ -311,6 +311,44 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
         addAndMakeVisible (*box);
     }
 
+    // Punto de luz
+    plain (spotSizeLabel, txt ("Tamaño del punto"));
+    plain (spotAnchorLabel, txt ("Anclaje"));
+    plain (spotXLabel, txt ("Desplaz. horizontal"));
+    plain (spotYLabel, txt ("Desplaz. vertical"));
+    spotAnchor.addItemList ({ txt ("Arriba a la izquierda"), txt ("Arriba en el centro"), txt ("Arriba a la derecha"),
+                              txt ("En el centro a la izquierda"), txt ("En el centro"), txt ("En el centro a la derecha"),
+                              txt ("Abajo a la izquierda"), txt ("Abajo en el centro"), txt ("Abajo a la derecha") }, 1);
+    spotSize.setRange (20.0, 300.0, 1.0);
+    spotX.setRange (-100.0, 100.0, 1.0);
+    spotY.setRange (-100.0, 100.0, 1.0);
+    spotSize.setTooltip (txt ("Tamaño del punto de luz (100 = normal)"));
+    spotX.setTooltip (txt ("Mueve el punto de luz a la izquierda (-) o a la derecha (+) desde su anclaje"));
+    spotY.setTooltip (txt ("Mueve el punto de luz hacia arriba (-) o hacia abajo (+) desde su anclaje"));
+    for (auto* sl : { &spotSize, &spotX, &spotY })
+    {
+        sl->setSliderStyle (juce::Slider::LinearHorizontal);
+        sl->setTextBoxStyle (juce::Slider::TextBoxRight, false, 46, 20);
+        sl->onValueChange = [this]
+        {
+            if (updating) return;
+            theme.shape.spotSize = (float) spotSize.getValue() / 100.0f;
+            theme.shape.spotX = (float) spotX.getValue() / 100.0f;
+            theme.shape.spotY = (float) spotY.getValue() / 100.0f;
+            changed();
+        };
+        addChildComponent (*sl);
+    }
+    spotAnchor.onChange = [this]
+    {
+        if (updating) return;
+        theme.shape.spotAnchor = juce::jmax (0, spotAnchor.getSelectedItemIndex());
+        changed();
+    };
+    addChildComponent (spotAnchor);
+    for (auto* l : { &spotSizeLabel, &spotAnchorLabel, &spotXLabel, &spotYLabel })
+        addChildComponent (*l);
+
     // Iconos de la barra superior
     plain (iconsLabel, txt ("Iconos de arriba"));
     iconSet.addItemList ({ txt ("Clásicos"), txt ("De línea"), txt ("Botones redondos") }, 1);
@@ -443,6 +481,21 @@ void ThemeEditor::resized()
         glossStyleLabel.setBounds (line.removeFromLeft (130));
         glossStyleBox.setBounds (line.reduced (4, 3));
     }
+    {
+        // Punto de luz: dos filas (tamaño y anclaje; desplazamientos)
+        auto line = r.removeFromTop (30);
+        auto half = line.removeFromLeft (line.getWidth() / 2);
+        spotSizeLabel.setBounds (half.removeFromLeft (130));
+        spotSize.setBounds (half.reduced (4, 4).withTrimmedRight (14));
+        spotAnchorLabel.setBounds (line.removeFromLeft (130));
+        spotAnchor.setBounds (line.reduced (4, 3));
+        line = r.removeFromTop (30);
+        half = line.removeFromLeft (line.getWidth() / 2);
+        spotXLabel.setBounds (half.removeFromLeft (130));
+        spotX.setBounds (half.reduced (4, 4).withTrimmedRight (14));
+        spotYLabel.setBounds (line.removeFromLeft (130));
+        spotY.setBounds (line.reduced (4, 4));
+    }
     r.removeFromTop (6);
     backTitle.setBounds (r.removeFromTop (24));
     auto colourLine = r.removeFromTop (32);
@@ -498,6 +551,11 @@ void ThemeEditor::refreshControls()
         shapeSliders[i].setValue (shapeValues[i] * 100.0, juce::dontSendNotification);
     volumeStyleBox.setSelectedItemIndex (juce::jlimit (0, 3, theme.shape.volumeStyle), juce::dontSendNotification);
     glossStyleBox.setSelectedItemIndex (juce::jlimit (0, 3, theme.shape.glossStyle), juce::dontSendNotification);
+    spotSize.setValue (theme.shape.spotSize * 100.0, juce::dontSendNotification);
+    spotX.setValue (theme.shape.spotX * 100.0, juce::dontSendNotification);
+    spotY.setValue (theme.shape.spotY * 100.0, juce::dontSendNotification);
+    spotAnchor.setSelectedItemIndex (juce::jlimit (0, 8, theme.shape.spotAnchor), juce::dontSendNotification);
+    showSpotControls();
     iconSet.setSelectedItemIndex (theme.icons.set, juce::dontSendNotification);
     iconLabels.setToggleState (theme.icons.labels, juce::dontSendNotification);
     iconSwatch->setEnabled (theme.icons.set != style::Icons::Classic);
@@ -726,4 +784,14 @@ void ThemeEditor::chooseImage()
         changed();
     });
 }
+void ThemeEditor::showSpotControls()
+{
+    // Solo con el brillo "Punto de luz"; las filas se quedan reservadas para que nada salte de sitio
+    const bool spot = theme.shape.glossStyle == 2;
+    for (juce::Component* c : { (juce::Component*) &spotSize, (juce::Component*) &spotX, (juce::Component*) &spotY,
+                                (juce::Component*) &spotAnchor, (juce::Component*) &spotSizeLabel,
+                                (juce::Component*) &spotAnchorLabel, (juce::Component*) &spotXLabel, (juce::Component*) &spotYLabel })
+        c->setVisible (spot);
+}
+
 } // namespace ss
