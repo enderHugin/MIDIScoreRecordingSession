@@ -1011,6 +1011,23 @@ window.Module = Module;
     if (s) s.forEach (x => x.release && x.release());
     Module.transkunSessions = null;
   };
+  // Peticiones HTTP generales (biblioteca compartida en GitHub): el cuerpo y la respuesta, en archivos de memoria
+  Module.juceHttp = async function (id, method, url, headersJson, bodyPath, respPath) {
+    let status = 0;
+    try {
+      const init = { method: method, headers: JSON.parse (headersJson || '{}'), cache: 'no-store' };
+      if (bodyPath) init.body = Module.FS.readFile (bodyPath);
+      const res = await fetch (url, init);
+      status = res.status;
+      const data = new Uint8Array (await res.arrayBuffer());
+      const dir = respPath.substring (0, respPath.lastIndexOf ('/'));
+      try { Module.FS.mkdirTree (dir); } catch (e) {}
+      Module.FS.writeFile (respPath, data);
+    } catch (e) {
+      console.warn ('peticion', method, url, e);
+    }
+    Module.ccall ('scoresession_httpDone', null, ['number', 'number'], [id, status]);
+  };
   Module.juceFetchToFile = async function (url, path, id) {
     const report = (f) => Module.ccall ('scoresession_fetchProgress', null, ['number', 'number'], [id, f]);
     try {

@@ -1,6 +1,16 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.40.0 — 2026-12-08
+- **Biblioteca compartida de MIDIs (en GitHub).** En el menú Archivo hay dos entradas nuevas: «Abrir de la biblioteca compartida...» y «Guardar en la biblioteca compartida...». Las dos abren una ventana parecida a la de abrir y guardar, con tres columnas:
+  - **Usuarios:** cada uno tiene su biblioteca. La tuya sale primero; las de los demás son de solo lectura.
+  - **Carpetas:** las clasificaciones de ese usuario, también unas dentro de otras, o «(todas)».
+  - **Archivos:** con su valoración media en estrellas y cuántas personas han valorado.
+- **Abrir** (botón o doble clic) descarga el archivo y lo abre; antes pregunta si guardar lo que tienes. Para mirar y abrir no hace falta cuenta.
+- **Guardar** lo hace en la carpeta elegida de tu biblioteca, como MIDI (.mid) o como sesión completa (.session, con letra, marcas, instrumentos y efectos). Si el nombre ya existe, pregunta antes de reemplazarlo. También puedes crear carpetas y eliminar tus archivos.
+- **Valorar:** con un archivo de otro usuario elegido, pulsa de 1 a 5 estrellas en «Tu valoración». Pulsar otra vez la misma estrella quita la valoración. La media que se ve es la de todos los usuarios; lo propio no cuenta.
+- **Cuenta:** para guardar y valorar hace falta conectar tu cuenta de GitHub con un token (botón «Conectar...», que explica los pasos y abre la página de GitHub ya preparada). El token se guarda solo en ese equipo (en la web, en ese navegador). Tu biblioteca es el repositorio público «msrs-biblioteca» de tu cuenta; se crea solo la primera vez que guardas, y así la encuentran los demás.
+
 ## 0.39.8 — 2026-12-08
 - **Editor de temas en pestañas.** La ventana es más baja y ordenada. A la izquierda siguen la lista de temas y sus botones; a la derecha, cuatro pestañas:
   - **Colores de las zonas:** tono, saturación, brillo, contraste y enlaces de cada zona, con los iconos de los botones.

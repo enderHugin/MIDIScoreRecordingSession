@@ -903,7 +903,7 @@ void ThemeEditor::saveDialog (const juce::String& suggested, std::function<void 
                 list.selectRow ((int) Theme::builtIns().size() + i);
         changed (false);
         if (done) done (true);
-    }), true);
+    }), true);    if (auto* ed = w->getTextEditor ("name")) ed->grabKeyboardFocus();
 }
 
 void ThemeEditor::requestClose (std::function<void()> close)

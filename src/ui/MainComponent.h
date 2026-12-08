@@ -93,7 +93,7 @@ private:
         cmdScaleVelocity, cmdTranspose, cmdQuantize, cmdLyrics, cmdFullLyrics, cmdLyricFont, cmdArticulation, cmdSlur, cmdGliss,
         // Ayuda
         cmdHelp, cmdReference, cmdUpdates, cmdKofi, cmdAbout,
-        cmdLoopPlay, cmdLoopClear, cmdTranscribePiano, cmdAutoOctaveClefs
+        cmdLoopPlay, cmdLoopClear, cmdTranscribePiano, cmdAutoOctaveClefs, cmdLibraryOpen, cmdLibrarySave
     };
 
     struct ClassicLook : public juce::LookAndFeel_V4, public style::TintedLook
@@ -193,6 +193,9 @@ private:
     class ThemeEditor* themeEditor = nullptr; // la ventana de temas, si está abierta
     void applyMixerTint();
     std::unique_ptr<juce::DocumentWindow> themeWindow;
+    std::unique_ptr<juce::DocumentWindow> libraryWindow;
+    /** Biblioteca compartida (GitHub): abrir (save = false) o guardar lo actual. */
+    void showLibrary (bool save);
     std::unique_ptr<juce::MouseListener> comboWheel; // la rueda cambia los desplegables de todo el programa
     juce::uint32 themeSaveDue = 0;
     void showThemeEditor();

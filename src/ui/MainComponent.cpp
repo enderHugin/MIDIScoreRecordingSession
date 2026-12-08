@@ -1,6 +1,7 @@
 // MainComponent.cpp
 #include "MainComponent.h"
 #include "ThemeEditor.h"
+#include "LibraryDialog.h"
 #include "../audio/BasicSynth.h"
 #include "../audio/AudioExport.h"
 #include "ScorePrint.h"
@@ -1459,6 +1460,111 @@ public:
 };
 } // namespace
 
+//==============================================================================
+namespace
+{
+class LibraryWindow : public juce::DocumentWindow
+{
+public:
+    LibraryWindow() : juce::DocumentWindow (txt ("Biblioteca compartida"), juce::Colour (0xffd4d0c8), juce::DocumentWindow::closeButton) {}
+    std::function<void()> onClose;
+    void closeButtonPressed() override { if (onClose) onClose(); }
+    bool keyPressed (const juce::KeyPress& k) override
+    {
+        if (k == juce::KeyPress::escapeKey) { closeButtonPressed(); return true; }
+        return juce::DocumentWindow::keyPressed (k);
+    }
+};
+
+/** Para probar con un servidor de mentira: otra dirección en lugar de la de GitHub. */
+juce::String libraryTestServer()
+{
+   #if JUCE_WASM
+    char* s = (char*) EM_ASM_PTR ({
+        const v = new URLSearchParams (location.search).get ('biblioteca') || '';
+        return stringToNewUTF8 (v);
+    });
+    const auto out = juce::String::fromUTF8 (s);
+    free (s);
+    return out;
+   #else
+    return juce::SystemStats::getEnvironmentVariable ("MSRS_BIBLIOTECA", {});
+   #endif
+}
+} // namespace
+
+void MainComponent::showLibrary (bool save)
+{
+    if (libraryWindow != nullptr)
+    {
+        libraryWindow->toFront (true);
+        return;
+    }
+    LibraryDialog::Host host;
+    host.loadToken = [this] { return settings.getUserSettings()->getValue ("bibliotecaToken"); };
+    host.saveToken = [this] (const juce::String& t)
+    {
+        settings.getUserSettings()->setValue ("bibliotecaToken", t);
+        settings.saveIfNeeded();
+    };
+    host.open = [this] (const juce::File& f)
+    {
+        juce::Component::SafePointer<MainComponent> safe (this);
+        juce::MessageManager::callAsync ([safe, f]
+        {
+            if (safe != nullptr)
+                safe->maybeSave ([safe, f] { if (safe != nullptr) safe->openFile (f); });
+        });
+    };
+    host.exportCurrent = [this] (bool midi, juce::MemoryBlock& out)
+    {
+        const auto tmp = juce::File::createTempFile (midi ? ".mid" : ".session");
+        juce::String error;
+        bool ok;
+        if (midi)
+            ok = io::exportMidi (project.song, tmp, error);
+        else
+        {
+            Song copy = project.song;
+            storeSongForSaving (copy);
+            copy.themeJson = juce::JSON::toString (theme.toVar (true, themeImagesFolder()), true);
+            ok = io::saveProject (copy, tmp, error);
+        }
+        ok = ok && tmp.loadFileAsData (out);
+        tmp.deleteFile();
+        return ok;
+    };
+    host.suggestedName = [this]
+    {
+        if (project.file.getFullPathName().isNotEmpty()) return project.file.getFileNameWithoutExtension();
+        if (importedFrom.getFullPathName().isNotEmpty()) return importedFrom.getFileNameWithoutExtension();
+        return juce::String (txt ("Sin título"));
+    };
+    host.tempFolder = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("msrs-biblioteca");
+    host.close = [this] { juce::MessageManager::callAsync ([this] { libraryWindow.reset(); }); };
+
+    auto* dialog = new LibraryDialog (save ? LibraryDialog::Mode::Save : LibraryDialog::Mode::Open, std::move (host));
+    if (const auto server = libraryTestServer(); server.isNotEmpty())
+    {
+        dialog->client().api = server + "/api";
+        dialog->client().raw = server + "/raw";
+    }
+    const auto area = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea;
+    dialog->setSize (juce::jmin (960, area.getWidth() - 40), juce::jmin (560, area.getHeight() - 60));
+    auto window = std::make_unique<LibraryWindow>();
+    window->onClose = [this] { juce::MessageManager::callAsync ([this] { libraryWindow.reset(); }); };
+    window->setUsingNativeTitleBar (true);
+    window->setContentOwned (dialog, true);
+    window->setResizable (true, false);
+    window->setResizeLimits (720, 420, 2000, 1400);
+    window->setCentrePosition (area.getCentre());
+    window->setAlwaysOnTop (true);
+    window->setVisible (true);
+    window->enterModalState (true, nullptr, false);
+    libraryWindow = std::move (window);
+    dialog->start();
+}
+
 void MainComponent::showThemeEditor()
 {
     if (themeWindow != nullptr)
@@ -2035,6 +2141,7 @@ void MainComponent::timerCallback()
     {
         dialog = true;
         onlyThemes = onlyThemes && modal->getModalComponent (i) == themeWindow.get();
+        dialog = dialog || libraryWindow != nullptr;
     }
     const bool app = juce::Process::isForegroundProcess();
     for (auto* w : { paletteWindow.get(), stepWindow.get(), midiListWindow.get() })
@@ -4591,6 +4698,9 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdSave, "Guardar", "Ctrl+S");
             item (cmdSaveAs, "Guardar como...");
             m.addSeparator();
+            item (cmdLibraryOpen, "Abrir de la biblioteca compartida...");
+            item (cmdLibrarySave, "Guardar en la biblioteca compartida...");
+            m.addSeparator();
             item (cmdImportMidi, "Importar MIDI...");
             item (cmdTranscribePiano, "Transcribir grabación de piano (audio a partitura)...");
             item (cmdExportMidi, "Exportar MIDI...");
@@ -4766,6 +4876,8 @@ void MainComponent::invoke (int command)
         case cmdImportMidi:   openDialog(); break;
         case cmdSave:         save(); break;
         case cmdSaveAs:       saveAs(); break;
+        case cmdLibraryOpen:  showLibrary (false); break;
+        case cmdLibrarySave:  showLibrary (true); break;
         case cmdExportMidi:   exportMidiDialog(); break;
         case cmdTranscribePiano:
             transcribe::start (this, settings, stateFile ("x").getParentDirectory(),
