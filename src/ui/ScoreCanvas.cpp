@@ -2694,7 +2694,7 @@ void ScoreCanvas::aimHoldCheck()
         aimTimer.stopTimer();
         return;
     }
-    if (juce::Time::getMillisecondCounter() - aimStillSince > 450)
+    if (juce::Time::getMillisecondCounter() - aimStillSince > (juce::uint32) juce::roundToInt (touchAid.holdSeconds * 1000.0f))
     {
         aimHeld = true;
         aimTimer.stopTimer();
@@ -2801,6 +2801,16 @@ void ScoreCanvas::mouseMove (const juce::MouseEvent& e)
         hoverTick = magnet (raw, snapTick (raw));
     }
     hoverStep = staffPos (ti, hoverStaff, measureOf (hoverTick)).stepForY (e.position.y);
+    if (soundOnAim && onPreview)
+    {
+        // Escuchar la nota que se va a escribir, cada vez que cambia de altura
+        const int pitch = pitchForStaffStep (ti, hoverStep, hoverStaff, hoverTick);
+        if (pitch != lastAimPitch)
+        {
+            lastAimPitch = pitch;
+            onPreview (pitch);
+        }
+    }
     repaint();
 }
 

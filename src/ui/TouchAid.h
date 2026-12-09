@@ -14,6 +14,7 @@ struct TouchAid
     enum LensShape { Round = 0, Rounded, Square };
 
     int mode = Off;
+    float holdSeconds = 0.45f;   // dedo quieto este tiempo: agarrar y arrastrar (o lazo)
     // Puntero
     juce::Colour colour { 0xffd0402a };
     float opacity = 1.0f, thickness = 1.6f;
@@ -48,7 +49,7 @@ private:
     juce::ComboBox mode, pointerShape, lensShape;
     juce::TextButton colourButton;
     struct Row { juce::Label label; juce::Slider slider; };
-    Row opacity, thickness, pointerX, pointerY, lensSize, zoom, lensX, lensY;
+    Row hold, opacity, thickness, pointerX, pointerY, lensSize, zoom, lensX, lensY;
     juce::Label shapeLabel, lensShapeLabel, colourLabel, hint;
     juce::Rectangle<int> previewArea;   // ejemplo: un trozo de partitura con el dedo y el puntero o la lupa
     void paintPreview (juce::Graphics&, juce::Rectangle<float>) const;

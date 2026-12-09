@@ -94,7 +94,7 @@ private:
         cmdScaleVelocity, cmdTranspose, cmdQuantize, cmdLyrics, cmdFullLyrics, cmdLyricFont, cmdArticulation, cmdSlur, cmdGliss,
         // Ayuda
         cmdHelp, cmdReference, cmdUpdates, cmdKofi, cmdAbout,
-        cmdLoopPlay, cmdLoopClear, cmdTranscribePiano, cmdAutoOctaveClefs, cmdLibraryOpen, cmdLibrarySave, cmdLiveUsers, cmdLiveShare, cmdTouchAid
+        cmdLoopPlay, cmdLoopClear, cmdTranscribePiano, cmdAutoOctaveClefs, cmdLibraryOpen, cmdLibrarySave, cmdLiveUsers, cmdLiveShare, cmdTouchAid, cmdImportScoreImage, cmdSoundOnAim
     };
 
     struct ClassicLook : public juce::LookAndFeel_V4, public style::TintedLook
@@ -212,6 +212,9 @@ private:
     /** Biblioteca compartida (GitHub): abrir (save = false) o guardar lo actual. */
     void showLibrary (bool save);
     void showTouchAid();
+    /** Importar una partitura desde una foto, un escaneo o un PDF (con Audiveris, en el escritorio). */
+    void importScoreImage();
+    std::function<void()> omrCancel;
     std::unique_ptr<juce::MouseListener> comboWheel; // la rueda cambia los desplegables de todo el programa
     juce::uint32 themeSaveDue = 0;
     void showThemeEditor();

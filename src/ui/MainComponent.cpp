@@ -2,6 +2,8 @@
 #include "MainComponent.h"
 #include "ThemeEditor.h"
 #include "LibraryDialog.h"
+#include "../model/MusicXml.h"
+#include "Omr.h"
 #include "../audio/BasicSynth.h"
 #include "../audio/AudioExport.h"
 #include "ScorePrint.h"
@@ -395,6 +397,7 @@ MainComponent::MainComponent()
     registerShortcuts();
     setupLive();
     canvas.touchAid = TouchAid::fromVar (juce::JSON::parse (settings.getUserSettings()->getValue ("ayudaTactil")));
+    canvas.soundOnAim = settings.getUserSettings()->getBoolValue ("sonarAlApuntar", false);
    #if JUCE_WASM
     EM_ASM ({ Module.juceTouchAid = $0; }, canvas.touchAid.mode != TouchAid::Off ? 1 : 0);
    #endif
@@ -1789,6 +1792,81 @@ void MainComponent::watchUser (const juce::String& id)
     watchViews[id] = view;
     watchWindows[id] = std::move (window);
     live.watch (id);
+}
+
+void MainComponent::importScoreImage()
+{
+   #if ! JUCE_WASM
+    auto* props = settings.getUserSettings();
+    const auto audiveris = omr::findAudiveris (props->getValue ("audiverisRuta"));
+    if (audiveris == juce::File())
+    {
+        // Sin Audiveris: dónde conseguirlo, o buscarlo a mano
+        auto* w = new juce::AlertWindow (txt ("Hace falta Audiveris"),
+            txt ("Para leer partituras desde fotos, escaneos o PDF se usa Audiveris, un programa libre y gratuito que "
+                 "hay que instalar aparte (necesita Java, que el instalador trae).\n\n"
+                 "Instálalo y vuelve a elegir esta opción; si lo tienes en otro sitio, búscalo a mano.\n\n"
+                 "Nota: ningún programa lee partituras sin fallos. Con partituras impresas y limpias va bien; "
+                 "con fotos torcidas o manuscritas, peor. Repasa siempre el resultado."),
+            juce::MessageBoxIconType::InfoIcon, this);
+        w->addButton (txt ("Descargar Audiveris"), 1);
+        w->addButton (txt ("Buscar el programa..."), 2);
+        w->addButton (txt ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+        w->enterModalState (true, juce::ModalCallbackFunction::create ([this] (int r)
+        {
+            if (r == 1) juce::URL ("https://github.com/Audiveris/audiveris/releases").launchInDefaultBrowser();
+            if (r != 2) return;
+            chooser = std::make_unique<juce::FileChooser> (txt ("Dónde está Audiveris"), juce::File(), "*");
+            chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                                  [this] (const juce::FileChooser& fc)
+            {
+                if (fc.getResult() == juce::File()) return;
+                settings.getUserSettings()->setValue ("audiverisRuta", fc.getResult().getFullPathName());
+                importScoreImage();
+            });
+        }), true);
+        return;
+    }
+
+    chooser = std::make_unique<juce::FileChooser> (txt ("Partitura: foto, escaneo o PDF"),
+        juce::File (props->getValue ("lastFolder")), "*.pdf;*.png;*.jpg;*.jpeg;*.tif;*.tiff;*.bmp;*.gif");
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                          [this, audiveris] (const juce::FileChooser& fc)
+    {
+        const auto input = fc.getResult();
+        if (input == juce::File()) return;
+        maybeSave ([this, audiveris, input]
+        {
+            // Mientras lee: un aviso con «Cancelar» (puede tardar un minuto o más por página)
+            auto* w = new juce::AlertWindow (txt ("Leyendo la partitura"),
+                txt ("Audiveris está leyendo «") + input.getFileName() + txt ("». Puede tardar un rato (sobre todo un PDF de varias páginas)..."),
+                juce::MessageBoxIconType::NoIcon, this);
+            w->addButton (txt ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+            juce::Component::SafePointer<juce::AlertWindow> box (w);
+            w->enterModalState (true, juce::ModalCallbackFunction::create ([this] (int)
+            {
+                if (omrCancel) omrCancel();
+            }), true);
+            omrCancel = omr::recognise (audiveris, input, [this, box, input] (juce::File mxl, juce::String error)
+            {
+                omrCancel = nullptr;
+                if (box != nullptr) box->exitModalState (1);
+                if (error == "cancelado") return;
+                if (error.isNotEmpty())
+                {
+                    showError (txt ("No se pudo leer la partitura"), error);
+                    return;
+                }
+                openFile (mxl);
+                importedFrom = input;
+                updateTitle();
+                statusNotice = txt ("Partitura leída de «") + input.getFileName() + txt ("»: repásala, puede haber errores de lectura");
+                statusNoticeUntil = juce::Time::getMillisecondCounter() + 10000;
+                updateStatus();
+            });
+        });
+    });
+   #endif
 }
 
 void MainComponent::showTouchAid()
@@ -3727,7 +3805,10 @@ void MainComponent::openFile (const juce::File& file)
     Song song;
     juce::String error;
     const bool isMidi = file.hasFileExtension ("mid;midi;kar;rmi");
-    const bool ok = isMidi ? io::importMidi (file, song, error) : io::loadProject (file, song, error);
+    const bool isXml = io::isMusicXmlFile (file);
+    const bool ok = isMidi ? io::importMidi (file, song, error)
+                  : isXml ? io::importMusicXml (file, song, error)
+                          : io::loadProject (file, song, error);
     if (! ok)
     {
         showError ("No se pudo abrir el archivo", error);
@@ -3754,7 +3835,7 @@ void MainComponent::openFile (const juce::File& file)
             }
     }
     const auto songTheme = song.themeJson;
-    project.setSong (std::move (song), isMidi ? juce::File() : file);
+    project.setSong (std::move (song), isMidi || isXml ? juce::File() : file);
     canvas.scrollTick = 0;
     loadInstrumentsFromSong();
     applyPlaybackScale();
@@ -3771,7 +3852,7 @@ void MainComponent::openFile (const juce::File& file)
     }
     settings.getUserSettings()->setValue ("lastFolder", file.getParentDirectory().getFullPathName());
     focusScore();
-    importedFrom = isMidi ? file : juce::File();
+    importedFrom = isMidi || isXml ? file : juce::File();
 
     // Notas cuya duración no dice el archivo: se avisa y quedan seleccionadas para revisarlas
     if (isMidi)
@@ -3828,7 +3909,7 @@ namespace
 enum class DropKind { None, Song, Theme, Sound, Image };
 DropKind dropKind (const juce::File& f)
 {
-    if (f.hasFileExtension ("mid;midi;kar;rmi;session;sesion"))
+    if (f.hasFileExtension ("mid;midi;kar;rmi;session;sesion;musicxml;mxl;xml"))
         return DropKind::Song;
     if (f.hasFileExtension ("png;jpg;jpeg;gif;bmp"))
         return DropKind::Image;
@@ -3847,7 +3928,7 @@ DropKind dropKind (const juce::File& f)
 bool MainComponent::isInterestedInFileDrag (const juce::StringArray& files)
 {
     for (auto& f : files)
-        if (juce::File (f).hasFileExtension ("mid;midi;kar;rmi;session;sesion;json;png;jpg;jpeg;gif;bmp"))
+        if (juce::File (f).hasFileExtension ("mid;midi;kar;rmi;session;sesion;musicxml;mxl;xml;json;png;jpg;jpeg;gif;bmp"))
             return true;
     return false;
 }
@@ -4331,7 +4412,7 @@ void MainComponent::openDialog()
     maybeSave ([this]
     {
         chooser = std::make_unique<juce::FileChooser> ("Abrir",
-            juce::File (settings.getUserSettings()->getValue ("lastFolder")), "*.session;*.sesion;*.mid;*.midi;*.kar;*.rmi");
+            juce::File (settings.getUserSettings()->getValue ("lastFolder")), "*.session;*.sesion;*.mid;*.midi;*.kar;*.rmi;*.musicxml;*.mxl;*.xml");
         chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
                               [this] (const juce::FileChooser& fc)
                               {
@@ -4957,6 +5038,11 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdLibrarySave, "Guardar en la biblioteca compartida...");
             m.addSeparator();
             item (cmdImportMidi, "Importar MIDI...");
+           #if JUCE_WASM
+            notInBrowser ("Importar partitura desde foto o PDF (con Audiveris)", "solo en el programa de escritorio");
+           #else
+            item (cmdImportScoreImage, "Importar partitura desde foto o PDF (con Audiveris)...");
+           #endif
             item (cmdTranscribePiano, "Transcribir grabación de piano (audio a partitura)...");
             item (cmdExportMidi, "Exportar MIDI...");
             item (cmdExportAudio, "Exportar audio...");
@@ -5003,6 +5089,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdModernKeys, "Ctrl+X / C / V para cortar, copiar y pegar (si no, los atajos de Midisoft)", "", true, o.modernClipboardKeys);
             item (cmdPlayFollowsEdit, "Al escribir, llevar el cursor de reproducción a la nota", "", true, o.playFollowsEdit);
             item (cmdTouchAid, "Pantalla táctil: puntero o lupa para el dedo...", "", true, canvas.touchAid.mode != TouchAid::Off);
+            item (cmdSoundOnAim, "Al apuntar una nota nueva, oírla en cada altura (al arrastrar suena siempre)", "", true, canvas.soundOnAim);
             m.addSeparator();
             item (cmdMetronome, "Activar metrónomo", "Ctrl+M", true, o.metronome);
             item (cmdSplitInput, "Dividir la entrada en el Do central", "Ctrl+B", true, o.splitAtMiddleC);
@@ -5140,6 +5227,11 @@ void MainComponent::invoke (int command)
         case cmdLiveUsers:    showLiveWindow(); break;
         case cmdLiveShare:    setLiveSharing (! live.isSharing()); break;
         case cmdTouchAid:     showTouchAid(); break;
+        case cmdImportScoreImage: importScoreImage(); break;
+        case cmdSoundOnAim:
+            canvas.soundOnAim = ! canvas.soundOnAim;
+            settings.getUserSettings()->setValue ("sonarAlApuntar", canvas.soundOnAim);
+            break;
         case cmdExportMidi:   exportMidiDialog(); break;
         case cmdTranscribePiano:
             transcribe::start (this, settings, stateFile ("x").getParentDirectory(),

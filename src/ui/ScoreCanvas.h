@@ -39,6 +39,8 @@ public:
     bool readOnly = false;
     /** Pantalla táctil: puntero desplazado o lupa (o nada: el dedo actúa donde toca). */
     TouchAid touchAid;
+    /** Al apuntar una nota nueva (ratón, puntero o lupa), hacerla sonar cada vez que cambia de altura. */
+    bool soundOnAim = false;
     /** Hueco tras la cabecera: cabe la alteración (o el doble sostenido) de la primera nota. */
     float leftPad() const noexcept { return 6.0f + sp * 2.4f; }
     int clefZoneWidth() const noexcept;
@@ -315,6 +317,7 @@ private:
 
     enum class Drag { None, Pending, Move, Lasso, Scissors, Mark, Lyric, Gliss, Pan, TrackCopy };
     // Puntero de precisión (pantalla táctil)
+    int lastAimPitch = -1;
     bool aiming = false, aimHeld = false, aimForwarding = false, lensPainting = false;
     juce::Point<float> aimFinger, aimPoint, aimStillAt;
     juce::uint32 aimStillSince = 0;

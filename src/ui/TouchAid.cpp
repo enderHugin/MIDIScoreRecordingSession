@@ -10,6 +10,7 @@ juce::var TouchAid::toVar() const
 {
     auto* o = new juce::DynamicObject();
     o->setProperty ("modo", mode);
+    o->setProperty ("agarrar", holdSeconds);
     o->setProperty ("color", colour.toString());
     o->setProperty ("opacidad", opacity);
     o->setProperty ("grosor", thickness);
@@ -30,6 +31,7 @@ TouchAid TouchAid::fromVar (const juce::var& v)
     if (! v.isObject()) return t;
     auto num = [&v] (const char* k, float def, float lo, float hi) { return juce::jlimit (lo, hi, (float) (double) v.getProperty (k, def)); };
     t.mode = juce::jlimit (0, 2, (int) v.getProperty ("modo", 0));
+    t.holdSeconds = num ("agarrar", 0.45f, 0.15f, 2.0f);
     if (v.hasProperty ("color")) t.colour = juce::Colour::fromString (v["color"].toString());
     t.opacity = num ("opacidad", 1.0f, 0.1f, 1.0f);
     t.thickness = num ("grosor", 1.6f, 0.5f, 6.0f);
@@ -60,6 +62,9 @@ TouchAidEditor::TouchAidEditor (TouchAid start, std::function<void (const TouchA
     mode.onChange = [this] { if (! updating) { aid.mode = mode.getSelectedItemIndex(); apply(); } };
     addAndMakeVisible (mode);
 
+    setupRow (hold, txt ("Dedo quieto para agarrar"), 0.15, 2.0, 0.05, " s", [this] (double v) { aid.holdSeconds = (float) v; });
+    hold.slider.setTooltip (txt ("Cuánto tiempo hay que dejar el dedo quieto para agarrar lo que hay bajo el puntero (y arrastrarlo) "
+                                 "o, en un hueco, empezar el lazo. Menos: más rápido, pero es más fácil agarrar sin querer al apuntar."));
     label (pointerTitle, txt ("Puntero"), true);
     label (shapeLabel, txt ("Forma:"));
     pointerShape.addItemList ({ txt ("Solo cruz"), txt ("Un puntito"), txt ("Círculo con cruz"), txt ("Círculo con puntito") }, 1);
@@ -132,6 +137,8 @@ void TouchAidEditor::refresh()
     pointerShape.setSelectedItemIndex (aid.pointerShape, juce::dontSendNotification);
     lensShape.setSelectedItemIndex (aid.lensShape, juce::dontSendNotification);
     opacity.slider.setValue (aid.opacity * 100.0, juce::dontSendNotification);
+    hold.slider.setValue (aid.holdSeconds, juce::dontSendNotification);
+    hold.slider.setEnabled (aid.mode != TouchAid::Off);
     thickness.slider.setValue (aid.thickness, juce::dontSendNotification);
     pointerX.slider.setValue (aid.pointerX, juce::dontSendNotification);
     pointerY.slider.setValue (aid.pointerY, juce::dontSendNotification);
@@ -247,7 +254,13 @@ void TouchAidEditor::resized()
     auto line = r.removeFromTop (28);
     modeLabel.setBounds (line.removeFromLeft (180));
     mode.setBounds (line.reduced (0, 2));
-    r.removeFromTop (12);
+    r.removeFromTop (6);
+    {
+        auto ln = r.removeFromTop (30);
+        hold.label.setBounds (ln.removeFromLeft (190));
+        hold.slider.setBounds (ln.reduced (0, 4));
+    }
+    r.removeFromTop (6);
 
     auto row = [&r] (juce::Label& l, juce::Component& c)
     {

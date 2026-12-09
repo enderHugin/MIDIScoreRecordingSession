@@ -80,7 +80,7 @@
       const mem = window.Module && window.Module.juceMaxMemoryMB ? 'Memoria reservada: hasta ' + window.Module.juceMaxMemoryMB + ' MB'
                                                                  : 'No se pudo reservar memoria compartida';
       const oom = /memory/i.test (String (msg));
-      say (oom ? 'No se pudo arrancar: el navegador no tiene memoria libre. Recargar no basta: cierra esta pestaña (y otras que no uses) y vuelve a abrir la aplicación en una pestaña nueva; si sigue, cierra el navegador entero.'
+      say (oom ? 'No se pudo arrancar: el navegador no tiene memoria libre. En iPad no basta con recargar ni con cerrar la pestaña: cierra el navegador del todo (desliza hacia arriba en el selector de apps) y vuelve a abrirlo; o abre la aplicación en Safari.'
                : 'No se pudo arrancar.',
            msg + '\n' + mem + '\n\n' + navigator.userAgent);
       retry();

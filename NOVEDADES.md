@@ -1,6 +1,18 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.42.0 — 2026-12-09
+- **Abrir partituras MusicXML** (.musicxml, .xml y el comprimido .mxl), el formato que usan MuseScore, Sibelius, Finale, Dorico y los lectores de partituras. Se abren con Archivo > Abrir (o arrastrando el archivo). Cada parte es una pista (con dos pentagramas, gran pentagrama), con su instrumento MIDI. Entran:
+  - notas, acordes y voces, con las ligaduras de unión ya juntas;
+  - compás y sus cambios, armadura, tempo y anacrusa;
+  - dinámicas, reguladores, pedal y articulaciones (staccato, tenuto, acento, marcato, staccatissimo);
+  - la letra y las repeticiones y barras finales.
+  Las notas de adorno todavía no entran.
+- **Importar una partitura desde una foto, un escaneo o un PDF** (Archivo, solo en el programa de escritorio). La lee Audiveris, un programa libre que hay que instalar aparte; si no está, se explica dónde conseguirlo o se puede buscar a mano. Mientras lee se puede cancelar. Ningún programa lee partituras sin fallos: repasa siempre el resultado.
+- **Oír la nota al apuntar** (Opciones, apagado de entrada): al ir a escribir una nota, con el ratón, el puntero o la lupa, suena cada vez que cambia de altura. Al arrastrar notas sonaba ya siempre.
+- **Pantalla táctil: el tiempo de dedo quieto para agarrar se puede cambiar** (de 0,15 a 2 segundos; antes, siempre 0,45).
+- **Web en iPad sin memoria:** el aviso dice lo que funciona: cerrar el navegador del todo desde el selector de apps, o abrir la aplicación en Safari.
+
 ## 0.41.3 — 2026-12-09
 - **Ayuda para el dedo, a elegir y apagada de entrada.** En Opciones > «Pantalla táctil: puntero o lupa para el dedo...» se elige:
   - **Sin ayuda:** el dedo actúa donde toca, como antes de la 0.41.1 (arrastrar en un hueco desplaza la partitura; con Mayús de la barra, lazo).
