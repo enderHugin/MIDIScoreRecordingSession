@@ -1,6 +1,10 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.42.5 — 2026-12-09
+- **El lazo de selección también empieza en la franja del nombre de la pista** (entre la regla y el pentagrama). Solo el texto del nombre («1 - Piano») sigue siendo para elegir la pista, su menú o arrastrarla; el resto de la franja es papel como cualquier hueco.
+- El cursor de escritura (la línea azul) sube ahora hasta esa franja.
+
 ## 0.42.4 — 2026-12-09
 - **Los temas y las obras (.session) guardan también la disposición de la ventana:**
   - si la paleta está anclada a la izquierda o flotante;

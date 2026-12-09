@@ -110,6 +110,17 @@ juce::Rectangle<float> ScoreCanvas::labelArea (int trackIndex) const
     return { 22.0f, pos.lineY (4) - 3.2f * sp - 14.0f, 260.0f, 16.0f };
 }
 
+juce::Rectangle<float> ScoreCanvas::labelHitArea (int trackIndex) const
+{
+    // Solo lo que ocupa el texto del nombre: el resto de la franja es papel (lazo, clics...)
+    const auto& t = project.song.tracks[(size_t) trackIndex];
+    juce::String label;
+    label << (trackIndex + 1) << " - " << t.name;
+    const juce::Font f (juce::FontOptions (14.0f, juce::Font::bold));
+    const float w = juce::GlyphArrangement::getStringWidth (f, label) + 8.0f;
+    return labelArea (trackIndex).withWidth (juce::jmin (260.0f, w));
+}
+
 /** Símbolo de cada clave y la línea (desde abajo, 0...4) sobre la que se apoya. */
 static juce::juce_wchar clefGlyph (Clef c) noexcept
 {
@@ -697,7 +708,9 @@ void ScoreCanvas::paint (juce::Graphics& g)
             {
                 const float x = xForTick (project.cursorTick);
                 g.setColour (colours.accent.withAlpha (0.7f));
-                g.fillRect (juce::Rectangle<float> (x - 1.0f, top.lineY (4) - 2.2f * sp, 2.0f, bottom.bottomY - top.lineY (4) + 4.4f * sp));
+                // Desde la franja del nombre (también se ve ahí) hasta debajo del último pentagrama
+                const float y0 = juce::jmin (top.lineY (4) - 2.2f * sp, labelArea (i).getY());
+                g.fillRect (juce::Rectangle<float> (x - 1.0f, y0, 2.0f, bottom.bottomY + 2.2f * sp - y0));
             }
         }
 
@@ -1029,7 +1042,7 @@ void ScoreCanvas::paintMeterChanges (juce::Graphics& g, int trackIndex, int firs
 ScoreCanvas::PartHit ScoreCanvas::partAt (juce::Point<float> p) const
 {
     const int ti = trackAtY ((int) p.y);
-    if (ti < 0 || labelArea (ti).contains (p))
+    if (ti < 0 || labelHitArea (ti).contains (p))
         return {};
     const auto& song = project.song;
     const auto& t = song.tracks[(size_t) ti];
@@ -1686,7 +1699,7 @@ void ScoreCanvas::mouseDoubleClick (const juce::MouseEvent& e)
             onEmptyPaperDoubleClick();
         return;
     }
-    if (labelArea (ti).expanded (4).contains (e.position))
+    if (labelHitArea (ti).expanded (4).contains (e.position))
     {
         if (onTrackSettings) onTrackSettings (ti);
         return;
@@ -1785,12 +1798,12 @@ void ScoreCanvas::mouseDown (const juce::MouseEvent& e)
 
     // Clic en el nombre o en la zona de la clave: solo selecciona la pista (y, con Alt después,
     // la pista entera se arrastra para duplicarla)
-    if (labelArea (ti).contains (e.position) && e.mods.isPopupMenu())
+    if (labelHitArea (ti).contains (e.position) && e.mods.isPopupMenu())
     {
         if (onTrackMenu) onTrackMenu (ti);
         return;
     }
-    if (labelArea (ti).contains (e.position) || e.position.x < clefZoneWidth())
+    if (labelHitArea (ti).contains (e.position) || e.position.x < clefZoneWidth())
     {
         trackGrab = ti;
         trackGrabOffset = e.position.y - (float) rowTop (ti);
@@ -2787,7 +2800,7 @@ void ScoreCanvas::mouseMove (const juce::MouseEvent& e)
     }
 
     const int ti = trackAtY ((int) e.position.y);
-    if (ti < 0 || project.tool != Tool::Note || e.position.x < clefZoneWidth() || labelArea (ti).contains (e.position))
+    if (ti < 0 || project.tool != Tool::Note || e.position.x < clefZoneWidth() || labelHitArea (ti).contains (e.position))
     {
         if (hoverTrack >= 0) { hoverTrack = -1; repaint(); }
         return;

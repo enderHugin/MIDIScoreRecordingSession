@@ -196,6 +196,7 @@ private:
     MarkHit programAt (juce::Point<float> p) const; // markId = id del evento
     int staffAtY (int trackIndex, float y) const noexcept;
     juce::Rectangle<float> labelArea (int trackIndex) const;
+    juce::Rectangle<float> labelHitArea (int trackIndex) const;
     Hit noteAt (juce::Point<float> p) const;
     int snapTick (double tick) const noexcept;
 public:
