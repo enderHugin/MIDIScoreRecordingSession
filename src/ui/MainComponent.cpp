@@ -394,6 +394,7 @@ MainComponent::MainComponent()
     };
     registerShortcuts();
     setupLive();
+    canvas.touchAimOffset = juce::jlimit (0, 200, settings.getUserSettings()->getIntValue ("punteroTactil", 70));
     Theme::loadFrom (stateFile ("tema.json"), themeImagesFolder(), theme);
     // Antes el relieve era una opción suelta; ahora es del tema (los temas guardados antes, con esa opción)
     if (! stateFile ("tema.json").loadFileAsString().contains ("\"relieve\""))
@@ -4975,6 +4976,16 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdLoopClear, "Quitar el bucle", "Ctrl+doble clic en la regla", project.song.loopStart >= 0);
             item (cmdModernKeys, "Ctrl+X / C / V para cortar, copiar y pegar (si no, los atajos de Midisoft)", "", true, o.modernClipboardKeys);
             item (cmdPlayFollowsEdit, "Al escribir, llevar el cursor de reproducción a la nota", "", true, o.playFollowsEdit);
+            {
+                // Tableta o móvil: un puntero por encima del dedo para ver dónde se escribe
+                juce::PopupMenu touch;
+                const int off = canvas.touchAimOffset;
+                touch.addItem (cmdTouchAimOff, txt ("Sin puntero: el dedo escribe donde toca"), true, off <= 0);
+                touch.addItem (cmdTouchAim50, txt ("Puntero 50 px por encima del dedo"), true, off == 50);
+                touch.addItem (cmdTouchAim70, txt ("Puntero 70 px por encima del dedo"), true, off == 70);
+                touch.addItem (cmdTouchAim100, txt ("Puntero 100 px por encima del dedo"), true, off == 100);
+                m.addSubMenu (txt ("Pantalla táctil: puntero de precisión"), touch);
+            }
             m.addSeparator();
             item (cmdMetronome, "Activar metrónomo", "Ctrl+M", true, o.metronome);
             item (cmdSplitInput, "Dividir la entrada en el Do central", "Ctrl+B", true, o.splitAtMiddleC);
@@ -5111,6 +5122,13 @@ void MainComponent::invoke (int command)
         case cmdLibrarySave:  showLibrary (true); break;
         case cmdLiveUsers:    showLiveWindow(); break;
         case cmdLiveShare:    setLiveSharing (! live.isSharing()); break;
+        case cmdTouchAimOff: case cmdTouchAim50: case cmdTouchAim70: case cmdTouchAim100:
+        {
+            const int off = command == cmdTouchAimOff ? 0 : command == cmdTouchAim50 ? 50 : command == cmdTouchAim70 ? 70 : 100;
+            canvas.touchAimOffset = off;
+            settings.getUserSettings()->setValue ("punteroTactil", off);
+            break;
+        }
         case cmdExportMidi:   exportMidiDialog(); break;
         case cmdTranscribePiano:
             transcribe::start (this, settings, stateFile ("x").getParentDirectory(),

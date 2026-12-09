@@ -94,7 +94,7 @@ private:
         cmdScaleVelocity, cmdTranspose, cmdQuantize, cmdLyrics, cmdFullLyrics, cmdLyricFont, cmdArticulation, cmdSlur, cmdGliss,
         // Ayuda
         cmdHelp, cmdReference, cmdUpdates, cmdKofi, cmdAbout,
-        cmdLoopPlay, cmdLoopClear, cmdTranscribePiano, cmdAutoOctaveClefs, cmdLibraryOpen, cmdLibrarySave, cmdLiveUsers, cmdLiveShare
+        cmdLoopPlay, cmdLoopClear, cmdTranscribePiano, cmdAutoOctaveClefs, cmdLibraryOpen, cmdLibrarySave, cmdLiveUsers, cmdLiveShare, cmdTouchAimOff, cmdTouchAim50, cmdTouchAim70, cmdTouchAim100
     };
 
     struct ClassicLook : public juce::LookAndFeel_V4, public style::TintedLook

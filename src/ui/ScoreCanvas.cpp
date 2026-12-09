@@ -1662,6 +1662,13 @@ juce::MouseCursor ScoreCanvas::getMouseCursor()
 void ScoreCanvas::mouseDoubleClick (const juce::MouseEvent& e)
 {
     if (readOnly) return;
+    // Doble toque con el puntero de precisión: donde está el puntero, no donde está el dedo
+    if (! aimForwarding && touchAimOffset > 0 && e.source.isTouch())
+    {
+        const juce::ScopedValueSetter<bool> svs (aimForwarding, true);
+        mouseDoubleClick (e.withNewPosition (aimPoint));
+        return;
+    }
     {
         int lyricTrack = -1;
         const int tick = lyricAt (e.position, lyricTrack);
@@ -1738,6 +1745,7 @@ void ScoreCanvas::mouseDoubleClick (const juce::MouseEvent& e)
 void ScoreCanvas::mouseDown (const juce::MouseEvent& e)
 {
     if (readOnly) return;
+    if (aimIntercept (e, 0)) return;
     const GuideRefresh guideRefresh { *this };
     if (lyricEditor != nullptr)
     {
@@ -2102,6 +2110,7 @@ bool ScoreCanvas::edgeScrollStep (double seconds)
 void ScoreCanvas::mouseDrag (const juce::MouseEvent& e)
 {
     if (readOnly) return;
+    if (aimIntercept (e, 1)) return;
     dragAt (e);
     if (drag == Drag::Move || drag == Drag::Lasso || drag == Drag::Scissors)
     {
@@ -2390,6 +2399,7 @@ void ScoreCanvas::shiftSelectedMarks (int dTicks, uint32_t except)
 void ScoreCanvas::mouseUp (const juce::MouseEvent& e)
 {
     if (readOnly) return;
+    if (aimIntercept (e, 2)) return;
     const GuideRefresh guideRefresh { *this };
     if (drag == Drag::TrackCopy)
     {
@@ -2590,6 +2600,110 @@ void ScoreCanvas::mouseUp (const juce::MouseEvent& e)
     dropToNewTrack = false;
     dragOriginals.clear();
     repaint();
+}
+
+bool ScoreCanvas::aimIntercept (const juce::MouseEvent& e, int phase)
+{
+    if (aimForwarding || touchAimOffset <= 0 || ! e.source.isTouch())
+        return false;
+    if (phase != 0 && ! aiming)
+        return false;
+    aimTimer.owner = this;
+    // Al soltar, el puntero se queda donde estaba (el navegador no siempre da bien la posición al levantar)
+    if (phase != 2)
+    {
+        aimFinger = e.position;
+        aimPoint = { e.position.x, juce::jmax (0.0f, e.position.y - (float) touchAimOffset) };
+    }
+    aimEvent = std::make_unique<juce::MouseEvent> (e);
+    const auto now = juce::Time::getMillisecondCounter();
+    if (phase == 0)
+    {
+        aimDownEvent = std::make_unique<juce::MouseEvent> (e);
+        aiming = true;
+        aimHeld = false;
+        aimStillAt = e.position;
+        aimStillSince = now;
+        aimTimer.startTimer (60);
+    }
+    else if (e.position.getDistanceFrom (aimStillAt) > 6.0f)
+    {
+        aimStillAt = e.position;
+        aimStillSince = now;
+    }
+
+    if (phase == 2)
+    {
+        aimTimer.stopTimer();
+        aiming = false;
+        if (aimHeld)
+            aimForward (aimPoint, 2);
+        else
+        {
+            // Un toque donde está el puntero
+            aimForward (aimPoint, 0);
+            aimForward (aimPoint, 2);
+        }
+        aimHeld = false;
+        repaint();
+        return true;
+    }
+    if (aimHeld)
+        aimForward (aimPoint, 1);
+    else
+    {
+        // Mientras se apunta: la nota fantasma y el resaltado siguen al puntero
+        const juce::ScopedValueSetter<bool> svs (aimForwarding, true);
+        mouseMove (e.withNewPosition (aimPoint));
+    }
+    repaint();
+    return true;
+}
+
+void ScoreCanvas::aimForward (juce::Point<float> at, int phase)
+{
+    const auto& base = phase == 0 && aimDownEvent != nullptr ? aimDownEvent : aimEvent;
+    if (base == nullptr) return;
+    const juce::ScopedValueSetter<bool> svs (aimForwarding, true);
+    const auto ev = base->withNewPosition (at);
+    if (phase == 0) mouseDown (ev);
+    else if (phase == 1) mouseDrag (ev);
+    else mouseUp (ev);
+}
+
+void ScoreCanvas::aimHoldCheck()
+{
+    // Dedo quieto un momento: se agarra lo que hay bajo el puntero y se arrastra con él
+    if (! aiming || aimHeld)
+    {
+        aimTimer.stopTimer();
+        return;
+    }
+    if (juce::Time::getMillisecondCounter() - aimStillSince > 450)
+    {
+        aimHeld = true;
+        aimTimer.stopTimer();
+        aimForward (aimPoint, 0);
+        repaint();
+    }
+}
+
+void ScoreCanvas::paintOverChildren (juce::Graphics& g)
+{
+    if (! aiming) return;
+    const auto colour = aimHeld ? colours.accent : juce::Colour (0xffd0402a);
+    // Dónde está el dedo (tenue) y una línea hasta el puntero
+    g.setColour (colour.withAlpha (0.12f));
+    g.fillEllipse (juce::Rectangle<float> (44.0f, 44.0f).withCentre (aimFinger));
+    g.setColour (colour.withAlpha (0.45f));
+    const float dash[] = { 4.0f, 4.0f };
+    g.drawDashedLine ({ aimFinger.translated (0.0f, -22.0f), aimPoint.translated (0.0f, 11.0f) }, dash, 2, 1.2f);
+    // El puntero: un círculo con una cruz que deja ver lo que hay en el centro
+    g.setColour (colour);
+    g.drawEllipse (juce::Rectangle<float> (22.0f, 22.0f).withCentre (aimPoint), 1.6f);
+    for (auto d : { juce::Point<float> (1, 0), juce::Point<float> (-1, 0), juce::Point<float> (0, 1), juce::Point<float> (0, -1) })
+        g.drawLine ({ aimPoint + d * 5.0f, aimPoint + d * 16.0f }, 1.6f);
+    g.fillEllipse (juce::Rectangle<float> (2.5f, 2.5f).withCentre (aimPoint));
 }
 
 void ScoreCanvas::mouseMove (const juce::MouseEvent& e)

@@ -36,6 +36,10 @@ public:
     double scrollTick = 0.0;
     /** Solo para mirar (la partitura de otro usuario en directo): no se edita nada. */
     bool readOnly = false;
+    /** Pantalla táctil: puntero de precisión a esta distancia por encima del dedo (0 = sin puntero:
+        el dedo actúa donde toca). Se apunta moviendo el dedo y se actúa al levantarlo; si se deja
+        el dedo quieto un momento, lo que hay bajo el puntero se arrastra. */
+    int touchAimOffset = 70;
     /** Hueco tras la cabecera: cabe la alteración (o el doble sostenido) de la primera nota. */
     float leftPad() const noexcept { return 6.0f + sp * 2.4f; }
     int clefZoneWidth() const noexcept;
@@ -311,6 +315,17 @@ private:
     const MusicFont& music;
 
     enum class Drag { None, Pending, Move, Lasso, Scissors, Mark, Lyric, Gliss, Pan, TrackCopy };
+    // Puntero de precisión (pantalla táctil)
+    bool aiming = false, aimHeld = false, aimForwarding = false;
+    juce::Point<float> aimFinger, aimPoint, aimStillAt;
+    juce::uint32 aimStillSince = 0;
+    std::unique_ptr<juce::MouseEvent> aimEvent, aimDownEvent;
+    struct AimTimer : juce::Timer { ScoreCanvas* owner = nullptr; void timerCallback() override { owner->aimHoldCheck(); } } aimTimer;
+    /** phase: 0 pulsar, 1 arrastrar, 2 soltar. true = lo ha tomado el puntero de precisión. */
+    bool aimIntercept (const juce::MouseEvent&, int phase);
+    void aimForward (juce::Point<float> at, int phase);
+    void aimHoldCheck();
+    void paintOverChildren (juce::Graphics&) override;
     bool scissorsCopy = false; // Drag::Scissors con la herramienta de copiar
     juce::Point<float> panLast;
     /** Alt+arrastrar desde una nota: glissando hasta otra nota (o hasta una nota nueva donde se suelta). */

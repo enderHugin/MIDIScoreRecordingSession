@@ -1,6 +1,14 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.41.1 — 2026-12-09
+- **Puntero de precisión para tableta y móvil.** Con el dedo, en la partitura aparece un puntero (un círculo con una cruz) por encima del dedo, unido a él por una línea, para ver bien dónde se escribe sin taparlo:
+  - Mueves el dedo para apuntar; la nota fantasma sigue al puntero.
+  - Al levantar el dedo, se actúa donde está el puntero (poner una nota, seleccionar...). El doble toque también va al puntero.
+  - Si dejas el dedo quieto medio segundo, el puntero cambia de color y agarra lo que tiene debajo: al mover el dedo, se arrastra.
+  - Desplazar la partitura: con dos dedos.
+  - En Opciones > Pantalla táctil: puntero de precisión se elige la distancia (50, 70 o 100 px) o quitarlo, para que el dedo escriba donde toca. Con ratón no cambia nada.
+
 ## 0.41.0 — 2026-12-08
 - **Usuarios en directo: ver a otros componiendo.** Ver > Usuarios en directo... abre una ventana con:
   - **Tu nombre** para los demás.
