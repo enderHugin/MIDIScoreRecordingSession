@@ -1,6 +1,9 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.41.2 — 2026-12-09
+- **Web en iPad y iPhone: arranque con menos memoria.** Allí se reserva como mucho 512 MB (antes, hasta 1 GB), y si no hay, se prueba con menos, hasta 64 MB. Si aun así falla por memoria, la pantalla de carga lo dice claro: cierra otras pestañas (o el navegador entero) y pulsa Reintentar. Además dice cuánta memoria se pudo reservar, para saber qué pasa.
+
 ## 0.41.1 — 2026-12-09
 - **Puntero de precisión para tableta y móvil.** Con el dedo, en la partitura aparece un puntero (un círculo con una cruz) por encima del dedo, unido a él por una línea, para ver bien dónde se escribe sin taparlo:
   - Mueves el dedo para apuntar; la nota fantasma sigue al puntero.

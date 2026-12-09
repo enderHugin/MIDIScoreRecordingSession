@@ -75,7 +75,16 @@
       b.onclick = () => { sessionStorage.removeItem ('coiRecargado'); location.reload(); };
       e.appendChild (b);
     };
-    window.juceStartupError = (msg) => { say ('No se pudo arrancar.', msg + '\n\n' + navigator.userAgent); retry(); };
+    window.juceStartupError = (msg) => {
+      // Con falta de memoria, qué se pudo reservar y qué hacer
+      const mem = window.Module && window.Module.juceMaxMemoryMB ? 'Memoria reservada: hasta ' + window.Module.juceMaxMemoryMB + ' MB'
+                                                                 : 'No se pudo reservar memoria compartida';
+      const oom = /memory/i.test (String (msg));
+      say (oom ? 'No se pudo arrancar: el navegador no tiene memoria libre. Cierra otras pestañas (o la aplicación del navegador entera) y pulsa Reintentar.'
+               : 'No se pudo arrancar.',
+           msg + '\n' + mem + '\n\n' + navigator.userAgent);
+      retry();
+    };
     window.addEventListener ('error', (e) => { if (document.getElementById ('cargando')) window.juceStartupError (String (e.message || e)); });
     window.addEventListener ('unhandledrejection', (e) => { if (document.getElementById ('cargando')) window.juceStartupError (String (e.reason)); });
 
@@ -90,7 +99,10 @@
     // La memoria compartida: el iPad no deja reservar mucha de una vez ("Out of memory"),
     // así que se prueba de más a menos. Empieza en 32 MB y crece hasta ese máximo si hace falta.
     if (window.crossOriginIsolated) {
-      for (const mb of [1024, 768, 512, 384, 256, 192, 128]) {
+      // En iPad/iPhone se empieza más abajo: allí pedir mucho falla aunque luego no se use
+      const ios = /iPad|iPhone|iPod/.test (navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      const sizes = ios ? [512, 384, 256, 192, 128, 96, 64] : [1024, 768, 512, 384, 256, 192, 128, 96, 64];
+      for (const mb of sizes) {
         try {
           window.Module.wasmMemory = new WebAssembly.Memory ({ initial: 32 * 16, maximum: mb * 16, shared: true });
           window.Module.juceMaxMemoryMB = mb;
