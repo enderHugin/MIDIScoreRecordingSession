@@ -159,12 +159,14 @@ jobs:
           if (-not (Select-String -Path $log -Pattern 'FALLO' -Quiet)) { throw 'no registró el fallo del plugin' }
           'el plugin se cerró en su proceso aparte; el programa siguió'
       - name: Desinstalar y volver a instalar enseguida
+        shell: cmd
+        run: |
+          rem Lo que deja programado el desinstalador para unos segundos despues no debe borrar la instalacion nueva
+          powershell -NoProfile -ExecutionPolicy Bypass -File "%LOCALAPPDATA%\MIDIScoreRecordingSession\uninstall.ps1" -Si || exit /b 1
+          call _site\dl\midi-score-recording-session-instalar.cmd || exit /b 1
+      - name: Comprobar la reinstalación inmediata
         shell: pwsh
         run: |
-          # Lo que deja programado el desinstalador para unos segundos despues no debe borrar la instalacion nueva
-          & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $env:LOCALAPPDATA 'MIDIScoreRecordingSession\uninstall.ps1') -Si
-          & cmd /c "call _site\dl\midi-score-recording-session-instalar.cmd"
-          if ($LASTEXITCODE -ne 0) { throw "el instalador terminó con $LASTEXITCODE" }
           Start-Sleep -Seconds 8
           $prog = Join-Path $env:LOCALAPPDATA 'Programs\MIDIScoreRecordingSession'
           foreach ($f in 'MIDIScoreRecordingSession.exe', 'install_info.json') { if (-not (Test-Path (Join-Path $prog $f))) { throw "falta $f tras reinstalar" } }
