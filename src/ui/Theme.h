@@ -36,6 +36,9 @@ struct Theme
     enum ImageMode { Fill, Fit, Tile, Centre };
     int imageMode = Fill;
     bool relief = true;                   // aspecto con relieve (3D) o plano
+    /** Disposición guardada con el tema (paleta anclada o flotante, mezclador y barra encogidos,
+        y los tamaños de cada zona con el tipo de aparato en que se guardó). Vacía = no cambia nada. */
+    juce::var layout;
     style::Shape shape;                   // forma de las piezas con relieve
     style::Icons icons;                   // iconos de la barra superior
     /** Pistas con color propio: el tono es de la pista; saturación, brillo y contraste, del tema.

@@ -249,6 +249,7 @@ struct Song
     std::vector<Track> tracks;
     std::map<int, Barline> barlines; // clave: compás que empieza en esa barra (0 = la primera)
     juce::String themeJson;          // tema con el que se guardó la obra (JSON, con su imagen)
+    juce::String layoutJson;         // disposición de la ventana al guardarla (paleta, mezclador, tamaños)
     juce::String lyricFontName;      // fuente de la letra (vacío = la de siempre)
     int lyricFontSize = 100;         // tamaño de la letra, en % del normal
     bool lyricBold = false, lyricItalic = false;

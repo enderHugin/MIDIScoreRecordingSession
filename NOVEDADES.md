@@ -1,6 +1,13 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.42.4 — 2026-12-09
+- **Los temas y las obras (.session) guardan también la disposición de la ventana:**
+  - si la paleta está anclada a la izquierda o flotante;
+  - si el mezclador se ve, y si el mezclador y la barra de botones están encogidos;
+  - el tamaño (zoom) de la barra, el mezclador, la paleta y la partitura, pero solo se aplica si se guardó en el mismo tipo de aparato (ordenador, tableta o móvil): los tamaños de un móvil no valen en un ordenador.
+- Un tema la guarda al crearlo («Guardar como...», o al guardar los cambios como tema nuevo) y la aplica al elegirlo con «Usar». Una obra la guarda al guardarla y la aplica al abrirla, con la misma opción que su tema. Los temas y obras de antes, que no la tienen, no cambian nada.
+
 ## 0.42.3 — 2026-12-09
 - **Tema nuevo «Predeterminado», el de una instalación nueva:** gris azulado, regla dorada, botones con relieve y punto de luz, iconos clásicos sin texto, y pistas con color bien marcadas. Es el primero de la lista de temas de fábrica. Quien ya tenía un tema elegido lo conserva; «Volver al Clásico» sigue llevando a los grises de siempre.
 

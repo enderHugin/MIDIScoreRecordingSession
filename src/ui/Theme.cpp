@@ -136,6 +136,8 @@ juce::var Theme::toVar (bool embedImage, const juce::File& imagesDir) const
         }
         root->setProperty ("imagen", juce::var (img));
     }
+    if (layout.isObject())
+        root->setProperty ("disposicion", layout);
     return juce::var (root);
 }
 
@@ -143,6 +145,8 @@ Theme Theme::fromVar (const juce::var& v, const juce::File& imagesDir)
 {
     Theme t;
     t.name = v.getProperty ("nombre", t.name).toString();
+    if (v["disposicion"].isObject())
+        t.layout = v["disposicion"];
     if (auto* zonesObj = v["zonas"].getDynamicObject())
         for (int i = 0; i < kNumThemeZones; ++i)
         {

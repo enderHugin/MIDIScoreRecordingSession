@@ -21,6 +21,9 @@ public:
     void requestClose (std::function<void()> close);
     /** Cerrar la ventana sin preguntar (tras «Usar»). */
     std::function<void()> onClose;
+    /** La disposición de la ventana: se guarda con cada tema nuevo y se aplica al usar un tema que la tenga. */
+    std::function<juce::var()> captureLayout;
+    std::function<void (const juce::var&)> applyLayout;
     /** El tema que se guarda: el elegido (no el que se está probando). */
     const Theme& chosenTheme() const { return committed ? *committed : theme; }
     ~ThemeEditor() override;

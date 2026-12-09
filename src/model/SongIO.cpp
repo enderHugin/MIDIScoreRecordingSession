@@ -159,6 +159,8 @@ bool saveProject (const Song& song, const juce::File& file, juce::String& error)
 
     if (song.themeJson.isNotEmpty())
         root.createNewChildElement ("Theme")->addTextElement (song.themeJson);
+    if (song.layoutJson.isNotEmpty())
+        root.createNewChildElement ("Layout")->addTextElement (song.layoutJson);
     if (song.lyricFontName.isNotEmpty() || song.lyricFontSize != 100 || song.lyricBold || song.lyricItalic)
     {
         auto* xf = root.createNewChildElement ("LyricFont");
@@ -322,6 +324,8 @@ bool loadProject (const juce::File& file, Song& song, juce::String& error)
 
     if (auto* xtheme = root->getChildByName ("Theme"))
         s.themeJson = xtheme->getAllSubText().trim();
+    if (auto* xl = root->getChildByName ("Layout"))
+        s.layoutJson = xl->getAllSubText().trim();
     if (auto* xf = root->getChildByName ("LyricFont"))
     {
         s.lyricFontName = xf->getStringAttribute ("name");

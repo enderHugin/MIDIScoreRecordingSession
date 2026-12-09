@@ -1543,6 +1543,7 @@ void MainComponent::showLibrary (bool save)
             Song copy = project.song;
             storeSongForSaving (copy);
             copy.themeJson = juce::JSON::toString (theme.toVar (true, themeImagesFolder()), true);
+            copy.layoutJson = juce::JSON::toString (captureLayout(), true);
             ok = io::saveProject (copy, tmp, error);
         }
         ok = ok && tmp.loadFileAsData (out);
@@ -1872,6 +1873,62 @@ void MainComponent::importScoreImage()
    #endif
 }
 
+juce::String MainComponent::deviceType()
+{
+   #if JUCE_WASM
+    // Web: móvil (pantalla pequeña), tableta (táctil sin ratón) u ordenador
+    if (const auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();
+        d != nullptr && juce::jmin (d->userArea.getWidth(), d->userArea.getHeight()) < 600)
+        return "movil";
+    const int touchOnly = EM_ASM_INT ({ return (navigator.maxTouchPoints > 0 && ! matchMedia ('(pointer: fine)').matches) ? 1 : 0; });
+    return touchOnly ? "tableta" : "ordenador";
+   #else
+    return "ordenador";
+   #endif
+}
+
+juce::var MainComponent::captureLayout() const
+{
+    auto* o = new juce::DynamicObject();
+    o->setProperty ("paletaFlotante", paletteWindow != nullptr);
+    o->setProperty ("mezcladorVisible", showMixer);
+    o->setProperty ("mezcladorEncogido", mixerCompact);
+    o->setProperty ("barraEncogida", toolbarCompact);
+    o->setProperty ("aparato", deviceType());
+    auto* z = new juce::DynamicObject();
+    z->setProperty ("barra", toolbarZoom);
+    z->setProperty ("mezclador", mixerZoom);
+    z->setProperty ("paleta", paletteZoom);
+    z->setProperty ("partitura", canvas.scoreZoom);
+    o->setProperty ("tamanos", juce::var (z));
+    return juce::var (o);
+}
+
+void MainComponent::applyLayout (const juce::var& v)
+{
+    if (! v.isObject()) return;
+    if (v.hasProperty ("mezcladorVisible")) showMixer = (bool) v["mezcladorVisible"];
+    if (v.hasProperty ("barraEncogida")) setToolbarCompact ((bool) v["barraEncogida"]);
+    if (v.hasProperty ("mezcladorEncogido")) setMixerCompact ((bool) v["mezcladorEncogido"]);
+    // Los tamaños, solo si se guardó en el mismo tipo de aparato (los de un móvil no valen en un ordenador)
+    if (v["aparato"].toString() == deviceType())
+        if (const auto z = v["tamanos"]; z.isObject())
+        {
+            toolbarZoom = juce::jlimit (0.7, 2.0, (double) z.getProperty ("barra", toolbarZoom));
+            mixerZoom = juce::jlimit (0.6, 2.0, (double) z.getProperty ("mezclador", mixerZoom));
+            paletteZoom = juce::jlimit (0.6, 2.0, (double) z.getProperty ("paleta", paletteZoom));
+            if (z.hasProperty ("partitura"))
+                canvas.setScoreZoom ((double) z["partitura"]);
+        }
+    if (v.hasProperty ("paletaFlotante") && (bool) v["paletaFlotante"] != (paletteWindow != nullptr))
+        setPaletteFloating ((bool) v["paletaFlotante"]);
+    fitPaletteWindow();
+    paletteHolder.resized();
+    saveOptions();
+    resized();
+    menuItemsChanged();
+}
+
 void MainComponent::showTouchAid()
 {
     auto* editor = new TouchAidEditor (canvas.touchAid, [this] (const TouchAid& t)
@@ -1909,6 +1966,8 @@ void MainComponent::showThemeEditor()
     },
     [this] { applyTheme(); }); // probar un tema: se ve, pero no se guarda
     themeEditor = editor;
+    editor->captureLayout = [this] { return captureLayout(); };
+    editor->applyLayout = [this] (const juce::var& v) { applyLayout (v); };
     editor->setSize (980, 500); // pestañas: la más alta es la de las zonas (una fila por zona)
 
     auto window = std::make_unique<ThemeWindow>();
@@ -3843,6 +3902,7 @@ void MainComponent::openFile (const juce::File& file)
             }
     }
     const auto songTheme = song.themeJson;
+    const auto songLayout = song.layoutJson;
     project.setSong (std::move (song), isMidi || isXml ? juce::File() : file);
     canvas.scrollTick = 0;
     loadInstrumentsFromSong();
@@ -3858,6 +3918,9 @@ void MainComponent::openFile (const juce::File& file)
             theme.saveTo (stateFile ("tema.json"), false, themeImagesFolder());
         }
     }
+    // Y la disposición con la que se guardó (con la misma opción que el tema)
+    if (songLayout.isNotEmpty() && settings.getUserSettings()->getBoolValue ("useSongTheme", true))
+        applyLayout (juce::JSON::parse (songLayout));
     settings.getUserSettings()->setValue ("lastFolder", file.getParentDirectory().getFullPathName());
     focusScore();
     importedFrom = isMidi || isXml ? file : juce::File();
@@ -4445,6 +4508,7 @@ void MainComponent::save (std::function<void (bool)> done)
     storeSongForSaving (project.song);
     // El tema va con la obra (con su imagen), para verla igual en otro ordenador
     project.song.themeJson = juce::JSON::toString (theme.toVar (true, themeImagesFolder()), true);
+    project.song.layoutJson = juce::JSON::toString (captureLayout(), true);
     juce::String error;
     const bool ok = io::saveProject (project.song, project.file, error);
     if (ok)

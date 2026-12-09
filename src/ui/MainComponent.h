@@ -212,6 +212,11 @@ private:
     /** Biblioteca compartida (GitHub): abrir (save = false) o guardar lo actual. */
     void showLibrary (bool save);
     void showTouchAid();
+    /** Disposición de la ventana (para temas y obras): paleta anclada o flotante, mezclador y barra
+        encogidos o no, mezclador visible y, solo si se guardó en el mismo tipo de aparato, los tamaños. */
+    juce::var captureLayout() const;
+    void applyLayout (const juce::var&);
+    static juce::String deviceType();
     /** Importar una partitura desde una foto, un escaneo o un PDF (con Audiveris, en el escritorio). */
     void importScoreImage();
     std::function<void()> omrCancel;

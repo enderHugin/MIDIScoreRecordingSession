@@ -895,6 +895,7 @@ void ThemeEditor::useSelected()
     {
         theme = t;
         changed (false);
+        if (applyLayout && theme.layout.isObject()) applyLayout (theme.layout);
         if (onClose) onClose();
     }
     else if (row >= 0)
@@ -945,6 +946,7 @@ void ThemeEditor::saveDialog (const juce::String& suggested, std::function<void 
         }
         folder.createDirectory();
         theme.name = name;
+        if (captureLayout) theme.layout = captureLayout();
         theme.saveTo (folder.getChildFile (fileName + ".json"), false, images);
         fillList();
         for (int i = 0; i < saved.size(); ++i)
