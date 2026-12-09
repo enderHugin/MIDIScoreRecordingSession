@@ -87,7 +87,8 @@ private:
     juce::Slider spotSize, spotX, spotY;
     juce::ComboBox spotAnchor;
     void showSpotControls();
-    juce::Rectangle<int> pageArea;
+    juce::Rectangle<int> pageArea, trackPreview;
+    void paintTrackPreview (juce::Graphics&);
     // Pistas con color propio: saturación, brillo y contraste en el mezclador y en la partitura
     juce::Label trackTitle, trackSatHead, trackBriHead, trackConHead;
     juce::ToggleButton reliefToggle;

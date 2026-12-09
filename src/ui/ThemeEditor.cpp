@@ -521,6 +521,8 @@ void ThemeEditor::paint (juce::Graphics& g)
 {
     g.fillAll (faceColour);
     // Muestra del color de cada zona, sobre el gris de siempre
+    if (page == 3)
+        paintTrackPreview (g);
     for (int i = 0; i < kNumThemeZones && page == 0; ++i)
     {
         const auto& row = rows[(size_t) i];
@@ -695,6 +697,50 @@ void ThemeEditor::resized()
             tr.bri.setBounds (line.removeFromLeft (colW).reduced (4, 6));
             tr.con.setBounds (line.reduced (4, 6));
         }
+        p.removeFromTop (12);
+        trackPreview = p.withHeight (juce::jmin (p.getHeight(), 120));
+    }
+}
+
+void ThemeEditor::paintTrackPreview (juce::Graphics& g)
+{
+    // Ejemplo al momento: franjas del mezclador y la pista en edición, con cuatro colores de pista
+    auto r = trackPreview.toFloat();
+    if (r.isEmpty()) return;
+    const juce::Colour samples[] = { juce::Colour (0xffd8473a), juce::Colour (0xff3a9d5a), juce::Colour (0xff3b5fc9), juce::Colour (0xffc94f9e) };
+    g.setColour (juce::Colour (0xff505050));
+    g.setFont (juce::FontOptions (13.0f));
+    g.drawText (juce::String::fromUTF8 ("Así se ve (mezclador y pista en edición):"), r.removeFromTop (18), juce::Justification::centredLeft);
+    auto strips = r.removeFromLeft (juce::jmin (r.getWidth() * 0.5f, 260.0f));
+    const float w = strips.getWidth() / 4.0f;
+    for (int i = 0; i < 4; ++i)
+    {
+        auto cell = strips.removeFromLeft (w).reduced (3.0f, 2.0f);
+        style::Tint t = theme.zone (ThemeZone::Mixer);
+        t.over = theme.trackMixer.adjust (samples[i]);
+        t.overMode = style::Blend::Normal;
+        t.overAmount = 0.6f;
+        t.con = juce::jlimit (-1.0f, 1.0f, t.con + theme.trackMixer.con);
+        const style::TintScope scope (t);
+        style::panel (g, cell);
+        style::knob (g, juce::Rectangle<float> (22.0f, 22.0f).withCentre ({ cell.getCentreX(), cell.getY() + 22.0f }), -0.6f);
+        g.setColour (samples[i]);
+        g.fillRect (cell.withTop (cell.getBottom() - 14.0f).withWidth (4.0f));
+    }
+    r.removeFromLeft (12.0f);
+    // El velo de la pista en edición, sobre el papel
+    const float rowH = r.getHeight() / 4.0f;
+    for (int i = 0; i < 4; ++i)
+    {
+        auto row = r.removeFromTop (rowH).reduced (0.0f, 2.0f);
+        const float strength = std::pow (4.0f, theme.trackScore.con);
+        g.setColour (theme.paper.interpolatedWith (theme.trackScore.adjust (samples[i]), juce::jlimit (0.0f, 1.0f, 0.045f * strength)));
+        g.fillRect (row);
+        g.setColour (theme.staff.withAlpha (0.7f));
+        for (int l = 0; l < 3; ++l)
+            g.drawHorizontalLine ((int) (row.getY() + 5.0f + (float) l * 5.0f), row.getX(), row.getRight());
+        g.setColour (samples[i]);
+        g.fillRect (row.withWidth (4.0f));
     }
 }
 
@@ -748,6 +794,7 @@ void ThemeEditor::refreshControls()
 
 void ThemeEditor::changed (bool edit)
 {
+    repaint();
     modified = edit;
     committed.reset(); // al tocar algo, el tema que se probaba pasa a ser el elegido
     refreshControls();

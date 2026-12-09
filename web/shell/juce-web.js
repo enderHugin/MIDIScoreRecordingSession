@@ -351,6 +351,13 @@ window.Module = Module;
       this.pts.set (e.pointerId, { w, x, y, sx: x, sy: y });
       e.preventDefault();
 
+      // Con la ayuda táctil el primer dedo ya se estaba pasando: si llega otro, se anula (soltar muy
+      // lejos, que la aplicación entiende como «nada») y pasa a ser un gesto de dos dedos
+      if (this.pts.size === 2 && this.forwarded && this.forwarded.aid) {
+        const f = this.forwarded;
+        sendPointer (f.w, -100000, -100000, f.mods & 7, {}, 1, 0);
+        this.forwarded = null;
+      }
       if (this.pts.size === 2 && ! this.forwarded) {
         // Dos dedos: desplazar y pellizcar
         this.cancelPending();
@@ -362,6 +369,16 @@ window.Module = Module;
 
       if (this.wheelMode) {
         this.pending = { w, id: e.pointerId, x, y, wheel: true, acc: 0 };
+        return;
+      }
+      // Con la ayuda táctil (puntero o lupa) la aplicación necesita el dedo desde el primer momento:
+      // sin esperar a ver si es toque, arrastre o «mantener pulsado = clic derecho»
+      if (Module.juceTouchAid) {
+        this.forwarded = { id: e.pointerId, w, x, y, aid: true, mods: keyMods ({}) | (this.rightClickNext ? 16 : 8) };
+        sendPointer (w, x, y, this.forwarded.mods & 7, {}, 1, 0);
+        sendPointer (w, x, y, this.forwarded.mods, { pressure: 1 }, 1, 0);
+        if (this.rightClickNext) { this.rightClickNext = false; updateBar(); }
+        consumeSticky();
         return;
       }
       const p = { w, id: e.pointerId, x, y, e };
@@ -584,6 +601,8 @@ window.Module = Module;
     sink.setAttribute ('autocorrect', 'off');
     sink.setAttribute ('spellcheck', 'false');
     document.body.appendChild (sink);
+    sink.addEventListener ('focus', () => updateBar());
+    sink.addEventListener ('blur', () => updateBar());
     sink.addEventListener ('input', (e) => {
       const s = sink.value;
       sink.value = '';
@@ -617,6 +636,8 @@ window.Module = Module;
     }
     bar.querySelector ('[data-accion="rueda"]').classList.toggle ('fijo', touch.wheelMode);
     bar.querySelector ('[data-accion="derecho"]').classList.toggle ('on', touch.rightClickNext);
+    const kb = bar.querySelector ('[data-accion="teclado"]');
+    if (kb) kb.classList.toggle ('on', !! sink && document.activeElement === sink);
   }
 
   function setupBar () {
@@ -640,7 +661,12 @@ window.Module = Module;
     const act = {
       rueda: () => { touch.wheelMode = ! touch.wheelMode; },
       derecho: () => { touch.rightClickNext = ! touch.rightClickNext; },
-      teclado: () => { const t = textSink(); t.style.left = '50%'; t.style.top = '40%'; t.focus ({ preventScroll: true }); },
+      // El mismo botón abre y cierra el teclado del sistema
+      teclado: () => {
+        const t = textSink();
+        if (document.activeElement === t) { t.blur(); return; }
+        t.style.left = '50%'; t.style.top = '40%'; t.focus ({ preventScroll: true });
+      },
       piano: () => piano.toggle(),
       pantalla: () => Module.juceToggleFullscreen(),
       esc: () => tapKey (0x20000 + 27, 0),

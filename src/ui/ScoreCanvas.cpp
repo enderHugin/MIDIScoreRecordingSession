@@ -1663,7 +1663,7 @@ void ScoreCanvas::mouseDoubleClick (const juce::MouseEvent& e)
 {
     if (readOnly) return;
     // Doble toque con el puntero de precisión: donde está el puntero, no donde está el dedo
-    if (! aimForwarding && touchAimOffset > 0 && e.source.isTouch())
+    if (! aimForwarding && touchAid.mode != TouchAid::Off && e.source.isTouch())
     {
         const juce::ScopedValueSetter<bool> svs (aimForwarding, true);
         mouseDoubleClick (e.withNewPosition (aimPoint));
@@ -2211,7 +2211,8 @@ void ScoreCanvas::dragAt (const juce::MouseEvent& e)
     {
         // Con el dedo, arrastrar en un hueco desplaza la partitura (con Mayús de la barra: selección
         // con lazo, como con el ratón)
-        if (e.source.isTouch() && ! e.mods.isShiftDown())
+        // (con la ayuda táctil, dejar el dedo quieto y arrastrar es el lazo)
+        if (e.source.isTouch() && ! e.mods.isShiftDown() && ! aimForwarding)
         {
             drag = Drag::Pan;
             panLast = downPos;
@@ -2604,16 +2605,30 @@ void ScoreCanvas::mouseUp (const juce::MouseEvent& e)
 
 bool ScoreCanvas::aimIntercept (const juce::MouseEvent& e, int phase)
 {
-    if (aimForwarding || touchAimOffset <= 0 || ! e.source.isTouch())
+    if (aimForwarding || touchAid.mode == TouchAid::Off || ! e.source.isTouch())
         return false;
     if (phase != 0 && ! aiming)
         return false;
+    // Muy lejos: el gesto se anula (entra un segundo dedo para desplazar)
+    if (e.position.x < -10000.0f)
+    {
+        if (phase == 2)
+        {
+            aimTimer.stopTimer();
+            aiming = false;
+            if (aimHeld) aimForward (aimPoint, 2);
+            aimHeld = false;
+            repaint();
+        }
+        return true;
+    }
     aimTimer.owner = this;
     // Al soltar, el puntero se queda donde estaba (el navegador no siempre da bien la posición al levantar)
     if (phase != 2)
     {
         aimFinger = e.position;
-        aimPoint = { e.position.x, juce::jmax (0.0f, e.position.y - (float) touchAimOffset) };
+        aimPoint = e.position + touchAid.actionOffset();
+        aimPoint = { juce::jlimit (0.0f, (float) getWidth(), aimPoint.x), juce::jlimit (0.0f, (float) getHeight(), aimPoint.y) };
     }
     aimEvent = std::make_unique<juce::MouseEvent> (e);
     const auto now = juce::Time::getMillisecondCounter();
@@ -2690,20 +2705,59 @@ void ScoreCanvas::aimHoldCheck()
 
 void ScoreCanvas::paintOverChildren (juce::Graphics& g)
 {
-    if (! aiming) return;
-    const auto colour = aimHeld ? colours.accent : juce::Colour (0xffd0402a);
+    if (! aiming || lensPainting) return;
+    const auto& t = touchAid;
+    if (t.mode == TouchAid::Magnifier)
+    {
+        // Lupa: lo que hay alrededor del dedo, aumentado, en un sitio que el dedo no tapa
+        const float size = t.lensSize;
+        const auto centre = aimFinger + juce::Point<float> (t.lensX, t.lensY);
+        auto lens = juce::Rectangle<float> (size, size).withCentre (centre);
+        const float src = size / t.zoom;
+        const auto area = juce::Rectangle<float> (src, src).withCentre (aimFinger).getSmallestIntegerContainer();
+        juce::Image snap;
+        {
+            const juce::ScopedValueSetter<bool> svs (lensPainting, true);
+            snap = createComponentSnapshot (area, true, t.zoom); // nítida: a la resolución de la lupa
+        }
+        juce::Path shape;
+        if (t.lensShape == TouchAid::Round) shape.addEllipse (lens);
+        else shape.addRoundedRectangle (lens, t.lensShape == TouchAid::Rounded ? size * 0.15f : 2.0f);
+        g.saveState();
+        g.reduceClipRegion (shape);
+        g.fillAll (juce::Colours::white);
+        g.drawImage (snap, lens, juce::RectanglePlacement::stretchToFit);
+        // Cruz fina en el centro: el punto exacto del dedo
+        g.setColour (juce::Colour (0x90d0402a));
+        g.drawLine ({ centre.translated (-10.0f, 0.0f), centre.translated (10.0f, 0.0f) }, 1.0f);
+        g.drawLine ({ centre.translated (0.0f, -10.0f), centre.translated (0.0f, 10.0f) }, 1.0f);
+        g.restoreState();
+        g.setColour (aimHeld ? colours.accent : juce::Colour (0xff404040));
+        g.strokePath (shape, juce::PathStrokeType (2.0f));
+        return;
+    }
+    const auto colour = (aimHeld ? colours.accent : t.colour).withMultipliedAlpha (t.opacity);
     // Dónde está el dedo (tenue) y una línea hasta el puntero
-    g.setColour (colour.withAlpha (0.12f));
+    g.setColour (colour.withMultipliedAlpha (0.12f));
     g.fillEllipse (juce::Rectangle<float> (44.0f, 44.0f).withCentre (aimFinger));
-    g.setColour (colour.withAlpha (0.45f));
-    const float dash[] = { 4.0f, 4.0f };
-    g.drawDashedLine ({ aimFinger.translated (0.0f, -22.0f), aimPoint.translated (0.0f, 11.0f) }, dash, 2, 1.2f);
-    // El puntero: un círculo con una cruz que deja ver lo que hay en el centro
+    if (aimFinger.getDistanceFrom (aimPoint) > 30.0f)
+    {
+        g.setColour (colour.withMultipliedAlpha (0.45f));
+        const float dash[] = { 4.0f, 4.0f };
+        const juce::Line<float> l (aimFinger, aimPoint);
+        g.drawDashedLine ({ l.getPointAlongLine (22.0f), l.getPointAlongLine (l.getLength() - 12.0f) }, dash, 2, 1.2f);
+    }
     g.setColour (colour);
-    g.drawEllipse (juce::Rectangle<float> (22.0f, 22.0f).withCentre (aimPoint), 1.6f);
-    for (auto d : { juce::Point<float> (1, 0), juce::Point<float> (-1, 0), juce::Point<float> (0, 1), juce::Point<float> (0, -1) })
-        g.drawLine ({ aimPoint + d * 5.0f, aimPoint + d * 16.0f }, 1.6f);
-    g.fillEllipse (juce::Rectangle<float> (2.5f, 2.5f).withCentre (aimPoint));
+    const float w = t.thickness;
+    const bool circle = t.pointerShape == TouchAid::CircleCross || t.pointerShape == TouchAid::CircleDot;
+    const bool cross = t.pointerShape == TouchAid::Cross || t.pointerShape == TouchAid::CircleCross;
+    if (circle)
+        g.drawEllipse (juce::Rectangle<float> (22.0f, 22.0f).withCentre (aimPoint), w);
+    if (cross)
+        for (auto d : { juce::Point<float> (1, 0), juce::Point<float> (-1, 0), juce::Point<float> (0, 1), juce::Point<float> (0, -1) })
+            g.drawLine ({ aimPoint + d * 5.0f, aimPoint + d * 16.0f }, w);
+    const float dot = cross ? 2.5f : juce::jmax (4.0f, w * 2.5f);
+    g.fillEllipse (juce::Rectangle<float> (dot, dot).withCentre (aimPoint));
 }
 
 void ScoreCanvas::mouseMove (const juce::MouseEvent& e)

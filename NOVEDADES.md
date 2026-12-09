@@ -1,6 +1,17 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.41.3 — 2026-12-09
+- **Ayuda para el dedo, a elegir y apagada de entrada.** En Opciones > «Pantalla táctil: puntero o lupa para el dedo...» se elige:
+  - **Sin ayuda:** el dedo actúa donde toca, como antes de la 0.41.1 (arrastrar en un hueco desplaza la partitura; con Mayús de la barra, lazo).
+  - **Puntero desplazado del dedo:** forma (solo cruz, un puntito, círculo con cruz, círculo con puntito), color, opacidad, grosor de línea y desplazamiento horizontal y vertical.
+  - **Lupa:** enseña aumentado lo que hay bajo el dedo, en un sitio que el dedo no tapa. Se ajustan la forma (redonda, rectángulo redondeado, cuadrada), el tamaño, el aumento y el desplazamiento.
+  Abajo de la ventana hay un ejemplo que cambia al momento con cada ajuste.
+- **Arreglado: con el puntero ya se puede seleccionar con lazo.** Deja el dedo quieto medio segundo en un hueco y arrástralo. Con la ayuda activada, el dedo llega a la partitura desde el primer momento (antes el puntero tardaba en aparecer). Mantener pulsado ya no abre el menú; para el clic derecho está el botón de la barra. Con dos dedos se sigue desplazando.
+- **Temas > Pistas con color: ejemplo al momento.** Cuatro franjas del mezclador y cuatro filas de partitura con colores de pista de muestra, que cambian mientras mueves la saturación, el brillo y el contraste.
+- **Web en tableta: el botón del teclado (⌨) de la barra abre y cierra el teclado del sistema.** Antes solo lo abría. Se ve marcado mientras está abierto.
+- **Web en iPad: si al arrancar no hay memoria libre, espera y vuelve a probar** durante unos segundos antes de rendirse, y explica qué hacer (cerrar la pestaña y abrir otra: recargar no basta).
+
 ## 0.41.2 — 2026-12-09
 - **Web en iPad y iPhone: arranque con menos memoria.** Allí se reserva como mucho 512 MB (antes, hasta 1 GB), y si no hay, se prueba con menos, hasta 64 MB. Si aun así falla por memoria, la pantalla de carga lo dice claro: cierra otras pestañas (o el navegador entero) y pulsa Reintentar. Además dice cuánta memoria se pudo reservar, para saber qué pasa.
 

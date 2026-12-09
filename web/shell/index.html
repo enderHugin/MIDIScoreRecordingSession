@@ -80,7 +80,7 @@
       const mem = window.Module && window.Module.juceMaxMemoryMB ? 'Memoria reservada: hasta ' + window.Module.juceMaxMemoryMB + ' MB'
                                                                  : 'No se pudo reservar memoria compartida';
       const oom = /memory/i.test (String (msg));
-      say (oom ? 'No se pudo arrancar: el navegador no tiene memoria libre. Cierra otras pestañas (o la aplicación del navegador entera) y pulsa Reintentar.'
+      say (oom ? 'No se pudo arrancar: el navegador no tiene memoria libre. Recargar no basta: cierra esta pestaña (y otras que no uses) y vuelve a abrir la aplicación en una pestaña nueva; si sigue, cierra el navegador entero.'
                : 'No se pudo arrancar.',
            msg + '\n' + mem + '\n\n' + navigator.userAgent);
       retry();
@@ -102,12 +102,30 @@
       // En iPad/iPhone se empieza más abajo: allí pedir mucho falla aunque luego no se use
       const ios = /iPad|iPhone|iPod/.test (navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
       const sizes = ios ? [512, 384, 256, 192, 128, 96, 64] : [1024, 768, 512, 384, 256, 192, 128, 96, 64];
-      for (const mb of sizes) {
-        try {
-          window.Module.wasmMemory = new WebAssembly.Memory ({ initial: 32 * 16, maximum: mb * 16, shared: true });
-          window.Module.juceMaxMemoryMB = mb;
-          break;
-        } catch (e) {}
+      const reserve = () => {
+        for (const mb of sizes) {
+          try {
+            window.Module.wasmMemory = new WebAssembly.Memory ({ initial: 32 * 16, maximum: mb * 16, shared: true });
+            window.Module.juceMaxMemoryMB = mb;
+            return true;
+          } catch (e) {}
+        }
+        return false;
+      };
+      if (! reserve()) {
+        // El iPad tarda en soltar la memoria de cargas anteriores (al recargar, o de otras pestañas):
+        // se espera un poco y se vuelve a probar antes de rendirse
+        window.juceMemoryReady = new Promise ((ok, fail) => {
+          let tries = 0;
+          const again = () => {
+            if (reserve()) { ok(); return; }
+            if (++tries >= 10) { fail(); return; }
+            say ('Esperando a que el navegador libere memoria\u2026 (' + tries + ' de 10)');
+            setTimeout (again, 1500);
+          };
+          setTimeout (again, 1000);
+        });
+        window.juceMemoryReady.catch (() => window.juceStartupError ('RangeError: Out of memory'));
       }
     }
 
@@ -135,10 +153,15 @@
 <script src="juce-web.js?v=__WEBVERSION__"></script>
 <script>
   if (! window.juceNoStart) {
-    const s = document.createElement ('script');
-    s.src = 'MIDIScoreRecordingSession.js?v=__WEBVERSION__';
-    s.onerror = () => window.juceStartupError ('no se pudo descargar MIDIScoreRecordingSession.js');
-    document.body.appendChild (s);
+    const start = () => {
+      const s = document.createElement ('script');
+      s.src = 'MIDIScoreRecordingSession.js?v=__WEBVERSION__';
+      s.onerror = () => window.juceStartupError ('no se pudo descargar MIDIScoreRecordingSession.js');
+      document.body.appendChild (s);
+    };
+    // Si la memoria aún no estaba libre, se arranca cuando lo esté
+    if (window.juceMemoryReady) window.juceMemoryReady.then (start, () => {});
+    else start();
   }
 </script>
 </body>

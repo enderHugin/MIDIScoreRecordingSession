@@ -94,7 +94,7 @@ private:
         cmdScaleVelocity, cmdTranspose, cmdQuantize, cmdLyrics, cmdFullLyrics, cmdLyricFont, cmdArticulation, cmdSlur, cmdGliss,
         // Ayuda
         cmdHelp, cmdReference, cmdUpdates, cmdKofi, cmdAbout,
-        cmdLoopPlay, cmdLoopClear, cmdTranscribePiano, cmdAutoOctaveClefs, cmdLibraryOpen, cmdLibrarySave, cmdLiveUsers, cmdLiveShare, cmdTouchAimOff, cmdTouchAim50, cmdTouchAim70, cmdTouchAim100
+        cmdLoopPlay, cmdLoopClear, cmdTranscribePiano, cmdAutoOctaveClefs, cmdLibraryOpen, cmdLibrarySave, cmdLiveUsers, cmdLiveShare, cmdTouchAid
     };
 
     struct ClassicLook : public juce::LookAndFeel_V4, public style::TintedLook
@@ -211,6 +211,7 @@ private:
     juce::String liveTitle() const;
     /** Biblioteca compartida (GitHub): abrir (save = false) o guardar lo actual. */
     void showLibrary (bool save);
+    void showTouchAid();
     std::unique_ptr<juce::MouseListener> comboWheel; // la rueda cambia los desplegables de todo el programa
     juce::uint32 themeSaveDue = 0;
     void showThemeEditor();
