@@ -1,5 +1,6 @@
 // UnsureReview.cpp
 #include "UnsureReview.h"
+#include "Style.h"
 #include "../model/Notation.h"
 
 namespace ss
@@ -281,7 +282,7 @@ bool UnsureReview::keyPressed (const juce::KeyPress& k)
 
 void UnsureReview::paint (juce::Graphics& g)
 {
-    g.fillAll (juce::Colour (0xffd4d0c8));
+    g.fillAll (style::windowFace());
 }
 
 void UnsureReview::resized()

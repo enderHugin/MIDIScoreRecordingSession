@@ -1,6 +1,10 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.42.7 — 2026-12-09
+- **Todas las ventanas con el mismo estilo y con el tema:** la ventana de temas, la de atajos, los diálogos y los avisos usan ahora la misma barra de título que las paletas (no la del sistema o del navegador), y su fondo, sus botones y su barra toman el color de la zona «Paletas» del tema. Al probar un tema en la ventana de temas, la propia ventana cambia también.
+- La barra de título de la ventana activa toma el tono del tema (en el Clásico sigue siendo verde azulado); las inactivas, gris teñido.
+
 ## 0.42.6 — 2026-12-09
 - **El lazo también empieza en la zona de claves, armadura y compás (4/4, 3/4...)**, sin teclas, aunque se pise la clave o la cifra: arrastrar desde ahí hace el recuadro, que empieza en lo primero que se ve de la partitura. Un clic suelto ahí sigue solo eligiendo la pista, y Alt+arrastrar sigue duplicándola.
 

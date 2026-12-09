@@ -1,5 +1,6 @@
 // FileAssociations.cpp
 #include "FileAssociations.h"
+#include "Style.h"
 #include "../model/Song.h"
 
 #if JUCE_WINDOWS
@@ -214,7 +215,7 @@ void FileAssociationsPanel::refresh()
 
 void FileAssociationsPanel::paint (juce::Graphics& g)
 {
-    g.fillAll (juce::Colour (0xffd4d0c8));
+    g.fillAll (style::windowFace());
 }
 
 void FileAssociationsPanel::resized()

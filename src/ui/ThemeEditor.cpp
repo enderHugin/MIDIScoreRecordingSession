@@ -1,5 +1,6 @@
 // ThemeEditor.cpp
 #include "ThemeEditor.h"
+#include "Style.h"
 #include "../model/Song.h"
 #include <juce_gui_extra/juce_gui_extra.h>
 
@@ -519,7 +520,7 @@ ThemeEditor::~ThemeEditor()
 
 void ThemeEditor::paint (juce::Graphics& g)
 {
-    g.fillAll (faceColour);
+    g.fillAll (style::windowFace());
     // Muestra del color de cada zona, sobre el gris de siempre
     if (page == 3)
         paintTrackPreview (g);

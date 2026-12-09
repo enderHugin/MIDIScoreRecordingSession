@@ -1,21 +1,21 @@
 // Dialogs.cpp
 #include "Dialogs.h"
+#include "Style.h"
 #include "../model/Notation.h"
 
 namespace ss
 {
 namespace
 {
-const juce::Colour dialogFace { 0xffd4d0c8 };
 
 void launch (juce::Component* content, const juce::String& title)
 {
     juce::DialogWindow::LaunchOptions options;
     options.content.setOwned (content);
     options.dialogTitle = title;
-    options.dialogBackgroundColour = dialogFace;
+    options.dialogBackgroundColour = style::windowFace();
     options.escapeKeyTriggersCloseButton = true;
-    options.useNativeTitleBar = true;
+    options.useNativeTitleBar = false; // barra propia, con el tema (como las paletas)
     options.resizable = false;
     options.launchAsync();
 }
@@ -212,7 +212,7 @@ int Form::totalHeight() const
 
 void Form::paint (juce::Graphics& g)
 {
-    g.fillAll (dialogFace);
+    g.fillAll (style::windowFace());
     g.setColour (juce::Colours::black);
     g.setFont (juce::FontOptions (13.0f));
     int y = 14;
@@ -561,10 +561,10 @@ bool TrackSettingsPanel::keyPressed (const juce::KeyPress& key, juce::Component*
 
 void TrackSettingsPanel::paint (juce::Graphics& g)
 {
-    g.fillAll (dialogFace);
+    g.fillAll (style::windowFace());
     g.setColour (juce::Colour (0xff808080));
     g.drawRect (outputGroup, 1);
-    g.setColour (dialogFace);
+    g.setColour (style::windowFace());
     g.fillRect (outputGroup.getX() + 8, outputGroup.getY() - 7, 136, 14);
     g.setColour (juce::Colours::black);
     g.setFont (juce::FontOptions (13.0f));
@@ -637,7 +637,7 @@ public:
         setSize (520, 170);
     }
 
-    void paint (juce::Graphics& g) override { g.fillAll (dialogFace); }
+    void paint (juce::Graphics& g) override { g.fillAll (style::windowFace()); }
     void resized() override
     {
         for (int i = 0; i < buttons.size(); ++i)
@@ -931,7 +931,7 @@ void MidiListPanel::deleteSelected()
 
 void MidiListPanel::paint (juce::Graphics& g)
 {
-    g.fillAll (dialogFace);
+    g.fillAll (style::windowFace());
 }
 
 void MidiListPanel::resized()

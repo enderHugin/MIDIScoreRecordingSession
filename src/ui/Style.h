@@ -112,6 +112,14 @@ struct Tint
                                                             && over == o.over && overMode == o.overMode && overAmount == o.overAmount; }
 };
 
+/** Tinte de las ventanas y diálogos (el de la zona de las paletas): fondo, barra de título y controles. */
+void setWindowTint (const Tint&);
+const Tint& windowTint();
+/** Fondo de las ventanas y diálogos, teñido. */
+juce::Colour windowFace();
+/** Color de la barra de título de una ventana (activa o no), teñido. */
+juce::Colour windowTitle (bool active);
+
 /** Un LookAndFeel que lleva el tinte de su zona (el de las zonas lo es; los hijos lo heredan). */
 struct TintedLook
 {

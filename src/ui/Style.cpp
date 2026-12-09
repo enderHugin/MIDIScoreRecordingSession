@@ -447,6 +447,22 @@ void setMixerTrackLook (const TrackLook& l) { mixerLook = l; }
 const TrackLook& mixerTrackLook() { return mixerLook; }
 
 bool relief() { return reliefOn; }
+
+namespace { Tint windowTintValue; }
+void setWindowTint (const Tint& t) { windowTintValue = t; }
+const Tint& windowTint() { return windowTintValue; }
+juce::Colour windowFace() { return windowTintValue.apply (face); }
+juce::Colour windowTitle (bool active)
+{
+    // Verde azulado de Windows 3.1 (gris si no es la activa), con el tono, saturación y brillo del tema
+    if (! active)
+        return windowTintValue.apply (juce::Colour (0xff808080));
+    if (windowTintValue.isNeutral())
+        return juce::Colour (0xff008080);
+    // El tono del fondo de las ventanas, más saturado y oscuro: el texto blanco se lee bien
+    const auto f = windowFace();
+    return juce::Colour::fromHSV (f.getHue(), juce::jlimit (0.35f, 0.75f, f.getSaturation() * 2.0f + 0.3f), 0.42f, 1.0f);
+}
 void setRelief (bool on) { reliefOn = on; }
 const Shape& shape() { return currentShape; }
 namespace { Icons currentIcons; }

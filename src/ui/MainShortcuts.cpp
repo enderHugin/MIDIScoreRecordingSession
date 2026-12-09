@@ -1,6 +1,7 @@
 // MainShortcuts.cpp
 // Atajos de teclado y de la rueda del ratón: la lista, cómo se lanzan y el editor.
 #include "MainComponent.h"
+#include "Style.h"
 #include "ShortcutEditor.h"
 
 namespace ss
@@ -248,9 +249,9 @@ void MainComponent::showShortcutEditor()
     juce::DialogWindow::LaunchOptions options;
     options.content.setOwned (editor);
     options.dialogTitle = txt ("Atajos de teclado y rueda del rat\xc3\xb3n");
-    options.dialogBackgroundColour = juce::Colour (0xffd4d0c8);
+    options.dialogBackgroundColour = style::windowFace();
     options.escapeKeyTriggersCloseButton = false;
-    options.useNativeTitleBar = true;
+    options.useNativeTitleBar = false; // barra propia, con el tema (como las paletas)
     options.resizable = true;
     options.launchAsync();
 }

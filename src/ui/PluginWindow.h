@@ -12,7 +12,7 @@ public:
     PluginWindow (juce::AudioProcessor& processor, const juce::String& title)
         : juce::DocumentWindow (title, juce::Colours::darkgrey, juce::DocumentWindow::closeButton)
     {
-        setUsingNativeTitleBar (true);
+        setUsingNativeTitleBar (false); // barra propia, con el tema
         if (auto* editor = processor.createEditorIfNeeded())
         {
             setContentOwned (editor, true);

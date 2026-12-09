@@ -1,5 +1,6 @@
 // LiveUI.cpp
 #include "LiveUI.h"
+#include "Style.h"
 #include "../model/SongIO.h"
 
 namespace ss
@@ -85,7 +86,7 @@ void LiveDialog::timerCallback()
     list.repaint();
 }
 
-void LiveDialog::paint (juce::Graphics& g) { g.fillAll (juce::Colour (0xffd4d0c8)); }
+void LiveDialog::paint (juce::Graphics& g) { g.fillAll (style::windowFace()); }
 
 void LiveDialog::resized()
 {
@@ -225,7 +226,7 @@ void WatchView::scrollBarMoved (juce::ScrollBar*, double start)
     canvas.repaint();
 }
 
-void WatchView::paint (juce::Graphics& g) { g.fillAll (juce::Colour (0xffd4d0c8)); }
+void WatchView::paint (juce::Graphics& g) { g.fillAll (style::windowFace()); }
 
 void WatchView::resized()
 {

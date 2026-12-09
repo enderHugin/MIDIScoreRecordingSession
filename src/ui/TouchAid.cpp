@@ -1,5 +1,6 @@
 // TouchAid.cpp
 #include "TouchAid.h"
+#include "Style.h"
 #include <juce_gui_extra/juce_gui_extra.h>
 
 namespace ss
@@ -165,7 +166,7 @@ void TouchAidEditor::apply()
 
 void TouchAidEditor::paint (juce::Graphics& g)
 {
-    g.fillAll (juce::Colour (0xffd4d0c8));
+    g.fillAll (style::windowFace());
     if (! previewArea.isEmpty())
         paintPreview (g, previewArea.toFloat());
 }

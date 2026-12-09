@@ -1,5 +1,6 @@
 // SynthEditor.cpp
 #include "SynthEditor.h"
+#include "Style.h"
 #include "../model/GeneralMidi.h"
 #include "../audio/GmMap.h"
 
@@ -217,7 +218,7 @@ void SynthEditor::refreshKnobs()
 
 void SynthEditor::paint (juce::Graphics& g)
 {
-    g.fillAll (faceColour);
+    g.fillAll (style::windowFace());
     // Recuadros de cada grupo
     g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
     for (int i = 0; i < (int) groups.size(); ++i)

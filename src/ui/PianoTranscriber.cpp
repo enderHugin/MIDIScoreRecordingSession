@@ -1,5 +1,6 @@
 // PianoTranscriber.cpp
 #include "PianoTranscriber.h"
+#include "Style.h"
 #include "WebDownload.h"
 #include "../model/Song.h"
 #include "../transcribe/OnnxBackend.h"
@@ -401,9 +402,9 @@ class TranscribeWindow : public juce::DocumentWindow
 {
 public:
     TranscribeWindow (Options o, const juce::File& stateDir, std::function<void (const juce::File&)> open)
-        : juce::DocumentWindow (txt ("Transcribir grabación de piano"), juce::Colour (0xffd4d0c8), juce::DocumentWindow::closeButton)
+        : juce::DocumentWindow (txt ("Transcribir grabación de piano"), style::windowFace(), juce::DocumentWindow::closeButton)
     {
-        setUsingNativeTitleBar (true);
+        setUsingNativeTitleBar (false); // barra propia, con el tema
         setContentOwned (new TranscribeView (std::move (o), stateDir, std::move (open)), true);
         setResizable (true, false);
         centreWithSize (getWidth(), getHeight());

@@ -1,5 +1,6 @@
 // LibraryDialog.cpp
 #include "LibraryDialog.h"
+#include "Style.h"
 
 namespace ss
 {
@@ -257,7 +258,7 @@ void LibraryDialog::start()
 
 void LibraryDialog::paint (juce::Graphics& g)
 {
-    g.fillAll (juce::Colour (0xffd4d0c8));
+    g.fillAll (style::windowFace());
 }
 
 void LibraryDialog::resized()

@@ -58,7 +58,6 @@ juce::PropertiesFile& initSettings (juce::ApplicationProperties& props)
 const juce::String projectExtension = ".session";
 const juce::String oldProjectExtension = ".sesion"; // hasta la 0.11: se siguen abriendo
 const juce::Colour face { 0xffd4d0c8 };
-const juce::Colour titleActive { 0xff008080 };   // barra de título verde azulado de Windows 3.1
 constexpr int titleHeight = 18;
 constexpr int mixerHeight = 236;
 } // namespace
@@ -114,7 +113,7 @@ void MainComponent::ClassicLook::drawDocumentWindowTitleBar (juce::DocumentWindo
                                                              int, int, const juce::Image*, bool)
 {
     // Barra de título de las ventanas flotantes, al estilo Windows 3.1
-    const auto base = window.isActiveWindow() ? titleActive : juce::Colour (0xff808080);
+    const auto base = style::windowTitle (window.isActiveWindow());
     if (style::relief())
     {
         g.setGradientFill (juce::ColourGradient (base.brighter (0.35f), 0.0f, 0.0f, base.darker (0.25f), 0.0f, (float) h, false));
@@ -1408,6 +1407,16 @@ void MainComponent::applyTheme()
     style::setMixerTrackLook (theme.trackMixer);
     canvas.trackScoreLook = theme.trackScore;
     style::setPaletteUsesIcons (theme.linkedTogether (ThemeZone::Toolbar, ThemeZone::Palettes));
+    // Ventanas y diálogos (temas, atajos, avisos...): con el color de las paletas, como las ventanas flotantes
+    style::setWindowTint (theme.zone (ThemeZone::Palettes));
+    look.applyTint (theme.zone (ThemeZone::Palettes));
+    auto* mainWindow = findParentComponentOfClass<juce::DocumentWindow>();
+    for (int i = juce::Desktop::getInstance().getNumComponents(); --i >= 0;)
+        if (auto* w = dynamic_cast<juce::DocumentWindow*> (juce::Desktop::getInstance().getComponent (i)); w != nullptr && w != mainWindow)
+        {
+            w->setBackgroundColour (style::windowFace());
+            w->sendLookAndFeelChange();
+        }
     for (int i = juce::Desktop::getInstance().getNumComponents(); --i >= 0;)
         juce::Desktop::getInstance().getComponent (i)->repaint(); // ventanas flotantes incluidas
     // Cada zona con su LookAndFeel teñido: los fondos se tiñen al dibujar; textos e iconos, no
@@ -1462,7 +1471,7 @@ namespace
 class ThemeWindow : public juce::DocumentWindow
 {
 public:
-    ThemeWindow() : juce::DocumentWindow (txt ("Temas"), juce::Colour (0xffd4d0c8), juce::DocumentWindow::closeButton) {}
+    ThemeWindow() : juce::DocumentWindow (txt ("Temas"), juce::Colour (0xffd4d0c8), juce::DocumentWindow::closeButton) { setBackgroundColour (style::windowFace()); }
     std::function<void()> onClose;
     void closeButtonPressed() override { if (onClose) onClose(); }
     bool keyPressed (const juce::KeyPress& k) override
@@ -1481,7 +1490,7 @@ namespace
 class LibraryWindow : public juce::DocumentWindow
 {
 public:
-    LibraryWindow() : juce::DocumentWindow (txt ("Biblioteca compartida"), juce::Colour (0xffd4d0c8), juce::DocumentWindow::closeButton) {}
+    LibraryWindow() : juce::DocumentWindow (txt ("Biblioteca compartida"), juce::Colour (0xffd4d0c8), juce::DocumentWindow::closeButton) { setBackgroundColour (style::windowFace()); }
     std::function<void()> onClose;
     void closeButtonPressed() override { if (onClose) onClose(); }
     bool keyPressed (const juce::KeyPress& k) override
@@ -1569,7 +1578,7 @@ void MainComponent::showLibrary (bool save)
     dialog->setSize (juce::jmin (960, area.getWidth() - 40), juce::jmin (560, area.getHeight() - 60));
     auto window = std::make_unique<LibraryWindow>();
     window->onClose = [this] { juce::MessageManager::callAsync ([this] { libraryWindow.reset(); }); };
-    window->setUsingNativeTitleBar (true);
+    window->setUsingNativeTitleBar (false); // barra propia, con el tema
     window->setContentOwned (dialog, true);
     window->setResizable (true, false);
     window->setResizeLimits (720, 420, 2000, 1400);
@@ -1588,7 +1597,7 @@ class PlainWindow : public juce::DocumentWindow
 {
 public:
     explicit PlainWindow (const juce::String& name)
-        : juce::DocumentWindow (name, juce::Colour (0xffd4d0c8), juce::DocumentWindow::closeButton) {}
+        : juce::DocumentWindow (name, juce::Colour (0xffd4d0c8), juce::DocumentWindow::closeButton) { setBackgroundColour (style::windowFace()); }
     std::function<void()> onClose;
     void closeButtonPressed() override { if (onClose) onClose(); }
     bool keyPressed (const juce::KeyPress& k) override
@@ -1742,7 +1751,7 @@ void MainComponent::showLiveWindow()
             live.setListening (false);
         juce::MessageManager::callAsync ([this] { liveWindow.reset(); });
     };
-    window->setUsingNativeTitleBar (true);
+    window->setUsingNativeTitleBar (false); // barra propia, con el tema
     window->setContentOwned (dialog, true);
     window->setResizable (true, false);
     window->setResizeLimits (420, 360, 1200, 1400);
@@ -1787,7 +1796,7 @@ void MainComponent::watchUser (const juce::String& id)
         live.unwatch (id);
         juce::MessageManager::callAsync ([this, id] { watchWindows.erase (id); });
     };
-    window->setUsingNativeTitleBar (true);
+    window->setUsingNativeTitleBar (false); // barra propia, con el tema
     window->setContentOwned (view, true);
     window->setResizable (true, false);
     window->setResizeLimits (480, 300, 3000, 2000);
@@ -1944,9 +1953,9 @@ void MainComponent::showTouchAid()
     juce::DialogWindow::LaunchOptions o;
     o.content.setOwned (editor);
     o.dialogTitle = txt ("Pantalla táctil: puntero o lupa");
-    o.dialogBackgroundColour = juce::Colour (0xffd4d0c8);
+    o.dialogBackgroundColour = style::windowFace();
     o.escapeKeyTriggersCloseButton = true;
-    o.useNativeTitleBar = true;
+    o.useNativeTitleBar = false; // barra propia, con el tema (como las paletas)
     o.resizable = false;
     o.componentToCentreAround = this;
     o.launchAsync();
@@ -1986,7 +1995,7 @@ void MainComponent::showThemeEditor()
             juce::MessageManager::callAsync ([this] { themeWindow.reset(); });
         });
     };
-    window->setUsingNativeTitleBar (true);
+    window->setUsingNativeTitleBar (false); // barra propia, con el tema
     // En pantallas bajas (portátiles), con barra de desplazamiento
     const auto area = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea;
     const int h = juce::jmin (editor->getHeight(), area.getHeight() - 60);
@@ -4373,7 +4382,7 @@ void MainComponent::showUnsureReview()
     };
     struct Window : public juce::DocumentWindow
     {
-        Window() : juce::DocumentWindow (txt ("Notas de duración dudosa"), juce::Colour (0xffd4d0c8), juce::DocumentWindow::closeButton) {}
+        Window() : juce::DocumentWindow (txt ("Notas de duración dudosa"), juce::Colour (0xffd4d0c8), juce::DocumentWindow::closeButton) { setBackgroundColour (style::windowFace()); }
         std::function<void()> onClose;
         void closeButtonPressed() override { if (onClose) onClose(); }
         bool keyPressed (const juce::KeyPress& k) override
@@ -4383,7 +4392,7 @@ void MainComponent::showUnsureReview()
         }
     };
     auto window = std::make_unique<Window>();
-    window->setUsingNativeTitleBar (true);
+    window->setUsingNativeTitleBar (false); // barra propia, con el tema
     window->setContentOwned (review, true);
     window->setResizable (true, false);
     window->onClose = [this] { juce::MessageManager::callAsync ([this] { reviewWindow.reset(); focusScore(); }); };
@@ -4471,9 +4480,9 @@ void MainComponent::showFileAssociations()
     juce::DialogWindow::LaunchOptions options;
     options.content.setOwned (panel);
     options.dialogTitle = txt ("Tipos de archivo");
-    options.dialogBackgroundColour = face;
+    options.dialogBackgroundColour = style::windowFace();
     options.escapeKeyTriggersCloseButton = true;
-    options.useNativeTitleBar = true;
+    options.useNativeTitleBar = false; // barra propia, con el tema (como las paletas)
     options.resizable = false;
     options.launchAsync();
 }
@@ -5038,9 +5047,9 @@ void MainComponent::showAudioSettings()
     juce::DialogWindow::LaunchOptions options;
     options.content.setOwned (selector);
     options.dialogTitle = "Dispositivos de audio y MIDI";
-    options.dialogBackgroundColour = face;
+    options.dialogBackgroundColour = style::windowFace();
     options.escapeKeyTriggersCloseButton = true;
-    options.useNativeTitleBar = true;
+    options.useNativeTitleBar = false; // barra propia, con el tema (como las paletas)
     options.resizable = true;
     options.launchAsync();
 }
@@ -5059,7 +5068,7 @@ void MainComponent::showHelp()
     options.dialogTitle = "Atajos de teclado";
     options.dialogBackgroundColour = juce::Colours::white;
     options.escapeKeyTriggersCloseButton = true;
-    options.useNativeTitleBar = true;
+    options.useNativeTitleBar = false; // barra propia, con el tema (como las paletas)
     options.resizable = true;
     options.launchAsync();
 }
