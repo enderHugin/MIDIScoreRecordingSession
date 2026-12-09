@@ -1,6 +1,12 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.42.2 — 2026-12-09
+- **Instalador de Windows: arreglado el error «No se puede encontrar una parte de la ruta de acceso ... install_info.json»** al instalar justo después de desinstalar. La desinstalación seguía en marcha (por ejemplo, con su pregunta de si borrar también los ajustes aún sin contestar, quizá detrás de otra ventana) y borraba el programa recién instalado. Además, lo que el desinstalador dejaba programado para borrar unos segundos después podía llevarse la instalación nueva. Ahora:
+  - el instalador espera a que termine una desinstalación en marcha (y avisa de que contestes a su ventana);
+  - anula el borrado que había quedado programado;
+  - si aun así el programa desaparece mientras instala, lo vuelve a copiar.
+
 ## 0.42.1 — 2026-12-09
 - **Temas: «Usar» cierra la ventana.** Sin cambios, se queda con el tema elegido y se cierra al momento (también con doble clic en la lista). Con cambios, primero pide el nombre del tema nuevo y, al guardarlo, se cierra; si cancelas, sigues en el editor.
 

@@ -136,6 +136,23 @@ try {
     Say ('Windows ' + [Environment]::OSVersion.Version + ' | PowerShell ' + $PSVersionTable.PSVersion + ' | procesador ' + $env:PROCESSOR_ARCHITECTURE + ' | usuario ' + $env:USERNAME)
     Say ('programa en ' + $Prog)
     if (-not [Environment]::Is64BitOperatingSystem) { throw ($AppName + ' necesita un Windows de 64 bits.') }
+    # Una desinstalacion todavia en marcha (p. ej. con su pregunta de si borrar tambien los ajustes sin
+    # contestar, quiza detras de otra ventana) borraria lo que se instala ahora: se espera a que acabe.
+    $unPath = Join-Path $Root 'uninstall.ps1'
+    $waited = $false
+    for ($i = 0; $i -lt 600; $i++) {
+        $busy = $null
+        try {
+            $busy = Get-CimInstance Win32_Process -Filter "Name='powershell.exe' OR Name='pwsh.exe'" -ErrorAction Stop |
+                Where-Object { $_.CommandLine -and $_.CommandLine -like ('*' + $unPath + '*') }
+        } catch { break }
+        if (-not $busy) { break }
+        if (-not $waited) { Say 'esperando a que termine la desinstalacion anterior (contesta a su ventana si te pregunta algo)...'; $waited = $true }
+        Start-Sleep -Milliseconds 500
+    }
+    # ...y lo que dejo programado para borrar unos segundos despues, se anula
+    Remove-Item -LiteralPath (Join-Path $Root '.desinstalando') -Force -ErrorAction SilentlyContinue
+    if ($waited) { Start-Sleep -Seconds 1 }
     New-Item -ItemType Directory -Force -Path $Root, $Stage, $Prog | Out-Null
 
     try {
@@ -259,6 +276,16 @@ try {
 
     # --- 4) desinstalador, "Aplicaciones instaladas" y comprobacion --------------------------------------------------
     Step 4 'Terminando: desinstalador y comprobacion'
+    # Si algo ha borrado el programa mientras tanto (una desinstalacion que seguia abierta), se vuelve a copiar
+    if (-not (Test-Path -LiteralPath $ExePath)) {
+        Say 'el programa habia desaparecido (otra desinstalacion?): se vuelve a copiar'
+        New-Item -ItemType Directory -Force -Path $Prog | Out-Null
+        Get-ChildItem -LiteralPath $unpacked -Force | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $Prog -Recurse -Force }
+        if ($SoundsSha256 -and (Test-Path -LiteralPath (Join-Path $Stage 'GeneralUser-GS.sf2'))) {
+            New-Item -ItemType Directory -Force -Path (Join-Path $Prog 'sonidos') | Out-Null
+            Copy-Item -LiteralPath (Join-Path $Stage 'GeneralUser-GS.sf2') -Destination (Join-Path $Prog 'sonidos\GeneralUser-GS.sf2') -Force
+        }
+    }
     $info = [ordered]@{ id = $AppId; name = $AppName; version = $Version; base_url = $Base; program_dir = $Prog; data_dir = $Root; settings_dir = $Settings; installed_at = (Get-Date).ToString('s') }
     [IO.File]::WriteAllText((Join-Path $Prog 'install_info.json'), ($info | ConvertTo-Json), (New-Object Text.UTF8Encoding $false))
 
@@ -286,7 +313,10 @@ Remove-Item -LiteralPath '__PROG__' -Recurse -Force -ErrorAction SilentlyContinu
 if ($d -eq 'Yes') { Remove-Item -LiteralPath '__SETTINGS__' -Recurse -Force -ErrorAction SilentlyContinue }
 Remove-Item -Path '__REGKEY__' -Recurse -Force -ErrorAction SilentlyContinue
 __ASSOC_UNDO__
-Start-Process -WindowStyle Hidden -FilePath cmd.exe -ArgumentList '/c ping -n 4 127.0.0.1 >nul & rmdir /s /q "__ROOT__"'
+# La carpeta de datos (con este desinstalador) se borra unos segundos despues, cuando ya no se usa. Si
+# entretanto empieza una instalacion nueva, quita la marca y no se borra nada.
+try { [IO.File]::WriteAllText('__ROOT__\.desinstalando', '') } catch { }
+Start-Process -WindowStyle Hidden -FilePath cmd.exe -ArgumentList '/c ping -n 4 127.0.0.1 >nul & if exist "__ROOT__\.desinstalando" rmdir /s /q "__ROOT__"'
 if ($Si) { Write-Host "$name se ha desinstalado." } else { [void][Windows.Forms.MessageBox]::Show("$name se ha desinstalado.", $name, 'OK', 'Information') }
 '@
     $sq = { param($s) ([string]$s).Replace("'", "''") }

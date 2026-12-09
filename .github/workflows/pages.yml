@@ -158,12 +158,25 @@ jobs:
           Get-Content $log
           if (-not (Select-String -Path $log -Pattern 'FALLO' -Quiet)) { throw 'no registró el fallo del plugin' }
           'el plugin se cerró en su proceso aparte; el programa siguió'
+      - name: Desinstalar y volver a instalar enseguida
+        shell: pwsh
+        run: |
+          # Lo que deja programado el desinstalador para unos segundos despues no debe borrar la instalacion nueva
+          & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $env:LOCALAPPDATA 'MIDIScoreRecordingSession\uninstall.ps1') -Si
+          & cmd /c "call _site\dl\midi-score-recording-session-instalar.cmd"
+          if ($LASTEXITCODE -ne 0) { throw "el instalador terminó con $LASTEXITCODE" }
+          Start-Sleep -Seconds 8
+          $prog = Join-Path $env:LOCALAPPDATA 'Programs\MIDIScoreRecordingSession'
+          foreach ($f in 'MIDIScoreRecordingSession.exe', 'install_info.json') { if (-not (Test-Path (Join-Path $prog $f))) { throw "falta $f tras reinstalar" } }
+          if (-not (Test-Path (Join-Path $env:LOCALAPPDATA 'MIDIScoreRecordingSession\uninstall.ps1'))) { throw 'se borró el desinstalador nuevo' }
+          'reinstalación inmediata correcta'
       - name: Desinstalar
         shell: pwsh
         run: |
           & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $env:LOCALAPPDATA 'MIDIScoreRecordingSession\uninstall.ps1') -Si -BorrarDatos
           Start-Sleep -Seconds 6
           if (Test-Path (Join-Path $env:LOCALAPPDATA 'Programs\MIDIScoreRecordingSession')) { throw 'el programa sigue ahí' }
+          if (Test-Path (Join-Path $env:LOCALAPPDATA 'MIDIScoreRecordingSession')) { throw 'la carpeta de datos sigue ahí' }
           if (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\MIDIScoreRecordingSession') { throw 'sigue en Aplicaciones instaladas' }
           if (Test-Path 'HKCU:\Software\Classes\MIDIScoreRecordingSession.session') { throw 'sigue la asociación de .session' }
           if (Test-Path 'HKCU:\Software\Classes\MIDIScoreRecordingSession.sesion') { throw 'sigue la asociación de .sesion' }
