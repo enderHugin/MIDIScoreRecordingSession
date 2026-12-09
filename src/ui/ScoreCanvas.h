@@ -133,6 +133,7 @@ public:
     // Clic en la clave y Alt: la pista entera se arrastra (azul, transparente) para duplicarla
     int trackGrab = -1;                         // pista cuya clave se ha pulsado (botón aún pulsado)
     float trackGrabOffset = 0.0f;
+    bool pendingFromHeader = false;             // el clic empezó en la zona de claves (lazo si se arrastra)
     juce::Image trackGhost;
     float trackGhostY = 0.0f;
     void startTrackCopy (float mouseY);

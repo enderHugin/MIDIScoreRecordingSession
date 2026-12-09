@@ -1770,6 +1770,7 @@ void ScoreCanvas::mouseDown (const juce::MouseEvent& e)
     grabKeyboardFocus();
     downPos = e.position;
     drag = Drag::None;
+    pendingFromHeader = false;
 
     // Sílaba de la letra: arrastrarla la lleva a otra nota (y las siguientes con ella); clic derecho, su menú
     {
@@ -1809,6 +1810,13 @@ void ScoreCanvas::mouseDown (const juce::MouseEvent& e)
         trackGrabOffset = e.position.y - (float) rowTop (ti);
         if (e.mods.isAltDown())
             startTrackCopy (e.position.y);
+        else if (! labelHitArea (ti).contains (e.position))
+        {
+            // En la zona de claves, armadura y compás, arrastrar (sin Alt) es el lazo, como en un hueco;
+            // un clic suelto solo elige la pista
+            drag = Drag::Pending;
+            pendingFromHeader = true;
+        }
         repaint();
         return;
     }
@@ -2163,7 +2171,7 @@ int ScoreCanvas::trackDropIndex (float mouseY) const
 void ScoreCanvas::dragAt (const juce::MouseEvent& e)
 {
     const GuideRefresh guideRefresh { *this };
-    if (drag == Drag::None && trackGrab >= 0 && e.mods.isAltDown())
+    if ((drag == Drag::None || drag == Drag::Pending) && trackGrab >= 0 && e.mods.isAltDown())
         startTrackCopy (e.position.y);
     if (drag == Drag::TrackCopy)
     {
@@ -2233,7 +2241,10 @@ void ScoreCanvas::dragAt (const juce::MouseEvent& e)
         else
         {
             drag = Drag::Lasso;
-            lassoAnchorTick = tickForX (downPos.x);
+            // Desde la zona de claves, el lazo empieza en lo primero que se ve de la partitura
+            lassoAnchorTick = tickForX (juce::jmax (downPos.x, (float) clefZoneWidth()));
+            if (pendingFromHeader && ! e.mods.isShiftDown())
+                project.clearSelection();
         }
     }
 
@@ -2532,6 +2543,10 @@ void ScoreCanvas::mouseUp (const juce::MouseEvent& e)
         // La herramienta de copiar hace lo mismo pero sin quitar nada.
         if (scissorsCopy) project.copyMeasures();
         else              project.cutMeasures();
+    }
+    else if (drag == Drag::Pending && pendingFromHeader)
+    {
+        // Clic suelto en la zona de claves: ya se eligió la pista al pulsar
     }
     else if (drag == Drag::Pending)
     {
@@ -3211,7 +3226,7 @@ void ScoreCanvas::modifierKeysChanged (const juce::ModifierKeys& m)
 {
     if (readOnly) return;
     // Clic en la clave (aún pulsado) y luego Alt: la pista se despega para duplicarla
-    if (trackGrab >= 0 && drag == Drag::None && m.isAltDown() && m.isAnyMouseButtonDown())
+    if (trackGrab >= 0 && (drag == Drag::None || drag == Drag::Pending) && m.isAltDown() && m.isAnyMouseButtonDown())
         startTrackCopy ((float) getMouseXYRelative().y);
     if (drag == Drag::Move || drag == Drag::Mark)
         updateDragGrid (m);

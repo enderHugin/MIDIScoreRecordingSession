@@ -1,6 +1,9 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.42.6 — 2026-12-09
+- **El lazo también empieza en la zona de claves, armadura y compás (4/4, 3/4...)**, sin teclas, aunque se pise la clave o la cifra: arrastrar desde ahí hace el recuadro, que empieza en lo primero que se ve de la partitura. Un clic suelto ahí sigue solo eligiendo la pista, y Alt+arrastrar sigue duplicándola.
+
 ## 0.42.5 — 2026-12-09
 - **El lazo de selección también empieza en la franja del nombre de la pista** (entre la regla y el pentagrama). Solo el texto del nombre («1 - Piano») sigue siendo para elegir la pista, su menú o arrastrarla; el resto de la franja es papel como cualquier hueco.
 - El cursor de escritura (la línea azul) sube ahora hasta esa franja.
