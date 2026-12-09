@@ -114,6 +114,14 @@ void MainComponent::ClassicLook::drawDocumentWindowTitleBar (juce::DocumentWindo
 {
     // Barra de título de las ventanas flotantes, al estilo Windows 3.1
     const auto base = style::windowTitle (window.isActiveWindow());
+    if (style::roundedWindow (window))
+    {
+        // Esquinas de arriba redondeadas, como la ventana (el borde ya ocupa un poco)
+        const float r = style::windowRadius - (float) window.getBorderThickness().getTop();
+        juce::Path clip;
+        clip.addRoundedRectangle (0.0f, 0.0f, (float) w, (float) h + r * 2.0f, r, r, true, true, false, false);
+        g.reduceClipRegion (clip);
+    }
     if (style::relief())
     {
         g.setGradientFill (juce::ColourGradient (base.brighter (0.35f), 0.0f, 0.0f, base.darker (0.25f), 0.0f, (float) h, false));
@@ -129,6 +137,88 @@ void MainComponent::ClassicLook::drawDocumentWindowTitleBar (juce::DocumentWindo
     g.setColour (juce::Colours::white);
     g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
     g.drawText (window.getName(), 4, 0, w - 26, h, juce::Justification::centred, true);
+}
+
+void MainComponent::ClassicLook::fillResizableWindowBackground (juce::Graphics& g, int w, int h, const juce::BorderSize<int>& border,
+                                                                juce::ResizableWindow& window)
+{
+    if (! style::roundedWindow (window))
+    {
+        LookAndFeel_V4::fillResizableWindowBackground (g, w, h, border, window);
+        return;
+    }
+    g.setColour (window.getBackgroundColour().withAlpha (1.0f));
+    g.fillRoundedRectangle (juce::Rectangle<float> ((float) w, (float) h), style::windowRadius);
+}
+
+void MainComponent::ClassicLook::drawResizableWindowBorder (juce::Graphics& g, int w, int h, const juce::BorderSize<int>& border,
+                                                            juce::ResizableWindow& window)
+{
+    if (! style::roundedWindow (window))
+    {
+        LookAndFeel_V4::drawResizableWindowBorder (g, w, h, border, window);
+        return;
+    }
+    const auto face = window.getBackgroundColour().withAlpha (1.0f);
+    g.setColour (face.darker (0.55f));
+    g.drawRoundedRectangle (juce::Rectangle<float> ((float) w, (float) h).reduced (0.5f), style::windowRadius, 1.0f);
+}
+
+void MainComponent::ClassicLook::drawResizableFrame (juce::Graphics& g, int w, int h, const juce::BorderSize<int>& border)
+{
+    // Con relieve, el marco ya lo pone el borde redondeado de la ventana (este es cuadrado)
+    if (! style::relief())
+        LookAndFeel_V4::drawResizableFrame (g, w, h, border);
+}
+
+void MainComponent::ClassicLook::drawTabButton (juce::TabBarButton& button, juce::Graphics& g, bool isMouseOver, bool isMouseDown)
+{
+    const style::TintScope scope (tint);
+    const auto area = button.getActiveArea().toFloat();
+    const bool front = button.isFrontTab();
+    auto base = style::bg (front ? style::face : style::face.darker (0.10f));
+    if (isMouseOver && ! front)
+        base = base.brighter (0.06f);
+    if (isMouseDown)
+        base = base.darker (0.05f);
+    const auto edge = style::bg (style::face).darker (0.45f);
+    if (style::relief())
+    {
+        // Redondeada por arriba (las esquinas sueltas); abajo se une a la página
+        juce::Path p;
+        p.addRoundedRectangle (area.getX(), area.getY(), area.getWidth(), area.getHeight() + 1.0f, 5.0f, 5.0f, true, true, false, false);
+        g.setGradientFill (juce::ColourGradient (base.brighter (front ? 0.18f : 0.08f), 0.0f, area.getY(),
+                                                 base.darker (front ? 0.0f : 0.06f), 0.0f, area.getBottom(), false));
+        g.fillPath (p);
+        g.setColour (edge);
+        g.strokePath (p, juce::PathStrokeType (1.0f));
+    }
+    else
+    {
+        g.setColour (base);
+        g.fillRect (area);
+        g.setColour (edge);
+        g.drawLine (area.getX() + 0.5f, area.getBottom(), area.getX() + 0.5f, area.getY() + 0.5f);
+        g.drawLine (area.getX(), area.getY() + 0.5f, area.getRight(), area.getY() + 0.5f);
+        g.drawLine (area.getRight() - 0.5f, area.getY(), area.getRight() - 0.5f, area.getBottom());
+    }
+    if (front)
+    {
+        // Sin raya debajo: la pestaña elegida sigue en la página
+        g.setColour (base.darker (0.0f));
+        g.fillRect (area.getX() + 1.0f, area.getBottom() - 1.0f, area.getWidth() - 2.0f, 2.0f);
+    }
+    g.setColour (style::ink());
+    g.setFont (juce::FontOptions (14.0f));
+    g.drawText (button.getButtonText(), area.reduced (4.0f, 0.0f), juce::Justification::centred, true);
+}
+
+void MainComponent::ClassicLook::drawTabAreaBehindFrontButton (juce::TabbedButtonBar& bar, juce::Graphics& g, int w, int h)
+{
+    const style::TintScope scope (tint);
+    juce::ignoreUnused (bar);
+    g.setColour (style::bg (style::face).darker (0.45f));
+    g.drawHorizontalLine (h - 1, 0.0f, (float) w);
 }
 
 void MainComponent::ClassicLook::drawButtonBackground (juce::Graphics& g, juce::Button& b, const juce::Colour& background,
@@ -1412,9 +1502,13 @@ void MainComponent::applyTheme()
     look.applyTint (theme.zone (ThemeZone::Palettes));
     auto* mainWindow = findParentComponentOfClass<juce::DocumentWindow>();
     for (int i = juce::Desktop::getInstance().getNumComponents(); --i >= 0;)
-        if (auto* w = dynamic_cast<juce::DocumentWindow*> (juce::Desktop::getInstance().getComponent (i)); w != nullptr && w != mainWindow)
+        if (auto* w = dynamic_cast<juce::DocumentWindow*> (juce::Desktop::getInstance().getComponent (i)); w != nullptr && w != mainWindow && w->getProperties()["ventanaConTema"])
         {
-            w->setBackgroundColour (style::windowFace());
+            // Con o sin relieve cambia si la ventana es transparente por las esquinas: rehacerla
+            const bool wasOpaque = w->isOpaque();
+            w->setBackgroundColour (style::windowBackground());
+            if (w->isOpaque() != wasOpaque && w->getPeer() != nullptr)
+                w->addToDesktop (w->getDesktopWindowStyleFlags());
             w->sendLookAndFeelChange();
         }
     for (int i = juce::Desktop::getInstance().getNumComponents(); --i >= 0;)
@@ -1468,10 +1562,10 @@ namespace
 {
 /** Ventana de temas, no modal: se puede seguir usando el programa y ver los cambios al momento
     (las paletas flotantes no se esconden, como con los diálogos). */
-class ThemeWindow : public juce::DocumentWindow
+class ThemeWindow : public style::RoundedWindow<juce::DocumentWindow>
 {
 public:
-    ThemeWindow() : juce::DocumentWindow (txt ("Temas"), juce::Colour (0xffd4d0c8), juce::DocumentWindow::closeButton) { setBackgroundColour (style::windowFace()); }
+    ThemeWindow() : RoundedWindow (txt ("Temas"), style::windowBackground(), juce::DocumentWindow::closeButton) {}
     std::function<void()> onClose;
     void closeButtonPressed() override { if (onClose) onClose(); }
     bool keyPressed (const juce::KeyPress& k) override
@@ -1487,10 +1581,10 @@ public:
 //==============================================================================
 namespace
 {
-class LibraryWindow : public juce::DocumentWindow
+class LibraryWindow : public style::RoundedWindow<juce::DocumentWindow>
 {
 public:
-    LibraryWindow() : juce::DocumentWindow (txt ("Biblioteca compartida"), juce::Colour (0xffd4d0c8), juce::DocumentWindow::closeButton) { setBackgroundColour (style::windowFace()); }
+    LibraryWindow() : RoundedWindow (txt ("Biblioteca compartida"), style::windowBackground(), juce::DocumentWindow::closeButton) {}
     std::function<void()> onClose;
     void closeButtonPressed() override { if (onClose) onClose(); }
     bool keyPressed (const juce::KeyPress& k) override
@@ -1593,11 +1687,11 @@ void MainComponent::showLibrary (bool save)
 //==============================================================================
 namespace
 {
-class PlainWindow : public juce::DocumentWindow
+class PlainWindow : public style::RoundedWindow<juce::DocumentWindow>
 {
 public:
     explicit PlainWindow (const juce::String& name)
-        : juce::DocumentWindow (name, juce::Colour (0xffd4d0c8), juce::DocumentWindow::closeButton) { setBackgroundColour (style::windowFace()); }
+        : RoundedWindow (name, style::windowBackground(), juce::DocumentWindow::closeButton) {}
     std::function<void()> onClose;
     void closeButtonPressed() override { if (onClose) onClose(); }
     bool keyPressed (const juce::KeyPress& k) override
@@ -1953,12 +2047,12 @@ void MainComponent::showTouchAid()
     juce::DialogWindow::LaunchOptions o;
     o.content.setOwned (editor);
     o.dialogTitle = txt ("Pantalla táctil: puntero o lupa");
-    o.dialogBackgroundColour = style::windowFace();
+    o.dialogBackgroundColour = style::windowBackground();
     o.escapeKeyTriggersCloseButton = true;
     o.useNativeTitleBar = false; // barra propia, con el tema (como las paletas)
     o.resizable = false;
     o.componentToCentreAround = this;
-    o.launchAsync();
+    style::launchDialog (o);
 }
 
 void MainComponent::showThemeEditor()
@@ -2104,6 +2198,7 @@ void MainComponent::updateFloatingWindows()
     {
         stepWindow = std::make_unique<ToolWindow> (txt ("Parámetros de entrada por pasos"), stepPanel);
         stepWindow->onKey = [this] (const juce::KeyPress& k) { return keyPressed (k); };
+        stepPanel.onDontShow = [this] { if (stepWindow != nullptr) stepWindow->onClose(); };
         stepWindow->onClose = [this]
         {
             juce::MessageManager::callAsync ([this]
@@ -2114,11 +2209,15 @@ void MainComponent::updateFloatingWindows()
                 menuItemsChanged();
             });
         };
+        // La primera vez de cada sesión, centrada sobre la partitura; luego, donde se dejó
         const auto area = viewport.getScreenBounds();
-        juce::Point<int> pos (props->getIntValue ("stepEntryX", area.getRight() - StepEntryPanel::preferredWidth - 30),
-                              props->getIntValue ("stepEntryY", area.getBottom() - StepEntryPanel::preferredHeight - 40));
+        const auto centred = area.getCentre() - juce::Point<int> (stepWindow->getWidth() / 2, stepWindow->getHeight() / 2);
+        juce::Point<int> pos = centred;
+        if (stepShownThisSession)
+            pos = { props->getIntValue ("stepEntryX", centred.x), props->getIntValue ("stepEntryY", centred.y) };
         if (juce::Desktop::getInstance().getDisplays().getDisplayForPoint (pos) == nullptr)
-            pos = area.getCentre();
+            pos = centred;
+        stepShownThisSession = true;
         stepWindow->setTopLeftPosition (pos);
         stepWindow->setVisible (true);
     }
@@ -4380,9 +4479,9 @@ void MainComponent::showUnsureReview()
         project.notifyChanged (false);
         canvas.repaint();
     };
-    struct Window : public juce::DocumentWindow
+    struct Window : public style::RoundedWindow<juce::DocumentWindow>
     {
-        Window() : juce::DocumentWindow (txt ("Notas de duración dudosa"), juce::Colour (0xffd4d0c8), juce::DocumentWindow::closeButton) { setBackgroundColour (style::windowFace()); }
+        Window() : RoundedWindow (txt ("Notas de duración dudosa"), style::windowBackground(), juce::DocumentWindow::closeButton) {}
         std::function<void()> onClose;
         void closeButtonPressed() override { if (onClose) onClose(); }
         bool keyPressed (const juce::KeyPress& k) override
@@ -4480,11 +4579,11 @@ void MainComponent::showFileAssociations()
     juce::DialogWindow::LaunchOptions options;
     options.content.setOwned (panel);
     options.dialogTitle = txt ("Tipos de archivo");
-    options.dialogBackgroundColour = style::windowFace();
+    options.dialogBackgroundColour = style::windowBackground();
     options.escapeKeyTriggersCloseButton = true;
     options.useNativeTitleBar = false; // barra propia, con el tema (como las paletas)
     options.resizable = false;
-    options.launchAsync();
+    style::launchDialog (options);
 }
 
 void MainComponent::openDialog()
@@ -5047,11 +5146,11 @@ void MainComponent::showAudioSettings()
     juce::DialogWindow::LaunchOptions options;
     options.content.setOwned (selector);
     options.dialogTitle = "Dispositivos de audio y MIDI";
-    options.dialogBackgroundColour = style::windowFace();
+    options.dialogBackgroundColour = style::windowBackground();
     options.escapeKeyTriggersCloseButton = true;
     options.useNativeTitleBar = false; // barra propia, con el tema (como las paletas)
     options.resizable = true;
-    options.launchAsync();
+    style::launchDialog (options);
 }
 
 void MainComponent::showHelp()
@@ -5070,7 +5169,7 @@ void MainComponent::showHelp()
     options.escapeKeyTriggersCloseButton = true;
     options.useNativeTitleBar = false; // barra propia, con el tema (como las paletas)
     options.resizable = true;
-    options.launchAsync();
+    style::launchDialog (options);
 }
 
 void MainComponent::showError (const juce::String& title, const juce::String& message)

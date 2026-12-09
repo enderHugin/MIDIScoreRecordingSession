@@ -1,6 +1,12 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.42.8 — 2026-12-10
+- **Pestañas con el color del tema** (las de la ventana de temas no lo seguían); con relieve, redondeadas por arriba, en las esquinas sueltas.
+- **Ventanas sueltas con esquinas redondeadas** cuando el tema tiene relieve: paletas flotantes, temas, atajos, diálogos... Al cambiar a un tema con o sin relieve, las ventanas abiertas se rehacen.
+- **El asa de la paleta acoplada** («Paleta», para sacarla) es ahora como la barra de título de la paleta suelta, con el tema y el relieve.
+- **Parámetros de entrada por pasos:** sale centrada sobre la partitura la primera vez de cada sesión, y tiene una casilla «Dejar estos parámetros y no volver a mostrar» (se siguen usando; Opciones > Mostrar parámetros de entrada por pasos la devuelve).
+
 ## 0.42.7 — 2026-12-09
 - **Todas las ventanas con el mismo estilo y con el tema:** la ventana de temas, la de atajos, los diálogos y los avisos usan ahora la misma barra de título que las paletas (no la del sistema o del navegador), y su fondo, sus botones y su barra toman el color de la zona «Paletas» del tema. Al probar un tema en la ventana de temas, la propia ventana cambia también.
 - La barra de título de la ventana activa toma el tono del tema (en el Clásico sigue siendo verde azulado); las inactivas, gris teñido.

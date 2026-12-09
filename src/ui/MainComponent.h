@@ -110,6 +110,13 @@ private:
         void drawLinearSlider (juce::Graphics&, int x, int y, int width, int height, float sliderPos, float minSliderPos,
                                float maxSliderPos, juce::Slider::SliderStyle, juce::Slider&) override;
         void drawMenuBarBackground (juce::Graphics&, int width, int height, bool isMouseOverBar, juce::MenuBarComponent&) override;
+        // Ventanas sueltas: con relieve, esquinas redondeadas
+        void fillResizableWindowBackground (juce::Graphics&, int w, int h, const juce::BorderSize<int>&, juce::ResizableWindow&) override;
+        void drawResizableWindowBorder (juce::Graphics&, int w, int h, const juce::BorderSize<int>&, juce::ResizableWindow&) override;
+        void drawResizableFrame (juce::Graphics&, int w, int h, const juce::BorderSize<int>&) override;
+        // Pestañas: con el color de la zona; con relieve, redondeadas por arriba
+        void drawTabButton (juce::TabBarButton&, juce::Graphics&, bool isMouseOver, bool isMouseDown) override;
+        void drawTabAreaBehindFrontButton (juce::TabbedButtonBar&, juce::Graphics&, int w, int h) override;
     };
 
     class TracksArea : public juce::Component
@@ -130,6 +137,7 @@ private:
     void updateTitle();
     void updateStatus();
     void updateFloatingWindows();
+    bool stepShownThisSession = false;
     void layoutTracks();
     void applyOptions();
     void saveOptions();

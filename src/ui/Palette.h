@@ -3,6 +3,7 @@
 #include <utility>
 #include "../model/Project.h"
 #include "MusicFont.h"
+#include "Style.h"
 #include <functional>
 
 namespace ss
@@ -64,11 +65,11 @@ private:
 
 /** Ventana flotante pequeña (paleta, parámetros de entrada, lista MIDI): siempre encima de la
     ventana principal y sin botón en la barra de tareas. */
-class ToolWindow : public juce::DocumentWindow, private juce::Timer
+class ToolWindow : public style::RoundedWindow<juce::DocumentWindow>, private juce::Timer
 {
 public:
     ToolWindow (const juce::String& title, juce::Component& content, bool resizable = false)
-        : juce::DocumentWindow (title, juce::Colour (0xffd4d0c8), juce::DocumentWindow::closeButton, false)
+        : RoundedWindow (title, style::windowBackground(), juce::DocumentWindow::closeButton, false)
     {
         setUsingNativeTitleBar (false);
         setTitleBarHeight (18);
@@ -164,9 +165,11 @@ public:
     void resized() override;
     void paint (juce::Graphics&) override;
     std::function<void()> onAction;
+    /** «No volver a mostrar»: cerrar la ventana y no sacarla más (Opciones la vuelve a sacar). */
+    std::function<void()> onDontShow;
 
     static constexpr int preferredWidth = 400;
-    static constexpr int preferredHeight = 196;
+    static constexpr int preferredHeight = 222;
 
 private:
     void setFill (int percent);
@@ -180,6 +183,7 @@ private:
     juce::Label onLabel, offLabel, beatLabel, tickLabel;
     juce::Slider velocityOn, velocityOff;
     juce::Label beatValue, tickValue;
+    juce::ToggleButton dontShow;
     juce::Rectangle<int> fillBox, velocityBox, durationBox;
 };
 } // namespace ss

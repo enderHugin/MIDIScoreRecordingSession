@@ -249,10 +249,10 @@ void MainComponent::showShortcutEditor()
     juce::DialogWindow::LaunchOptions options;
     options.content.setOwned (editor);
     options.dialogTitle = txt ("Atajos de teclado y rueda del rat\xc3\xb3n");
-    options.dialogBackgroundColour = style::windowFace();
+    options.dialogBackgroundColour = style::windowBackground();
     options.escapeKeyTriggersCloseButton = false;
     options.useNativeTitleBar = false; // barra propia, con el tema (como las paletas)
     options.resizable = true;
-    options.launchAsync();
+    style::launchDialog (options);
 }
 } // namespace ss

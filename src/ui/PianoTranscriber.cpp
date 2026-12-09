@@ -398,11 +398,11 @@ private:
     }
 };
 
-class TranscribeWindow : public juce::DocumentWindow
+class TranscribeWindow : public style::RoundedWindow<juce::DocumentWindow>
 {
 public:
     TranscribeWindow (Options o, const juce::File& stateDir, std::function<void (const juce::File&)> open)
-        : juce::DocumentWindow (txt ("Transcribir grabación de piano"), style::windowFace(), juce::DocumentWindow::closeButton)
+        : RoundedWindow (txt ("Transcribir grabación de piano"), style::windowBackground(), juce::DocumentWindow::closeButton)
     {
         setUsingNativeTitleBar (false); // barra propia, con el tema
         setContentOwned (new TranscribeView (std::move (o), stateDir, std::move (open)), true);

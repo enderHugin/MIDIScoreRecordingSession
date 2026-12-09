@@ -273,12 +273,23 @@ void Palette::paint (juce::Graphics& g)
     if (! docked)
         return;
     // Asa: arrastrarla (o doble clic) suelta la paleta
+    // Como la barra de título de la paleta suelta (inactiva), con el tema y el relieve
     auto grip = getLocalBounds().removeFromTop (gripHeight).toFloat();
-    g.setColour (style::bg (juce::Colour (0xffb8b4ac)));
-    g.fillRect (grip);
-    g.setColour (style::bg (juce::Colour (0xff808080)));
-    g.drawHorizontalLine (gripHeight - 1, 0.0f, (float) getWidth());
-    g.setColour (style::ink (juce::Colour (0xff505050)));
+    const auto bar = style::windowTitle (false);
+    if (style::relief())
+    {
+        juce::Path p;
+        p.addRoundedRectangle (grip.getX() + 1.0f, grip.getY() + 1.0f, grip.getWidth() - 2.0f, grip.getHeight() - 1.0f,
+                               4.0f, 4.0f, true, true, false, false);
+        g.setGradientFill (juce::ColourGradient (bar.brighter (0.35f), 0.0f, grip.getY(), bar.darker (0.25f), 0.0f, grip.getBottom(), false));
+        g.fillPath (p);
+    }
+    else
+    {
+        g.setColour (bar);
+        g.fillRect (grip);
+    }
+    g.setColour (juce::Colours::white);
     for (int i = 0; i < 3; ++i)
         for (int k = 0; k < 2; ++k)
             g.fillEllipse (6.0f + (float) i * 4.0f, 4.0f + (float) k * 5.0f, 2.0f, 2.0f);
@@ -465,7 +476,19 @@ StepEntryPanel::StepEntryPanel (Project& p) : project (p)
         addAndMakeVisible (l);
     }
 
-    for (auto* c : std::initializer_list<juce::Component*> { &tie, &fill, &staccato, &normal, &legato, &fromMidi, &overrideValue })
+    dontShow.setButtonText (txt ("Dejar estos parámetros y no volver a mostrar"));
+    dontShow.setTooltip (txt ("Se siguen usando estos valores. Para volver a ver la ventana: Opciones > Mostrar parámetros de entrada por pasos."));
+    dontShow.onClick = [this]
+    {
+        if (! dontShow.getToggleState())
+            return;
+        dontShow.setToggleState (false, juce::dontSendNotification);
+        if (onDontShow)
+            onDontShow();
+    };
+    addAndMakeVisible (dontShow);
+
+    for (auto* c : std::initializer_list<juce::Component*> { &tie, &fill, &staccato, &normal, &legato, &fromMidi, &overrideValue, &dontShow })
         noFocus (*c);
 
     setSize (preferredWidth, preferredHeight);
@@ -542,5 +565,7 @@ void StepEntryPanel::resized()
     tickLabel.setBounds (durationBox.getX() + 108, durationBox.getY() + 18, 70, 18);
     beatValue.setBounds (durationBox.getX() + 20, durationBox.getY() + 40, 70, 24);
     tickValue.setBounds (durationBox.getX() + 108, durationBox.getY() + 40, 70, 24);
+
+    dontShow.setBounds (8, 194, getWidth() - 16, 22);
 }
 } // namespace ss

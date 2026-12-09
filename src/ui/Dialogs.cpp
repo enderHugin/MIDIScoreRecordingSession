@@ -13,11 +13,11 @@ void launch (juce::Component* content, const juce::String& title)
     juce::DialogWindow::LaunchOptions options;
     options.content.setOwned (content);
     options.dialogTitle = title;
-    options.dialogBackgroundColour = style::windowFace();
+    options.dialogBackgroundColour = style::windowBackground();
     options.escapeKeyTriggersCloseButton = true;
     options.useNativeTitleBar = false; // barra propia, con el tema (como las paletas)
     options.resizable = false;
-    options.launchAsync();
+    style::launchDialog (options);
 }
 
 void closeDialog (juce::Component* c)

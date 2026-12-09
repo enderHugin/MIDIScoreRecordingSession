@@ -119,6 +119,43 @@ const Tint& windowTint();
 juce::Colour windowFace();
 /** Color de la barra de título de una ventana (activa o no), teñido. */
 juce::Colour windowTitle (bool active);
+/** Fondo para el constructor de una ventana: con relieve, casi opaco (la ventana queda transparente
+    por fuera de las esquinas redondeadas). */
+juce::Colour windowBackground();
+/** Radio de las esquinas de las ventanas sueltas (con relieve). */
+constexpr float windowRadius = 6.0f;
+/** La ventana se dibuja con esquinas redondeadas (relieve y ventana transparente por fuera). */
+bool roundedWindow (const juce::Component& window);
+
+/** Ventana con esquinas redondeadas cuando el tema tiene relieve: un poco más de borde para
+    que el contenido no asome por las esquinas, y la ventana transparente por fuera de ellas. */
+template <class Base>
+class RoundedWindow : public Base
+{
+public:
+    template <typename... Args>
+    explicit RoundedWindow (Args&&... args) : Base (std::forward<Args> (args)...)
+    {
+        this->getProperties().set ("ventanaConTema", true); // el tema la repinta (y la rehace al cambiar el relieve)
+        this->setBackgroundColour (windowBackground());
+        if (this->isOnDesktop())
+            this->addToDesktop (this->getDesktopWindowStyleFlags()); // rehacer la ventana transparente
+    }
+   #if JUCE_MAJOR_VERSION >= 6
+    juce::BorderSize<int> getBorderThickness() const override
+   #else
+    juce::BorderSize<int> getBorderThickness() override // JUCE de la web: sin const
+   #endif
+    {
+        auto b = Base::getBorderThickness();
+        if (roundedWindow (*this) && ! this->isFullScreen())
+            return { juce::jmax (2, b.getTop()), juce::jmax (2, b.getLeft()), juce::jmax (2, b.getBottom()), juce::jmax (2, b.getRight()) };
+        return b;
+    }
+};
+
+/** Abre un diálogo como DialogWindow::LaunchOptions::launchAsync, con la barra y las esquinas del tema. */
+juce::DialogWindow* launchDialog (juce::DialogWindow::LaunchOptions&);
 
 /** Un LookAndFeel que lleva el tinte de su zona (el de las zonas lo es; los hijos lo heredan). */
 struct TintedLook

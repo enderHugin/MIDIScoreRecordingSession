@@ -452,6 +452,53 @@ namespace { Tint windowTintValue; }
 void setWindowTint (const Tint& t) { windowTintValue = t; }
 const Tint& windowTint() { return windowTintValue; }
 juce::Colour windowFace() { return windowTintValue.apply (face); }
+juce::Colour windowBackground()
+{
+    return relief() ? windowFace().withAlpha ((juce::uint8) 254) : windowFace();
+}
+
+bool roundedWindow (const juce::Component& window)
+{
+    if (! relief())
+        return false;
+    auto* peer = window.getPeer();
+    return peer != nullptr && (peer->getStyleFlags() & juce::ComponentPeer::windowIsSemiTransparent) != 0;
+}
+
+namespace
+{
+class ThemedDialog : public RoundedWindow<juce::DialogWindow>
+{
+public:
+    explicit ThemedDialog (juce::DialogWindow::LaunchOptions& o)
+        : RoundedWindow<juce::DialogWindow> (o.dialogTitle, windowBackground(), o.escapeKeyTriggersCloseButton, false)
+    {
+        setUsingNativeTitleBar (false);
+        // Como el de JUCE: por encima de las paletas flotantes, si las hay
+        bool anyOnTop = false;
+        for (int i = juce::Desktop::getInstance().getNumComponents(); --i >= 0;)
+            if (auto* c = juce::Desktop::getInstance().getComponent (i); c != nullptr && c->isAlwaysOnTop() && c->isShowing())
+                anyOnTop = true;
+        setAlwaysOnTop (anyOnTop);
+        if (o.content.willDeleteObject())
+            setContentOwned (o.content.release(), true);
+        else
+            setContentNonOwned (o.content.release(), true);
+        setResizable (o.resizable, o.useBottomRightCornerResizer);
+        addToDesktop (getDesktopWindowStyleFlags());
+        centreAroundComponent (o.componentToCentreAround, getWidth(), getHeight());
+    }
+    void closeButtonPressed() override { setVisible (false); }
+};
+} // namespace
+
+juce::DialogWindow* launchDialog (juce::DialogWindow::LaunchOptions& o)
+{
+    auto* d = new ThemedDialog (o);
+    d->enterModalState (true, nullptr, true);
+    return d;
+}
+
 juce::Colour windowTitle (bool active)
 {
     // Verde azulado de Windows 3.1 (gris si no es la activa), con el tono, saturación y brillo del tema
