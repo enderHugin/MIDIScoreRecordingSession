@@ -258,6 +258,11 @@ bool Theme::loadFrom (const juce::File& f, const juce::File& imagesDir, Theme& o
     return true;
 }
 
+const Theme& Theme::defaultTheme()
+{
+    return builtIns().front();
+}
+
 const std::vector<Theme>& Theme::builtIns()
 {
     static const std::vector<Theme> themes = []
@@ -279,6 +284,8 @@ const std::vector<Theme>& Theme::builtIns()
             list.push_back (t);
         };
         //               redondeo brillo dureza sombra volumen
+        // Predeterminado: el de una instalación nueva (gris azulado, regla dorada, brillo de punto)
+        list.push_back (Theme::fromVar (juce::JSON::parse (juce::String::fromUTF8 (R"JSON({"tipo":"tema-midi-score-recording-session","version":1,"nombre":"Predeterminado","zonas":{"paletas":{"tono":228,"saturacion":10,"brillo":14,"contraste":0},"mezclador":{"tono":228,"saturacion":10,"brillo":14,"contraste":0},"menu":{"tono":228,"saturacion":10,"brillo":14,"contraste":0},"barra":{"tono":228,"saturacion":10,"brillo":14,"contraste":0},"regla":{"tono":37,"saturacion":53,"brillo":52,"contraste":100}},"enlazadas":["paletas","mezclador","menu","barra"],"grupos":{"paletas":1,"mezclador":1,"menu":1,"barra":1},"forma":{"relieve":true,"redondeo":54,"brillo":60,"dureza":100,"sombra":140,"volumen":0,"tipoVolumen":0,"tipoBrillo":3,"puntoTamano":100,"puntoAnclaje":0,"puntoH":0,"puntoV":0},"iconos":{"estilo":"clasicos","color":"#293B3E","texto":false},"pistasConColor":{"mezclador":{"saturacion":94,"brillo":55,"contraste":63},"partitura":{"saturacion":200,"brillo":-10,"contraste":6}},"fondoVentana":"#5F6C72","papel":"#F4F4F2","partitura":{"pentagrama":"#505050","notas":"#000000","texto":"#000000"}})JSON")), juce::File()));
         list.push_back (Theme());   // Clásico: los grises de Midisoft
         make ("Pizarra", 210.0f, 0.30f, -0.08f, juce::Colour (0xff5a6470), juce::Colour (0xfffbfcfe), style::Shape { 0.35f, 0.35f, 0.0f, 0.8f, 0.7f });
         make ("Sepia", 35.0f, 0.38f, 0.02f, juce::Colour (0xff8a7a62), juce::Colour (0xfffbf5e8), style::Shape { 1.2f, 0.4f, 0.0f, 1.0f, 1.0f });

@@ -52,6 +52,8 @@ struct Theme
     static bool loadFrom (const juce::File& f, const juce::File& imagesDir, Theme& out);
 
     static const std::vector<Theme>& builtIns();
+    /** El tema con el que arranca una instalación nueva (el primero de los de fábrica). */
+    static const Theme& defaultTheme();
     static const char* zoneName (ThemeZone z);
     static const char* zoneId (ThemeZone z);
 };

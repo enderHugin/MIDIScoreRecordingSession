@@ -1,6 +1,9 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.42.3 — 2026-12-09
+- **Tema nuevo «Predeterminado», el de una instalación nueva:** gris azulado, regla dorada, botones con relieve y punto de luz, iconos clásicos sin texto, y pistas con color bien marcadas. Es el primero de la lista de temas de fábrica. Quien ya tenía un tema elegido lo conserva; «Volver al Clásico» sigue llevando a los grises de siempre.
+
 ## 0.42.2 — 2026-12-09
 - **Instalador de Windows: arreglado el error «No se puede encontrar una parte de la ruta de acceso ... install_info.json»** al instalar justo después de desinstalar. La desinstalación seguía en marcha (por ejemplo, con su pregunta de si borrar también los ajustes aún sin contestar, quizá detrás de otra ventana) y borraba el programa recién instalado. Además, lo que el desinstalador dejaba programado para borrar unos segundos después podía llevarse la instalación nueva. Ahora:
   - el instalador espera a que termine una desinstalación en marcha (y avisa de que contestes a su ventana);

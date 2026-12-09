@@ -401,6 +401,9 @@ MainComponent::MainComponent()
    #if JUCE_WASM
     EM_ASM ({ Module.juceTouchAid = $0; }, canvas.touchAid.mode != TouchAid::Off ? 1 : 0);
    #endif
+    // Instalación nueva (sin tema guardado): el tema predeterminado
+    if (! stateFile ("tema.json").existsAsFile())
+        theme = Theme::defaultTheme();
     Theme::loadFrom (stateFile ("tema.json"), themeImagesFolder(), theme);
     // Antes el relieve era una opción suelta; ahora es del tema (los temas guardados antes, con esa opción)
     if (! stateFile ("tema.json").loadFileAsString().contains ("\"relieve\""))
