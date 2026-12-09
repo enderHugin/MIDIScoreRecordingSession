@@ -162,6 +162,8 @@ jobs:
         shell: cmd
         run: |
           rem Lo que deja programado el desinstalador para unos segundos despues no debe borrar la instalacion nueva
+          rem (el paquete de la prueba anterior quedo manipulado a proposito: se repone el bueno)
+          copy /y _site99\dl\*.zip _site\dl\ >nul || exit /b 1
           powershell -NoProfile -ExecutionPolicy Bypass -File "%LOCALAPPDATA%\MIDIScoreRecordingSession\uninstall.ps1" -Si || exit /b 1
           call _site\dl\midi-score-recording-session-instalar.cmd || exit /b 1
       - name: Comprobar la reinstalación inmediata
