@@ -884,8 +884,9 @@ void ThemeEditor::useSelected()
     if (modified)
     {
         // Con cambios sin guardar, «Usar» se queda con ellos: como tema nuevo, con nombre
+        // y, guardado, se cierra la ventana
         revertPreview();
-        saveDialog (autoName(), {});
+        saveDialog (autoName(), [this] (bool saved) { if (saved && onClose) onClose(); });
         return;
     }
     const int row = list.getSelectedRow();
@@ -894,6 +895,7 @@ void ThemeEditor::useSelected()
     {
         theme = t;
         changed (false);
+        if (onClose) onClose();
     }
     else if (row >= 0)
         juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Tema", txt ("No se pudo leer ese tema."));

@@ -19,6 +19,8 @@ public:
     /** Cerrar la ventana: si se cambió algo, ofrece guardarlo como tema nuevo o descartarlo
         (vuelve el tema de antes de abrir el editor). close() se llama si de verdad se cierra. */
     void requestClose (std::function<void()> close);
+    /** Cerrar la ventana sin preguntar (tras «Usar»). */
+    std::function<void()> onClose;
     /** El tema que se guarda: el elegido (no el que se está probando). */
     const Theme& chosenTheme() const { return committed ? *committed : theme; }
     ~ThemeEditor() override;

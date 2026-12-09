@@ -1,6 +1,9 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.42.1 — 2026-12-09
+- **Temas: «Usar» cierra la ventana.** Sin cambios, se queda con el tema elegido y se cierra al momento (también con doble clic en la lista). Con cambios, primero pide el nombre del tema nuevo y, al guardarlo, se cierra; si cancelas, sigues en el editor.
+
 ## 0.42.0 — 2026-12-09
 - **Abrir partituras MusicXML** (.musicxml, .xml y el comprimido .mxl), el formato que usan MuseScore, Sibelius, Finale, Dorico y los lectores de partituras. Se abren con Archivo > Abrir (o arrastrando el archivo). Cada parte es una pista (con dos pentagramas, gran pentagrama), con su instrumento MIDI. Entran:
   - notas, acordes y voces, con las ligaduras de unión ya juntas;

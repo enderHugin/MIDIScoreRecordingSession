@@ -1909,6 +1909,11 @@ void MainComponent::showThemeEditor()
     editor->setSize (980, 500); // pestañas: la más alta es la de las zonas (una fila por zona)
 
     auto window = std::make_unique<ThemeWindow>();
+    editor->onClose = [this]
+    {
+        themeEditor = nullptr;
+        juce::MessageManager::callAsync ([this] { themeWindow.reset(); });
+    };
     window->onClose = [this, editor]
     {
         // Cerrar sin elegir el tema que se probaba: vuelve el de antes. Con cambios sin guardar,
