@@ -40,7 +40,7 @@ Reproduce el diseño de Midisoft Recording Session / Studio (ver [docs/REFERENCI
 - **Archivos**: obras `.session` (guardan también el sonido de cada plugin, los sonidos del sintetizador interno y el tema con que se guardaron; los `.sesion` de versiones anteriores se siguen abriendo) y MIDI estándar.
 - **Exportar audio** a WAV (16 o 24 bits) o MP3 (128 a 320 kbps, con el codificador [shine](https://github.com/toots/shine), LGPL), sin tiempo real y sin recortes.
 
-Todos los atajos: [docs/ATAJOS.md](docs/ATAJOS.md) (o `F1` dentro del programa). Se pueden cambiar todos, también los de la rueda del ratón, en Opciones > Atajos de teclado y rueda del ratón.
+Todos los atajos: [docs/ATAJOS.md](docs/ATAJOS.md) (o `F1` dentro del programa). Se pueden cambiar todos, también los de la rueda del ratón, en Configuración > Atajos de teclado y rueda del ratón.
 
 Temas: en Ver > Temas se elige el color de las paletas, el mezclador, el menú y los botones superiores (tono, saturación y brillo), el fondo de la ventana, el papel de la partitura y una imagen detrás de ella. Los temas se guardan, se exportan y se importan como archivos .json (con la imagen dentro). También cambian la forma (redondeo, brillo, sombras) y los iconos de la barra superior.
 

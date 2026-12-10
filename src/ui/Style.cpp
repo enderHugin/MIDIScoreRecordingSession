@@ -10,8 +10,6 @@ namespace
 bool reliefOn = false;
 Shape currentShape;
 
-float rounded (float r) { return juce::jmax (0.0f, r * currentShape.roundness); }
-
 /** Opacidad de una luz o sombra dibujada encima, según el contraste de la zona. */
 float ca (float alpha) { return juce::jlimit (0.0f, 1.0f, alpha * currentTint().contrastFactor()); }
 float ck() { return currentTint().contrastFactor(); }
@@ -36,6 +34,7 @@ juce::Image cachedImage (juce::Graphics& g, const juce::String& key, float w, fl
     cache[fullKey] = img;
     return img;
 }
+
 
 juce::String shapeKey()
 {
@@ -264,6 +263,8 @@ juce::Rectangle<float> rubber (juce::Graphics& g, juce::Rectangle<float> r, juce
 }
 } // namespace
 
+float rounded (float r) { return juce::jmax (0.0f, r * currentShape.roundness); }
+
 //==============================================================================
 namespace
 {
@@ -457,9 +458,11 @@ juce::Colour windowBackground()
     return relief() ? windowFace().withAlpha ((juce::uint8) 254) : windowFace();
 }
 
+float windowRadius() { return rounded (6.0f); }
+
 bool roundedWindow (const juce::Component& window)
 {
-    if (! relief())
+    if (! relief() || windowRadius() < 0.5f)
         return false;
     auto* peer = window.getPeer();
     return peer != nullptr && (peer->getStyleFlags() & juce::ComponentPeer::windowIsSemiTransparent) != 0;

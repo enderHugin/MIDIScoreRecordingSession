@@ -280,7 +280,7 @@ void Palette::paint (juce::Graphics& g)
     {
         juce::Path p;
         p.addRoundedRectangle (grip.getX() + 1.0f, grip.getY() + 1.0f, grip.getWidth() - 2.0f, grip.getHeight() - 1.0f,
-                               4.0f, 4.0f, true, true, false, false);
+                               style::rounded (4.0f), style::rounded (4.0f), true, true, false, false);
         g.setGradientFill (juce::ColourGradient (bar.brighter (0.35f), 0.0f, grip.getY(), bar.darker (0.25f), 0.0f, grip.getBottom(), false));
         g.fillPath (p);
     }
@@ -477,7 +477,7 @@ StepEntryPanel::StepEntryPanel (Project& p) : project (p)
     }
 
     dontShow.setButtonText (txt ("Dejar estos parámetros y no volver a mostrar"));
-    dontShow.setTooltip (txt ("Se siguen usando estos valores. Para volver a ver la ventana: Opciones > Mostrar parámetros de entrada por pasos."));
+    dontShow.setTooltip (txt ("Se siguen usando estos valores. Para volver a ver la ventana: Ver > Mostrar parámetros de entrada por pasos."));
     dontShow.onClick = [this]
     {
         if (! dontShow.getToggleState())

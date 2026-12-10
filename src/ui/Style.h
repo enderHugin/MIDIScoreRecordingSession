@@ -122,8 +122,10 @@ juce::Colour windowTitle (bool active);
 /** Fondo para el constructor de una ventana: con relieve, casi opaco (la ventana queda transparente
     por fuera de las esquinas redondeadas). */
 juce::Colour windowBackground();
-/** Radio de las esquinas de las ventanas sueltas (con relieve). */
-constexpr float windowRadius = 6.0f;
+/** Redondeo de esquinas según la forma del tema (0 = rectas, el doble = muy redondas). */
+float rounded (float radius);
+/** Radio de las esquinas de las ventanas sueltas, según el redondeo del tema (0 = rectas). */
+float windowRadius();
 /** La ventana se dibuja con esquinas redondeadas (relieve y ventana transparente por fuera). */
 bool roundedWindow (const juce::Component& window);
 
@@ -149,7 +151,11 @@ public:
     {
         auto b = Base::getBorderThickness();
         if (roundedWindow (*this) && ! this->isFullScreen())
-            return { juce::jmax (2, b.getTop()), juce::jmax (2, b.getLeft()), juce::jmax (2, b.getBottom()), juce::jmax (2, b.getRight()) };
+        {
+            // Lo justo para que las esquinas cuadradas del contenido no asomen por la curva
+            const int d = (int) std::ceil (windowRadius() * (1.0f - 0.7071f));
+            return { juce::jmax (d, b.getTop()), juce::jmax (d, b.getLeft()), juce::jmax (d, b.getBottom()), juce::jmax (d, b.getRight()) };
+        }
         return b;
     }
 };

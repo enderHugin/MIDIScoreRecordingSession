@@ -5,7 +5,7 @@ El mismo texto aparece en el programa con `F1`.
 
 ```text
 Estos son los atajos de fábrica. Todos (teclado y rueda) se pueden cambiar en
-Opciones > Atajos de teclado y rueda del ratón, y guardar como esquemas.
+Configuración > Atajos de teclado y rueda del ratón, y guardar como esquemas.
 
 ESCRIBIR NOTAS CON EL TECLADO (modo "letras")
   C D E F G A B ....... Do Re Mi Fa Sol La Si, en la octava más cercana
@@ -76,8 +76,8 @@ REPRODUCIR (teclas de función de Midisoft)
   F3 ........ rebobinar un compás (Mayús+F3 o clic derecho en Rebob. = al principio)
   F4 ........ avanzar un compás      F6 ... grabar        F8 ... entrada por pasos
   La reproducción empieza en el triángulo rojo de la regla (no en el cursor de escritura).
-  Opciones > Reproducir: seguir desde donde se detuvo / volver a donde empezó /
-  siempre desde el principio. Y "Al escribir, llevar el cursor de reproducción a la nota"
+  Opciones > Reproducción: seguir desde donde se detuvo / volver a donde empezó /
+  siempre desde el principio. Y Opciones > Entrada > "Al escribir, llevar el cursor de reproducción a la nota"
   (desactivado de serie) para que siga a lo que escribes.
 
 RATÓN

@@ -118,21 +118,22 @@ void MainComponent::registerShortcuts()
     cmd (opt, "opciones.quitar_bucle", cmdLoopClear, "Quitar el bucle");
     cmd (opt, "opciones.metronomo", cmdMetronome, "Metr\xc3\xb3nomo", { key ('M', ctrl) });
     cmd (opt, "opciones.dividir", cmdSplitInput, "Dividir la entrada en el Do central", { key ('B', ctrl) });
-    cmd (opt, "opciones.pasos", cmdShowStepEntry, "Mostrar par\xc3\xa1metros de entrada por pasos");
     cmd (opt, "opciones.midi_thru", cmdMidiThru, "MIDI Thru");
     cmd (opt, "opciones.canal1", cmdOwnChannel1, "Plugins y sintetizador interno por el canal 1");
     cmd (opt, "opciones.importar_gs", cmdMidiImportPort, "Al importar MIDI, usar el sintetizador GS de Windows");
     cmd (opt, "opciones.compas_entrada", cmdLeadIn, "Comp\xc3\xa1s de entrada al grabar");
-    cmd (opt, "opciones.seguir_notas", cmdFollowNotes, "Seguir las notas en la partitura");
-    cmd (opt, "opciones.vumetros", cmdShowMeters, "Mostrar v\xc3\xbametros");
     cmd (opt, "opciones.piano", cmdKeyboardMode, "Teclado del ordenador como piano", { key (KP::F12Key) });
-    cmd (opt, "opciones.paleta_flotante", cmdFloatingPalette, "Paleta flotante");
     cmd (opt, "opciones.atajos", cmdShortcuts, "Atajos de teclado y rueda del rat\xc3\xb3n...");
 
     const char* view = "Ver";
     cmd (view, "ver.partitura", cmdViewScore, "Partitura", { key ('1', ctrl) });
     cmd (view, "ver.mezclador", cmdViewMixer, "Mezclador", { key ('2', ctrl) });
     cmd (view, "ver.lista_midi", cmdViewMidiList, "Lista MIDI", { key ('3', ctrl) });
+    // (ids de antes: los atajos guardados siguen valiendo)
+    cmd (view, "opciones.pasos", cmdShowStepEntry, "Mostrar par\xc3\xa1metros de entrada por pasos");
+    cmd (view, "opciones.seguir_notas", cmdFollowNotes, "Seguir las notas en la partitura");
+    cmd (view, "opciones.vumetros", cmdShowMeters, "Mostrar v\xc3\xbametros");
+    cmd (view, "opciones.paleta_flotante", cmdFloatingPalette, "Paleta flotante");
     cmd (view, "ver.directo", cmdLiveUsers, "Usuarios en directo...");
     cmd (view, "ver.compartir_directo", cmdLiveShare, "Compartir lo que compongo, en directo");
     cmd (view, "ver.pantalla_completa", cmdFullScreen, "Pantalla completa", { key (KP::F11Key) });

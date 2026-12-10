@@ -148,6 +148,7 @@ private:
     void applyPlaybackScale();
     void toggleLoopPlayback();
     bool loopPlaying = false;
+    bool lastPlayWasLoop = false;               // Espacio reanuda en el último modo (normal o bucle)
     void stopPlayback();
     void pausePlayback();
     void moveByMeasures (int delta);

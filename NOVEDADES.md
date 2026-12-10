@@ -1,6 +1,12 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.42.9 — 2026-12-10
+- **Menús reordenados:** *Ver* reúne lo que cambia lo que se ve (seguir las notas, vúmetros, parámetros de entrada por pasos, paleta flotante, pantalla táctil). *Opciones* queda para cómo se toca y se reproduce, en dos submenús: *Reproducción* (desde dónde, bucle, metrónomo, compás de entrada) y *Entrada* (teclado como piano, dividir en el Do central, oír al apuntar, cursor que sigue, MIDI Thru). *Configuración* incluye los atajos. En *Archivo*, *Importar* y *Exportar* son submenús, y «Compartir en directo» va junto a la biblioteca. En *Edición*, lo de las notas de duración dudosa, en un submenú.
+- **Espacio reanuda como la última vez:** si lo último fue reproducir en bucle (y el bucle sigue marcado), Espacio vuelve a reproducir en bucle; si no, normal.
+- **Editor del sintetizador interno:** mientras está abierto no se puede tocar lo de detrás (como la ventana de temas); solo Espacio, para reproducir o parar y oír cómo suena.
+- **El redondeo de ventanas, pestañas y el asa de la paleta sigue el «Redondeo» del tema** (con 0, esquinas rectas), como los botones.
+
 ## 0.42.8 — 2026-12-10
 - **Pestañas con el color del tema** (las de la ventana de temas no lo seguían); con relieve, redondeadas por arriba, en las esquinas sueltas.
 - **Ventanas sueltas con esquinas redondeadas** cuando el tema tiene relieve: paletas flotantes, temas, atajos, diálogos... Al cambiar a un tema con o sin relieve, las ventanas abiertas se rehacen.

@@ -117,7 +117,7 @@ void MainComponent::ClassicLook::drawDocumentWindowTitleBar (juce::DocumentWindo
     if (style::roundedWindow (window))
     {
         // Esquinas de arriba redondeadas, como la ventana (el borde ya ocupa un poco)
-        const float r = style::windowRadius - (float) window.getBorderThickness().getTop();
+        const float r = juce::jmax (0.0f, style::windowRadius() - (float) window.getBorderThickness().getTop());
         juce::Path clip;
         clip.addRoundedRectangle (0.0f, 0.0f, (float) w, (float) h + r * 2.0f, r, r, true, true, false, false);
         g.reduceClipRegion (clip);
@@ -148,7 +148,7 @@ void MainComponent::ClassicLook::fillResizableWindowBackground (juce::Graphics& 
         return;
     }
     g.setColour (window.getBackgroundColour().withAlpha (1.0f));
-    g.fillRoundedRectangle (juce::Rectangle<float> ((float) w, (float) h), style::windowRadius);
+    g.fillRoundedRectangle (juce::Rectangle<float> ((float) w, (float) h), style::windowRadius());
 }
 
 void MainComponent::ClassicLook::drawResizableWindowBorder (juce::Graphics& g, int w, int h, const juce::BorderSize<int>& border,
@@ -161,7 +161,7 @@ void MainComponent::ClassicLook::drawResizableWindowBorder (juce::Graphics& g, i
     }
     const auto face = window.getBackgroundColour().withAlpha (1.0f);
     g.setColour (face.darker (0.55f));
-    g.drawRoundedRectangle (juce::Rectangle<float> ((float) w, (float) h).reduced (0.5f), style::windowRadius, 1.0f);
+    g.drawRoundedRectangle (juce::Rectangle<float> ((float) w, (float) h).reduced (0.5f), style::windowRadius(), 1.0f);
 }
 
 void MainComponent::ClassicLook::drawResizableFrame (juce::Graphics& g, int w, int h, const juce::BorderSize<int>& border)
@@ -186,7 +186,8 @@ void MainComponent::ClassicLook::drawTabButton (juce::TabBarButton& button, juce
     {
         // Redondeada por arriba (las esquinas sueltas); abajo se une a la página
         juce::Path p;
-        p.addRoundedRectangle (area.getX(), area.getY(), area.getWidth(), area.getHeight() + 1.0f, 5.0f, 5.0f, true, true, false, false);
+        const float tr = style::rounded (5.0f); // según el redondeo del tema
+        p.addRoundedRectangle (area.getX(), area.getY(), area.getWidth(), area.getHeight() + 1.0f, tr, tr, true, true, false, false);
         g.setGradientFill (juce::ColourGradient (base.brighter (front ? 0.18f : 0.08f), 0.0f, area.getY(),
                                                  base.darker (front ? 0.0f : 0.06f), 0.0f, area.getBottom(), false));
         g.fillPath (p);
@@ -2680,6 +2681,7 @@ void MainComponent::toggleLoopPlayback()
     paused = false;
     pausedAt = -1;
     loopPlaying = true;
+    lastPlayWasLoop = true;
     engine.updateSequence (project.song);
     engine.setLoop (project.song.loopStart, project.song.loopEnd);
     engine.play (project.song.loopStart);
@@ -2713,13 +2715,16 @@ void MainComponent::startPlayback()
         engine.updateSequence (project.song);
         engine.play (playStartTick);
     }
+    lastPlayWasLoop = loopPlaying;
     transport.refresh (transportState());
     updateStatus();
 }
 
 void MainComponent::togglePlay()
 {
+    // Espacio: vuelve a sonar como la última vez (normal o en bucle, si el bucle sigue marcado)
     if (engine.isPlaying()) stopPlayback();
+    else if (lastPlayWasLoop && project.song.hasLoop() && ! paused) toggleLoopPlayback();
     else startPlayback();
 }
 
@@ -3057,7 +3062,21 @@ void MainComponent::openEditor (int trackIndex)
     const uint32_t id = track.id;
     auto window = std::make_unique<PluginWindow> (*processor, track.name + " - " + processor->getName());
     window->onClose = [this, id] { juce::MessageManager::callAsync ([this, id] { closeEditor (id); }); };
-    window->onKey = [this] (const juce::KeyPress& k) { return keyPressed (k); };
+    if (dynamic_cast<BasicSynth*> (processor) != nullptr)
+    {
+        // Editor del sintetizador interno: mientras está abierto no se puede usar lo de detrás (que
+        // nada cambie a la vez que el sonido); solo Espacio, para oír cómo suena
+        window->onKey = [this] (const juce::KeyPress& k)
+        {
+            if (k != juce::KeyPress::spaceKey)
+                return false;
+            togglePlay();
+            return true;
+        };
+        window->enterModalState (true, nullptr, false);
+    }
+    else
+        window->onKey = [this] (const juce::KeyPress& k) { return keyPressed (k); };
     editorWindows[id] = std::move (window);
 }
 
@@ -5187,21 +5206,31 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
 {
     juce::PopupMenu m;
     const bool modern = project.options.modernClipboardKeys;
-    auto item = [&m, this] (int id, const char* text, const char* /*shortcut*/ = "", bool enabled = true, bool ticked = false)
+    juce::PopupMenu* target = &m; // donde van las entradas (el menú o un submenú)
+    auto item = [&target, this] (int id, const char* text, const char* /*shortcut*/ = "", bool enabled = true, bool ticked = false)
     {
         juce::PopupMenu::Item it (txt (text));
         it.itemID = id;
         it.shortcutKeyDescription = shortcuts.textForCommand (id); // los atajos personalizados
         it.isEnabled = enabled;
         it.isTicked = ticked;
-        m.addItem (it);
+        target->addItem (it);
     };
     // En la versión web, lo que el navegador no permite se ve en gris y dice por qué
-    [[maybe_unused]] auto notInBrowser = [&m] (const char* text, const char* why = "no disponible en la versión web")
+    [[maybe_unused]] auto notInBrowser = [&target] (const char* text, const char* why = "no disponible en la versión web")
     {
         juce::PopupMenu::Item it (txt (text) + "  (" + txt (why) + ")");
         it.isEnabled = false;
-        m.addItem (it);
+        target->addItem (it);
+    };
+    // Un submenú: lo que se añade dentro de fill va a él
+    auto submenu = [&target, &m] (const char* name, const std::function<void()>& fill)
+    {
+        juce::PopupMenu sub;
+        target = &sub;
+        fill();
+        target = &m;
+        m.addSubMenu (txt (name), sub);
     };
     const auto& o = project.options;
     const bool hasSelection = ! project.selection.empty() || project.measures.active();
@@ -5216,17 +5245,24 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addSeparator();
             item (cmdLibraryOpen, "Abrir de la biblioteca compartida...");
             item (cmdLibrarySave, "Guardar en la biblioteca compartida...");
+            item (cmdLiveShare, "Compartir lo que compongo, en directo", "", true, live.isSharing());
             m.addSeparator();
-            item (cmdImportMidi, "Importar MIDI...");
-           #if JUCE_WASM
-            notInBrowser ("Importar partitura desde foto o PDF (con Audiveris)", "solo en el programa de escritorio");
-           #else
-            item (cmdImportScoreImage, "Importar partitura desde foto o PDF (con Audiveris)...");
-           #endif
-            item (cmdTranscribePiano, "Transcribir grabación de piano (audio a partitura)...");
-            item (cmdExportMidi, "Exportar MIDI...");
-            item (cmdExportAudio, "Exportar audio...");
-            item (cmdExportPdf, "Guardar la partitura en PDF...");
+            submenu ("Importar", [&]
+            {
+                item (cmdImportMidi, "MIDI...");
+               #if JUCE_WASM
+                notInBrowser ("Partitura desde foto o PDF (con Audiveris)", "solo en el programa de escritorio");
+               #else
+                item (cmdImportScoreImage, "Partitura desde foto o PDF (con Audiveris)...");
+               #endif
+                item (cmdTranscribePiano, "Grabación de piano (audio a partitura)...");
+            });
+            submenu ("Exportar", [&]
+            {
+                item (cmdExportMidi, "MIDI...");
+                item (cmdExportAudio, "Audio...");
+                item (cmdExportPdf, "Partitura en PDF...");
+            });
             item (cmdPrint, "Imprimir...");
            #if JUCE_WASM
             m.addSeparator();
@@ -5241,40 +5277,49 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdRedo, "Rehacer", "Ctrl+Y", project.canRedo());
             m.addSeparator();
             item (cmdSelectAll, "Seleccionar todo", "Ctrl+A");
+            item (cmdSelectMeasures, "Seleccionar compases...");
+            item (cmdSelectTracks, "Seleccionar pistas...");
             {
                 bool any = false;
                 for (auto& t : project.song.tracks)
                     for (auto& n : t.notes)
                         any = any || n.unsure;
                 if (any)
-                {
-                    item (cmdReviewUnsure, "Revisar las notas de duración dudosa (escucharlas una a una)...");
-                    item (cmdSelectUnsure, "Seleccionar notas de duración dudosa (del MIDI importado)");
-                }
+                    submenu ("Notas de duración dudosa (del MIDI importado)", [&]
+                    {
+                        item (cmdReviewUnsure, "Revisarlas (escucharlas una a una)...");
+                        item (cmdSelectUnsure, "Seleccionarlas");
+                    });
             }
-            item (cmdSelectMeasures, "Seleccionar compases...");
-            item (cmdSelectTracks, "Seleccionar pistas...");
             m.addSeparator();
             item (cmdCut, "Cortar", modern ? "Ctrl+X" : "Mayús+Supr", hasSelection);
             item (cmdCopy, "Copiar", modern ? "Ctrl+C" : "Ctrl+Insert", hasSelection);
             item (cmdPaste, "Pegar", modern ? "Ctrl+V" : "Mayús+Insert");
             item (cmdDelete, "Borrar", "Supr", hasSelection);
             break;
-        case 2: // Opciones
-            item (cmdPlayResume, "Reproducir: seguir desde donde se detuvo", "", true, o.playFrom == PlayFrom::Resume);
-            item (cmdAutoRewind, "Reproducir: volver a donde empezó (rebobinado automático)", "Ctrl+W", true, o.playFrom == PlayFrom::LastStart);
-            item (cmdPlaySongStart, "Reproducir: siempre desde el principio", "", true, o.playFrom == PlayFrom::SongStart);
-            item (cmdLoopPlay, "Reproducir en bucle (en la regla: Ctrl+clic = principio, Alt+clic = final)", "", project.song.hasLoop(), loopPlaying && engine.isPlaying());
-            item (cmdLoopClear, "Quitar el bucle", "Ctrl+doble clic en la regla", project.song.loopStart >= 0);
-            item (cmdModernKeys, "Ctrl+X / C / V para cortar, copiar y pegar (si no, los atajos de Midisoft)", "", true, o.modernClipboardKeys);
-            item (cmdPlayFollowsEdit, "Al escribir, llevar el cursor de reproducción a la nota", "", true, o.playFollowsEdit);
-            item (cmdTouchAid, "Pantalla táctil: puntero o lupa para el dedo...", "", true, canvas.touchAid.mode != TouchAid::Off);
-            item (cmdSoundOnAim, "Al apuntar una nota nueva, oírla en cada altura (al arrastrar suena siempre)", "", true, canvas.soundOnAim);
+        case 2: // Opciones: cómo se toca y cómo se reproduce
+            submenu ("Reproducción", [&]
+            {
+                item (cmdPlayResume, "Seguir desde donde se detuvo", "", true, o.playFrom == PlayFrom::Resume);
+                item (cmdAutoRewind, "Volver a donde empezó (rebobinado automático)", "Ctrl+W", true, o.playFrom == PlayFrom::LastStart);
+                item (cmdPlaySongStart, "Siempre desde el principio", "", true, o.playFrom == PlayFrom::SongStart);
+                target->addSeparator();
+                item (cmdLoopPlay, "En bucle (en la regla: Ctrl+clic = principio, Alt+clic = final)", "", project.song.hasLoop(), loopPlaying && engine.isPlaying());
+                item (cmdLoopClear, "Quitar el bucle", "Ctrl+doble clic en la regla", project.song.loopStart >= 0);
+                target->addSeparator();
+                item (cmdMetronome, "Metrónomo", "Ctrl+M", true, o.metronome);
+                item (cmdLeadIn, "Compás de entrada al grabar", "", true, o.leadIn);
+            });
+            submenu ("Entrada", [&]
+            {
+                item (cmdKeyboardMode, "Teclado del ordenador como piano", "F12", true, project.pianoMode);
+                item (cmdSplitInput, "Dividir la entrada en el Do central", "Ctrl+B", true, o.splitAtMiddleC);
+                item (cmdSoundOnAim, "Al apuntar una nota nueva, oírla en cada altura (al arrastrar suena siempre)", "", true, canvas.soundOnAim);
+                item (cmdPlayFollowsEdit, "Al escribir, llevar el cursor de reproducción a la nota", "", true, o.playFollowsEdit);
+                item (cmdMidiThru, "MIDI Thru", "", true, o.midiThru);
+            });
             m.addSeparator();
-            item (cmdMetronome, "Activar metrónomo", "Ctrl+M", true, o.metronome);
-            item (cmdSplitInput, "Dividir la entrada en el Do central", "Ctrl+B", true, o.splitAtMiddleC);
-            item (cmdShowStepEntry, "Mostrar parámetros de entrada por pasos", "", true, o.showStepEntry);
-            item (cmdMidiThru, "MIDI Thru", "", true, o.midiThru);
+            item (cmdModernKeys, "Ctrl+X / C / V para cortar, copiar y pegar (si no, los atajos de Midisoft)", "", true, o.modernClipboardKeys);
            #if JUCE_WASM
             notInBrowser ("Al importar MIDI, tocarlo por el sintetizador GS de Windows");
            #else
@@ -5282,7 +5327,6 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
                   settings.getUserSettings()->getBoolValue ("midiImportOnPort", false));
            #endif
             item (cmdOwnChannel1, "Plugins y sintetizador interno: tocar siempre por el canal 1 (cada pista tiene el suyo)", "", true, o.ownInstrumentOnChannel1);
-            item (cmdLeadIn, "Compás de entrada al grabar", "", true, o.leadIn);
            #if ! JUCE_WASM // el navegador no la dice
             {
                 juce::PopupMenu::Item mem (txt ("Memoria del sistema: ") + juce::String (juce::SystemStats::getMemorySizeInMegabytes()) + " MB");
@@ -5291,14 +5335,6 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
                 m.addItem (mem);
             }
            #endif
-            m.addSeparator();
-            item (cmdFollowNotes, "Seguir las notas en la partitura", "", true, o.followNotes);
-            item (cmdShowMeters, "Mostrar vúmetros", "", true, o.showMeters);
-            m.addSeparator();
-            item (cmdKeyboardMode, "Teclado del ordenador como piano", "F12", true, project.pianoMode);
-            item (cmdFloatingPalette, "Paleta flotante (si no, acoplada a la izquierda)", "", true, paletteWindow != nullptr);
-            m.addSeparator();
-            item (cmdShortcuts, "Atajos de teclado y rueda del ratón...");
             break;
         case 3: // Configuración
             item (cmdAudioSettings, "Dispositivos de audio y MIDI...");
@@ -5313,14 +5349,21 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
            #else
             item (cmdFileAssociations, "Tipos de archivo (abrir con doble clic)...");
            #endif
+            m.addSeparator();
+            item (cmdShortcuts, "Atajos de teclado y rueda del ratón...");
             break;
-        case 4: // Ver
+        case 4: // Ver: lo que cambia lo que se ve
             item (cmdViewScore, "Partitura", "Ctrl+1", true, showScore);
             item (cmdViewMixer, "Mezclador", "Ctrl+2", true, showMixer);
             item (cmdViewMidiList, "Lista MIDI", "Ctrl+3", true, showMidiList);
             m.addSeparator();
+            item (cmdFollowNotes, "Seguir las notas en la partitura", "", true, o.followNotes);
+            item (cmdShowMeters, "Mostrar vúmetros", "", true, o.showMeters);
+            item (cmdShowStepEntry, "Mostrar parámetros de entrada por pasos", "", true, o.showStepEntry);
+            item (cmdFloatingPalette, "Paleta flotante (si no, acoplada a la izquierda)", "", true, paletteWindow != nullptr);
+            item (cmdTouchAid, "Pantalla táctil: puntero o lupa para el dedo...", "", true, canvas.touchAid.mode != TouchAid::Off);
+            m.addSeparator();
             item (cmdLiveUsers, "Usuarios en directo...");
-            item (cmdLiveShare, "Compartir lo que compongo, en directo", "", true, live.isSharing());
             m.addSeparator();
             item (cmdFullScreen, "Pantalla completa", "F11");
             item (cmdCompactToolbar, "Barra de botones encogida (solo iconos)", "", true, toolbarCompact);
