@@ -60,5 +60,8 @@ foreach(f ${SHELL_FILES})
     add_custom_command(TARGET MIDIScoreRecordingSession POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_CURRENT_SOURCE_DIR}/shell/${f} $<TARGET_FILE_DIR:MIDIScoreRecordingSession>/${f})
 endforeach()
+# Las fuentes también sueltas: el navegador dibuja las letras con ellas si no hay Arial
+add_custom_command(TARGET MIDIScoreRecordingSession POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/fonts $<TARGET_FILE_DIR:MIDIScoreRecordingSession>/fonts)
 add_custom_command(TARGET MIDIScoreRecordingSession POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy ${ROOT}/resources/icon.png $<TARGET_FILE_DIR:MIDIScoreRecordingSession>/icon.png)

@@ -80,7 +80,7 @@ SynthEditor::SynthEditor (BasicSynth& s) : juce::AudioProcessorEditor (s), synth
     button (import, txt ("Importar..."), [this] { importSound(); }, txt ("Añadir un sonido desde un archivo .json"));
     button (exportButton, txt ("Exportar..."), [this] { exportSound(); }, txt ("Guardar este sonido en un archivo .json"));
     button (test, "Probar", [this] { synth.auditionNote (60); }, txt ("Toca un Do central"));
-    button (gmMap, txt ("Mapa GM ▾"), [this]
+    button (gmMap, txt ("Mapa GM ▼"), [this]
     {
         if (auto& f = BasicSynth::onGmMapMenu()) f (synth, &gmMap, patch);
     }, txt ("El mapa General MIDI: usar este sonido para un instrumento GM, exportar o importar el mapa completo, SoundFont (.sf2)"));

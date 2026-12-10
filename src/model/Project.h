@@ -141,7 +141,16 @@ public:
     void selectAllInTrack();
     void copySelection();
     void cutSelection();
-    void paste();
+    /** Cómo pegar lo copiado (de una o varias pistas): encima, en la pista del cursor y las
+        siguientes (las que falten se crean), o todo en pistas nuevas tras la del cursor. */
+    enum class PasteMode { Over, NewTracks };
+    void paste (PasteMode mode = PasteMode::Over);
+    /** Lo que pasaría al pegar encima: si ya hay notas en esa zona de alguna pista de destino, o si
+        alguna es de otro instrumento que la pista de donde se copió. */
+    struct PasteCheck { bool overlap = false, otherInstrument = false; int tracks = 0; };
+    PasteCheck checkPaste() const;
+    bool canPaste() const { return measureClip.measures > 0 || ! clipboard.empty() || ! clipboardMarks.empty(); }
+    bool pastingMeasures() const { return measureClip.measures > 0; }
 
     // --- Selección de compases y pistas, tijeras y pegamento ---
     void selectMeasures (int from, int to, bool addToSelection, const std::set<uint32_t>& trackIds = {});
@@ -242,6 +251,11 @@ private:
     std::vector<Snapshot> undoStack, redoStack;
     std::vector<Note> clipboard;
     std::vector<Mark> clipboardMarks;          // dinámicas, reguladores, pedal y ligaduras copiadas
+    // De qué pista venía cada cosa copiada (0 = la primera de las copiadas, 1 = la siguiente...) y
+    // cómo eran esas pistas (instrumento, canal, clave...; sin notas), para pegar en pistas que se
+    // correspondan o crear las que falten
+    std::vector<int> clipboardNoteTrack, clipboardMarkTrack;
+    std::vector<Track> clipboardTracks;
 
     struct MeasureClip
     {

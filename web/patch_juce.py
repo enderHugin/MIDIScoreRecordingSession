@@ -53,6 +53,70 @@ patch("juce_data_structures/app_properties/juce_PropertiesFile.cpp",
 patch("juce_audio_processors/utilities/juce_PluginHostType.cpp",
       "   #elif JUCE_IOS\n   #elif JUCE_ANDROID\n   #else\n    #error",
       "   #elif JUCE_IOS\n   #elif JUCE_ANDROID\n   #elif JUCE_WASM\n   #else\n    #error")
+# Letras hechas por el navegador (más nítidas): JUCE las coloca, el navegador las dibuja
+patch("juce_graphics/juce_graphics.h",
+      "#include \"native/juce_RenderingHelpers.h\"",
+      "#if JUCE_WASM\n #include \"native/juce_BrowserGlyphs_wasm.h\"\n#endif\n#include \"native/juce_RenderingHelpers.h\"")
+patch("juce_graphics/juce_graphics.cpp",
+      "#include \"fonts/juce_Typeface.cpp\"",
+      "#include \"fonts/juce_Typeface.cpp\"\n#if JUCE_WASM\n #include \"native/juce_BrowserGlyphs_wasm.cpp\"\n#endif")
+patch("juce_graphics/native/juce_RenderingHelpers.h",
+      """    void drawGlyph (uint16_t i, const AffineTransform& t)
+    {
+        if (stack->clip == nullptr)
+            return;
+""",
+      """    void drawGlyph (uint16_t i, const AffineTransform& t)
+    {
+        if (stack->clip == nullptr)
+            return;
+       #if JUCE_WASM
+        if (t.isOnlyTranslation() && ! stack->transform.isRotated && drawBrowserGlyph (i, t))
+            return;
+       #endif
+""")
+patch("juce_graphics/native/juce_RenderingHelpers.h",
+      """protected:
+    void drawGlyph (uint16_t i, const AffineTransform& t)""",
+      """protected:
+   #if JUCE_WASM
+    // La letra, hecha por el navegador (ver juce_BrowserGlyphs_wasm.h)
+    bool drawBrowserGlyph (uint16_t glyph, const AffineTransform& t)
+    {
+        const Point<float> pos (t.getTranslationX(), t.getTranslationY());
+        auto f = stack->font;
+        Point<float> devPos;
+        if (stack->transform.isOnlyTranslated)
+            devPos = pos + stack->transform.offset.toFloat();
+        else
+        {
+            const auto& m = stack->transform.complexTransform;
+            f.setHeight (f.getHeight() * m.mat11);
+            const auto xScale = m.mat00 / m.mat11;
+            if (std::abs (xScale - 1.0f) > 0.01f)
+                f.setHorizontalScale (f.getHorizontalScale() * xScale);
+            devPos = stack->transform.transformed (pos);
+        }
+        const auto* g = BrowserGlyphs::get (f, glyph, devPos.x);
+        if (g == nullptr)
+            return false;
+        if (g->image.isNull())
+            return true; // en blanco
+        const float x = std::floor (devPos.x) + (float) g->offsetX;
+        const float y = std::floor (devPos.y) + (float) g->offsetY;
+        const auto toUser = stack->transform.getTransform().inverted();
+        const auto area = Rectangle<float> (x, y, (float) g->image.getWidth(), (float) g->image.getHeight());
+        stack.save();
+        stack->clipToImageAlpha (g->image, AffineTransform::translation (x, y).followedBy (toUser));
+        if (stack->clip != nullptr)
+            stack->fillRect (area.transformedBy (toUser));
+        stack.restore();
+        return true;
+    }
+   #endif
+
+    void drawGlyph (uint16_t i, const AffineTransform& t)""")
+
 # Capa de navegador
 patch("juce_events/juce_events.cpp",
       "#elif JUCE_ANDROID\n #include \"native/juce_Messaging_android.cpp\"",

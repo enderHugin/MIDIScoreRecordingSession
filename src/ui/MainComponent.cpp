@@ -418,6 +418,7 @@ MainComponent::MainComponent()
     canvas.onPreview = [this] (int pitch) { engine.previewNote (pitch, project.stepEntry.velocityOn); };
     canvas.getPlayhead = [this] { return engine.isPlaying() ? engine.positionTicks() : -1.0; };
     canvas.onTogglePlay = [this] { togglePlay(); };
+    canvas.onPaste = [this] { pasteChecked(); };
     canvas.onViewChanged = [this] { updateScrollBar(); ruler.repaint(); };
     canvas.onDragGridChanged = [this] { ruler.repaint(); };
     canvas.onLayoutChanged = [this] { layoutTracks(); };
@@ -2659,6 +2660,50 @@ void MainComponent::timerCallback()
         if (w != nullptr && w->isVisible() != show)
             w->setVisible (show);
     }
+}
+
+//==============================================================================
+void MainComponent::pasteChecked()
+{
+    if (! project.canPaste())
+        return;
+    const auto check = project.checkPaste();
+    if (project.pastingMeasures() || (! check.overlap && ! check.otherInstrument))
+    {
+        project.paste();
+        return;
+    }
+    const int pref = settings.getUserSettings()->getIntValue ("pegarSobreNotas", 0);
+    if (pref == 1 || pref == 2)
+    {
+        project.paste (pref == 2 ? Project::PasteMode::NewTracks : Project::PasteMode::Over);
+        return;
+    }
+
+    auto form = std::make_unique<Form>();
+    juce::String why;
+    if (check.overlap)
+        why << txt (check.tracks > 1 ? "Ya hay notas en esa zona de alguna de las pistas donde se va a pegar."
+                                     : "Ya hay notas en esa zona de la pista donde se va a pegar.");
+    if (check.otherInstrument)
+        why << (why.isEmpty() ? "" : "\n")
+            << txt (check.tracks > 1 ? "Lo copiado es de otros instrumentos que las pistas donde se va a pegar."
+                                     : "Lo copiado es de otro instrumento que la pista donde se va a pegar.");
+    form->addNote (why);
+    form->addRadio ("modo", txt ("Pegar"),
+                    { txt (check.tracks > 1 ? "Encima, en esta pista y las siguientes (mezclado con lo que hay)"
+                                            : "Encima, en esta pista (mezclado con lo que hay)"),
+                      txt (check.tracks > 1 ? "En pistas nuevas, tras la del cursor (con los instrumentos de donde se copió)"
+                                            : "En una pista nueva, tras la del cursor (con el instrumento de donde se copió)") },
+                    1);
+    form->addCheck ("siempre", txt ("Hacer siempre esto y no volver a preguntar (se cambia en Opciones > Al pegar sobre notas...)"), false);
+    Form::show (std::move (form), txt ("Pegar"), [this] (Form& f)
+    {
+        const bool asNew = f.getInt ("modo") == 1;
+        if (f.getBool ("siempre"))
+            settings.getUserSettings()->setValue ("pegarSobreNotas", asNew ? 2 : 1);
+        project.paste (asNew ? Project::PasteMode::NewTracks : Project::PasteMode::Over);
+    });
 }
 
 //==============================================================================
@@ -5320,6 +5365,15 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             });
             m.addSeparator();
             item (cmdModernKeys, "Ctrl+X / C / V para cortar, copiar y pegar (si no, los atajos de Midisoft)", "", true, o.modernClipboardKeys);
+            {
+                const int pastePref = settings.getUserSettings()->getIntValue ("pegarSobreNotas", 0);
+                submenu ("Al pegar sobre notas que ya hay, o en otro instrumento", [&]
+                {
+                    item (cmdPasteAsk, "Preguntar", "", true, pastePref == 0);
+                    item (cmdPasteOver, "Pegar encima (en la pista del cursor y las siguientes)", "", true, pastePref == 1);
+                    item (cmdPasteNew, "Pegar en pistas nuevas", "", true, pastePref == 2);
+                });
+            }
            #if JUCE_WASM
             notInBrowser ("Al importar MIDI, tocarlo por el sintetizador GS de Windows");
            #else
@@ -5491,7 +5545,10 @@ void MainComponent::invoke (int command)
         case cmdSelectTracks:   dialogSelectTracks(); break;
         case cmdCut:          project.cutSelection(); break;
         case cmdCopy:         project.copySelection(); break;
-        case cmdPaste:        project.paste(); break;
+        case cmdPaste:        pasteChecked(); break;
+        case cmdPasteAsk:     settings.getUserSettings()->setValue ("pegarSobreNotas", 0); break;
+        case cmdPasteOver:    settings.getUserSettings()->setValue ("pegarSobreNotas", 1); break;
+        case cmdPasteNew:     settings.getUserSettings()->setValue ("pegarSobreNotas", 2); break;
         case cmdDelete:       if (project.measures.active()) project.cutMeasures(); else project.deleteSelection(); break;
 
         case cmdAutoRewind:   setPlayFrom (o.playFrom == PlayFrom::LastStart ? PlayFrom::Resume : PlayFrom::LastStart); break;

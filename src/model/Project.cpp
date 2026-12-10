@@ -558,21 +558,45 @@ void Project::copySelection()
     measureClip = {};
     clipboard.clear();
     clipboardMarks.clear();
+    clipboardNoteTrack.clear();
+    clipboardMarkTrack.clear();
+    clipboardTracks.clear();
     int first = INT_MAX;
-    forEachSelected ([&] (Track&, Note& n)
+    std::vector<int> noteTrack, markTrack;
+    forEachSelected ([&] (Track& t, Note& n)
     {
         clipboard.push_back (n);
+        noteTrack.push_back ((int) (&t - song.tracks.data()));
         first = std::min (first, n.start);
     });
-    forEachSelectedMark ([&] (int, Mark& m)
+    forEachSelectedMark ([&] (int ti, Mark& m)
     {
         clipboardMarks.push_back (m);
+        markTrack.push_back (ti);
         first = std::min (first, m.tick);
     });
     for (auto& n : clipboard)
         n.start -= first;
     for (auto& m : clipboardMarks)
         m.tick -= first;
+
+    // Pistas, de la primera a la última de las copiadas (con las de en medio, aunque no se copiara
+    // nada de ellas: al pegar se respeta la distancia entre pistas)
+    int lo = INT_MAX, hi = -1;
+    for (int ti : noteTrack) { lo = std::min (lo, ti); hi = std::max (hi, ti); }
+    for (int ti : markTrack) { lo = std::min (lo, ti); hi = std::max (hi, ti); }
+    if (hi < 0)
+        return;
+    for (int ti : noteTrack) clipboardNoteTrack.push_back (ti - lo);
+    for (int ti : markTrack) clipboardMarkTrack.push_back (ti - lo);
+    for (int ti = lo; ti <= hi; ++ti)
+    {
+        Track settings = song.tracks[(size_t) ti];
+        settings.notes.clear();
+        settings.events.clear();
+        settings.marks.clear();
+        clipboardTracks.push_back (std::move (settings));
+    }
 }
 
 void Project::cutSelection()
@@ -587,7 +611,49 @@ void Project::cutSelection()
     deleteSelection();
 }
 
-void Project::paste()
+namespace
+{
+bool sameInstrument (const Track& a, const Track& b)
+{
+    return a.program == b.program && a.bank == b.bank && (a.channel == 10) == (b.channel == 10)
+        && a.midiOutput == b.midiOutput;
+}
+} // namespace
+
+Project::PasteCheck Project::checkPaste() const
+{
+    PasteCheck c;
+    c.tracks = (int) clipboardTracks.size();
+    if (measureClip.measures > 0 || clipboardTracks.empty())
+        return c;
+    for (int k = 0; k < (int) clipboardTracks.size(); ++k)
+    {
+        const int ti = currentTrack + k;
+        if (ti >= (int) song.tracks.size())
+            break; // se creará: nada que pisar
+        const auto& dst = song.tracks[(size_t) ti];
+        int from = INT_MAX, to = INT_MIN;
+        for (size_t i = 0; i < clipboard.size(); ++i)
+            if (clipboardNoteTrack[i] == k)
+            {
+                from = std::min (from, cursorTick + clipboard[i].start);
+                to = std::max (to, cursorTick + clipboard[i].start + clipboard[i].length);
+            }
+        if (from == INT_MAX)
+            continue; // de esta pista solo marcas, o nada
+        if (! sameInstrument (dst, clipboardTracks[(size_t) k]))
+            c.otherInstrument = true;
+        for (auto& n : dst.notes)
+            if (n.start < to && n.start + n.length > from)
+            {
+                c.overlap = true;
+                break;
+            }
+    }
+    return c;
+}
+
+void Project::paste (PasteMode mode)
 {
     if (measureClip.measures > 0)
     {
@@ -599,11 +665,41 @@ void Project::paste()
 
     checkpoint();
     selection.clear();
-    int end = cursorTick;
-    for (auto& c : clipboard)
+
+    // Pista de destino de cada pista copiada: la del cursor y las siguientes (creando las que
+    // falten), o todas nuevas tras la del cursor
+    const int count = std::max (1, (int) clipboardTracks.size());
+    std::vector<int> target ((size_t) count);
+    bool created = false;
+    for (int k = 0; k < count; ++k)
     {
-        const auto id = insertNote (currentTrack, cursorTick + c.start, c.pitch, c.length, c.spelling, false);
-        if (auto* n = track()->findNote (id))
+        const bool makeNew = mode == PasteMode::NewTracks || currentTrack + k >= (int) song.tracks.size();
+        if (makeNew && k < (int) clipboardTracks.size())
+        {
+            Track t = clipboardTracks[(size_t) k];
+            t.id = song.newId();
+            t.pluginXml.clear();
+            t.pluginState.reset();
+            t.inserts.clear();
+            const int at = mode == PasteMode::NewTracks ? currentTrack + 1 + k : (int) song.tracks.size();
+            song.tracks.insert (song.tracks.begin() + at, std::move (t));
+            target[(size_t) k] = at;
+            created = true;
+        }
+        else
+            target[(size_t) k] = currentTrack + k;
+    }
+
+    const int base = cursorTick;
+    int end = base;
+    for (size_t i = 0; i < clipboard.size(); ++i)
+    {
+        const auto& c = clipboard[i];
+        const int k = i < clipboardNoteTrack.size() ? clipboardNoteTrack[i] : 0;
+        const int ti = target[(size_t) juce::jlimit (0, count - 1, k)];
+        const auto id = insertNote (ti, base + c.start, c.pitch, c.length, c.spelling, false);
+        auto& t = song.tracks[(size_t) ti];
+        if (auto* n = t.findNote (id))
         {
             // La nota entera (fuerza, articulación, relleno...), con su id y su sitio nuevos
             Note copy = c;
@@ -612,18 +708,29 @@ void Project::paste()
             *n = copy;
         }
         selection.insert (id);
-        end = std::max (end, cursorTick + c.start + c.length);
+        end = std::max (end, base + c.start + c.length);
     }
-    for (auto c : clipboardMarks)
+    for (size_t i = 0; i < clipboardMarks.size(); ++i)
     {
+        auto c = clipboardMarks[i];
+        const int k = i < clipboardMarkTrack.size() ? clipboardMarkTrack[i] : 0;
+        auto& t = song.tracks[(size_t) target[(size_t) juce::jlimit (0, count - 1, k)]];
         c.id = song.newId();
-        c.tick += cursorTick;
-        track()->marks.push_back (c);
+        c.tick += base;
+        t.marks.push_back (c);
         selection.insert (c.id);
         end = std::max (end, c.tick + (c.spans() ? c.value : 0));
     }
-    track()->sortMarks();
+    for (int ti : target)
+        song.tracks[(size_t) ti].sortMarks();
+    if (mode == PasteMode::NewTracks)
+        currentTrack = target.front();
     cursorTick = end;
+    if (created)
+    {
+        dirty = true;
+        structureChanged();
+    }
     notifyChanged();
 }
 

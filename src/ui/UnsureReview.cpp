@@ -23,7 +23,7 @@ UnsureReview::UnsureReview (Project& p, AudioEngine& e) : project (p), engine (e
     info.setFont (juce::FontOptions (14.0f, juce::Font::bold));
     addAndMakeVisible (info);
 
-    play.setButtonText (txt ("▶ Escuchar (Espacio)"));
+    play.setButtonText (txt ("► Escuchar (Espacio)"));
     play.onClick = [this] { listen(); };
     use.setButtonText (txt ("Usar esta duración (Intro)"));
     use.onClick = [this] { accept(); };
@@ -98,7 +98,7 @@ void UnsureReview::paintListBoxItem (int row, juce::Graphics& g, int width, int 
     g.setColour (e.done ? juce::Colour (0xff2e7d32) : juce::Colours::black);
     g.setFont (juce::FontOptions (13.0f));
     juce::String s;
-    s << (e.done ? txt ("✓ ") : "   ") << t.name << "  ·  " << (n != nullptr ? song.formatPosition (n->start) : juce::String ("?"))
+    s << (e.done ? txt ("√ ") : "   ") << t.name << "  ·  " << (n != nullptr ? song.formatPosition (n->start) : juce::String ("?"))
       << "  ·  " << (n != nullptr ? notation::noteName (n->pitch, song.keyFifths, n->spelling) : juce::String())
       << "  ·  " << (n != nullptr ? describe (song, n->length) : juce::String());
     g.drawText (s, 6, 0, width - 8, height, juce::Justification::centredLeft, true);

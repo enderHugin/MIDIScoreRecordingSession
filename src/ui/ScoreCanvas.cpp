@@ -1505,7 +1505,9 @@ void ScoreCanvas::paintStaffMusic (juce::Graphics& g, int trackIndex, int staff,
         auto colourFor = [&] (const Note* n)
         {
             auto c = colours.ink;
-            if (project.selection.count (n->id) > 0)
+            if (n->id == hoverNote && drag == Drag::None)
+                c = juce::Colour (0xffd81e1e); // bajo el ratón
+            else if (project.selection.count (n->id) > 0)
                 c = colours.accent;
             else if (playhead >= 0 && n->start <= playhead && playhead < n->start + n->soundingLength())
                 c = colours.sounding; // "tipo karaoke"
@@ -1580,7 +1582,9 @@ void ScoreCanvas::paintStaffMusic (juce::Graphics& g, int trackIndex, int staff,
         // Plica y corchete
         const bool allSelected = std::all_of (heads.begin(), heads.end(),
                                               [this] (const Head& h) { return project.selection.count (h.piece->note->id) > 0; });
-        g.setColour (allSelected ? colours.accent : colourFor (heads.front().piece->note));
+        const bool stemHovered = std::any_of (heads.begin(), heads.end(),
+                                              [this] (const Head& h) { return h.piece->note->id == hoverNote; }) && drag == Drag::None;
+        g.setColour (stemHovered ? juce::Colour (0xffd81e1e) : allSelected ? colours.accent : colourFor (heads.front().piece->note));
         const float lowY = heads.front().y, highY = heads.back().y;
         const float middle = pos.lineY (2);
 
@@ -1933,7 +1937,7 @@ void ScoreCanvas::mouseDown (const juce::MouseEvent& e)
                                     case 4: project.flipEnharmonicSelection(); break;
                                     case 5: project.applyInputLengthToSelection(); break;
                                     case 10: project.setCursor (tick); break;
-                                    case 11: project.setCursor (tick); project.paste(); break;
+                                    case 11: project.setCursor (tick); if (onPaste) onPaste(); else project.paste(); break;
                                     case 20: if (onTrackSettings) onTrackSettings (ti); break;
                                     default: if (r >= 1000 && onTrackMenuItem) onTrackMenuItem (r, ti); break;
                                 }
@@ -2812,6 +2816,13 @@ void ScoreCanvas::mouseMove (const juce::MouseEvent& e)
             hoverMark = mh.markId;
             repaint();
         }
+        // Nota bajo el ratón: en rojo, para saber cuál se va a tocar
+        const auto nh = mh.markId == 0 ? noteAt (e.position).noteId : 0u;
+        if (nh != hoverNote)
+        {
+            hoverNote = nh;
+            repaint();
+        }
     }
 
     const int ti = trackAtY ((int) e.position.y);
@@ -2847,6 +2858,7 @@ void ScoreCanvas::mouseExit (const juce::MouseEvent&)
     const GuideRefresh guideRefresh { *this };
     mouseInside = false;
     hoverTrack = -1;
+    hoverNote = 0;
     repaint();
 }
 

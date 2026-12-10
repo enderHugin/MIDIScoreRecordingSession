@@ -59,3 +59,11 @@ body.tactil #piano { bottom: calc(52px + env(safe-area-inset-bottom)); }
 .aviso button { height: 40px; padding: 0 16px; font-size: 15px; }
 #cargando .detalle { text-align: left; font-size: 11px; white-space: pre-wrap; max-height: 160px; overflow: auto; background: #fff; border: 1px solid #aaa; padding: 6px; user-select: text; -webkit-user-select: text; }
 #cargando button { margin-top: 10px; height: 34px; padding: 0 14px; }
+
+/* Letras de la aplicación (las dibuja el navegador): Arial del sistema si la hay (mismas medidas que
+   Liberation, con la que JUCE las coloca); si no, la propia Liberation */
+@font-face { font-family: "MSRS Sans"; src: local("Arial"), local("ArialMT"), url(fonts/LiberationSans-Regular.ttf); }
+@font-face { font-family: "MSRS Sans"; font-weight: bold; src: local("Arial Bold"), local("Arial-BoldMT"), url(fonts/LiberationSans-Bold.ttf); }
+@font-face { font-family: "MSRS Sans"; font-style: italic; src: local("Arial Italic"), local("Arial-ItalicMT"), url(fonts/LiberationSans-Italic.ttf); }
+@font-face { font-family: "MSRS Serif"; src: local("Times New Roman"), local("TimesNewRomanPSMT"), url(fonts/LiberationSerif-Regular.ttf); }
+@font-face { font-family: "MSRS Mono"; src: local("Courier New"), local("CourierNewPSMT"), url(fonts/LiberationMono-Regular.ttf); }

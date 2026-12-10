@@ -159,9 +159,16 @@
       s.onerror = () => window.juceStartupError ('no se pudo descargar MIDIScoreRecordingSession.js');
       document.body.appendChild (s);
     };
+    // Antes, las fuentes de las letras (las dibuja el navegador): Arial del sistema o Liberation.
+    // Si tardan o fallan, se arranca igual (las letras que falten las dibuja JUCE).
+    const fonts = document.fonts
+      ? Promise.race ([Promise.all (['16px "MSRS Sans"', 'bold 16px "MSRS Sans"', 'italic 16px "MSRS Sans"',
+                                     '16px "MSRS Serif"', '16px "MSRS Mono"'].map (f => document.fonts.load (f).catch (() => {}))),
+                       new Promise (ok => setTimeout (ok, 4000))])
+      : Promise.resolve();
+    const ready = window.juceMemoryReady ? window.juceMemoryReady : Promise.resolve();
     // Si la memoria aún no estaba libre, se arranca cuando lo esté
-    if (window.juceMemoryReady) window.juceMemoryReady.then (start, () => {});
-    else start();
+    ready.then (() => fonts.then (start), () => {});
   }
 </script>
 </body>

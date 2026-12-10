@@ -54,6 +54,7 @@ public:
     std::function<void (int pitch)> onPreview;
     std::function<double()> getPlayhead;      // devuelve < 0 si no se está reproduciendo
     std::function<void()> onTogglePlay;
+    std::function<void()> onPaste;           // pegar con la pregunta de si pisa notas (la ventana principal)
     std::function<void()> onViewChanged;      // desplazamiento o zoom
     std::function<void()> onLayoutChanged;    // cambia el alto de alguna pista (p. ej., al escribir letra)
     std::function<void (int trackIndex)> onTrackSettings;
@@ -357,6 +358,7 @@ private:
 
     int hoverTrack = -1, hoverStaff = 0, hoverStep = 0, hoverTick = 0;
     uint32_t hoverMark = 0;
+    uint32_t hoverNote = 0;                     // nota bajo el ratón: se ve en rojo
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ScoreCanvas)
 };

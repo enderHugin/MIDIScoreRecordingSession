@@ -224,6 +224,7 @@ jobs:
           cd build-web
           cp index.html juce-web.js juce-web.css coi-serviceworker.js manifest.json icon.png \
              MIDIScoreRecordingSession.js MIDIScoreRecordingSession.wasm MIDIScoreRecordingSession.worker.js ../web-app/
+          cp -r fonts ../web-app/
       - uses: actions/upload-artifact@v4
         with:
           name: web-app

@@ -181,6 +181,50 @@ window.Module = Module;
 
   //============================================================================
   // Pantalla completa (botón de la barra, F11, barra táctil)
+  // ---- Letras hechas por el navegador (más nítidas que las de JUCE) ----
+  // JUCE coloca cada letra con las medidas de Liberation; aquí se dibuja con «MSRS Sans», que es
+  // Arial del sistema (mismas medidas que Liberation Sans) o, si no hay Arial, la propia Liberation.
+  const glyphFamilies = ['"MSRS Sans", sans-serif', '"MSRS Serif", serif', '"MSRS Mono", monospace'];
+  let glyphCanvas = null, glyphCtx = null;
+  Module.juceGlyph = function (cp, family, bold, italic, size, hs, fx, out, cap) {
+    if (!glyphCtx) {
+      glyphCanvas = document.createElement('canvas');
+      glyphCanvas.width = glyphCanvas.height = 64;
+      glyphCtx = glyphCanvas.getContext('2d', { willReadFrequently: true });
+      if (!glyphCtx) return -1;
+    }
+    const ctx = glyphCtx;
+    const font = (italic ? 'italic ' : '') + (bold ? 'bold ' : '') + size + 'px ' + glyphFamilies[family];
+    if (document.fonts && !document.fonts.check(font)) return -1; // aún no cargada: la hace JUCE
+    ctx.font = font;
+    const ch = String.fromCodePoint(cp);
+    const m = ctx.measureText(ch);
+    const l = m.actualBoundingBoxLeft || 0, r = m.actualBoundingBoxRight || 0;
+    const a = m.actualBoundingBoxAscent || 0, d = m.actualBoundingBoxDescent || 0;
+    if (r + l <= 0 || a + d <= 0) return 0; // en blanco
+    const padL = Math.ceil(l * hs) + 2, asc = Math.ceil(a) + 2;
+    const w = padL + Math.ceil(r * hs + fx) + 2, h = asc + Math.ceil(d) + 2;
+    if (w > cap || h > cap) return -1;
+    if (glyphCanvas.width < w || glyphCanvas.height < h) {
+      glyphCanvas.width = Math.max(glyphCanvas.width, w);
+      glyphCanvas.height = Math.max(glyphCanvas.height, h);
+      ctx.font = font;
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    ctx.setTransform(hs, 0, 0, 1, padL + fx, asc);
+    ctx.fillStyle = '#fff';
+    ctx.textBaseline = 'alphabetic';
+    ctx.textAlign = 'left';
+    ctx.fillText(ch, 0, 0);
+    const px = ctx.getImageData(0, 0, w, h).data;
+    const heap = Module.HEAPU8;
+    const h32 = new Int32Array(heap.buffer, out, 4);
+    h32[0] = w; h32[1] = h; h32[2] = -padL; h32[3] = -asc;
+    for (let i = 0, o = out + 16; i < w * h; ++i, ++o) heap[o] = px[i * 4 + 3];
+    return 1;
+  };
+
   Module.juceToggleFullscreen = function () {
     const d = document, el = d.documentElement;
     if (d.fullscreenElement || d.webkitFullscreenElement) {

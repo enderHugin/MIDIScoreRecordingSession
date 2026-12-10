@@ -1,6 +1,13 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.43.0 — 2026-12-10
+- **Letras más nítidas en la versión web:** las dibuja el navegador con su propio motor de texto (con ajuste a los píxeles, como el resto de páginas), en vez del de la aplicación, que las dejaba borrosas como en Linux. Se usa Arial del sistema (mide igual que Liberation Sans, con la que se colocan); donde no hay Arial, la propia Liberation.
+- **Copiar y pegar de varias pistas:** lo copiado recuerda de qué pista venía cada nota; al pegar va a la pista del cursor y las siguientes, en el mismo orden (las que falten se crean, con el instrumento de donde se copió), en vez de amontonarse todo en una.
+- **Al pegar encima de notas que ya hay, o en otro instrumento, pregunta:** pegar encima o en pistas nuevas (tras la del cursor, con los instrumentos de donde se copió). Con «Hacer siempre esto y no volver a preguntar» no vuelve a preguntar; se cambia en Opciones > Al pegar sobre notas que ya hay, o en otro instrumento.
+- **La nota bajo el ratón se ve en rojo**, para saber cuál se va a tocar.
+- Símbolos que la fuente de la web no tenía (salían como cuadraditos): ▾ ▸ ▶ ✓ cambiados por ▼ ► √.
+
 ## 0.42.9 — 2026-12-10
 - **Menús reordenados:** *Ver* reúne lo que cambia lo que se ve (seguir las notas, vúmetros, parámetros de entrada por pasos, paleta flotante, pantalla táctil). *Opciones* queda para cómo se toca y se reproduce, en dos submenús: *Reproducción* (desde dónde, bucle, metrónomo, compás de entrada) y *Entrada* (teclado como piano, dividir en el Do central, oír al apuntar, cursor que sigue, MIDI Thru). *Configuración* incluye los atajos. En *Archivo*, *Importar* y *Exportar* son submenús, y «Compartir en directo» va junto a la biblioteca. En *Edición*, lo de las notas de duración dudosa, en un submenú.
 - **Espacio reanuda como la última vez:** si lo último fue reproducir en bucle (y el bucle sigue marcado), Espacio vuelve a reproducir en bucle; si no, normal.

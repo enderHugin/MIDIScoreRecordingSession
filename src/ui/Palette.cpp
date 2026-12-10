@@ -199,9 +199,9 @@ Palette::Palette (Project& p, const MusicFont& f) : project (p), music (f)
         const int index = buttons.size(); // el botón que se va a crear
         return [this, which, index] { if (onMarksButton) onMarksButton (which, buttons[index]); };
     };
-    add (2, 0, glyphDrawer (glyph::gClef, 4.6f), txt ("Clave: cambio de clave desde el compás del cursor ▸"),
+    add (2, 0, glyphDrawer (glyph::gClef, 4.6f), txt ("Clave: cambio de clave desde el compás del cursor ►"),
          menuButton (ClefMenu), [] { return false; });
-    add (2, 1, glyphDrawer (glyph::dynamics[4], 7.0f), txt ("Dinámica: ppp ... fff en el cursor (suenan de verdad) ▸"),
+    add (2, 1, glyphDrawer (glyph::dynamics[4], 7.0f), txt ("Dinámica: ppp ... fff en el cursor (suenan de verdad) ►"),
          menuButton (DynamicMenu), [] { return false; });
     add (2, 2, [] (juce::Graphics& g, juce::Rectangle<float> r)
          {
@@ -210,10 +210,10 @@ Palette::Palette (Project& p, const MusicFont& f) : project (p), music (f)
              g.drawLine (c.x - 9, c.y - 3, c.x - 1, c.y - 7, 1.4f); g.drawLine (c.x - 9, c.y - 3, c.x - 1, c.y + 1, 1.4f);
              g.drawLine (c.x + 9, c.y + 4, c.x + 1, c.y, 1.4f);     g.drawLine (c.x + 9, c.y + 4, c.x + 1, c.y + 8, 1.4f);
          },
-         txt ("Reguladores: < crescendo, > diminuendo (suenan de verdad) ▸"), menuButton (HairpinMenu), [] { return false; });
-    add (2, 3, glyphDrawer (glyph::pedalDown, 6.0f), txt ("Pedal: Ped. y * (pedal de resonancia de verdad) ▸"),
+         txt ("Reguladores: < crescendo, > diminuendo (suenan de verdad) ►"), menuButton (HairpinMenu), [] { return false; });
+    add (2, 3, glyphDrawer (glyph::pedalDown, 6.0f), txt ("Pedal: Ped. y * (pedal de resonancia de verdad) ►"),
          menuButton (PedalMenu), [] { return false; });
-    add (2, 4, glyphDrawer (glyph::repeatRight, 4.6f), txt ("Barras: doble, final, discontinua y repeticiones (que se repiten de verdad) ▸"),
+    add (2, 4, glyphDrawer (glyph::repeatRight, 4.6f), txt ("Barras: doble, final, discontinua y repeticiones (que se repiten de verdad) ►"),
          menuButton (BarlineMenu), [] { return false; });
     add (2, 5, [] (juce::Graphics& g, juce::Rectangle<float> r)
          {
@@ -226,7 +226,7 @@ Palette::Palette (Project& p, const MusicFont& f) : project (p), music (f)
              for (float x : { 3.0f, 7.0f, 15.0f })
                  g.fillRect (kb.getX() + x, kb.getY(), 2.2f, 7.0f);
          },
-         txt ("Instrumento: cambiar de instrumento (programa) en el cursor, con su nombre ▸"), menuButton (ProgramMenu), [] { return false; });
+         txt ("Instrumento: cambiar de instrumento (programa) en el cursor, con su nombre ►"), menuButton (ProgramMenu), [] { return false; });
     add (2, 6, [this] (juce::Graphics& g, juce::Rectangle<float> r)
          {
              // Un 3/4 pequeño con las cifras de la fuente musical
@@ -235,7 +235,7 @@ Palette::Palette (Project& p, const MusicFont& f) : project (p), music (f)
              music.drawFitted (g, (juce::juce_wchar) (glyph::timeSig0 + 3), top.translated (0, top.getHeight() * 0.18f), sp, 0.9f);
              music.drawFitted (g, (juce::juce_wchar) (glyph::timeSig0 + 4), bottom.translated (0, -bottom.getHeight() * 0.18f), sp, 0.9f);
          },
-         txt ("Compás: 3/4, 6/8... desde el compás del cursor (Alt + rueda sobre las cifras de la partitura) ▸"), menuButton (MeterMenu), [] { return false; });
+         txt ("Compás: 3/4, 6/8... desde el compás del cursor (Alt + rueda sobre las cifras de la partitura) ►"), menuButton (MeterMenu), [] { return false; });
     add (2, 7, [this] (juce::Graphics& g, juce::Rectangle<float> r)
          {
              // Una negra con punto de staccato y acento
@@ -244,7 +244,7 @@ Palette::Palette (Project& p, const MusicFont& f) : project (p), music (f)
              music.drawFitted (g, glyph::staccatoAbove, r.withTrimmedTop (r.getHeight() * 0.35f).withTrimmedBottom (r.getHeight() * 0.3f), sp, 0.9f);
              music.drawFitted (g, glyph::headBlack, r.withTrimmedTop (r.getHeight() * 0.62f), sp, 0.9f);
          },
-         txt ("Articulación de las notas elegidas: staccato, portato, tenuto, acento, marcato; legato y glissando ▸"),
+         txt ("Articulación de las notas elegidas: staccato, portato, tenuto, acento, marcato; legato y glissando ►"),
          menuButton (ArticulationMenu), [] { return false; });
 }
 

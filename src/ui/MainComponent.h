@@ -78,7 +78,7 @@ private:
         // Archivo
         cmdNew = 1, cmdOpen, cmdSave, cmdSaveAs, cmdImportMidi, cmdExportMidi, cmdExportAudio, cmdExportPdf, cmdPrint, cmdQuit,
         // Edición
-        cmdFullScreen, cmdCompactToolbar, cmdCompactMixer, cmdUndo, cmdRedo, cmdSelectAll, cmdSelectUnsure, cmdReviewUnsure, cmdSelectMeasures, cmdSelectTracks, cmdCut, cmdCopy, cmdPaste, cmdDelete,
+        cmdFullScreen, cmdCompactToolbar, cmdCompactMixer, cmdUndo, cmdRedo, cmdSelectAll, cmdSelectUnsure, cmdReviewUnsure, cmdSelectMeasures, cmdSelectTracks, cmdCut, cmdCopy, cmdPaste, cmdDelete, cmdPasteAsk, cmdPasteOver, cmdPasteNew,
         // Opciones
         cmdAutoRewind, cmdPlayResume, cmdPlaySongStart, cmdPlayFollowsEdit, cmdModernKeys, cmdMetronome, cmdSplitInput, cmdShowStepEntry, cmdMidiThru, cmdLeadIn, cmdMemory,
         cmdFollowNotes, cmdShowMeters, cmdRelief, cmdKeyboardMode, cmdFloatingPalette, cmdShortcuts, cmdOwnChannel1, cmdThemes, cmdSongTheme, cmdMidiImportPort,
@@ -137,6 +137,8 @@ private:
     void updateTitle();
     void updateStatus();
     void updateFloatingWindows();
+    /** Pegar: si pisaría notas o es de otro instrumento, pregunta (o hace lo que se eligió para siempre). */
+    void pasteChecked();
     bool stepShownThisSession = false;
     void layoutTracks();
     void applyOptions();
