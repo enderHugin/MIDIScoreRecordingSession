@@ -253,7 +253,12 @@ public:
         if (style::relief() && ! framed && ! (over || pressed))
             ; // el fondo degradado de la barra se ve a través
         else
-            style::toolButton (g, r.reduced (1.0f), latched ? juce::Colour (0xffe8e4dc) : style::face, over, pressed, framed);
+        {
+            if (framed)
+                style::joinedButton (g, r, latched ? juce::Colour (0xffe8e4dc) : style::face, over, pressed);
+            else
+                style::toolButton (g, r, latched ? juce::Colour (0xffe8e4dc) : style::face, over, pressed, false);
+        }
         const float shift = pressed ? 1.0f : 0.0f;
         auto* bar = findParentComponentOfClass<TransportBar>();
         const bool labels = style::icons().labels && (bar == nullptr || ! bar->isCompact());
@@ -456,8 +461,7 @@ void TransportBar::resized()
     for (auto* b : { compactButton, fullScreenButton })
     {
         right -= side;
-        b->setBounds (right, 3, side, getHeight() - 7);
-        right -= 1;
+        b->setBounds (right, 3, side, getHeight() - 7); // pegados: entre uno y otro, solo su borde
     }
 
     int x = 4;
@@ -470,7 +474,7 @@ void TransportBar::resized()
         const int w = compact ? (buttons[i]->getName() == "Reproducir" ? 36 : 30)
                               : (buttons[i]->getName() == "Reproducir" ? 62 : 48);
         buttons[i]->setBounds (x, 3, w, getHeight() - 7);
-        x += w + 1;
+        x += w; // pegados: entre uno y otro, solo su borde
     }
     x += compact ? 6 : 12;
     counter->setBounds (x, compact ? 3 : 4, compact ? 112 : 172, getHeight() - (compact ? 7 : 9));

@@ -181,7 +181,7 @@ void MixerStrip::paint (juce::Graphics& g)
 {
     const style::TintScope scope (*this);
     style::panel (g, getLocalBounds().toFloat()); // la pista elegida se ve en el nombre (fondo azul oscuro)
-    bevel (g, getLocalBounds().toFloat().reduced (1.0f), false);
+    bevel (g, getLocalBounds().toFloat(), false);   // franjas pegadas: entre una y otra, solo su borde
 
     if (compact)
     {

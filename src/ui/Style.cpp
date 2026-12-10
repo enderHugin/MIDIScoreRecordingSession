@@ -238,12 +238,14 @@ void rubberShape (juce::Graphics& g, const juce::Path& shape, juce::Rectangle<fl
     }
 }
 
-juce::Rectangle<float> rubber (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour fill, float radius, bool pressed, bool hover)
+juce::Rectangle<float> rubber (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour fill, float radius, bool pressed, bool hover,
+                               bool joined = false)
 {
     // Con más sombra en el tema, la pieza deja un poco más de sitio alrededor para que la sombra
-    // quepa entera (si no, se cortaba en recto contra el borde del botón)
+    // quepa entera (si no, se cortaba en recto contra el borde del botón). Pegados unos a otros
+    // (botonera de arriba), solo arriba y abajo: a los lados toca el vecino
     const int room = 2 + juce::jlimit (0, 2, juce::roundToInt ((currentShape.shadow - 1.0f) * 2.0f));
-    auto body = r.reduced ((float) room).withTrimmedBottom (1.0f);
+    auto body = (joined ? r.reduced (0.0f, (float) room) : r.reduced ((float) room)).withTrimmedBottom (1.0f);
     if (pressed)
         body = body.translated (0.0f, 1.0f);
     radius = juce::jmin (rounded (radius), body.getHeight() * 0.5f, body.getWidth() * 0.5f);
@@ -684,6 +686,19 @@ void colourButton (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour col
         g.fillRoundedRectangle (r.expanded (1.0f), rounded (4.0f));
     }
     rubber (g, r.expanded (1.0f), fill, 3.0f, down, false);
+}
+
+void joinedButton (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour fill, bool over, bool pressed)
+{
+    fill = bg (fill);
+    if (! reliefOn)
+    {
+        g.setColour (fill);
+        g.fillRect (r);
+        flatBevel (g, r, pressed, juce::Colour (0xff404040));
+        return;
+    }
+    rubber (g, r, fill, 5.0f, pressed, over, true);
 }
 
 void toolButton (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour fill, bool over, bool pressed, bool alwaysFramed)

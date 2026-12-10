@@ -1,6 +1,9 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.47.1 — 2026-12-10
+- **Botonera de arriba y mezclador sin huecos:** los botones de arriba van pegados unos a otros, con su relieve, sin más separación que su propio borde; igual las franjas de las pistas del mezclador, cada una con su relieve entero.
+
 ## 0.47.0 — 2026-12-10
 - **Diseño unificado con el tema:** todo sale ahora de los mismos ajustes de «Relieve y forma».
   - La botonera de arriba tiene la misma forma que los botones de la paleta (salvo con iconos de botones redondos, que ya lo son).

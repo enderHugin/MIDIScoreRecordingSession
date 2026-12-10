@@ -210,6 +210,8 @@ void led (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour colour, bool
 void colourButton (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour colour, bool on, bool down);
 /** Botón de herramienta (barra de transporte, paleta). fill: color de fondo; pressed: hundido. */
 void toolButton (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour fill, bool over, bool pressed, bool alwaysFramed);
+/** Botón pegado a sus vecinos (botonera de arriba): sin hueco a los lados, solo su borde. */
+void joinedButton (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour fill, bool over, bool pressed);
 /** Mando giratorio. */
 void knob (juce::Graphics& g, juce::Rectangle<float> r, float angle);
 /** Pantalla LCD del contador. */
