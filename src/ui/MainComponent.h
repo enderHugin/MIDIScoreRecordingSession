@@ -214,6 +214,19 @@ private:
     std::map<juce::String, std::unique_ptr<juce::DocumentWindow>> watchWindows;
     std::map<juce::String, WatchView*> watchViews;
     bool liveScoreDue = false;
+    LiveBadge liveBadge;                        // «● EN DIRECTO» y cuántos miran
+    juce::String lastGestureSent;
+    bool livePlayingSent = false;
+    juce::uint32 livePlaybackSentAt = 0;
+    void sendLiveGestureAndPlayback();
+    void showWatchersMenu();
+    // Oír lo que reproduce quien miro: sus pistas se añaden al motor (sin quitar las mías) un rato
+    bool guestPlaying = false;
+    double guestSavedTempoScale = 1.0;
+    bool startGuestPlayback (const Song&, double tick);
+    void updateGuestSequence (const Song&);
+    void stopGuestPlayback();
+    static Song guestSong (const Song&);
     void setupLive();
     void showLiveWindow();
     void setLiveSharing (bool);

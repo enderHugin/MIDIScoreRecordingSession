@@ -53,6 +53,15 @@ public:
     // Conexiones con el resto de la aplicación
     std::function<void (int pitch)> onPreview;
     std::function<double()> getPlayhead;      // devuelve < 0 si no se está reproduciendo
+
+    // --- En directo: el puntero de quien compone, para quien mira ---
+    /** El puntero en p, en medidas de la partitura (pista, tick, altura en espacios), con el botón
+        pulsado o no y la nota bajo el ratón; vacío si p no está sobre ninguna pista. */
+    juce::String gestureJson (juce::Point<float> p, bool down) const;
+    /** Muestra el puntero de otro (lo que manda gestureJson); var vacío = no mostrarlo. */
+    void setRemoteGesture (const juce::var&);
+    /** Tick donde está el puntero de otro (< 0 si no se ve), para seguirlo. */
+    double remoteGestureTick() const noexcept { return remote.visible ? remote.tick : -1.0; }
     std::function<void()> onTogglePlay;
     std::function<void()> onPaste;           // pegar con la pregunta de si pisa notas (la ventana principal)
     std::function<void()> onViewChanged;      // desplazamiento o zoom
@@ -359,6 +368,15 @@ private:
     int hoverTrack = -1, hoverStaff = 0, hoverStep = 0, hoverTick = 0;
     uint32_t hoverMark = 0;
     uint32_t hoverNote = 0;                     // nota bajo el ratón: se ve en rojo
+    struct Remote
+    {
+        bool visible = false, down = false;
+        int track = -1, tool = -1;
+        double tick = 0.0;
+        float y = 0.0f;                         // desde arriba de la pista, en espacios
+        int hoverStart = -1, hoverPitch = -1;   // nota bajo su ratón
+    } remote;
+    void paintRemote (juce::Graphics&);
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ScoreCanvas)
 };

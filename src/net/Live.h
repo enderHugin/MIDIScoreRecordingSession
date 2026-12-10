@@ -9,6 +9,10 @@ namespace ss::net
     - msrs/v1/conectados/<id>: retenido, JSON con nombre, obra y hora; vacío = se ha ido (también
       el «último deseo» si se corta la conexión).
     - msrs/v1/obra/<id>: retenido, la obra entera comprimida (se manda al cambiar, cada pocos segundos).
+    - msrs/v1/gesto/<id>: el puntero (pista, tick, altura), si hay botón pulsado y la nota bajo el
+      ratón, unas 20 veces por segundo como mucho (no retenido).
+    - msrs/v1/reproduccion/<id>: retenido, si está sonando y desde dónde (para oírlo y ver el cursor).
+    - msrs/v1/mirando/<id>/<quien>: quien mira a <id> lo dice cada 20 s (vacío = deja de mirar).
     Solo se emite si el usuario lo activa; mirar y recibir avisos no publica nada. */
 class Live : private juce::Timer
 {
@@ -24,6 +28,9 @@ public:
     std::function<void (const Person&)> onArrived;                     // avisos (no los que ya estaban)
     std::function<void (const juce::String& id, const juce::MemoryBlock& gz)> onScore;
     std::function<void (bool connected)> onConnection;
+    std::function<void (const juce::String& id, const juce::var& gesture)> onGesture;
+    std::function<void (const juce::String& id, const juce::var& playback)> onPlayback;
+    std::function<void()> onWatchersChanged;                           // quién me está mirando
 
     Live();
     ~Live() override;
@@ -40,6 +47,13 @@ public:
 
     /** La obra actual (comprimida) y su título: se manda si ha cambiado, como mucho cada 2 s. */
     void updateScore (const juce::MemoryBlock& gz, const juce::String& title);
+
+    /** El puntero (JSON corto): se manda si ha cambiado, como mucho cada 50 ms. */
+    void updateGesture (const juce::String& json);
+    /** Reproducción (JSON): se manda en seguida (retenido). */
+    void updatePlayback (const juce::String& json);
+    /** Quién me está mirando ahora (id → nombre). */
+    const std::map<juce::String, Person>& watchers() const noexcept { return watchingMe; }
 
     void watch (const juce::String& id);
     void unwatch (const juce::String& id);
@@ -60,6 +74,11 @@ private:
     bool scoreDirty = false;
     juce::uint32 lastScoreSent = 0, lastPresence = 0, listenSince = 0;
     juce::int64 sharingSince = 0;
+    juce::String pendingGesture, lastGesture;
+    juce::uint32 lastGestureSent = 0, lastHeartbeat = 0;
+    std::map<juce::String, Person> watchingMe;
+
+    void heartbeat();                  // «te estoy mirando», a cada uno que miro
 
     void connectIfNeeded();
     void publishPresence();

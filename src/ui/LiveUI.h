@@ -45,7 +45,7 @@ private:
 };
 
 /** Mirar la partitura de otro usuario mientras compone: de solo lectura, se actualiza sola. */
-class WatchView : public juce::Component, private juce::ScrollBar::Listener
+class WatchView : public juce::Component, private juce::ScrollBar::Listener, private juce::Timer
 {
 public:
     WatchView (const MusicFont&, const juce::String& who);
@@ -54,6 +54,16 @@ public:
     void scoreArrived (const juce::MemoryBlock& gz);
     void setWho (const juce::String& who, const juce::String& title);
     std::function<void (const Song&)> onOpenCopy;
+    /** El puntero de quien compone (o vacío: no se ve). */
+    void gestureArrived (const juce::var&);
+    /** Si está sonando lo suyo y desde dónde: {"on":1,"k":tick,"tpm":ticks por ms}; vacío = parado. */
+    void playbackArrived (const juce::var&);
+    /** Para oírlo: tocar esta obra desde tick (devuelve false si ahora no se puede, p. ej. si suena
+        lo tuyo), pararla, dónde va (< 0 si no está sonando por aquí) y la obra nueva si cambia sonando. */
+    std::function<bool (const Song&, double tick)> onPlay;
+    std::function<void()> onStop;
+    std::function<double()> soundPosition;
+    std::function<void (const Song&)> onSongWhilePlaying;
     void resized() override;
     void paint (juce::Graphics&) override;
 
@@ -67,8 +77,35 @@ private:
     juce::TextButton openCopy;
     juce::String who;
     bool any = false;
+    juce::ToggleButton hear;
+    bool remotePlaying = false, sounding = false;
+    double remoteTick = 0.0, ticksPerMs = 0.0;
+    juce::uint32 remoteAt = 0;
+    double playheadNow() const;
+    void startSound();
+    void stopSound();
+    void follow (double tick);
+    void timerCallback() override;
     void scrollBarMoved (juce::ScrollBar*, double start) override;
     void layoutCanvas();
+};
+
+/** En la barra de estado, mientras compartes: «● EN DIRECTO» y un ojo con cuántos te miran.
+    Al pulsarlo, la lista de quién mira y dejar de compartir. */
+class LiveBadge : public juce::Component, public juce::SettableTooltipClient, private juce::Timer
+{
+public:
+    LiveBadge();
+    void setWatchers (int count);
+    std::function<void()> onClick;
+    void paint (juce::Graphics&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    static void drawEye (juce::Graphics&, juce::Rectangle<float>, juce::Colour);
+
+private:
+    int watchers = 0;
+    bool blink = true;
+    void timerCallback() override { blink = ! blink; repaint(); }
 };
 
 /** Aviso que aparece un momento arriba a la derecha («Ana ha empezado a compartir»), con un botón. */

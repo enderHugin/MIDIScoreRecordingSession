@@ -1761,10 +1761,31 @@ void MainComponent::setupLive()
         if (auto it = watchViews.find (id); it != watchViews.end())
             it->second->scoreArrived (gz);
     };
+    live.onGesture = [this] (const juce::String& id, const juce::var& v)
+    {
+        if (auto it = watchViews.find (id); it != watchViews.end())
+            it->second->gestureArrived (v);
+    };
+    live.onPlayback = [this] (const juce::String& id, const juce::var& v)
+    {
+        if (auto it = watchViews.find (id); it != watchViews.end())
+            it->second->playbackArrived (v);
+    };
+    live.onWatchersChanged = [this] { liveBadge.setWatchers ((int) live.watchers().size()); };
+    addChildComponent (liveBadge);
+    liveBadge.onClick = [this] { showWatchersMenu(); };
     addChildComponent (toast);
     // Con los avisos activados, se escucha desde el principio (no publica nada)
     if (props->getBoolValue ("directoAvisos", false))
         live.setListening (true);
+    // Si la última vez se cerró compartiendo, se sigue compartiendo, y se avisa al empezar
+    if (props->getBoolValue ("directoCompartiendo", false))
+        juce::MessageManager::callAsync ([this]
+        {
+            setLiveSharing (true);
+            toast.show (txt ("Estás EN DIRECTO: quien te mire ve lo que compones, tu puntero y lo que reproduces"),
+                        txt ("Dejar de compartir"), [this] { setLiveSharing (false); });
+        });
 }
 
 juce::String MainComponent::liveTitle() const
@@ -1777,6 +1798,12 @@ juce::String MainComponent::liveTitle() const
 void MainComponent::setLiveSharing (bool on)
 {
     live.setSharing (on);
+    settings.getUserSettings()->setValue ("directoCompartiendo", on); // se recuerda al volver a abrir
+    liveBadge.setVisible (on);
+    liveBadge.setWatchers ((int) live.watchers().size());
+    lastGestureSent.clear();
+    livePlayingSent = false;
+    resized();
     if (on)
     {
         live.setIdentity (settings.getUserSettings()->getValue ("directoId"),
@@ -1812,6 +1839,110 @@ void MainComponent::sendLiveScore()
         live.updateScore (gz, liveTitle());
     }
     tmp.deleteFile();
+}
+
+//==============================================================================
+void MainComponent::sendLiveGestureAndPlayback()
+{
+    if (! live.isSharing())
+        return;
+    // El puntero sobre la partitura (en medidas de la partitura: quien mira la ve a su tamaño)
+    juce::String gesture = "{}";
+    if (juce::Process::isForegroundProcess() && canvas.isShowing())
+    {
+        const auto p = canvas.getMouseXYRelative().toFloat();
+        if (canvas.getLocalBounds().toFloat().contains (p))
+        {
+            const auto g = canvas.gestureJson (p, juce::ModifierKeys::currentModifiers.isAnyMouseButtonDown());
+            if (g.isNotEmpty()) gesture = g;
+        }
+    }
+    if (gesture != lastGestureSent)
+    {
+        live.updateGesture (gesture);
+        lastGestureSent = gesture;
+    }
+    // Lo que suena: al empezar, al parar y cada 2 s (para ponerse a la par)
+    const bool playing = engine.isPlaying() && ! guestPlaying;
+    const auto now = juce::Time::getMillisecondCounter();
+    if (playing != livePlayingSent || (playing && now - livePlaybackSentAt > 2000))
+    {
+        juce::String json = "{\"on\":0}";
+        if (playing)
+        {
+            const double tpm = project.song.tempo * engine.getTempoScale() * kPPQ / 60000.0;
+            json = "{\"on\":1,\"k\":" + juce::String (engine.positionTicks(), 1) + ",\"tpm\":" + juce::String (tpm, 5) + "}";
+        }
+        live.updatePlayback (json);
+        livePlayingSent = playing;
+        livePlaybackSentAt = now;
+    }
+}
+
+void MainComponent::showWatchersMenu()
+{
+    juce::PopupMenu m;
+    m.addSectionHeader (live.watchers().empty() ? txt ("Nadie te está mirando ahora")
+                                                : txt ("Te están mirando:"));
+    for (auto& [id, p] : live.watchers())
+        m.addItem (juce::PopupMenu::Item (p.name).setEnabled (false));
+    m.addSeparator();
+    m.addItem (1, txt ("Dejar de compartir en directo"));
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&liveBadge), [this] (int r)
+    {
+        if (r == 1) setLiveSharing (false);
+    });
+}
+
+Song MainComponent::guestSong (const Song& s)
+{
+    // Sus pistas con otros números: el motor tiene a la vez las mías (con sus plugins) y las suyas
+    Song g = s;
+    for (auto& t : g.tracks)
+        t.id |= 0x40000000u;
+    return g;
+}
+
+bool MainComponent::startGuestPlayback (const Song& s, double tick)
+{
+    if ((engine.isPlaying() && ! guestPlaying) || recording)
+        return false; // suena lo mío: no se pisa
+    const auto g = guestSong (s);
+    Song both = project.song;
+    for (auto& t : g.tracks)
+        both.tracks.push_back (t);
+    if (! guestPlaying)
+        guestSavedTempoScale = engine.getTempoScale();
+    engine.syncTracks (both);
+    engine.updateSequence (g);
+    engine.setLoop (0, 0);
+    engine.setTempoScale (1.0);
+    engine.play (juce::jmax (0, (int) tick));
+    guestPlaying = true;
+    return true;
+}
+
+void MainComponent::updateGuestSequence (const Song& s)
+{
+    if (! guestPlaying)
+        return;
+    const auto g = guestSong (s);
+    Song both = project.song;
+    for (auto& t : g.tracks)
+        both.tracks.push_back (t);
+    engine.syncTracks (both);
+    engine.updateSequence (g);
+}
+
+void MainComponent::stopGuestPlayback()
+{
+    if (! guestPlaying)
+        return;
+    guestPlaying = false;
+    engine.stop();
+    engine.setTempoScale (guestSavedTempoScale);
+    engine.syncTracks (project.song);
+    engine.updateSequence (project.song);
 }
 
 void MainComponent::showLiveWindow()
@@ -1884,6 +2015,10 @@ void MainComponent::watchUser (const juce::String& id)
             updateTitle();
         });
     };
+    view->onPlay = [this] (const Song& s, double tick) { return startGuestPlayback (s, tick); };
+    view->onStop = [this] { stopGuestPlayback(); };
+    view->soundPosition = [this] { return guestPlaying && engine.isPlaying() ? engine.positionTicks() : -1.0; };
+    view->onSongWhilePlaying = [this] (const Song& s) { updateGuestSequence (s); };
     view->setSize (900, 520);
     auto window = std::make_unique<PlainWindow> (txt ("Mirando a ") + name);
     window->onClose = [this, id]
@@ -2389,7 +2524,12 @@ void MainComponent::resized()
         c.setTransform (juce::AffineTransform::scale ((float) zoom).translated ((float) area.getX(), (float) area.getY()));
     };
     placeScaled (transport, r.removeFromTop (juce::roundToInt (transport.currentHeight() * toolbarZoom)), toolbarZoom);
-    status.setBounds (r.removeFromBottom (20));
+    {
+        auto bar = r.removeFromBottom (20);
+        if (liveBadge.isVisible())
+            liveBadge.setBounds (bar.removeFromRight (160));
+        status.setBounds (bar);
+    }
 
     mixerTitle = {};
     if (showMixer)
@@ -2482,11 +2622,13 @@ void MainComponent::projectChanged()
             if (project.song.findTrack (it->first.first) == nullptr) it = insertWindows.erase (it);
             else ++it;
         }
-        engine.syncTracks (project.song);
+        if (! guestPlaying) // mientras suena lo de quien miro, sus pistas siguen en el motor
+            engine.syncTracks (project.song);
         rebuildTrackPanels();
     }
 
-    engine.updateSequence (project.song);
+    if (! guestPlaying)
+        engine.updateSequence (project.song);
     if (auto* t = project.track())
         engine.setLiveTrack (t->id, engine.channelFor (*t));
 
@@ -2572,7 +2714,6 @@ void MainComponent::updateStatus()
     }
 
     if (recording) text << "  |  GRABANDO";
-    if (live.isSharing()) text << txt ("  |  \xe2\x97\x8f Compartiendo en directo");
     if (stepMode) text << "  |  Paso a paso (teclado MIDI)";
     text << "  |  " << (project.pianoMode ? txt ("Teclado: piano, octava ") + juce::String (project.pianoOctave)
                                           : txt ("Teclado: letras"))
@@ -2589,7 +2730,7 @@ void MainComponent::updateStatus()
 
 TransportBar::State MainComponent::transportState() const
 {
-    return { engine.isPlaying(), paused, recording, stepMode, loopPlaying };
+    return { engine.isPlaying() && ! guestPlaying, paused, recording, stepMode, loopPlaying };
 }
 
 void MainComponent::timerCallback()
@@ -2606,7 +2747,8 @@ void MainComponent::timerCallback()
     if (statusNotice.isNotEmpty() && juce::Time::getMillisecondCounter() >= statusNoticeUntil)
         updateStatus();
 
-    const bool playing = engine.isPlaying();
+    sendLiveGestureAndPlayback();
+    const bool playing = engine.isPlaying() && ! guestPlaying; // lo que suena de quien miro no mueve lo mío
     if (playing)
     {
         const double pos = engine.positionTicks();
@@ -2709,6 +2851,7 @@ void MainComponent::pasteChecked()
 //==============================================================================
 void MainComponent::toggleLoopPlayback()
 {
+    stopGuestPlayback();
     if (engine.isPlaying() && loopPlaying)
     {
         stopPlayback();
@@ -2737,6 +2880,7 @@ void MainComponent::toggleLoopPlayback()
 
 void MainComponent::startPlayback()
 {
+    stopGuestPlayback(); // si sonaba lo de quien miro, ahora suena lo mío
     // Reproducir normal: sin bucle (salvo al seguir tras una pausa en bucle)
     if (! (paused && loopPlaying))
         loopPlaying = false;
@@ -2768,6 +2912,7 @@ void MainComponent::startPlayback()
 void MainComponent::togglePlay()
 {
     // Espacio: vuelve a sonar como la última vez (normal o en bucle, si el bucle sigue marcado)
+    if (guestPlaying) { stopGuestPlayback(); startPlayback(); return; }
     if (engine.isPlaying()) stopPlayback();
     else if (lastPlayWasLoop && project.song.hasLoop() && ! paused) toggleLoopPlayback();
     else startPlayback();
@@ -2775,6 +2920,12 @@ void MainComponent::togglePlay()
 
 void MainComponent::stopPlayback()
 {
+    if (guestPlaying)
+    {
+        stopGuestPlayback(); // Parar: también lo que sonaba de quien miro
+        transport.refresh (transportState());
+        return;
+    }
     const double pos = engine.positionTicks();
     const bool wasRunning = engine.isPlaying();
     engine.stop();

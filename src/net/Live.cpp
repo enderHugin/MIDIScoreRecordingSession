@@ -14,6 +14,7 @@ Live::Live()
             scoreDirty = ! lastScore.isEmpty() || ! pendingScore.isEmpty();
             if (pendingScore.isEmpty()) pendingScore = lastScore;
         }
+        heartbeat();
         if (onConnection) onConnection (true);
     };
     mqtt.onDisconnected = [this] (const juce::String&) { if (onConnection) onConnection (false); };
@@ -26,7 +27,11 @@ Live::~Live()
     {
         mqtt.publish (prefix + juce::String ("conectados/") + me, {}, true);
         mqtt.publish (prefix + juce::String ("obra/") + me, {}, true);
+        mqtt.publish (prefix + juce::String ("reproduccion/") + me, {}, true);
     }
+    if (mqtt.isConnected())
+        for (auto& id : watching)
+            mqtt.publish (prefix + juce::String ("mirando/") + id + "/" + me, {}, false);
     mqtt.stop();
 }
 
@@ -60,7 +65,7 @@ void Live::connectIfNeeded()
         options.willPayload.reset();
         options.willRetain = true;
         mqtt.start (options);
-        startTimer (500);
+        startTimer (50);
     }
     else if (! needed && mqtt.isRunning())
     {
@@ -76,9 +81,19 @@ void Live::setSharing (bool on)
     if (on == sharing) return;
     if (! on && mqtt.isConnected())
     {
-        // Despedirse: fuera de la lista y sin obra
+        // Despedirse: fuera de la lista, sin obra y sin sonar
         mqtt.publish (prefix + juce::String ("conectados/") + me, {}, true);
         mqtt.publish (prefix + juce::String ("obra/") + me, {}, true);
+        mqtt.publish (prefix + juce::String ("reproduccion/") + me, {}, true);
+    }
+    // Quién me mira
+    const auto watchersFilter = prefix + juce::String ("mirando/") + me + "/+";
+    if (on) mqtt.subscribe (watchersFilter);
+    else
+    {
+        mqtt.unsubscribe (watchersFilter);
+        watchingMe.clear();
+        if (onWatchersChanged) onWatchersChanged();
     }
     sharing = on;
     sharingSince = on ? juce::Time::currentTimeMillis() : 0;
@@ -115,12 +130,19 @@ void Live::watch (const juce::String& id)
     watching.add (id);
     connectIfNeeded();
     mqtt.subscribe (prefix + juce::String ("obra/") + id);
+    mqtt.subscribe (prefix + juce::String ("gesto/") + id);
+    mqtt.subscribe (prefix + juce::String ("reproduccion/") + id);
+    lastHeartbeat = 0; // decirlo en seguida
 }
 
 void Live::unwatch (const juce::String& id)
 {
     watching.removeString (id);
     mqtt.unsubscribe (prefix + juce::String ("obra/") + id);
+    mqtt.unsubscribe (prefix + juce::String ("gesto/") + id);
+    mqtt.unsubscribe (prefix + juce::String ("reproduccion/") + id);
+    if (mqtt.isConnected())
+        mqtt.publish (prefix + juce::String ("mirando/") + id + "/" + me, {}, false); // ya no miro
     connectIfNeeded();
 }
 
@@ -134,6 +156,30 @@ void Live::updateScore (const juce::MemoryBlock& gz, const juce::String& title)
     if (gz == lastScore) return;
     pendingScore = gz;
     scoreDirty = true;
+}
+
+void Live::updateGesture (const juce::String& json)
+{
+    if (sharing)
+        pendingGesture = json;
+}
+
+void Live::updatePlayback (const juce::String& json)
+{
+    if (sharing && mqtt.isConnected())
+        mqtt.publish (prefix + juce::String ("reproduccion/") + me, juce::MemoryBlock (json.toRawUTF8(), json.getNumBytesAsUTF8()), true);
+}
+
+void Live::heartbeat()
+{
+    if (! mqtt.isConnected() || watching.isEmpty())
+        return;
+    auto* o = new juce::DynamicObject();
+    o->setProperty ("nombre", myName);
+    const auto json = juce::JSON::toString (juce::var (o), true);
+    for (auto& id : watching)
+        mqtt.publish (prefix + juce::String ("mirando/") + id + "/" + me, juce::MemoryBlock (json.toRawUTF8(), json.getNumBytesAsUTF8()), false);
+    lastHeartbeat = juce::Time::getMillisecondCounter();
 }
 
 void Live::publishPresence()
@@ -164,6 +210,25 @@ void Live::timerCallback()
         // Seguir apareciendo (quien se va sin despedirse deja de verse a los 3 minutos)
         if (now - lastPresence > 60000)
             publishPresence();
+        // El puntero, si ha cambiado (como mucho 20 veces por segundo)
+        if (pendingGesture.isNotEmpty() && pendingGesture != lastGesture && now - lastGestureSent >= 50)
+        {
+            mqtt.publish (prefix + juce::String ("gesto/") + me,
+                          juce::MemoryBlock (pendingGesture.toRawUTF8(), pendingGesture.getNumBytesAsUTF8()), false);
+            lastGesture = pendingGesture;
+            lastGestureSent = now;
+        }
+    }
+    if (! watching.isEmpty() && (lastHeartbeat == 0 || now - lastHeartbeat > 20000))
+        heartbeat();
+    {
+        // Quien me miraba y lleva 50 s sin decirlo, ya no mira
+        const auto wallNow = juce::Time::currentTimeMillis();
+        bool gone = false;
+        for (auto it = watchingMe.begin(); it != watchingMe.end();)
+            if (wallNow - it->second.seen > 50000) { it = watchingMe.erase (it); gone = true; }
+            else ++it;
+        if (gone && onWatchersChanged) onWatchersChanged();
     }
     // Los que llevan mucho sin dar señales, fuera
     const auto wall = juce::Time::currentTimeMillis();
@@ -212,6 +277,41 @@ void Live::message (const juce::String& topic, const juce::MemoryBlock& payload)
     {
         const auto id = rest.fromFirstOccurrenceOf ("/", false, false);
         if (onScore) onScore (id, payload);
+        return;
+    }
+    if (rest.startsWith ("gesto/"))
+    {
+        const auto id = rest.fromFirstOccurrenceOf ("/", false, false);
+        if (onGesture) onGesture (id, juce::JSON::parse (payload.toString()));
+        return;
+    }
+    if (rest.startsWith ("reproduccion/"))
+    {
+        const auto id = rest.fromFirstOccurrenceOf ("/", false, false);
+        if (onPlayback) onPlayback (id, payload.isEmpty() ? juce::var() : juce::JSON::parse (payload.toString()));
+        return;
+    }
+    if (rest.startsWith ("mirando/"))
+    {
+        // mirando/<yo>/<quien>
+        const auto path = rest.fromFirstOccurrenceOf ("/", false, false);
+        if (path.upToFirstOccurrenceOf ("/", false, false) != me) return;
+        const auto who = path.fromFirstOccurrenceOf ("/", false, false);
+        if (who.isEmpty() || who == me) return;
+        bool changed = false;
+        if (payload.isEmpty())
+            changed = watchingMe.erase (who) > 0;
+        else
+        {
+            const auto v = juce::JSON::parse (payload.toString());
+            auto& p = watchingMe[who];
+            const auto name = v.getProperty ("nombre", {}).toString().substring (0, 60);
+            changed = p.id.isEmpty() || p.name != name;
+            p.id = who;
+            p.name = name.isNotEmpty() ? name : who.substring (0, 4).toUpperCase();
+            p.seen = juce::Time::currentTimeMillis();
+        }
+        if (changed && onWatchersChanged) onWatchersChanged();
     }
 }
 } // namespace ss::net

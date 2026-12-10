@@ -754,6 +754,7 @@ void ScoreCanvas::paint (juce::Graphics& g)
     }
 
     paintGhost (g);
+    paintRemote (g);
     if (lastGuideTick >= 0)
     {
         // Línea fina donde va a quedar lo que se coloca
@@ -1505,8 +1506,9 @@ void ScoreCanvas::paintStaffMusic (juce::Graphics& g, int trackIndex, int staff,
         auto colourFor = [&] (const Note* n)
         {
             auto c = colours.ink;
-            if (n->id == hoverNote && drag == Drag::None)
-                c = juce::Colour (0xffd81e1e); // bajo el ratón
+            if ((n->id == hoverNote && drag == Drag::None)
+                || (remote.visible && remote.track == trackIndex && n->start == remote.hoverStart && n->pitch == remote.hoverPitch))
+                c = juce::Colour (0xffd81e1e); // bajo el ratón (el mío o el de quien miro)
             else if (project.selection.count (n->id) > 0)
                 c = colours.accent;
             else if (playhead >= 0 && n->start <= playhead && playhead < n->start + n->soundingLength())
@@ -4088,4 +4090,74 @@ void ScoreCanvas::showLyricMenu (int trackIndex, int tick)
         }
     });
 }
+//==============================================================================
+juce::String ScoreCanvas::gestureJson (juce::Point<float> p, bool down) const
+{
+    const int ti = trackAtY ((int) p.y);
+    if (ti < 0 || ti >= (int) project.song.tracks.size())
+        return {};
+    juce::String hover;
+    if (hoverNote != 0)
+        if (const auto* n = project.song.tracks[(size_t) ti].findNote (hoverNote))
+            hover << ",\"hs\":" << n->start << ",\"hp\":" << n->pitch;
+    return "{\"t\":" + juce::String (ti) + ",\"k\":" + juce::String (juce::roundToInt (tickForX (p.x)))
+         + ",\"y\":" + juce::String ((p.y - (float) rowTop (ti)) / sp, 2)
+         + ",\"d\":" + (down ? "1" : "0") + ",\"h\":" + juce::String ((int) project.tool) + hover + "}";
+}
+
+void ScoreCanvas::setRemoteGesture (const juce::var& v)
+{
+    Remote r;
+    if (v.isObject() && v.hasProperty ("t"))
+    {
+        r.visible = true;
+        r.track = (int) v.getProperty ("t", -1);
+        r.tick = (double) v.getProperty ("k", 0.0);
+        r.y = (float) (double) v.getProperty ("y", 0.0);
+        r.down = (int) v.getProperty ("d", 0) != 0;
+        r.tool = (int) v.getProperty ("h", -1);
+        r.hoverStart = (int) v.getProperty ("hs", -1);
+        r.hoverPitch = (int) v.getProperty ("hp", -1);
+        if (r.track < 0 || r.track >= (int) project.song.tracks.size())
+            r.visible = false;
+    }
+    const bool hoverChanged = r.hoverStart != remote.hoverStart || r.hoverPitch != remote.hoverPitch || r.track != remote.track;
+    remote = r;
+    juce::ignoreUnused (hoverChanged);
+    repaint();
+}
+
+void ScoreCanvas::paintRemote (juce::Graphics& g)
+{
+    if (! remote.visible)
+        return;
+    const float x = xForTick (remote.tick);
+    const float y = (float) rowTop (remote.track) + remote.y * sp;
+    if (x < (float) clefZoneWidth() - 40.0f || x > (float) getWidth() + 20.0f)
+        return;
+    if (remote.down)
+    {
+        // Botón pulsado: un anillo
+        g.setColour (juce::Colour (0xffd81e1e).withAlpha (0.35f));
+        g.fillEllipse (x - 11.0f, y - 11.0f, 22.0f, 22.0f);
+        g.setColour (juce::Colour (0xffd81e1e));
+        g.drawEllipse (x - 11.0f, y - 11.0f, 22.0f, 22.0f, 2.0f);
+    }
+    // La flecha del ratón
+    juce::Path arrow;
+    arrow.startNewSubPath (0.0f, 0.0f);
+    arrow.lineTo (0.0f, 17.0f);
+    arrow.lineTo (4.2f, 13.2f);
+    arrow.lineTo (7.2f, 20.0f);
+    arrow.lineTo (10.0f, 18.8f);
+    arrow.lineTo (7.0f, 12.2f);
+    arrow.lineTo (12.5f, 12.2f);
+    arrow.closeSubPath();
+    arrow.applyTransform (juce::AffineTransform::translation (x, y));
+    g.setColour (juce::Colours::white);
+    g.fillPath (arrow);
+    g.setColour (juce::Colours::black);
+    g.strokePath (arrow, juce::PathStrokeType (1.2f));
+}
+
 } // namespace ss

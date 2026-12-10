@@ -1,6 +1,12 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.44.0 — 2026-12-10
+- **En directo, quien mira ve más:** el puntero de quien compone (una flecha sobre su partitura, en su sitio aunque cada uno tenga otro zoom), un anillo rojo cuando pulsa el botón del ratón, y la nota que tiene bajo el ratón en rojo. Si el puntero se sale de lo que se ve, la ventana lo sigue.
+- **Y oye lo que reproduce:** cuando quien compone reproduce, quien mira lo oye (casilla «Oír», marcada de serie) y ve el cursor moverse; cada 2 s se ponen a la par. Si en ese momento suena lo tuyo, no se pisa: solo se ve el cursor. Al pulsar Reproducir o Espacio, vuelve a sonar lo tuyo.
+- **«● EN DIRECTO» en la barra de estado** mientras compartes, con un ojo y cuántos te están mirando; al pulsarlo, la lista de quién mira y «Dejar de compartir».
+- **Compartir en directo se recuerda:** si cerraste compartiendo, al volver a abrir sigues compartiendo, y un aviso al empezar te lo dice (con un botón para dejarlo).
+
 ## 0.43.0 — 2026-12-10
 - **Letras más nítidas en la versión web:** las dibuja el navegador con su propio motor de texto (con ajuste a los píxeles, como el resto de páginas), en vez del de la aplicación, que las dejaba borrosas como en Linux. Se usa Arial del sistema (mide igual que Liberation Sans, con la que se colocan); donde no hay Arial, la propia Liberation.
 - **Copiar y pegar de varias pistas:** lo copiado recuerda de qué pista venía cada nota; al pegar va a la pista del cursor y las siguientes, en el mismo orden (las que falten se crean, con el instrumento de donde se copió), en vez de amontonarse todo en una.

@@ -160,10 +160,17 @@ WatchView::WatchView (const MusicFont& font, const juce::String& w) : canvas (pr
     openCopy.onClick = [this] { if (any && onOpenCopy) onOpenCopy (project.song); };
     openCopy.setEnabled (false);
     addAndMakeVisible (openCopy);
+    hear.setButtonText (txt ("Oír"));
+    hear.setTooltip (txt ("Oír lo que reproduce mientras lo miras (si no está sonando lo tuyo)"));
+    hear.setToggleState (true, juce::dontSendNotification);
+    hear.onClick = [this] { if (hear.getToggleState()) { if (remotePlaying) startSound(); } else stopSound(); };
+    addAndMakeVisible (hear);
+    canvas.getPlayhead = [this] { return playheadNow(); };
 }
 
 WatchView::~WatchView()
 {
+    stopSound();
     hScroll.removeListener (this);
 }
 
@@ -200,12 +207,98 @@ void WatchView::scoreArrived (const juce::MemoryBlock& gz)
     const double keepScroll = canvas.scrollTick;
     const auto keepY = viewport.getViewPositionY();
     project.setSong (std::move (song), {});
+    if (sounding && onSongWhilePlaying)
+        onSongWhilePlaying (project.song);
     canvas.scrollTick = keepScroll;
     any = true;
     openCopy.setEnabled (true);
     info.setText (txt ("En directo: ") + who, juce::dontSendNotification);
     layoutCanvas();
     viewport.setViewPosition (0, keepY);
+    canvas.repaint();
+}
+
+void WatchView::gestureArrived (const juce::var& v)
+{
+    if (! any)
+        return;
+    canvas.setRemoteGesture (v);
+    // Su puntero siempre a la vista (salvo mientras suena: entonces manda el cursor)
+    if (! remotePlaying)
+        follow (canvas.remoteGestureTick());
+}
+
+void WatchView::playbackArrived (const juce::var& v)
+{
+    const bool on = v.isObject() && (int) v.getProperty ("on", 0) != 0;
+    if (on)
+    {
+        const double tick = (double) v.getProperty ("k", 0.0);
+        ticksPerMs = (double) v.getProperty ("tpm", 0.0);
+        const bool wasPlaying = remotePlaying;
+        const double expected = playheadNow();
+        remoteTick = tick;
+        remoteAt = juce::Time::getMillisecondCounter();
+        remotePlaying = true;
+        // Lo oigo: empezar, o volver a ponerse a la par si se ha ido más de medio pulso
+        if (hear.getToggleState() && (! sounding || ! wasPlaying || std::abs (expected - tick) > kPPQ / 2))
+            startSound();
+        startTimerHz (30);
+    }
+    else
+    {
+        remotePlaying = false;
+        stopSound();
+        stopTimer();
+    }
+    canvas.repaint();
+}
+
+double WatchView::playheadNow() const
+{
+    if (! remotePlaying)
+        return -1.0;
+    if (sounding && soundPosition)
+        if (const double p = soundPosition(); p >= 0.0)
+            return p;
+    return remoteTick + ticksPerMs * (double) (juce::Time::getMillisecondCounter() - remoteAt);
+}
+
+void WatchView::startSound()
+{
+    if (! any || ! onPlay)
+        return;
+    sounding = onPlay (project.song, remoteTick + ticksPerMs * (double) (juce::Time::getMillisecondCounter() - remoteAt));
+}
+
+void WatchView::stopSound()
+{
+    if (sounding && onStop)
+        onStop();
+    sounding = false;
+}
+
+void WatchView::follow (double tick)
+{
+    if (tick < 0.0)
+        return;
+    const double vis = canvas.visibleTicks();
+    if (tick > canvas.scrollTick + vis * 0.92 || tick < canvas.scrollTick)
+    {
+        canvas.scrollTick = juce::jmax (0.0, tick - vis * 0.05);
+        hScroll.setCurrentRange (canvas.scrollTick, vis, juce::dontSendNotification);
+        canvas.repaint();
+    }
+}
+
+void WatchView::timerCallback()
+{
+    if (! remotePlaying)
+    {
+        stopTimer();
+        return;
+    }
+    follow (playheadNow());
     canvas.repaint();
 }
 
@@ -233,10 +326,64 @@ void WatchView::resized()
     auto r = getLocalBounds();
     auto top = r.removeFromTop (34).reduced (8, 4);
     openCopy.setBounds (top.removeFromRight (140));
+    hear.setBounds (top.removeFromRight (70));
     info.setBounds (top);
     hScroll.setBounds (r.removeFromBottom (14));
     viewport.setBounds (r);
     layoutCanvas();
+}
+
+//==============================================================================
+LiveBadge::LiveBadge()
+{
+    setMouseCursor (juce::MouseCursor::PointingHandCursor);
+    setTooltip (txt ("Estás compartiendo en directo. Pulsa para ver quién te mira o dejar de compartir."));
+    startTimer (800);
+}
+
+void LiveBadge::setWatchers (int count)
+{
+    if (count != watchers) { watchers = count; repaint(); }
+}
+
+void LiveBadge::drawEye (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c)
+{
+    juce::Path eye;
+    const float cx = r.getCentreX(), cy = r.getCentreY(), w = r.getWidth() * 0.5f, h = r.getHeight() * 0.42f;
+    eye.startNewSubPath (cx - w, cy);
+    eye.quadraticTo (cx, cy - h * 2.0f, cx + w, cy);
+    eye.quadraticTo (cx, cy + h * 2.0f, cx - w, cy);
+    eye.closeSubPath();
+    g.setColour (c);
+    g.strokePath (eye, juce::PathStrokeType (1.4f));
+    g.fillEllipse (cx - h * 0.8f, cy - h * 0.8f, h * 1.6f, h * 1.6f);
+}
+
+void LiveBadge::paint (juce::Graphics& g)
+{
+    auto r = getLocalBounds().toFloat().reduced (1.0f, 2.0f);
+    const auto red = juce::Colour (0xffd81e1e);
+    g.setColour (red);
+    g.fillRoundedRectangle (r, 3.0f);
+    auto inner = r.reduced (6.0f, 0.0f);
+    g.setColour (juce::Colours::white.withAlpha (blink ? 1.0f : 0.35f));
+    g.fillEllipse (inner.getX(), inner.getCentreY() - 3.5f, 7.0f, 7.0f);
+    inner.removeFromLeft (11.0f);
+    g.setColour (juce::Colours::white);
+    g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
+    const auto label = txt ("EN DIRECTO");
+    const float tw = juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), label);
+    g.drawText (label, inner.removeFromLeft (tw + 4.0f), juce::Justification::centredLeft, false);
+    inner.removeFromLeft (8.0f);
+    drawEye (g, inner.removeFromLeft (18.0f).withSizeKeepingCentre (18.0f, 10.0f), juce::Colours::white);
+    inner.removeFromLeft (4.0f);
+    g.drawText (juce::String (watchers), inner, juce::Justification::centredLeft, false);
+}
+
+void LiveBadge::mouseUp (const juce::MouseEvent& e)
+{
+    if (contains (e.getPosition()) && onClick)
+        onClick();
 }
 
 //==============================================================================
