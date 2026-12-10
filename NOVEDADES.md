@@ -1,6 +1,9 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.45.1 — 2026-12-10
+- **Instalador de Windows:** a veces fallaba con «No se puede encontrar una parte de la ruta de acceso ...\\sonidos\\GeneralUser-GS.sf2»: algo (casi seguro una desinstalación anterior que seguía trabajando) borraba la carpeta del programa mientras se instalaba. Ahora el desinstalador deja una marca mientras trabaja y el instalador espera a que termine aunque Windows no le deje ver los procesos; si aun así la carpeta desaparece, la vuelve a copiar (varias veces, esperando un poco) y, si no hay manera, lo dice claro.
+
 ## 0.45.0 — 2026-12-10
 - **Letras de la web, otra vez:** el navegador las dibuja como en una página (letra oscura sobre claro, o clara sobre oscuro, cada una con su grosor), en vez de usar para todas la de letra clara, que engordaba las oscuras. Y se puede elegir: Ver > Letras dibujadas por el navegador (si no, por el programa, como antes).
 - **Textos legibles sobre cualquier fondo:** etiquetas, casillas y botones comprueban si su color contrasta con el fondo que tienen detrás; si no (gris sobre un tema oscuro, blanco sobre la barra de estado...), se dibujan en negro o en blanco, el que más se lea.
