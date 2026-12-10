@@ -103,6 +103,8 @@ public:
     Colours colours;
     /** staff: pentagrama; notes: notas y símbolos; text: textos. */
     void setScoreColours (juce::Colour staff, juce::Colour notes, juce::Colour text);
+    /** Lo elegido en la partitura: el acento del tema (con el azul marino de siempre, el azul de siempre). */
+    void setSelectionColour (juce::Colour themeSelection);
 
     /** Para imprimir: sin cursor, selección ni resaltados; papel blanco; spacing = espacio entre líneas. */
     void configureForPrint (float spacing);

@@ -453,6 +453,10 @@ namespace { juce::Colour selectionAccent { 0xff000080 }, activeAccent { 0xff00e0
 void setAccents (juce::Colour selection, juce::Colour active) { selectionAccent = selection; activeAccent = active; }
 juce::Colour selectionColour() { return selectionAccent; }
 juce::Colour activeColour() { return activeAccent; }
+juce::Colour markColour()
+{
+    return selectionAccent == juce::Colour (0xff000080) ? juce::Colour (0xff1c3f8c) : activeAccent;
+}
 
 juce::Colour readable (juce::Colour text, juce::Colour background)
 {
@@ -558,10 +562,12 @@ void bevel (juce::Graphics& g, juce::Rectangle<float> r, bool sunken)
     {
         // Hueco: sombra interior difuminada arriba y luz abajo, sin líneas
         g.reduceClipRegion (shape);
-        g.setGradientFill (vertical (r.withHeight (juce::jmin (7.0f, r.getHeight())), juce::Colours::black.withAlpha (ca (0.24f)),
+        // La sombra de dentro, con la «Sombra» del tema (como la de los botones)
+        const float sh = juce::jlimit (0.0f, 2.0f, currentShape.shadow);
+        g.setGradientFill (vertical (r.withHeight (juce::jmin (7.0f, r.getHeight())), juce::Colours::black.withAlpha (ca (0.24f * sh)),
                                      juce::Colours::transparentBlack));
         g.fillRect (r);
-        g.setGradientFill (juce::ColourGradient (juce::Colours::black.withAlpha (ca (0.12f)), r.getX(), r.getCentreY(),
+        g.setGradientFill (juce::ColourGradient (juce::Colours::black.withAlpha (ca (0.12f * sh)), r.getX(), r.getCentreY(),
                                                  juce::Colours::transparentBlack, r.getX() + 4.0f, r.getCentreY(), false));
         g.fillRect (r);
         g.setGradientFill (vertical (r.withTrimmedTop (r.getHeight() - 3.0f), juce::Colours::transparentWhite,
@@ -572,10 +578,11 @@ void bevel (juce::Graphics& g, juce::Rectangle<float> r, bool sunken)
     {
         // Saliente: brillo arriba y sombra abajo, difuminados
         g.reduceClipRegion (shape);
-        g.setGradientFill (vertical (r.withHeight (5.0f), juce::Colours::white.withAlpha (ca (0.75f)), juce::Colours::transparentWhite));
+        const float gl = juce::jlimit (0.0f, 1.5f, 0.5f + currentShape.gloss), sh = juce::jlimit (0.0f, 2.0f, currentShape.shadow);
+        g.setGradientFill (vertical (r.withHeight (5.0f), juce::Colours::white.withAlpha (ca (0.75f * gl)), juce::Colours::transparentWhite));
         g.fillRect (r);
         g.setGradientFill (vertical (r.withTrimmedTop (r.getHeight() - 5.0f), juce::Colours::transparentBlack,
-                                     juce::Colours::black.withAlpha (ca (0.22f))));
+                                     juce::Colours::black.withAlpha (ca (0.22f * sh))));
         g.fillRect (r);
     }
 }
@@ -589,8 +596,35 @@ void panel (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour base)
         g.fillRect (r);
         return;
     }
-    g.setGradientFill (vertical (r, base.brighter (0.22f * ck()), base.darker (0.08f * ck())));
-    g.fillRect (r);
+    // Con el mismo volumen que los botones del tema («Volumen» y su tipo)
+    const float d = juce::jlimit (0.0f, 2.0f, currentShape.depth) * ck();
+    switch (currentShape.volumeStyle)
+    {
+        case 3: // bisel: plano, con borde de luz arriba y de sombra abajo
+            g.setColour (base);
+            g.fillRect (r);
+            g.setColour (juce::Colours::white.withAlpha (juce::jlimit (0.0f, 1.0f, 0.28f * d)));
+            g.fillRect (r.withHeight (1.0f));
+            g.setColour (juce::Colours::black.withAlpha (juce::jlimit (0.0f, 1.0f, 0.22f * d)));
+            g.fillRect (r.withTop (r.getBottom() - 1.0f));
+            break;
+        case 2: // cóncavo: claro abajo
+            g.setGradientFill (vertical (r, base.darker (0.08f * d), base.brighter (0.18f * d)));
+            g.fillRect (r);
+            break;
+        case 1: // cojín: centro claro
+        {
+            juce::ColourGradient cg (base.darker (0.06f * d), 0.0f, r.getY(), base.darker (0.06f * d), 0.0f, r.getBottom(), false);
+            cg.addColour (0.5, base.brighter (0.18f * d));
+            g.setGradientFill (cg);
+            g.fillRect (r);
+            break;
+        }
+        default:
+            g.setGradientFill (vertical (r, base.brighter (0.22f * d), base.darker (0.08f * d)));
+            g.fillRect (r);
+            break;
+    }
 }
 
 void ledUncached (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour colour, bool lit)
@@ -687,7 +721,7 @@ void knob (juce::Graphics& g, juce::Rectangle<float> k, float angle)
     rubberShape (g, disc, k, k.getWidth() * 0.5f, bg (juce::Colour (0xffd9d6cf)), false, false);
     const juce::Point<float> tip (c.x + radius * 0.85f * std::sin (angle), c.y - radius * 0.85f * std::cos (angle));
     const juce::Point<float> from (c.x + radius * 0.3f * std::sin (angle), c.y - radius * 0.3f * std::cos (angle));
-    g.setColour (juce::Colour (0xff1c3f8c));
+    g.setColour (markColour());
     g.drawLine ({ from, tip }, 2.2f);
 }
 

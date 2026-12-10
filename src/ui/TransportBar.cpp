@@ -247,10 +247,13 @@ public:
         const style::TintScope scope (*this);
         auto r = getLocalBounds().toFloat();
         const bool pressed = down || latched;
-        if (style::relief() && ! (over || pressed))
-            ; // con relieve, el fondo degradado de la barra se ve a través
+        // Como los botones de la paleta: con relieve, siempre con su forma (salvo con iconos de
+        // botones redondos, que ya lo son)
+        const bool framed = style::relief() && style::icons().set != style::Icons::Round;
+        if (style::relief() && ! framed && ! (over || pressed))
+            ; // el fondo degradado de la barra se ve a través
         else
-            style::toolButton (g, r, latched ? juce::Colour (0xffe8e4dc) : style::face, over, pressed, false);
+            style::toolButton (g, r.reduced (1.0f), latched ? juce::Colour (0xffe8e4dc) : style::face, over, pressed, framed);
         const float shift = pressed ? 1.0f : 0.0f;
         auto* bar = findParentComponentOfClass<TransportBar>();
         const bool labels = style::icons().labels && (bar == nullptr || ! bar->isCompact());

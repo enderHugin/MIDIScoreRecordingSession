@@ -1,6 +1,13 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.47.0 — 2026-12-10
+- **Diseño unificado con el tema:** todo sale ahora de los mismos ajustes de «Relieve y forma».
+  - La botonera de arriba tiene la misma forma que los botones de la paleta (salvo con iconos de botones redondos, que ya lo son).
+  - Los paneles (franjas del mezclador, barras) usan el «Volumen» y su tipo (degradado, cojín, cóncavo o bisel), en vez de un degradado fijo.
+  - Los huecos (nombre de pista, instrumento, efectos, recuadros) llevan la «Sombra» del tema, y los salientes su «Brillo».
+  - Lo elegido en la partitura (notas, cursor, pista) y la marca de mandos y deslizadores usan los colores de acento del tema (los temas de antes, el azul de siempre).
+
 ## 0.46.0 — 2026-12-10
 - **Tema nuevo «Consola»:** gris carbón casi neutro, relieve de bisel con poco redondeo, iconos de línea claros con texto y acentos ámbar, al estilo de las consolas y mesas de estudio.
 - **Colores de acento en los temas** (Temas > Partitura y fondo > Acentos): «Lo elegido» (filas elegidas de las listas, opción señalada de los menús, pista elegida en el mezclador) y «Botón activo» (herramienta y figura elegidas en la paleta). Los temas de antes conservan el azul marino y el cian de siempre.

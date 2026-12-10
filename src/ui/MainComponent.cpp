@@ -351,7 +351,7 @@ void MainComponent::ClassicLook::drawLinearSlider (juce::Graphics& g, int x, int
     const auto thumb = vertical ? juce::Rectangle<float> (area.getCentreX() - tw / 2, sliderPos - th / 2, tw, th)
                                 : juce::Rectangle<float> (sliderPos - tw / 2, area.getCentreY() - th / 2, tw, th);
     const auto body = style::rubberBody (g, thumb, juce::Colour (0xffd8d6d0), 3.0f, false, slider.isMouseOverOrDragging());
-    g.setColour (juce::Colour (0xff1c3f8c));
+    g.setColour (style::markColour());
     if (vertical) g.fillRoundedRectangle (body.withSizeKeepingCentre (body.getWidth() - 7.0f, 2.0f), 1.0f);
     else          g.fillRoundedRectangle (body.withSizeKeepingCentre (2.0f, body.getHeight() - 7.0f), 1.0f);
 }
@@ -1648,6 +1648,7 @@ void MainComponent::applyTheme()
     }
     canvas.setBackground (theme.paper, loadedImage, theme.imageOpacity, theme.imageMode);
     canvas.setScoreColours (theme.staff, theme.notes, theme.text);
+    canvas.setSelectionColour (theme.selection);
     repaint();
 }
 

@@ -116,6 +116,8 @@ struct Tint
 void setAccents (juce::Colour selection, juce::Colour active);
 juce::Colour selectionColour();
 juce::Colour activeColour();
+/** La marca de mandos y deslizadores: azul de siempre, o el acento del tema. */
+juce::Colour markColour();
 
 /** Un color de texto que se lea sobre ese fondo: el mismo si ya contrasta lo bastante; si no, negro
     o blanco (el que más contraste), con la misma transparencia. */

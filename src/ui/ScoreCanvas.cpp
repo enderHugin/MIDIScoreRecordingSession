@@ -39,6 +39,16 @@ void ScoreCanvas::setScoreColours (juce::Colour staff, juce::Colour notes, juce:
     repaint();
 }
 
+void ScoreCanvas::setSelectionColour (juce::Colour sel)
+{
+    // Un acento muy oscuro no se distingue de las notas negras: se aclara hasta que se vea
+    auto c = sel == juce::Colour (0xff000080) ? juce::Colour (0xff0a5fd0) : sel;
+    if (c.getPerceivedBrightness() < 0.35f)
+        c = c.withBrightness (juce::jmax (0.7f, c.getBrightness()));
+    colours.accent = c;
+    repaint();
+}
+
 //==============================================================================
 void ScoreCanvas::setScoreZoom (double z)
 {
