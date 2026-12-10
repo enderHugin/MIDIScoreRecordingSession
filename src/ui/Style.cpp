@@ -449,6 +449,11 @@ const TrackLook& mixerTrackLook() { return mixerLook; }
 
 bool relief() { return reliefOn; }
 
+namespace { juce::Colour selectionAccent { 0xff000080 }, activeAccent { 0xff00e0e8 }; }
+void setAccents (juce::Colour selection, juce::Colour active) { selectionAccent = selection; activeAccent = active; }
+juce::Colour selectionColour() { return selectionAccent; }
+juce::Colour activeColour() { return activeAccent; }
+
 juce::Colour readable (juce::Colour text, juce::Colour background)
 {
     // Contraste como en las pautas de accesibilidad (luminancia relativa, con la curva de sRGB)

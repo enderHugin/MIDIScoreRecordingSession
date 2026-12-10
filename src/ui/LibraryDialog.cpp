@@ -7,7 +7,6 @@ namespace ss
 namespace
 {
 juce::String txt (const char* s) { return juce::String::fromUTF8 (s); }
-const juce::Colour selectedRow (0xff000080);
 
 /** Cinco estrellas dibujadas (las fuentes no siempre tienen ★): rellenas hasta 'value' (redondeado). */
 void paintStars (juce::Graphics& g, juce::Rectangle<float> area, int value, juce::Colour on, juce::Colour off)
@@ -33,7 +32,7 @@ public:
     void paintListBoxItem (int row, juce::Graphics& g, int w, int h, bool selected) override
     {
         if (row < 0 || row >= owner.users.size()) return;
-        if (selected) g.fillAll (selectedRow);
+        if (selected) g.fillAll (style::selectionColour());
         const auto& u = owner.users[row];
         const bool me = u == owner.lib.me;
         g.setColour (selected ? juce::Colours::white : juce::Colours::black);
@@ -63,7 +62,7 @@ public:
     int getNumRows() override { return owner.folders.size() + 1; }
     void paintListBoxItem (int row, juce::Graphics& g, int w, int h, bool selected) override
     {
-        if (selected) g.fillAll (selectedRow);
+        if (selected) g.fillAll (style::selectionColour());
         g.setColour (selected ? juce::Colours::white : juce::Colours::black);
         g.setFont (juce::FontOptions (14.0f, row == 0 ? juce::Font::italic : juce::Font::plain));
         if (row == 0)
@@ -94,7 +93,7 @@ public:
     {
         if (row < 0 || row >= (int) owner.shown.size()) return;
         const auto& e = *owner.shown[(size_t) row];
-        if (selected) g.fillAll (selectedRow);
+        if (selected) g.fillAll (style::selectionColour());
         g.setColour (selected ? juce::Colours::white : juce::Colours::black);
         g.setFont (juce::FontOptions (14.0f));
         // Con «(todas)», la carpeta delante del nombre

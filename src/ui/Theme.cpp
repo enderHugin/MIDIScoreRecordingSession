@@ -116,6 +116,12 @@ juce::var Theme::toVar (bool embedImage, const juce::File& imagesDir) const
     root->setProperty ("fondoVentana", "#" + window.toDisplayString (false));
     root->setProperty ("papel", "#" + paper.toDisplayString (false));
     {
+        auto* acc = new juce::DynamicObject();
+        acc->setProperty ("seleccion", "#" + selection.toDisplayString (false));
+        acc->setProperty ("activo", "#" + active.toDisplayString (false));
+        root->setProperty ("acentos", juce::var (acc));
+    }
+    {
         auto* score = new juce::DynamicObject();
         score->setProperty ("pentagrama", "#" + staff.toDisplayString (false));
         score->setProperty ("notas", "#" + notes.toDisplayString (false));
@@ -211,6 +217,16 @@ Theme Theme::fromVar (const juce::var& v, const juce::File& imagesDir)
     }
     t.window = colour ("fondoVentana", t.window);
     t.paper = colour ("papel", t.paper);
+    if (const auto acc = v["acentos"]; acc.isObject())
+    {
+        auto ac = [&acc] (const char* key, juce::Colour fallback)
+        {
+            const auto s = acc.getProperty (key, {}).toString().trimCharactersAtStart ("#");
+            return s.length() == 6 ? juce::Colour::fromString ("ff" + s) : fallback;
+        };
+        t.selection = ac ("seleccion", t.selection);
+        t.active = ac ("activo", t.active);
+    }
     if (const auto score = v["partitura"]; score.isObject())
     {
         auto sc = [&score] (const char* key, juce::Colour fallback)
@@ -298,6 +314,18 @@ const std::vector<Theme>& Theme::builtIns()
         make ("Coral", 12.0f, 0.30f, 0.03f, juce::Colour (0xff92766e), juce::Colour (0xfffffaf8), style::Shape { 1.4f, 0.75f, 0.9f, 1.3f, 1.4f });
         make ("Noche", 225.0f, 0.28f, -0.62f, juce::Colour (0xff23262e), juce::Colour (0xfff6f6f2), style::Shape { 1.0f, 0.35f, 0.3f, 1.2f, 1.0f }, 0.35f);
         make ("Grafito", 220.0f, 0.10f, -0.20f, juce::Colour (0xff3a3d42), juce::Colour (0xfff4f4f2), style::Shape { 0.0f, 0.8f, 1.0f, 1.4f, 1.3f });
+        // Consola: gris carbón casi neutro, relieve de bisel, poco redondeo y acentos ámbar (al estilo de
+        // las mesas y consolas de estudio)
+        make ("Consola", 210.0f, 0.06f, -0.55f, juce::Colour (0xff1f2124), juce::Colour (0xffeceded),
+              style::Shape { 0.25f, 0.25f, 0.6f, 1.2f, 0.7f }, 0.25f);
+        for (auto& t : list)
+            if (t.name == "Consola")
+            {
+                t.shape.volumeStyle = 3;   // bisel
+                t.shape.glossStyle = 3;    // línea de luz arriba
+                t.selection = juce::Colour (0xffc98418);
+                t.active = juce::Colour (0xfff5a623);
+            }
         auto icons = [&list] (const char* name, int set, juce::Colour colour, bool labels)
         {
             for (auto& t : list)
@@ -312,6 +340,7 @@ const std::vector<Theme>& Theme::builtIns()
         icons ("Lavanda", style::Icons::Round, juce::Colour (0xff6a5a9a), true);
         icons ("Grafito", style::Icons::Lines, juce::Colour (0xff20242a), false);
         icons ("Noche", style::Icons::Lines, juce::Colour (0xffd6deee), true);
+        icons ("Consola", style::Icons::Lines, juce::Colour (0xffdfe2e5), true);
         return list;
     }();
     return themes;

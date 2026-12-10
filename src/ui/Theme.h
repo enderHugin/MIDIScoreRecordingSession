@@ -31,6 +31,8 @@ struct Theme
     juce::Colour staff { 0xff505050 };    // partitura: pentagrama, barras de compás
     juce::Colour notes { 0xff000000 };    // partitura: notas, silencios, claves y demás símbolos
     juce::Colour text { 0xff000000 };     // partitura: nombres de pista y letra
+    juce::Colour selection { 0xff000080 };  // acento: lo elegido (filas de listas, menús, pista elegida)
+    juce::Colour active { 0xff00e0e8 };     // acento: botón activo de la paleta
     juce::String imageFile;               // imagen tras la partitura (en la carpeta de imágenes)
     float imageOpacity = 0.35f;
     enum ImageMode { Fill, Fit, Tile, Centre };

@@ -78,7 +78,8 @@ private:
     juce::ListBox list;
     juce::TextButton use, saveAsButton, remove, import, exportButton, chooseImageButton, clearImage, classic;
     std::array<ZoneRow, kNumThemeZones> rows;
-    std::unique_ptr<Swatch> windowSwatch, paperSwatch, iconSwatch, staffSwatch, notesSwatch, textSwatch;
+    std::unique_ptr<Swatch> windowSwatch, paperSwatch, iconSwatch, staffSwatch, notesSwatch, textSwatch, selectionSwatch, activeSwatch;
+    juce::Label accentLabel, selectionLabel, activeLabel;
     juce::Label iconsLabel;
     juce::ComboBox iconSet;
     juce::ToggleButton iconLabels;

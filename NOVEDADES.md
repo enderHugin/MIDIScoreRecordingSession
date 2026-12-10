@@ -1,6 +1,11 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.46.0 — 2026-12-10
+- **Tema nuevo «Consola»:** gris carbón casi neutro, relieve de bisel con poco redondeo, iconos de línea claros con texto y acentos ámbar, al estilo de las consolas y mesas de estudio.
+- **Colores de acento en los temas** (Temas > Partitura y fondo > Acentos): «Lo elegido» (filas elegidas de las listas, opción señalada de los menús, pista elegida en el mezclador) y «Botón activo» (herramienta y figura elegidas en la paleta). Los temas de antes conservan el azul marino y el cian de siempre.
+- La barra de menús ya no se pone gris cuando la ventana principal no es la activa (con paletas y ventanas flotantes casi nunca lo es y parecía desactivada), y su texto también comprueba que se lea sobre su fondo.
+
 ## 0.45.2 — 2026-12-10
 - **Botones y listas desplegables legibles con temas oscuros:** el color del texto de los botones se compara con el fondo tal como se pinta (con el color del tema), no con el gris de partida; y las listas desplegables, que son blancas, llevan siempre el texto y la flecha oscuros.
 

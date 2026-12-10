@@ -36,7 +36,7 @@ public:
     int getNumRows() override { return items.size(); }
     void paintListBoxItem (int row, juce::Graphics& g, int width, int height, bool selected) override
     {
-        g.fillAll (selected ? juce::Colour (0xff000080) : juce::Colours::white);
+        g.fillAll (selected ? style::selectionColour() : juce::Colours::white);
         g.setColour (selected ? juce::Colours::white : juce::Colours::black);
         g.setFont (juce::FontOptions (13.0f));
         g.drawText (items[row], 4, 0, width - 8, height, juce::Justification::centredLeft, true);
@@ -475,7 +475,7 @@ void TrackSettingsPanel::paintListBoxItem (int row, juce::Graphics& g, int width
         g.drawText (rowText (row), 4, 0, width - 8, height, juce::Justification::centredLeft, true);
         return;
     }
-    g.fillAll (selected ? juce::Colour (0xff000080) : juce::Colours::white);
+    g.fillAll (selected ? style::selectionColour() : juce::Colours::white);
     g.setColour (selected ? juce::Colours::white : juce::Colours::black);
     g.setFont (juce::FontOptions (13.0f));
     g.drawText (rowText (row), 12, 0, width - 16, height, juce::Justification::centredLeft, true);

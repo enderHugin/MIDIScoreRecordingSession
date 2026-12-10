@@ -112,6 +112,11 @@ struct Tint
                                                             && over == o.over && overMode == o.overMode && overAmount == o.overAmount; }
 };
 
+/** Colores de acento del tema: lo elegido (filas, menús) y el botón activo de la paleta. */
+void setAccents (juce::Colour selection, juce::Colour active);
+juce::Colour selectionColour();
+juce::Colour activeColour();
+
 /** Un color de texto que se lea sobre ese fondo: el mismo si ya contrasta lo bastante; si no, negro
     o blanco (el que más contraste), con la misma transparencia. */
 juce::Colour readable (juce::Colour text, juce::Colour background);

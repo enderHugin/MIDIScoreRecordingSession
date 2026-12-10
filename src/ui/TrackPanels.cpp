@@ -206,7 +206,7 @@ void MixerStrip::paint (juce::Graphics& g)
     if (compact)
     {
         g.setFont (juce::FontOptions (11.0f));
-        g.setColour (index == project.currentTrack ? juce::Colour (0xff000080) : juce::Colours::white);
+        g.setColour (index == project.currentTrack ? style::selectionColour() : juce::Colours::white);
         g.fillRect (nameArea);
         bevel (g, nameArea.toFloat(), true);
         if (t->hasColour())

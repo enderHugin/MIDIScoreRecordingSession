@@ -436,6 +436,15 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
     addAndMakeVisible (*staffSwatch);
     addAndMakeVisible (*notesSwatch);
     addAndMakeVisible (*textSwatch);
+    selectionSwatch = std::make_unique<Swatch> ([this] { return theme.selection; }, [this] (juce::Colour c) { theme.selection = c; changed(); });
+    activeSwatch = std::make_unique<Swatch> ([this] { return theme.active; }, [this] (juce::Colour c) { theme.active = c; changed(); });
+    addAndMakeVisible (*selectionSwatch);
+    addAndMakeVisible (*activeSwatch);
+    plain (accentLabel, txt ("Acentos"));
+    plain (selectionLabel, txt ("Lo elegido"));
+    plain (activeLabel, txt ("Botón activo"));
+    selectionLabel.setTooltip (txt ("Filas elegidas de las listas, opción señalada de los menús, pista elegida"));
+    activeLabel.setTooltip (txt ("La herramienta y la figura elegidas en la paleta"));
 
     opacity.setSliderStyle (juce::Slider::LinearHorizontal);
     opacity.setTextBoxStyle (juce::Slider::TextBoxRight, false, 46, 20);
@@ -471,7 +480,8 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
         auto& p2 = pages[2];
         for (auto* c : std::initializer_list<juce::Component*> { &backTitle, &windowLabel, windowSwatch.get(), &paperLabel, paperSwatch.get(),
                                                                  &scoreLabel, &staffLabel, staffSwatch.get(), &notesLabel, notesSwatch.get(),
-                                                                 &textLabel, textSwatch.get(), &imageLabel, &chooseImageButton, &clearImage,
+                                                                 &textLabel, textSwatch.get(), &accentLabel, &selectionLabel, selectionSwatch.get(),
+                                                                 &activeLabel, activeSwatch.get(), &imageLabel, &chooseImageButton, &clearImage,
                                                                  &imageName, &opacityLabel, &opacity, &modeLabel, &mode })
             p2.push_back (c);
         auto& p3 = pages[3];
@@ -663,6 +673,13 @@ void ThemeEditor::resized()
         scoreLine.removeFromLeft (20);
         textLabel.setBounds (scoreLine.removeFromLeft (110));
         textSwatch->setBounds (scoreLine.removeFromLeft (50).reduced (2, 4));
+        auto accentLine = p.removeFromTop (32);
+        accentLabel.setBounds (accentLine.removeFromLeft (90));
+        selectionLabel.setBounds (accentLine.removeFromLeft (90));
+        selectionSwatch->setBounds (accentLine.removeFromLeft (50).reduced (2, 4));
+        accentLine.removeFromLeft (20);
+        activeLabel.setBounds (accentLine.removeFromLeft (125));
+        activeSwatch->setBounds (accentLine.removeFromLeft (50).reduced (2, 4));
         p.removeFromTop (8);
         auto imageLine = p.removeFromTop (32);
         imageLabel.setBounds (imageLine.removeFromLeft (170));
@@ -820,7 +837,7 @@ int ThemeEditor::getNumRows()
 void ThemeEditor::paintListBoxItem (int row, juce::Graphics& g, int width, int height, bool selected)
 {
     if (selected)
-        g.fillAll (juce::Colour (0xff000080));
+        g.fillAll (style::selectionColour());
     juce::String name;
     if (isBuiltIn (row))
         name = Theme::builtIns()[(size_t) row].name;

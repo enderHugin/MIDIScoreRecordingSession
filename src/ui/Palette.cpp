@@ -6,7 +6,6 @@ namespace ss
 {
 namespace
 {
-const juce::Colour activeColour { 0xff00e0e8 };   // cian, como el botón activo de Midisoft
 const juce::Colour buttonColour { 0xffd4d0c8 };
 }
 
@@ -35,7 +34,7 @@ public:
             {
                 static const style::Tint neutral;
                 const style::TintScope plain (neutral); // el cian no se tiñe
-                style::toolButton (g, r, activeColour, over, pressed, true);
+                style::toolButton (g, r, style::activeColour(), over, pressed, true);
             }
             else
                 style::toolButton (g, r, buttonColour, over, pressed, true);
@@ -43,7 +42,7 @@ public:
             drawer (g, style::toolIconArea (r, pressed));
             return;
         }
-        g.setColour (on ? activeColour : style::bg (buttonColour));
+        g.setColour (on ? style::activeColour() : style::bg (buttonColour));
         g.fillRect (r);
         if (over && ! on)
         {

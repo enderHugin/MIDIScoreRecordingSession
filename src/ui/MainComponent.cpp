@@ -79,9 +79,9 @@ void MainComponent::ClassicLook::applyTint (const style::Tint& t)
     scheme.setUIColour (ColourScheme::menuBackground, t.isNeutral() ? juce::Colours::white : t.apply (juce::Colour (0xfff0f0f0)));
     scheme.setUIColour (ColourScheme::outline, t.apply (juce::Colour (0xff808080)));
     scheme.setUIColour (ColourScheme::defaultText, ink);
-    scheme.setUIColour (ColourScheme::defaultFill, juce::Colour (0xff000080));
+    scheme.setUIColour (ColourScheme::defaultFill, style::selectionColour());
     scheme.setUIColour (ColourScheme::highlightedText, juce::Colours::white);
-    scheme.setUIColour (ColourScheme::highlightedFill, juce::Colour (0xff000080));
+    scheme.setUIColour (ColourScheme::highlightedFill, style::selectionColour());
     scheme.setUIColour (ColourScheme::menuText, t.isNeutral() || ! t.darkBackground() ? juce::Colours::black : juce::Colours::white);
     setColourScheme (scheme);
     setColour (juce::TextButton::buttonColourId, style::face); // se tiñe al dibujar (drawButtonBackground)
@@ -102,7 +102,7 @@ void MainComponent::ClassicLook::applyTint (const style::Tint& t)
     setColour (juce::TooltipWindow::textColourId, juce::Colours::black);
     setColour (juce::PopupMenu::backgroundColourId, t.isNeutral() ? juce::Colours::white : t.apply (juce::Colour (0xfff0f0f0)));
     setColour (juce::PopupMenu::textColourId, t.isNeutral() || ! t.darkBackground() ? juce::Colours::black : juce::Colours::white);
-    setColour (juce::PopupMenu::highlightedBackgroundColourId, t.applyHsb (juce::Colour (0xff000080)));
+    setColour (juce::PopupMenu::highlightedBackgroundColourId, style::selectionColour());
     setColour (juce::ListBox::backgroundColourId, juce::Colours::white);
     setColour (juce::TextEditor::backgroundColourId, juce::Colours::white);
     setColour (juce::TextEditor::textColourId, juce::Colours::black);
@@ -305,6 +305,26 @@ void MainComponent::ClassicLook::drawMenuBarBackground (juce::Graphics& g, int w
 {
     const style::TintScope scope (tint);
     style::panel (g, juce::Rectangle<float> ((float) width, (float) height), style::face);
+}
+
+void MainComponent::ClassicLook::drawMenuBarItem (juce::Graphics& g, int width, int height, int, const juce::String& itemText,
+                                                  bool isMouseOverItem, bool isMenuOpen, bool, juce::MenuBarComponent& bar)
+{
+    const style::TintScope scope (tint);
+    // Sin ponerla gris cuando la ventana no es la activa (con paletas y ventanas flotantes casi
+    // nunca lo es, y parecía desactivada)
+    auto text = bar.findColour (juce::PopupMenu::textColourId);
+    juce::Colour back = style::bg (style::face);
+    if (isMenuOpen || isMouseOverItem)
+    {
+        back = style::selectionColour();
+        g.setColour (back);
+        g.fillRect (0, 0, width, height);
+        text = juce::Colours::white;
+    }
+    g.setColour (style::readable (text, back));
+    g.setFont (getMenuBarFont (bar, 0, itemText));
+    g.drawFittedText (itemText, 0, 0, width, height, juce::Justification::centred, 1);
 }
 
 void MainComponent::ClassicLook::drawLinearSlider (juce::Graphics& g, int x, int y, int width, int height, float sliderPos,
@@ -1579,6 +1599,7 @@ void MainComponent::applyTheme()
     style::setMixerTrackLook (theme.trackMixer);
     canvas.trackScoreLook = theme.trackScore;
     style::setPaletteUsesIcons (theme.linkedTogether (ThemeZone::Toolbar, ThemeZone::Palettes));
+    style::setAccents (theme.selection, theme.active);
     // Ventanas y diálogos (temas, atajos, avisos...): con el color de las paletas, como las ventanas flotantes
     style::setWindowTint (theme.zone (ThemeZone::Palettes));
     look.applyTint (theme.zone (ThemeZone::Palettes));
@@ -1616,7 +1637,7 @@ void MainComponent::applyTheme()
     const auto& menuTint = theme.zone (ThemeZone::Menu);
     look.setColour (juce::PopupMenu::backgroundColourId, menuTint.isNeutral() ? juce::Colours::white : menuTint.apply (juce::Colour (0xfff0f0f0)));
     look.setColour (juce::PopupMenu::textColourId, menuTint.darkBackground() ? juce::Colours::white : juce::Colours::black);
-    look.setColour (juce::PopupMenu::highlightedBackgroundColourId, menuTint.applyHsb (juce::Colour (0xff000080)));
+    look.setColour (juce::PopupMenu::highlightedBackgroundColourId, style::selectionColour());
 
     // Imagen tras la partitura
     if (theme.imageFile != loadedImageName)
