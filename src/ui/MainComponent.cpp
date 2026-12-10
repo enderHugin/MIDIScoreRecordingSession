@@ -90,6 +90,8 @@ void MainComponent::ClassicLook::applyTint (const style::Tint& t)
     setColour (juce::GroupComponent::textColourId, ink);
     setColour (juce::GroupComponent::outlineColourId, t.apply (juce::Colour (0xff808080)));
     setColour (juce::ComboBox::backgroundColourId, juce::Colours::white);
+    setColour (juce::ComboBox::textColourId, juce::Colours::black);       // fondo blanco: texto y flecha oscuros
+    setColour (juce::ComboBox::arrowColourId, juce::Colour (0xff404040));
     setColour (juce::Label::textColourId, ink);
     setColour (juce::Slider::textBoxTextColourId, juce::Colours::black);
     setColour (juce::Slider::textBoxBackgroundColourId, juce::Colours::white);
@@ -230,7 +232,10 @@ void MainComponent::ClassicLook::drawLabel (juce::Graphics& g, juce::Label& labe
     if (label.isBeingEdited())
         return;
     // El fondo que hay detrás: el de la etiqueta si lo tiene; si no, el de su zona
-    const auto behind = ownBg.getAlpha() > 200 ? ownBg : style::bg (style::face);
+    // (el texto de una lista desplegable va sobre el fondo de la lista, normalmente blanco)
+    auto behind = ownBg.getAlpha() > 200 ? ownBg : style::bg (style::face);
+    if (auto* combo = dynamic_cast<juce::ComboBox*> (label.getParentComponent()); combo != nullptr && ownBg.getAlpha() <= 200)
+        behind = combo->findColour (juce::ComboBox::backgroundColourId);
     const auto text = style::readable (label.findColour (juce::Label::textColourId), behind);
     const float alpha = label.isEnabled() ? 1.0f : 0.5f;
     const auto font = getLabelFont (label);
@@ -262,11 +267,11 @@ void MainComponent::ClassicLook::drawToggleButton (juce::Graphics& g, juce::Togg
 
 void MainComponent::ClassicLook::drawButtonText (juce::Graphics& g, juce::TextButton& button, bool highlighted, bool down)
 {
-    const style::TintScope scope (button);
+    // El fondo del botón tal como lo pinta drawButtonBackground (con el tinte de la zona)
+    const style::TintScope scope (tint);
     const auto face = button.findColour (button.getToggleState() ? juce::TextButton::buttonOnColourId : juce::TextButton::buttonColourId);
     const auto colourId = button.getToggleState() ? juce::TextButton::textColourOnId : juce::TextButton::textColourOffId;
-    // El fondo del botón: el suyo si es opaco (el de la zona si es transparente)
-    const auto behind = face.getAlpha() > 200 ? face : style::bg (style::face);
+    const auto behind = style::bg (face.getAlpha() > 200 ? face : style::face);
     const auto text = style::readable (button.findColour (colourId), behind);
     const juce::Font font (getTextButtonFont (button, button.getHeight()));
     g.setFont (font);
