@@ -12,16 +12,18 @@ struct Key
     int size64;        // tamaño (em) en 1/64 de píxel
     int hscale1000;
     int quarter;       // fracción de píxel en x, en cuartos
+    bool light;
     bool operator== (const Key& o) const noexcept
     {
-        return glyph == o.glyph && size64 == o.size64 && hscale1000 == o.hscale1000 && quarter == o.quarter && face == o.face;
+        return glyph == o.glyph && size64 == o.size64 && hscale1000 == o.hscale1000 && quarter == o.quarter
+            && light == o.light && face == o.face;
     }
 };
 struct KeyHash
 {
     size_t operator() (const Key& k) const noexcept
     {
-        return (size_t) k.face.hashCode64() ^ ((size_t) k.glyph << 1) ^ ((size_t) k.size64 << 17) ^ ((size_t) k.hscale1000 << 7) ^ (size_t) k.quarter;
+        return (size_t) k.face.hashCode64() ^ ((size_t) k.glyph << 1) ^ ((size_t) k.size64 << 17) ^ ((size_t) k.hscale1000 << 7) ^ (size_t) k.quarter ^ ((size_t) k.light << 3);
     }
 };
 struct Entry { Glyph glyph; bool ok = false; };
@@ -62,10 +64,14 @@ constexpr int maxSide = 320;
 uint8_t buffer[16 + maxSide * maxSide];
 } // namespace
 
-const Glyph* get (const Font& f, uint16_t glyph, float x)
+namespace { bool enabledFlag = true; }
+void setEnabled (bool on) { enabledFlag = on; }
+bool isEnabled() { return enabledFlag; }
+
+const Glyph* get (const Font& f, uint16_t glyph, float x, bool light)
 {
-    static const bool enabled = MAIN_THREAD_EM_ASM_INT ({ return Module.juceGlyph ? 1 : 0; }) != 0;
-    if (! enabled)
+    static const bool available = MAIN_THREAD_EM_ASM_INT ({ return Module.juceGlyph ? 1 : 0; }) != 0;
+    if (! available || ! enabledFlag)
         return nullptr;
     auto tf = f.getTypefacePtr();
     if (tf == nullptr)
@@ -84,7 +90,7 @@ const Glyph* get (const Font& f, uint16_t glyph, float x)
         return nullptr;
     const int quarter = jlimit (0, 3, (int) std::floor ((x - std::floor (x)) * 4.0f));
     Key key { name + "|" + style + (f.isBold() ? "|b" : "") + (f.isItalic() ? "|i" : ""), glyph,
-              roundToInt (em * 64.0f), roundToInt (hs * 1000.0f), quarter };
+              roundToInt (em * 64.0f), roundToInt (hs * 1000.0f), quarter, light };
 
     auto& c = cache();
     if (auto it = c.find (key); it != c.end())
@@ -96,9 +102,9 @@ const Glyph* get (const Font& f, uint16_t glyph, float x)
     const auto& chars = charsOf (*tf);
     if (auto ch = chars.find (glyph); ch != chars.end())
     {
-        const int r = MAIN_THREAD_EM_ASM_INT ({ return Module.juceGlyph ($0, $1, $2, $3, $4, $5, $6, $7, $8); },
+        const int r = MAIN_THREAD_EM_ASM_INT ({ return Module.juceGlyph ($0, $1, $2, $3, $4, $5, $6, $7, $8, $9); },
                                               (int) ch->second, family, bold ? 1 : 0, italic ? 1 : 0, (double) em, (double) hs,
-                                              (double) quarter * 0.25, (int) (intptr_t) buffer, maxSide);
+                                              (double) quarter * 0.25, (int) (intptr_t) buffer, maxSide, light ? 1 : 0);
         if (r == 0)
             e.ok = true; // en blanco
         else if (r == 1)

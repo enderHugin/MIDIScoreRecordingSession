@@ -186,11 +186,13 @@ window.Module = Module;
   // Arial del sistema (mismas medidas que Liberation Sans) o, si no hay Arial, la propia Liberation.
   const glyphFamilies = ['"MSRS Sans", sans-serif', '"MSRS Serif", serif', '"MSRS Mono", monospace'];
   let glyphCanvas = null, glyphCtx = null;
-  Module.juceGlyph = function (cp, family, bold, italic, size, hs, fx, out, cap) {
+  // Se dibuja como en una página: letra negra sobre blanco (o blanca sobre negro, para las claras),
+  // en un lienzo opaco, y de ahí sale cuánto cubre cada píxel
+  Module.juceGlyph = function (cp, family, bold, italic, size, hs, fx, out, cap, light) {
     if (!glyphCtx) {
       glyphCanvas = document.createElement('canvas');
       glyphCanvas.width = glyphCanvas.height = 64;
-      glyphCtx = glyphCanvas.getContext('2d', { willReadFrequently: true });
+      glyphCtx = glyphCanvas.getContext('2d', { alpha: false, willReadFrequently: true });
       if (!glyphCtx) return -1;
     }
     const ctx = glyphCtx;
@@ -211,9 +213,10 @@ window.Module = Module;
       ctx.font = font;
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = light ? '#000' : '#fff';
+    ctx.fillRect(0, 0, w, h);
     ctx.setTransform(hs, 0, 0, 1, padL + fx, asc);
-    ctx.fillStyle = '#fff';
+    ctx.fillStyle = light ? '#fff' : '#000';
     ctx.textBaseline = 'alphabetic';
     ctx.textAlign = 'left';
     ctx.fillText(ch, 0, 0);
@@ -221,7 +224,9 @@ window.Module = Module;
     const heap = Module.HEAPU8;
     const h32 = new Int32Array(heap.buffer, out, 4);
     h32[0] = w; h32[1] = h; h32[2] = -padL; h32[3] = -asc;
-    for (let i = 0, o = out + 16; i < w * h; ++i, ++o) heap[o] = px[i * 4 + 3];
+    // Cobertura: lo que la letra ha cambiado el fondo (media de rojo, verde y azul por si sale en color)
+    if (light) for (let i = 0, o = out + 16; i < w * h; ++i, ++o) heap[o] = (px[i * 4] + px[i * 4 + 1] + px[i * 4 + 2]) / 3;
+    else       for (let i = 0, o = out + 16; i < w * h; ++i, ++o) heap[o] = 255 - (px[i * 4] + px[i * 4 + 1] + px[i * 4 + 2]) / 3;
     return 1;
   };
 

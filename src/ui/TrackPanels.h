@@ -18,6 +18,9 @@ struct TrackActions
     std::function<bool (const juce::ModifierKeys&)> isHueWheel;
     std::function<void (int trackIndex, int steps)> shiftHue;
     std::function<juce::String (int trackIndex)> instrumentName;
+    /** Qué tipo de instrumento es: se ve con su marca y su color en el mezclador. */
+    enum class InstrumentKind { SoundFont, Fm, Plugin, MidiPort };
+    std::function<InstrumentKind (int trackIndex)> instrumentKind;
     /** Clic en el instrumento: opciones; clic derecho (selector = true): elegir otro instrumento. */
     std::function<void (int trackIndex, bool selector)> instrumentMenu;
     /** Clic en FX: opciones de los efectos; clic derecho (selector = true): añadir un efecto. */

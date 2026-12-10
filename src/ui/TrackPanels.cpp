@@ -219,7 +219,58 @@ void MixerStrip::paint (juce::Graphics& g)
         return;
     }
 
-    // Efectos de inserción
+    // Nombre de la pista (primero), con el color de fondo de la propia pista; la elegida, más oscura
+    {
+        const auto stripBg = style::bg (style::face);
+        const bool current = index == project.currentTrack;
+        const auto back = current ? stripBg.darker (0.55f) : stripBg.brighter (0.12f);
+        g.setColour (back);
+        g.fillRect (nameArea);
+        bevel (g, nameArea.toFloat(), true);
+        if (t->hasColour())
+        {
+            g.setColour (juce::Colour (t->colour));
+            g.fillRect (nameArea.withWidth (4));
+        }
+        g.setFont (juce::FontOptions (11.0f, current ? juce::Font::bold : juce::Font::plain));
+        g.setColour (style::readable (current ? juce::Colours::white : juce::Colours::black, back));
+        g.drawText (juce::String (index + 1) + " " + t->name, nameArea.reduced (2, 0).withTrimmedLeft (t->hasColour() ? 3 : 0),
+                    juce::Justification::centredLeft, true);
+    }
+
+    // Instrumento, con la marca y el color de su tipo: SoundFont (General MIDI), FM interno,
+    // plugin VST o puerto MIDI
+    {
+        using Kind = TrackActions::InstrumentKind;
+        const auto kind = actions.instrumentKind ? actions.instrumentKind (index) : Kind::SoundFont;
+        juce::Colour mark;
+        juce::String tag;
+        switch (kind)
+        {
+            case Kind::SoundFont: mark = juce::Colour (0xff2e9d57); tag = "SF2"; break;
+            case Kind::Fm:        mark = juce::Colour (0xffd9822b); tag = "FM"; break;
+            case Kind::Plugin:    mark = juce::Colour (0xff7a4fc4); tag = "VST"; break;
+            case Kind::MidiPort:  mark = juce::Colour (0xff3f6fb5); tag = "MIDI"; break;
+        }
+        const auto back = juce::Colours::white.interpolatedWith (mark, 0.16f);
+        g.setColour (back);
+        g.fillRect (instrumentArea);
+        bevel (g, instrumentArea.toFloat(), true);
+        auto r = instrumentArea.reduced (2, 2);
+        g.setFont (juce::FontOptions (8.5f, juce::Font::bold));
+        const int tagW = juce::roundToInt (juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), tag)) + 5;
+        const auto badge = r.removeFromLeft (tagW).toFloat();
+        g.setColour (mark);
+        g.fillRoundedRectangle (badge, 2.5f);
+        g.setColour (juce::Colours::white);
+        g.drawText (tag, badge, juce::Justification::centred, false);
+        r.removeFromLeft (2);
+        g.setFont (juce::FontOptions (11.0f));
+        g.setColour (juce::Colours::black);
+        g.drawText (actions.instrumentName ? actions.instrumentName (index) : juce::String(), r, juce::Justification::centredLeft, true);
+    }
+
+    // Efectos de inserción (los últimos)
     g.setFont (juce::FontOptions (11.0f));
     g.setColour (style::bg (juce::Colour (0xffe8e6e0)));
     g.fillRect (fxArea);
@@ -230,25 +281,6 @@ void MixerStrip::paint (juce::Graphics& g)
         g.drawText ("FX: " + (summary.isEmpty() ? juce::String ("-") : summary), fxArea.reduced (2, 0),
                     juce::Justification::centredLeft, true);
     }
-
-    // Instrumento y nombre (como "PianoGrd" y "1 Piano H" en Midisoft)
-    g.setColour (juce::Colours::white);
-    g.fillRect (instrumentArea);
-    bevel (g, instrumentArea.toFloat(), true);
-    g.setColour (juce::Colours::black);
-    g.drawText (actions.instrumentName ? actions.instrumentName (index) : juce::String(),
-                instrumentArea.reduced (2, 0), juce::Justification::centredLeft, true);
-
-    g.setColour (index == project.currentTrack ? juce::Colour (0xff000080) : juce::Colours::white);
-    g.fillRect (nameArea);
-    bevel (g, nameArea.toFloat(), true);
-    if (t->hasColour())
-    {
-        g.setColour (juce::Colour (t->colour));
-        g.fillRect (nameArea.withWidth (4));
-    }
-    g.setColour (index == project.currentTrack ? juce::Colours::white : juce::Colours::black);
-    g.drawText (juce::String (index + 1) + " " + t->name, nameArea.reduced (2, 0).withTrimmedLeft (t->hasColour() ? 3 : 0), juce::Justification::centredLeft, true);
 }
 
 void MixerStrip::resized()
@@ -275,11 +307,12 @@ void MixerStrip::resized()
     }
     volume.setSliderStyle (juce::Slider::LinearVertical);
     auto r = getLocalBounds().reduced (4);
-    nameArea = r.removeFromBottom (16);
+    // De arriba abajo: nombre, instrumento y efectos
+    fxArea = r.removeFromBottom (16);
     r.removeFromBottom (1);
     instrumentArea = r.removeFromBottom (16);
     r.removeFromBottom (1);
-    fxArea = r.removeFromBottom (16);
+    nameArea = r.removeFromBottom (16);
     r.removeFromBottom (3);
 
     auto top = r.removeFromTop (66);

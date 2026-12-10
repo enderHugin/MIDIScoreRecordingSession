@@ -97,7 +97,9 @@ patch("juce_graphics/native/juce_RenderingHelpers.h",
                 f.setHorizontalScale (f.getHorizontalScale() * xScale);
             devPos = stack->transform.transformed (pos);
         }
-        const auto* g = BrowserGlyphs::get (f, glyph, devPos.x);
+        // Letra clara u oscura (el navegador las dibuja distinto, como en una página)
+        const bool light = stack->fillType.isColour() && stack->fillType.colour.getPerceivedBrightness() > 0.55f;
+        const auto* g = BrowserGlyphs::get (f, glyph, devPos.x, light);
         if (g == nullptr)
             return false;
         if (g->image.isNull())

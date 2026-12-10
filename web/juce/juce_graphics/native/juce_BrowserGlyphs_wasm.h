@@ -14,6 +14,10 @@ struct Glyph
 };
 
 /** La letra hecha por el navegador, o nullptr si esta fuente o letra la hace JUCE (las que no son
-    Liberation, como la fuente musical, o si el navegador no puede). x: posición en píxeles. */
-const Glyph* get (const Font& deviceFont, uint16_t glyph, float x);
+    Liberation, como la fuente musical, o si el navegador no puede). x: posición en píxeles.
+    light: letra clara (sobre fondo oscuro): el navegador la hace distinta (más gruesa) que la oscura. */
+const Glyph* get (const Font& deviceFont, uint16_t glyph, float x, bool light);
+/** Encender o apagar (apagado: todas las hace JUCE, como antes). */
+void setEnabled (bool);
+bool isEnabled();
 } // namespace juce::BrowserGlyphs

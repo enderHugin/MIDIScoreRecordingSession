@@ -222,6 +222,67 @@ void MainComponent::ClassicLook::drawTabAreaBehindFrontButton (juce::TabbedButto
     g.drawHorizontalLine (h - 1, 0.0f, (float) w);
 }
 
+void MainComponent::ClassicLook::drawLabel (juce::Graphics& g, juce::Label& label)
+{
+    const style::TintScope scope (label);
+    const auto ownBg = label.findColour (juce::Label::backgroundColourId);
+    g.fillAll (ownBg);
+    if (label.isBeingEdited())
+        return;
+    // El fondo que hay detrás: el de la etiqueta si lo tiene; si no, el de su zona
+    const auto behind = ownBg.getAlpha() > 200 ? ownBg : style::bg (style::face);
+    const auto text = style::readable (label.findColour (juce::Label::textColourId), behind);
+    const float alpha = label.isEnabled() ? 1.0f : 0.5f;
+    const auto font = getLabelFont (label);
+    g.setColour (text.withMultipliedAlpha (alpha));
+    g.setFont (font);
+    const auto area = getLabelBorderSize (label).subtractedFrom (label.getLocalBounds());
+    g.drawFittedText (label.getText(), area, label.getJustificationType(),
+                      juce::jmax (1, (int) ((float) area.getHeight() / font.getHeight())), label.getMinimumHorizontalScale());
+    g.setColour (label.findColour (juce::Label::outlineColourId).withMultipliedAlpha (alpha));
+    g.drawRect (label.getLocalBounds());
+}
+
+void MainComponent::ClassicLook::drawToggleButton (juce::Graphics& g, juce::ToggleButton& button, bool highlighted, bool down)
+{
+    const style::TintScope scope (button);
+    const auto fontSize = juce::jmin (15.0f, (float) button.getHeight() * 0.75f);
+    const auto tickWidth = fontSize * 1.1f;
+    drawTickBox (g, button, 4.0f, ((float) button.getHeight() - tickWidth) * 0.5f, tickWidth, tickWidth,
+                 button.getToggleState(), button.isEnabled(), highlighted, down);
+    const auto text = style::readable (button.findColour (juce::ToggleButton::textColourId), style::bg (style::face));
+    g.setColour (text);
+    g.setFont (fontSize);
+    if (! button.isEnabled())
+        g.setOpacity (0.5f);
+    g.drawFittedText (button.getButtonText(),
+                      button.getLocalBounds().withTrimmedLeft (juce::roundToInt (tickWidth) + 10).withTrimmedRight (2),
+                      juce::Justification::centredLeft, 10);
+}
+
+void MainComponent::ClassicLook::drawButtonText (juce::Graphics& g, juce::TextButton& button, bool highlighted, bool down)
+{
+    const style::TintScope scope (button);
+    const auto face = button.findColour (button.getToggleState() ? juce::TextButton::buttonOnColourId : juce::TextButton::buttonColourId);
+    const auto colourId = button.getToggleState() ? juce::TextButton::textColourOnId : juce::TextButton::textColourOffId;
+    // El fondo del botón: el suyo si es opaco (el de la zona si es transparente)
+    const auto behind = face.getAlpha() > 200 ? face : style::bg (style::face);
+    const auto text = style::readable (button.findColour (colourId), behind);
+    const juce::Font font (getTextButtonFont (button, button.getHeight()));
+    g.setFont (font);
+    g.setColour (text.withMultipliedAlpha (button.isEnabled() ? 1.0f : 0.5f));
+    const int yIndent = juce::jmin (4, button.proportionOfHeight (0.3f));
+    const int cornerSize = juce::jmin (button.getHeight(), button.getWidth()) / 2;
+    const int fontHeight = juce::roundToInt (font.getHeight() * 0.6f);
+    const int leftIndent = juce::jmin (fontHeight, 2 + cornerSize / (button.isConnectedOnLeft() ? 4 : 2));
+    const int rightIndent = juce::jmin (fontHeight, 2 + cornerSize / (button.isConnectedOnRight() ? 4 : 2));
+    const int textWidth = button.getWidth() - leftIndent - rightIndent;
+    if (textWidth > 0)
+        g.drawFittedText (button.getButtonText(), leftIndent, yIndent, textWidth, button.getHeight() - yIndent * 2,
+                          juce::Justification::centred, 2);
+    juce::ignoreUnused (highlighted, down);
+}
+
 void MainComponent::ClassicLook::drawButtonBackground (juce::Graphics& g, juce::Button& b, const juce::Colour& background,
                                                        bool highlighted, bool down)
 {
@@ -350,6 +411,17 @@ MainComponent::MainComponent()
         project.notifyChanged();
     };
     actions.instrumentName = [this] (int i) { return instrumentLabel (i); };
+    actions.instrumentKind = [this] (int i)
+    {
+        using Kind = TrackActions::InstrumentKind;
+        if (i < 0 || i >= (int) project.song.tracks.size()) return Kind::SoundFont;
+        const auto& t = project.song.tracks[(size_t) i];
+        if (t.usesMidiOutput()) return Kind::MidiPort;
+        if (engine.hasPlugin (t.id)) return Kind::Plugin;
+        if (auto* synth = dynamic_cast<BasicSynth*> (engine.getProcessor (t.id)))
+            return synth->isGeneralMidi() && synth->usesSoundFont() ? Kind::SoundFont : Kind::Fm;
+        return Kind::SoundFont;
+    };
     actions.instrumentMenu = [this] (int i, bool selector) { showInstrumentMenu (i, selector); };
     actions.insertMenu = [this] (int i, bool selector) { showInsertMenu (i, selector); };
     actions.openInserts = [this] (int i) { openAllInserts (i); };
@@ -487,6 +559,9 @@ MainComponent::MainComponent()
     };
     registerShortcuts();
     setupLive();
+   #if JUCE_WASM
+    juce::BrowserGlyphs::setEnabled (settings.getUserSettings()->getBoolValue ("letrasNavegador", true));
+   #endif
     canvas.touchAid = TouchAid::fromVar (juce::JSON::parse (settings.getUserSettings()->getValue ("ayudaTactil")));
     canvas.soundOnAim = settings.getUserSettings()->getBoolValue ("sonarAlApuntar", false);
    #if JUCE_WASM
@@ -1903,6 +1978,40 @@ Song MainComponent::guestSong (const Song& s)
     return g;
 }
 
+void MainComponent::loadGuestInstruments (const Song& guest)
+{
+    // Los mismos sonidos que oye quien comparte: su sintetizador interno con sus ajustes y, si aquí
+    // están instalados, sus plugins y efectos (si no, el General MIDI interno con su programa)
+    for (auto& t : guest.tracks)
+    {
+        const auto key = t.pluginXml + "|" + t.synthPatch + "|" + juce::String (t.program) + "|" + juce::String ((int) t.pluginState.getSize());
+        if (guestInstrumentKeys[t.id] == key)
+            continue; // ya está como debe
+        guestInstrumentKeys[t.id] = key;
+        if (t.pluginXml.isEmpty())
+        {
+            if (auto* synth = dynamic_cast<BasicSynth*> (engine.getProcessor (t.id)))
+            {
+                if (t.synthPatch.isNotEmpty())
+                    synth->setPatch (SynthPatch::fromJson (t.synthPatch));
+                synth->setGmProgram (juce::jmax (0, t.program));
+            }
+        }
+        else
+        {
+            juce::PluginDescription desc;
+            if (auto xml = juce::parseXML (t.pluginXml); xml != nullptr && desc.loadFromXml (*xml) && ! skipPluginNames.contains (desc.name))
+                engine.loadPlugin (t.id, desc, t.pluginState, [] (const juce::String&) {});
+        }
+        for (auto& fx : t.inserts)
+        {
+            juce::PluginDescription fxDesc;
+            if (auto fxXml = juce::parseXML (fx.pluginXml); fxXml != nullptr && fxDesc.loadFromXml (*fxXml) && ! skipPluginNames.contains (fxDesc.name))
+                engine.loadInsert (t.id, fx.slot, fxDesc, fx.state, fx.bypass, [] (const juce::String&) {});
+        }
+    }
+}
+
 bool MainComponent::startGuestPlayback (const Song& s, double tick)
 {
     if ((engine.isPlaying() && ! guestPlaying) || recording)
@@ -1914,6 +2023,7 @@ bool MainComponent::startGuestPlayback (const Song& s, double tick)
     if (! guestPlaying)
         guestSavedTempoScale = engine.getTempoScale();
     engine.syncTracks (both);
+    loadGuestInstruments (g);
     engine.updateSequence (g);
     engine.setLoop (0, 0);
     engine.setTempoScale (1.0);
@@ -1931,6 +2041,7 @@ void MainComponent::updateGuestSequence (const Song& s)
     for (auto& t : g.tracks)
         both.tracks.push_back (t);
     engine.syncTracks (both);
+    loadGuestInstruments (g);
     engine.updateSequence (g);
 }
 
@@ -1939,6 +2050,7 @@ void MainComponent::stopGuestPlayback()
     if (! guestPlaying)
         return;
     guestPlaying = false;
+    guestInstrumentKeys.clear(); // sus pistas salen del motor: la próxima vez se cargan de nuevo
     engine.stop();
     engine.setTempoScale (guestSavedTempoScale);
     engine.syncTracks (project.song);
@@ -2019,7 +2131,8 @@ void MainComponent::watchUser (const juce::String& id)
     view->onStop = [this] { stopGuestPlayback(); };
     view->soundPosition = [this] { return guestPlaying && engine.isPlaying() ? engine.positionTicks() : -1.0; };
     view->onSongWhilePlaying = [this] (const Song& s) { updateGuestSequence (s); };
-    view->setSize (900, 520);
+    // Grande: casi como la ventana del programa (se puede achicar)
+    view->setSize (juce::jmax (700, getWidth() - 40), juce::jmax (420, getHeight() - 60));
     auto window = std::make_unique<PlainWindow> (txt ("Mirando a ") + name);
     window->onClose = [this, id]
     {
@@ -5578,6 +5691,9 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdThemes, "Temas (colores, forma y fondo)...");
             item (cmdSongTheme, "Al abrir una obra, usar el tema con que se guardó", "", true,
                   settings.getUserSettings()->getBoolValue ("useSongTheme", true));
+           #if JUCE_WASM
+            item (cmdBrowserText, "Letras dibujadas por el navegador (si no, por el programa)", "", true, juce::BrowserGlyphs::isEnabled());
+           #endif
             break;
         case 5: // Pista
             item (cmdTrackInsert, "Insertar nueva...", "Ctrl+I");
@@ -5697,6 +5813,15 @@ void MainComponent::invoke (int command)
         case cmdCut:          project.cutSelection(); break;
         case cmdCopy:         project.copySelection(); break;
         case cmdPaste:        pasteChecked(); break;
+        case cmdBrowserText:
+           #if JUCE_WASM
+            juce::BrowserGlyphs::setEnabled (! juce::BrowserGlyphs::isEnabled());
+            settings.getUserSettings()->setValue ("letrasNavegador", juce::BrowserGlyphs::isEnabled());
+            for (int i = juce::Desktop::getInstance().getNumComponents(); --i >= 0;)
+                if (auto* c = juce::Desktop::getInstance().getComponent (i))
+                    c->repaint();
+           #endif
+            break;
         case cmdPasteAsk:     settings.getUserSettings()->setValue ("pegarSobreNotas", 0); break;
         case cmdPasteOver:    settings.getUserSettings()->setValue ("pegarSobreNotas", 1); break;
         case cmdPasteNew:     settings.getUserSettings()->setValue ("pegarSobreNotas", 2); break;

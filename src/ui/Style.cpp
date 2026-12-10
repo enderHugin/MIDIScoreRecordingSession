@@ -449,6 +449,21 @@ const TrackLook& mixerTrackLook() { return mixerLook; }
 
 bool relief() { return reliefOn; }
 
+juce::Colour readable (juce::Colour text, juce::Colour background)
+{
+    // Contraste como en las pautas de accesibilidad (luminancia relativa, con la curva de sRGB)
+    auto lin = [] (float c) { return c <= 0.04045f ? c / 12.92f : std::pow ((c + 0.055f) / 1.055f, 2.4f); };
+    auto lum = [&] (juce::Colour c) { return 0.2126f * lin (c.getFloatRed()) + 0.7152f * lin (c.getFloatGreen()) + 0.0722f * lin (c.getFloatBlue()); };
+    const auto bgOpaque = background.withAlpha (1.0f);
+    const float lb = lum (bgOpaque);
+    const float lt = lum (text.withAlpha (1.0f));
+    const float ratio = (juce::jmax (lb, lt) + 0.05f) / (juce::jmin (lb, lt) + 0.05f);
+    if (ratio >= 3.2f)
+        return text;
+    const float withBlack = (lb + 0.05f) / 0.05f, withWhite = 1.05f / (lb + 0.05f);
+    return (withBlack >= withWhite ? juce::Colour (0xff101010) : juce::Colour (0xfff4f4f4)).withAlpha (text.getAlpha());
+}
+
 namespace { Tint windowTintValue; }
 void setWindowTint (const Tint& t) { windowTintValue = t; }
 const Tint& windowTint() { return windowTintValue; }

@@ -78,7 +78,7 @@ private:
         // Archivo
         cmdNew = 1, cmdOpen, cmdSave, cmdSaveAs, cmdImportMidi, cmdExportMidi, cmdExportAudio, cmdExportPdf, cmdPrint, cmdQuit,
         // Edición
-        cmdFullScreen, cmdCompactToolbar, cmdCompactMixer, cmdUndo, cmdRedo, cmdSelectAll, cmdSelectUnsure, cmdReviewUnsure, cmdSelectMeasures, cmdSelectTracks, cmdCut, cmdCopy, cmdPaste, cmdDelete, cmdPasteAsk, cmdPasteOver, cmdPasteNew,
+        cmdFullScreen, cmdCompactToolbar, cmdCompactMixer, cmdUndo, cmdRedo, cmdSelectAll, cmdSelectUnsure, cmdReviewUnsure, cmdSelectMeasures, cmdSelectTracks, cmdCut, cmdCopy, cmdPaste, cmdDelete, cmdPasteAsk, cmdPasteOver, cmdPasteNew, cmdBrowserText,
         // Opciones
         cmdAutoRewind, cmdPlayResume, cmdPlaySongStart, cmdPlayFollowsEdit, cmdModernKeys, cmdMetronome, cmdSplitInput, cmdShowStepEntry, cmdMidiThru, cmdLeadIn, cmdMemory,
         cmdFollowNotes, cmdShowMeters, cmdRelief, cmdKeyboardMode, cmdFloatingPalette, cmdShortcuts, cmdOwnChannel1, cmdThemes, cmdSongTheme, cmdMidiImportPort,
@@ -102,6 +102,11 @@ private:
         ClassicLook();
         /** Colores de los fondos de los controles con el tinte de la zona; textos legibles encima. */
         void applyTint (const style::Tint&);
+        // Textos que siempre se lean: si su color no contrasta con el fondo (p. ej. gris sobre un tema
+        // oscuro), se dibujan en negro o en blanco
+        void drawLabel (juce::Graphics&, juce::Label&) override;
+        void drawToggleButton (juce::Graphics&, juce::ToggleButton&, bool highlighted, bool down) override;
+        void drawButtonText (juce::Graphics&, juce::TextButton&, bool highlighted, bool down) override;
         void drawDocumentWindowTitleBar (juce::DocumentWindow&, juce::Graphics&, int w, int h,
                                          int titleSpaceX, int titleSpaceW, const juce::Image* icon, bool drawTitleTextOnLeft) override;
         // Con "Aspecto con relieve": botones con degradado y deslizadores con carril y mando metálico
@@ -227,6 +232,8 @@ private:
     void updateGuestSequence (const Song&);
     void stopGuestPlayback();
     static Song guestSong (const Song&);
+    void loadGuestInstruments (const Song&);
+    std::map<uint32_t, juce::String> guestInstrumentKeys;
     void setupLive();
     void showLiveWindow();
     void setLiveSharing (bool);

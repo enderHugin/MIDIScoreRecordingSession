@@ -112,6 +112,10 @@ struct Tint
                                                             && over == o.over && overMode == o.overMode && overAmount == o.overAmount; }
 };
 
+/** Un color de texto que se lea sobre ese fondo: el mismo si ya contrasta lo bastante; si no, negro
+    o blanco (el que más contraste), con la misma transparencia. */
+juce::Colour readable (juce::Colour text, juce::Colour background);
+
 /** Tinte de las ventanas y diálogos (el de la zona de las paletas): fondo, barra de título y controles. */
 void setWindowTint (const Tint&);
 const Tint& windowTint();

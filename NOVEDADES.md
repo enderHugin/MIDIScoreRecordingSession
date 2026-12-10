@@ -1,6 +1,13 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.45.0 — 2026-12-10
+- **Letras de la web, otra vez:** el navegador las dibuja como en una página (letra oscura sobre claro, o clara sobre oscuro, cada una con su grosor), en vez de usar para todas la de letra clara, que engordaba las oscuras. Y se puede elegir: Ver > Letras dibujadas por el navegador (si no, por el programa, como antes).
+- **Textos legibles sobre cualquier fondo:** etiquetas, casillas y botones comprueban si su color contrasta con el fondo que tienen detrás; si no (gris sobre un tema oscuro, blanco sobre la barra de estado...), se dibujan en negro o en blanco, el que más se lea.
+- **Mezclador:** abajo, en este orden, el nombre de la pista (con el color de fondo de la propia pista; la elegida, más oscura), el instrumento y los efectos. El instrumento lleva delante su tipo, con su color: SF2 (verde, General MIDI con SoundFont), FM (naranja, sintetizador interno), VST (morado, plugin) y MIDI (azul, puerto MIDI).
+- **En directo, quien mira oye los mismos sonidos:** los ajustes del sintetizador interno de cada pista y, si los tiene instalados, los mismos plugins y efectos (si no, el General MIDI con el mismo programa).
+- La ventana para mirar a alguien se abre casi del tamaño del programa.
+
 ## 0.44.0 — 2026-12-10
 - **En directo, quien mira ve más:** el puntero de quien compone (una flecha sobre su partitura, en su sitio aunque cada uno tenga otro zoom), un anillo rojo cuando pulsa el botón del ratón, y la nota que tiene bajo el ratón en rojo. Si el puntero se sale de lo que se ve, la ventana lo sigue.
 - **Y oye lo que reproduce:** cuando quien compone reproduce, quien mira lo oye (casilla «Oír», marcada de serie) y ve el cursor moverse; cada 2 s se ponen a la par. Si en ese momento suena lo tuyo, no se pisa: solo se ve el cursor. Al pulsar Reproducir o Espacio, vuelve a sonar lo tuyo.
