@@ -1,6 +1,9 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.47.4 — 2026-12-11
+- **Instalador de Windows, la causa de verdad:** si la carpeta del programa no existía en el momento de copiar (la había borrado una desinstalación a la vez), el instalador creaba en su lugar un *archivo* con su nombre (el primero que copiaba, de 7 bytes), y desde entonces ninguna instalación podía meter nada «dentro». Ahora, antes de copiar, se asegura de que es una carpeta (si hay un archivo con ese nombre, lo quita) y copia cada cosa a su ruta completa.
+
 ## 0.47.3 — 2026-12-11
 - **Editor del sintetizador interno:**
   - Cada gráfico, al lado de sus mandos: la onda junto a Tone y FM, la envolvente junto a Envelope.

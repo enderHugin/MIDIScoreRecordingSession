@@ -178,6 +178,17 @@ try {
     }
     Say 'descarga correcta (huella sha256 comprobada)'
 
+    # La carpeta del programa, que sea una carpeta: si la carpeta no existía al copiar (la borraba una
+    # desinstalación a la vez), Copy-Item creaba un ARCHIVO con su nombre (el primero que copiaba,
+    # VERSION) y desde entonces nada cabía «dentro»
+    function Ensure-ProgFolder {
+        if (Test-Path -LiteralPath $Prog -PathType Leaf) {
+            Say 'habia un archivo con el nombre de la carpeta del programa: se quita'
+            Remove-Item -LiteralPath $Prog -Force
+        }
+        New-Item -ItemType Directory -Force -Path $Prog | Out-Null
+    }
+
     # --- 2) instalar los archivos ------------------------------------------------------------------------------------
     Step 2 'Instalando el programa'
     $unpacked = Join-Path $Stage 'files'
@@ -189,7 +200,8 @@ try {
     $copied = $false
     for ($try = 1; $try -le 5 -and -not $copied; $try++) {
         try {
-            Get-ChildItem -LiteralPath $unpacked -Force | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $Prog -Recurse -Force }
+            Ensure-ProgFolder
+            Get-ChildItem -LiteralPath $unpacked -Force | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $Prog $_.Name) -Recurse -Force }
             $copied = $true
         } catch {
             if ($try -eq 5) { throw ('No se pudo reemplazar el programa (quiza esta abierto o el antivirus lo esta revisando): ' + $_.Exception.Message) }
@@ -289,8 +301,8 @@ try {
         Say ('el programa habia desaparecido (otra desinstalacion?): se vuelve a copiar (' + $again + ')')
         Start-Sleep -Seconds ([math]::Min(10, 2 * $again))
         try {
-            New-Item -ItemType Directory -Force -Path $Prog | Out-Null
-            Get-ChildItem -LiteralPath $unpacked -Force | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $Prog -Recurse -Force }
+            Ensure-ProgFolder
+            Get-ChildItem -LiteralPath $unpacked -Force | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $Prog $_.Name) -Recurse -Force }
             if ($SoundsSha256 -and (Test-Path -LiteralPath (Join-Path $Stage 'GeneralUser-GS.sf2'))) {
                 New-Item -ItemType Directory -Force -Path (Join-Path $Prog 'sonidos') | Out-Null
                 Copy-Item -LiteralPath (Join-Path $Stage 'GeneralUser-GS.sf2') -Destination (Join-Path $Prog 'sonidos\GeneralUser-GS.sf2') -Force
