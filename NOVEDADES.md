@@ -1,6 +1,12 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.47.3 — 2026-12-11
+- **Editor del sintetizador interno:**
+  - Cada gráfico, al lado de sus mandos: la onda junto a Tone y FM, la envolvente junto a Envelope.
+  - Nombres de los mandos en inglés, los habituales en los sintetizadores (Brightness, Ratio, Attack, Decay, Sustain, Release, Cutoff...); las explicaciones siguen en las ayudas.
+  - Con el tema: fondo, paneles, redondeo y color de las marcas de los mandos; los nombres se leen siempre (antes, gris claro sobre gris claro).
+
 ## 0.47.2 — 2026-12-11
 - **Mezclador:** con relieve, cada pista (y la general) es una pieza con relieve como los botones de arriba, pegada a la de al lado: el relieve marca dónde empieza y acaba cada una.
 

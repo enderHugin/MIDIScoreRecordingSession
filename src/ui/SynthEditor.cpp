@@ -9,35 +9,36 @@ namespace ss
 namespace
 {
 const juce::Colour faceColour { 0xffd4d0c8 }, screen { 0xff10241a }, trace { 0xff3dff6a };
-const char* groupNames[] = { "Timbre", "FM (frecuencia modulada)", "Envolvente", "Salida", "Vibrato y entrada", "Filtro", "Ataque y espacio" };
+// Nombres en inglés, los de siempre en los sintetizadores (las explicaciones, en las ayudas)
+const char* groupNames[] = { "Tone", "FM", "Envelope", "Output", "Vibrato & Pitch", "Filter", "Noise & Space" };
 
 struct KnobDef { const char* name; const char* tip; float SynthPatch::* member; double lo, hi, step, skewMid; const char* suffix; int group; };
 const KnobDef defs[] = {
-    { "Brillo", "Cuánto suenan los armónicos agudos (0 = onda senoidal pura)", &SynthPatch::brightness, 0, 1, 0.01, 0, "", 0 },
-    { "Hueco", "Quita los armónicos pares: sonido hueco, como un clarinete", &SynthPatch::hollow, 0, 1, 0.01, 0, "", 0 },
-    { "Coro", "Una segunda onda un poco desafinada (en cents): sonido más ancho", &SynthPatch::detune, 0, 25, 0.1, 0, " ct", 0 },
-    { "Relación", "Frecuencia del modulador respecto a la nota (1 = igual; 3,5 = campana)", &SynthPatch::fmRatio, 0.5, 8, 0.5, 0, "", 1 },
-    { "Profundidad", "Cuánta FM: 0 = nada; más = sonido metálico", &SynthPatch::fmDepth, 0, 10, 0.05, 0, "", 1 },
-    { "Caída FM", "Segundos que tarda la FM en apagarse (0 = no se apaga)", &SynthPatch::fmDecay, 0, 5, 0.01, 0.6, " s", 1 },
-    { "Ataque", "Tiempo hasta el volumen máximo", &SynthPatch::attack, 0.001, 3, 0.001, 0.15, " s", 2 },
-    { "Caída", "Tiempo que tarda en bajar hasta el sostenido", &SynthPatch::decay, 0.02, 8, 0.01, 1.2, " s", 2 },
-    { "Sostenido", "Nivel mientras la tecla sigue pulsada (0 = se apaga sola, como un piano)", &SynthPatch::sustain, 0, 1, 0.01, 0, "", 2 },
-    { "Relajación", "Tiempo que suena al soltar la tecla", &SynthPatch::release, 0.01, 5, 0.01, 0.4, " s", 2 },
-    { "Según altura", "Las notas agudas caen antes, como en un piano", &SynthPatch::keyTrack, 0, 1, 0.01, 0, "", 2 },
-    { "Volumen", "", &SynthPatch::volume, 0, 1, 0.01, 0, "", 3 },
-    { "Velocidad", "Cuánto cambia el volumen con la fuerza de la nota (0 = siempre igual)", &SynthPatch::velocity, 0, 1, 0.01, 0, "", 3 },
+    { "Brightness", "Cuánto suenan los armónicos agudos (0 = onda senoidal pura)", &SynthPatch::brightness, 0, 1, 0.01, 0, "", 0 },
+    { "Hollow", "Quita los armónicos pares: sonido hueco, como un clarinete", &SynthPatch::hollow, 0, 1, 0.01, 0, "", 0 },
+    { "Detune", "Una segunda onda un poco desafinada (en cents): sonido más ancho", &SynthPatch::detune, 0, 25, 0.1, 0, " ct", 0 },
+    { "Ratio", "Frecuencia del modulador respecto a la nota (1 = igual; 3,5 = campana)", &SynthPatch::fmRatio, 0.5, 8, 0.5, 0, "", 1 },
+    { "Depth", "Cuánta FM: 0 = nada; más = sonido metálico", &SynthPatch::fmDepth, 0, 10, 0.05, 0, "", 1 },
+    { "FM Decay", "Segundos que tarda la FM en apagarse (0 = no se apaga)", &SynthPatch::fmDecay, 0, 5, 0.01, 0.6, " s", 1 },
+    { "Attack", "Tiempo hasta el volumen máximo", &SynthPatch::attack, 0.001, 3, 0.001, 0.15, " s", 2 },
+    { "Decay", "Tiempo que tarda en bajar hasta el sostenido", &SynthPatch::decay, 0.02, 8, 0.01, 1.2, " s", 2 },
+    { "Sustain", "Nivel mientras la tecla sigue pulsada (0 = se apaga sola, como un piano)", &SynthPatch::sustain, 0, 1, 0.01, 0, "", 2 },
+    { "Release", "Tiempo que suena al soltar la tecla", &SynthPatch::release, 0.01, 5, 0.01, 0.4, " s", 2 },
+    { "Key Track", "Las notas agudas caen antes, como en un piano", &SynthPatch::keyTrack, 0, 1, 0.01, 0, "", 2 },
+    { "Volume", "", &SynthPatch::volume, 0, 1, 0.01, 0, "", 3 },
+    { "Velocity", "Cuánto cambia el volumen con la fuerza de la nota (0 = siempre igual)", &SynthPatch::velocity, 0, 1, 0.01, 0, "", 3 },
     { "Vibrato", "Cuánto sube y baja la afinación (en cents): cuerdas, vientos, voz", &SynthPatch::vibDepth, 0, 60, 0.5, 0, " ct", 4 },
-    { "Velocidad vib.", "Veces por segundo que oscila el vibrato", &SynthPatch::vibRate, 2, 9, 0.1, 0, " Hz", 4 },
-    { "Retardo vib.", "Segundos hasta que entra el vibrato (entra poco a poco)", &SynthPatch::vibDelay, 0, 2, 0.01, 0, " s", 4 },
-    { "Entrada", "La nota empieza un poco baja y sube (en cents): metales, voz", &SynthPatch::scoop, 0, 100, 1, 0, " ct", 4 },
-    { "Filtro", "Armónicos que deja pasar (0 = sin filtro; poco = apagado, mucho = brillante)", &SynthPatch::cutoff, 0, 40, 0.1, 8, "", 5 },
-    { "Filtro al atacar", "Armónicos de más al empezar la nota, que luego se van (cuerda pulsada, metales)", &SynthPatch::filterEnv, 0, 40, 0.1, 8, "", 5 },
-    { "Cierre filtro", "Segundos que tarda en cerrarse el filtro", &SynthPatch::filterDecay, 0.01, 4, 0.01, 0.4, " s", 5 },
-    { "Fuerza = brillo", "Cuánto abre el filtro tocar fuerte", &SynthPatch::filterVel, 0, 1, 0.01, 0, "", 5 },
-    { "Ruido", "Soplo, arco, púa o macillo: ruido filtrado junto a la nota", &SynthPatch::noise, 0, 1, 0.01, 0, "", 6 },
-    { "Caída ruido", "Segundos que dura el ruido (0 = mientras suena la nota, como un soplo)", &SynthPatch::noiseDecay, 0, 2, 0.005, 0.1, " s", 6 },
-    { "Golpe", "Golpe inicial que cae deprisa (piano, guitarra)", &SynthPatch::punch, 0, 1, 0.01, 0, "", 6 },
-    { "Estéreo", "Abre el sonido: graves a un lado, agudos al otro", &SynthPatch::stereo, 0, 1, 0.01, 0, "", 6 },
+    { "Vib Rate", "Veces por segundo que oscila el vibrato", &SynthPatch::vibRate, 2, 9, 0.1, 0, " Hz", 4 },
+    { "Vib Delay", "Segundos hasta que entra el vibrato (entra poco a poco)", &SynthPatch::vibDelay, 0, 2, 0.01, 0, " s", 4 },
+    { "Scoop", "La nota empieza un poco baja y sube (en cents): metales, voz", &SynthPatch::scoop, 0, 100, 1, 0, " ct", 4 },
+    { "Cutoff", "Armónicos que deja pasar (0 = sin filtro; poco = apagado, mucho = brillante)", &SynthPatch::cutoff, 0, 40, 0.1, 8, "", 5 },
+    { "Filter Env", "Armónicos de más al empezar la nota, que luego se van (cuerda pulsada, metales)", &SynthPatch::filterEnv, 0, 40, 0.1, 8, "", 5 },
+    { "Filter Decay", "Segundos que tarda en cerrarse el filtro", &SynthPatch::filterDecay, 0.01, 4, 0.01, 0.4, " s", 5 },
+    { "Vel > Cutoff", "Cuánto abre el filtro tocar fuerte", &SynthPatch::filterVel, 0, 1, 0.01, 0, "", 5 },
+    { "Noise", "Soplo, arco, púa o macillo: ruido filtrado junto a la nota", &SynthPatch::noise, 0, 1, 0.01, 0, "", 6 },
+    { "Noise Decay", "Segundos que dura el ruido (0 = mientras suena la nota, como un soplo)", &SynthPatch::noiseDecay, 0, 2, 0.005, 0.1, " s", 6 },
+    { "Punch", "Golpe inicial que cae deprisa (piano, guitarra)", &SynthPatch::punch, 0, 1, 0.01, 0, "", 6 },
+    { "Stereo", "Abre el sonido: graves a un lado, agudos al otro", &SynthPatch::stereo, 0, 1, 0.01, 0, "", 6 },
 };
 } // namespace
 
@@ -102,7 +103,7 @@ SynthEditor::SynthEditor (BasicSynth& s) : juce::AudioProcessorEditor (s), synth
         k->slider.setTooltip (txt (d.tip));
         k->slider.setColour (juce::Slider::textBoxTextColourId, juce::Colours::black);
         k->slider.setColour (juce::Slider::textBoxBackgroundColourId, juce::Colours::white);
-        k->slider.setColour (juce::Slider::rotarySliderFillColourId, juce::Colour (0xff1c3f8c));
+        k->slider.setColour (juce::Slider::rotarySliderFillColourId, style::markColour());
         k->slider.onValueChange = [this, k]
         {
             if (updating) return;
@@ -119,13 +120,14 @@ SynthEditor::SynthEditor (BasicSynth& s) : juce::AudioProcessorEditor (s), synth
         };
         k->label.setText (txt (d.name), juce::dontSendNotification);
         k->label.setJustificationType (juce::Justification::centred);
-        k->label.setFont (juce::FontOptions (13.0f));
+        k->label.setFont (juce::FontOptions (13.0f, juce::Font::bold));
+        k->label.setColour (juce::Label::textColourId, juce::Colours::black); // si no se lee sobre el tema, sale en blanco
         addAndMakeVisible (k->slider);
         addAndMakeVisible (k->label);
     }
     fillSounds();
     refreshKnobs();
-    setSize (960, 616);
+    setSize (960, 496);
 
     // Espacio = reproducir / parar también con esta ventana delante: los mandos no se quedan el
     // foco del teclado (un botón con el foco se pulsaría con Espacio); los cuadros de texto, sí
@@ -224,11 +226,14 @@ void SynthEditor::paint (juce::Graphics& g)
     for (int i = 0; i < (int) groups.size(); ++i)
     {
         const auto r = groups[(size_t) i].toFloat();
-        g.setColour (juce::Colour (0xffe6e3dc));
-        g.fillRoundedRectangle (r, 6.0f);
-        g.setColour (juce::Colour (0xff9a968e));
-        g.drawRoundedRectangle (r, 6.0f, 1.0f);
-        g.setColour (juce::Colours::black);
+        // Con el color y el redondeo del tema (un poco más claro que el fondo de la ventana)
+        const auto panelColour = style::windowFace().brighter (0.10f);
+        const float radius = style::rounded (6.0f);
+        g.setColour (panelColour);
+        g.fillRoundedRectangle (r, radius);
+        g.setColour (panelColour.darker (0.35f));
+        g.drawRoundedRectangle (r, radius, 1.0f);
+        g.setColour (style::readable (juce::Colours::black, panelColour));
         g.drawText (txt (groupNames[i]), groups[(size_t) i].withHeight (22).withTrimmedLeft (10), juce::Justification::centredLeft);
     }
 
@@ -257,7 +262,7 @@ void SynthEditor::paint (juce::Graphics& g)
         g.strokePath (wave, juce::PathStrokeType (1.6f));
         g.setColour (trace.withAlpha (0.6f));
         g.setFont (juce::FontOptions (11.0f));
-        g.drawText ("Onda", waveArea.reduced (8, 4), juce::Justification::topLeft);
+        g.drawText ("Wave", waveArea.reduced (8, 4), juce::Justification::topLeft);
     }
 
     // La envolvente ADSR
@@ -286,7 +291,7 @@ void SynthEditor::paint (juce::Graphics& g)
         g.strokePath (env, juce::PathStrokeType (1.6f));
         g.setColour (trace.withAlpha (0.6f));
         g.setFont (juce::FontOptions (11.0f));
-        g.drawText ("Envolvente", envArea.reduced (8, 4), juce::Justification::topLeft);
+        g.drawText ("Envelope", envArea.reduced (8, 4), juce::Justification::topLeft);
     }
 }
 
@@ -308,20 +313,18 @@ void SynthEditor::resized()
     gmMap.setBounds (top.removeFromRight (100));
     r.removeFromTop (10);
 
-    auto screens = r.removeFromTop (90);
-    waveArea = screens.removeFromLeft (screens.getWidth() / 2 - 5);
-    screens.removeFromLeft (10);
-    envArea = screens;
-    r.removeFromTop (10);
-
-    // Grupos: Timbre (3), FM (3) arriba; Envolvente (5) y Salida (2) abajo
-    const int knobW = 76, knobH = 108;
+    // Cada gráfico al lado de sus mandos: la onda junto a Tone y FM, la envolvente junto a Envelope
+    const int knobH = 108, screenW = 220;
     auto row1 = r.removeFromTop (knobH + 30);
     r.removeFromTop (8);
     auto row2 = r.removeFromTop (knobH + 30);
+    waveArea = row1.removeFromLeft (screenW);
+    row1.removeFromLeft (10);
     groups[0] = row1.removeFromLeft (row1.getWidth() / 2 - 5);
     row1.removeFromLeft (10);
     groups[1] = row1;
+    envArea = row2.removeFromLeft (screenW);
+    row2.removeFromLeft (10);
     groups[2] = row2.removeFromLeft ((row2.getWidth() - 10) * 5 / 7);
     row2.removeFromLeft (10);
     groups[3] = row2;
@@ -334,6 +337,7 @@ void SynthEditor::resized()
     groups[5] = row3.removeFromLeft (third);
     row3.removeFromLeft (10);
     groups[6] = row3;
+    const int knobW = 76;
 
     std::array<int, 7> used {};
     for (int i = 0; i < knobs.size(); ++i)
