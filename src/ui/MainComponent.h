@@ -53,6 +53,8 @@ public:
     void focusScore();
     /** Coloca las ventanas flotantes como estaban la última vez. Llamar con la ventana ya visible. */
     void restoreFloatingWindows();
+    /** Vuelve a poner los iconos elegidos en Ver (ventana; en Windows, accesos directos y archivos). */
+    void restoreIcons();
     void setPaletteFloating (bool shouldFloat, std::optional<juce::Point<int>> at = {});
     /** Tras reiniciar por una actualización: vuelve a abrir el trabajo tal como estaba. */
     void openRecovered (const juce::File& recovered, const juce::File& original, bool wasDirty);
@@ -73,6 +75,7 @@ public:
     void menuItemSelected (int itemId, int topLevelMenuIndex) override;
 
 private:
+    static constexpr int cmdIconSetFirst = 5000; // + juego de iconos (0 = los de siempre)
     enum Command
     {
         // Archivo

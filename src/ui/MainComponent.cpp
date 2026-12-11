@@ -8,6 +8,7 @@
 #include "../audio/AudioExport.h"
 #include "ScorePrint.h"
 #include "FileAssociations.h"
+#include "IconSets.h"
 #include "UnsureReview.h"
 #include "PianoTranscriber.h"
 #include "WebDownload.h"
@@ -1582,6 +1583,11 @@ void MainComponent::focusScore()
 {
     if (canvas.isShowing())
         canvas.grabKeyboardFocus();
+}
+
+void MainComponent::restoreIcons()
+{
+    iconsets::restore (*settings.getUserSettings());
 }
 
 void MainComponent::restoreFloatingWindows()
@@ -5716,6 +5722,42 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addSeparator();
             item (cmdRelief, "Aspecto con relieve (3D) (del tema)", "", true, theme.relief);
             item (cmdThemes, "Temas (colores, forma y fondo)...");
+            submenu ("Iconos del programa y de sus archivos", [&]
+            {
+                auto iconItem = [&target] (int id, const juce::String& name, bool ticked, std::unique_ptr<juce::Drawable> image)
+                {
+                    // Con dibujo, el menú no pone la marca: lo dice el texto
+                    juce::PopupMenu::Item it (ticked ? name + "   " + txt ("(el que hay)") : name);
+                    it.itemID = id;
+                    it.isTicked = ticked;
+                    it.image = std::move (image);
+                    target->addItem (std::move (it));
+                };
+                const auto now = iconsets::current();
+                iconItem (cmdIconSetFirst, txt ("Los de siempre"), now.isEmpty(), iconsets::preview ({}));
+                const auto& sets = iconsets::builtInData();
+                bool sectionSmall = false;
+                for (size_t i = 0; i < sets.size(); ++i)
+                {
+                    if (sets[i].forSmallSizes && ! sectionSmall)
+                    {
+                        sectionSmall = true;
+                        target->addSectionHeader (txt ("Pensados para verse bien en pequeño"));
+                    }
+                    iconItem (cmdIconSetFirst + 1 + (int) i, juce::String::fromUTF8 (sets[i].name), now == sets[i].id, iconsets::preview (sets[i].id));
+                }
+               #if JUCE_WINDOWS
+                target->addSeparator();
+                juce::PopupMenu::Item note (txt ("Cambian la ventana, los accesos directos y los .mid y .session de Windows"));
+                note.isEnabled = false;
+                target->addItem (note);
+               #elif JUCE_WASM
+                target->addSeparator();
+                juce::PopupMenu::Item note (txt ("En el navegador, cambia el icono de la pestaña"));
+                note.isEnabled = false;
+                target->addItem (note);
+               #endif
+            });
             item (cmdSongTheme, "Al abrir una obra, usar el tema con que se guardó", "", true,
                   settings.getUserSettings()->getBoolValue ("useSongTheme", true));
            #if JUCE_WASM
@@ -5777,6 +5819,12 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
 
 void MainComponent::menuItemSelected (int itemId, int)
 {
+    if (itemId >= cmdIconSetFirst && itemId <= cmdIconSetFirst + (int) iconsets::builtInData().size())
+    {
+        const int i = itemId - cmdIconSetFirst;
+        iconsets::choose (*settings.getUserSettings(), i == 0 ? juce::String() : juce::String (iconsets::builtInData()[(size_t) i - 1].id));
+        return;
+    }
     invoke (itemId);
 }
 

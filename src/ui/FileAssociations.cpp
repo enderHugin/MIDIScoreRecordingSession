@@ -1,6 +1,7 @@
 // FileAssociations.cpp
 #include "FileAssociations.h"
 #include "Style.h"
+#include "IconSets.h"
 #include "../model/Song.h"
 
 #if JUCE_WINDOWS
@@ -93,7 +94,7 @@ juce::StringArray associate (const Type& t)
     juce::WindowsRegistry::setValue (key, t.description);
     juce::WindowsRegistry::setValue (key + "shell\\open\\FriendlyAppName", appName);
     juce::WindowsRegistry::setValue (key + "shell\\open\\command\\", "\"" + exe + "\" \"%1\"");
-    juce::WindowsRegistry::setValue (key + "DefaultIcon\\", exe + ",0");
+    juce::WindowsRegistry::setValue (key + "DefaultIcon\\", iconsets::fileIconLocation (t.progId.endsWith (".mid") ? iconsets::Kind::Mid : iconsets::Kind::Session));
     // Para la página de Windows "Aplicaciones predeterminadas"
     juce::WindowsRegistry::setValue (capabilities + "ApplicationName", appName);
     juce::WindowsRegistry::setValue (capabilities + "ApplicationDescription", txt ("Secuenciador MIDI centrado en la partitura"));

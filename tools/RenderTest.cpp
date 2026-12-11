@@ -23,6 +23,7 @@
 #include "model/GeneralMidi.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "ui/UnsureReview.h"
+#include "ui/IconSets.h"
 #include <iostream>
 #include <set>
 
@@ -1084,6 +1085,37 @@ int main (int argc, char** argv)
         juce::FileOutputStream a (juce::File ("/tmp/bench_entera.png")); a.setPosition (0); a.truncate(); png.writeImageToStream (whole, a);
         juce::FileOutputStream b (juce::File ("/tmp/bench_franjas.png")); b.setPosition (0); b.truncate(); png.writeImageToStream (strips, b);
         return 0;
+    }
+
+    {
+        // Los juegos de iconos: cada SVG se entiende y dibuja algo (hoja de muestra en /tmp/iconos_juce.png)
+        const auto& sets = ss::iconsets::builtInData();
+        const int cell = 72;
+        juce::Image sheet (juce::Image::ARGB, cell * 6, cell * (int) (sets.size() + 1), true);
+        juce::Graphics sg (sheet);
+        sg.fillAll (juce::Colour (0xffe8ecef));
+        bool ok = true;
+        for (int row = 0; row <= (int) sets.size(); ++row)
+        {
+            const juce::String id = row == 0 ? juce::String() : juce::String (sets[(size_t) row - 1].id);
+            int col = 0;
+            for (auto kind : { ss::iconsets::Kind::App, ss::iconsets::Kind::Mid, ss::iconsets::Kind::Session })
+            {
+                auto big = ss::iconsets::render (id, kind, 64);
+                int opaque = 0;
+                for (int y = 0; y < 64; y += 2)
+                    for (int x = 0; x < 64; x += 2)
+                        opaque += big.getPixelAt (x, y).getAlpha() > 128;
+                ok &= opaque > 60;
+                sg.drawImageAt (big, col * cell + 4, row * cell + 4);
+                sg.drawImageAt (ss::iconsets::render (id, kind, 16), 3 * cell + col * 24 + 4, row * cell + 28);
+                ++col;
+            }
+        }
+        juce::File ("/tmp/iconos_juce.png").deleteFile();
+        juce::FileOutputStream so (juce::File ("/tmp/iconos_juce.png"));
+        juce::PNGImageFormat().writeImageToStream (sheet, so);
+        std::cout << "juegos de iconos: " << (ok ? "ok" : "FALLO") << std::endl;
     }
 
     juce::Image image (juce::Image::ARGB, canvas.getWidth(), canvas.getHeight(), true);

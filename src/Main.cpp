@@ -37,6 +37,7 @@ public:
             if (safe != nullptr && safe->content != nullptr)
             {
                 safe->content->restoreFloatingWindows();
+                safe->content->restoreIcons();
                 safe->content->focusScore();
             }
         });

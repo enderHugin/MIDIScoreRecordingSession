@@ -1,6 +1,11 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.48.0 — 2026-12-11
+- **Iconos a elegir** (Ver › Iconos del programa y de sus archivos): ocho juegos además de los de siempre, cada uno con icono para el programa, los .mid y los .session. Cuatro de ellos (Corchea, Teclas, Símbolos y Píxel) están pensados para tamaños pequeños: una sola figura grande, trazos gruesos y nada de letras.
+  - En Windows cambian la ventana, los accesos directos del menú Inicio y del escritorio, y el icono de los archivos .mid y .session (si los abre el programa). Se mantienen aunque se reinstale.
+  - En el navegador cambia el icono de la pestaña.
+
 ## 0.47.4 — 2026-12-11
 - **Instalador de Windows, la causa de verdad:** si la carpeta del programa no existía en el momento de copiar (la había borrado una desinstalación a la vez), el instalador creaba en su lugar un *archivo* con su nombre (el primero que copiaba, de 7 bytes), y desde entonces ninguna instalación podía meter nada «dentro». Ahora, antes de copiar, se asegura de que es una carpeta (si hay un archivo con ese nombre, lo quita) y copia cada cosa a su ruta completa.
 
