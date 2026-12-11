@@ -1,6 +1,22 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.49.0 — 2026-12-11
+- **Más ligero en PCs modestos:**
+  - Las sombras de botones, mandos y franjas se calculan una vez y se reutilizan (antes, en cada repintado); cada pieza se recorta a su forma una vez en lugar de tres o cuatro. Dibujar la ventana entera cuesta alrededor de un 25 % menos.
+  - Al sonar, el panel Master ya no se repinta entero 30 veces por segundo: solo sus pilotos.
+  - Al arrastrar un deslizador del editor de temas, el tema se aplica como mucho unas 15 veces por segundo (antes, en cada paso).
+  - Windows: en Ver, «Dibujar con la tarjeta gráfica». Si va lento, prueba a quitarlo; en algunos PCs dibujar sin ella es más rápido.
+- **Iconos de la botonera de arriba:** cuatro juegos más, en Temas › Colores de las zonas: rellenos (un color), de línea gruesa, planos de colores y píxel. Con la barra encogida, los iconos salen algo más pequeños, para que no queden apretados.
+- **Menú del instrumento** (clic en el instrumento de una pista del mezclador), más claro:
+  - Arriba dice con qué suena la pista, y debajo lo que se puede hacer con eso: abrir su ventana, elegir el instrumento General MIDI y el canal.
+  - Debajo, los cuatro tipos de instrumento, con la misma marca de color que en el mezclador: SF2 (General MIDI), FM (sintetizador interno), VST (plugins) y MIDI (aparato de fuera). El que tiene la pista lo dice.
+- **Pistas con color en el mezclador:** dos casillas «El del tema» para conservar el brillo y el contraste del tema. Cada franja toma el color de su pista, pero tan clara u oscura como el fondo del mezclador. Con la casilla marcada, su deslizador se desactiva.
+- **Brillo de las piezas:**
+  - El «punto de luz» se adapta a la forma de cada pieza: en los botones de texto anchos (Usar, Guardar como...) ya no queda diminuto.
+  - La «línea de luz arriba» con dureza baja ya no hace una forma rara en las franjas del mezclador: no pasa de unos píxeles de alto y sigue las esquinas.
+- **Tipos de archivo:** solo se asocian los .session. Las obras antiguas .sesion se siguen abriendo desde Archivo › Abrir, pero ya no se asocian a doble clic (el instalador y el programa quitan la asociación que pusieron versiones anteriores).
+
 ## 0.48.0 — 2026-12-11
 - **Iconos a elegir** (Ver › Iconos del programa y de sus archivos): ocho juegos además de los de siempre, cada uno con icono para el programa, los .mid y los .session. Cuatro de ellos (Corchea, Teclas, Símbolos y Píxel) están pensados para tamaños pequeños: una sola figura grande, trazos gruesos y nada de letras.
   - En Windows cambian la ventana, los accesos directos del menú Inicio y del escritorio, y el icono de los archivos .mid y .session (si los abre el programa). Se mantienen aunque se reinstale.

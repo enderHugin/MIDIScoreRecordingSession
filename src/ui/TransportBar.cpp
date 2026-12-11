@@ -1,6 +1,7 @@
 // TransportBar.cpp
 #include "TransportBar.h"
 #include "Style.h"
+#include <map>
 
 namespace ss
 {
@@ -216,12 +217,186 @@ void drawRoundIcon (juce::Graphics& g, int icon, juce::Rectangle<float> r, juce:
     }
 }
 
-void drawIcon (juce::Graphics& g, int icon, juce::Rectangle<float> r)
+/** Las piezas de un icono "lleno": cada una con su color (planos y píxel); en los rellenos de un
+    solo color, las piezas "cut" se recortan (huecos) para que se distinga la forma. */
+struct IconPart
+{
+    juce::Path path;
+    juce::Colour colour;
+    float stroke = 0.0f; // 0 = relleno
+    bool cut = false;
+};
+
+std::vector<IconPart> iconParts (int icon, juce::Point<float> c)
+{
+    std::vector<IconPart> parts;
+    auto fill = [&parts] (juce::Path p, juce::Colour col, bool cut = false) { parts.push_back ({ std::move (p), col, 0.0f, cut }); };
+    auto line = [&parts] (juce::Path p, juce::Colour col, float w, bool cut = false) { parts.push_back ({ std::move (p), col, w, cut }); };
+    const juce::Colour paper (0xfffbfbf8), edge (0xff3a404a), blue (0xff2f6fd0), green (0xff1f9d4a);
+    // Parar, pausa y los de la ventana, en gris oscuro; sobre un fondo oscuro, en claro
+    const juce::Colour dark = style::currentTint().darkBackground() ? juce::Colour (0xffe4e7ec) : juce::Colour (0xff353a42);
+    juce::Path p;
+    switch (icon)
+    {
+        case iconNew:
+            p.startNewSubPath (c.x - 6, c.y - 8); p.lineTo (c.x + 2, c.y - 8); p.lineTo (c.x + 6, c.y - 4);
+            p.lineTo (c.x + 6, c.y + 8); p.lineTo (c.x - 6, c.y + 8); p.closeSubPath();
+            fill (p, paper);
+            line (p, edge, 1.3f);
+            { juce::Path f; f.addTriangle (c.x + 2, c.y - 8, c.x + 2, c.y - 4, c.x + 6, c.y - 4); fill (f, juce::Colour (0xffbfc6d0), true); }
+            { juce::Path l; for (int i = 0; i < 3; ++i) l.addRectangle (c.x - 3.5f, c.y + (float) i * 3.0f - 1.0f, 7.0f, 1.2f); fill (l, juce::Colour (0xff9aa3b0), true); }
+            break;
+        case iconOpen:
+            p.startNewSubPath (c.x - 8, c.y - 6); p.lineTo (c.x - 3, c.y - 6); p.lineTo (c.x - 1, c.y - 4); p.lineTo (c.x + 7, c.y - 4);
+            p.lineTo (c.x + 7, c.y + 7); p.lineTo (c.x - 8, c.y + 7); p.closeSubPath();
+            fill (p, juce::Colour (0xffd99a20));
+            {
+                juce::Path f;
+                f.startNewSubPath (c.x - 8, c.y + 7); f.lineTo (c.x - 5, c.y - 1); f.lineTo (c.x + 9, c.y - 1); f.lineTo (c.x + 6, c.y + 7); f.closeSubPath();
+                fill (f, juce::Colour (0xfff3c24f));
+                juce::Path e; e.startNewSubPath (c.x - 8, c.y + 7); e.lineTo (c.x - 5, c.y - 1); e.lineTo (c.x + 9, c.y - 1);
+                line (e, juce::Colour (0xffb07a10), 1.3f, true);
+            }
+            break;
+        case iconSave:
+            // Disquete: la esquina de arriba a la derecha cortada, la etiqueta arriba y la chapa abajo
+            p.startNewSubPath (c.x - 7, c.y - 7); p.lineTo (c.x + 4, c.y - 7); p.lineTo (c.x + 7, c.y - 4);
+            p.lineTo (c.x + 7, c.y + 7); p.lineTo (c.x - 7, c.y + 7); p.closeSubPath();
+            fill (p, blue);
+            { juce::Path a; a.addRoundedRectangle (c.x - 4.5f, c.y - 7, 8, 5.5f, 0.8f); fill (a, paper, true); }
+            { juce::Path a; a.addRectangle (c.x - 2, c.y + 2.5f, 7, 4.5f); fill (a, juce::Colour (0xffc9d3e0), true);
+              juce::Path h; h.addRectangle (c.x + 1.5f, c.y + 3.5f, 2, 2.5f); fill (h, blue); }
+            break;
+        case iconPrint:
+            { juce::Path a; a.addRectangle (c.x - 5, c.y - 8, 10, 6); fill (a, paper); line (a, edge, 1.1f); }
+            p.addRoundedRectangle (c.x - 8, c.y - 3, 16, 8, 2);
+            fill (p, juce::Colour (0xff6b7380));
+            { juce::Path a; a.addRectangle (c.x - 5, c.y + 2, 10, 6); fill (a, paper); line (a, edge, 1.1f, true); }
+            break;
+        case iconStop:    p.addRoundedRectangle (c.x - 6, c.y - 6, 12, 12, 2); fill (p, dark); break;
+        case iconPause:   p.addRoundedRectangle (c.x - 6, c.y - 7, 4.5f, 14, 1.5f); p.addRoundedRectangle (c.x + 1.5f, c.y - 7, 4.5f, 14, 1.5f); fill (p, dark); break;
+        case iconRewind:  p.addTriangle (c.x + 0.5f, c.y - 6, c.x + 0.5f, c.y + 6, c.x - 7, c.y); p.addTriangle (c.x + 8, c.y - 6, c.x + 8, c.y + 6, c.x + 0.5f, c.y); fill (p, blue); break;
+        case iconForward: p.addTriangle (c.x - 0.5f, c.y - 6, c.x - 0.5f, c.y + 6, c.x + 7, c.y); p.addTriangle (c.x - 8, c.y - 6, c.x - 8, c.y + 6, c.x - 0.5f, c.y); fill (p, blue); break;
+        case iconPlay:    p.addTriangle (c.x - 5, c.y - 7.5f, c.x - 5, c.y + 7.5f, c.x + 8, c.y); fill (p, green); break;
+        case iconRecord:  p.addEllipse (c.x - 6.5f, c.y - 6.5f, 13, 13); fill (p, juce::Colour (0xffd8322e)); break;
+        case iconStep:
+            p.startNewSubPath (c.x - 8, c.y + 7); p.lineTo (c.x - 8, c.y + 2); p.lineTo (c.x - 3, c.y + 2); p.lineTo (c.x - 3, c.y - 2);
+            p.lineTo (c.x + 2, c.y - 2); p.lineTo (c.x + 2, c.y - 6); p.lineTo (c.x + 8, c.y - 6); p.lineTo (c.x + 8, c.y + 7); p.closeSubPath();
+            fill (p, juce::Colour (0xffe07b1a));
+            break;
+        case iconLoop:
+            line (loopIconPath (c), green, 2.4f);
+            p.addTriangle (c.x - 2, c.y - 3, c.x - 2, c.y + 3, c.x + 3, c.y);
+            fill (p, green);
+            break;
+        case iconFullScreen:
+        case iconShrink:
+        case iconExpand:
+            line (windowIconPath (icon, c), dark, 2.2f);
+            break;
+        default: break;
+    }
+    return parts;
+}
+
+void strokeOrFill (juce::Graphics& g, const IconPart& part)
+{
+    if (part.stroke > 0.0f)
+        g.strokePath (part.path, juce::PathStrokeType (part.stroke, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    else
+        g.fillPath (part.path);
+}
+
+/** Planos: cada pieza con su color (al estilo de los iconos actuales de Windows y macOS). */
+void drawFlatIcon (juce::Graphics& g, int icon, juce::Rectangle<float> r)
+{
+    for (auto& part : iconParts (icon, r.getCentre()))
+    {
+        g.setColour (part.colour);
+        strokeOrFill (g, part);
+    }
+}
+
+/** Rellenos: siluetas de un solo color (el del tema); los detalles, recortados. Grabar sigue en rojo. */
+void drawSolidIcon (juce::Graphics& g, int icon, juce::Rectangle<float> r, juce::Colour colour)
+{
+    const auto parts = iconParts (icon, r.getCentre());
+    juce::Path holes;
+    for (auto& part : parts)
+        if (part.cut)
+        {
+            if (part.stroke > 0.0f)
+                juce::PathStrokeType (part.stroke + 0.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded).createStrokedPath (holes, part.path);
+            else
+                holes.addPath (part.path);
+        }
+    juce::Graphics::ScopedSaveState save (g);
+    if (! holes.isEmpty())
+    {
+        // La zona de dibujo menos los huecos
+        juce::Path clip;
+        clip.addRectangle (r.expanded (4.0f));
+        clip.addPath (holes);
+        clip.setUsingNonZeroWinding (false);
+        g.reduceClipRegion (clip);
+    }
+    g.setColour (icon == iconRecord ? juce::Colour (0xffd01010) : colour);
+    for (auto& part : parts)
+        if (! part.cut)
+            strokeOrFill (g, part);
+}
+
+/** Píxel: los planos, pasados a una rejilla de 18 x 18 píxeles, con el borde de cada pieza oscurecido
+    (como los iconos de 16 colores de los 90). Se guardan hechos: dibujar una imagen es lo más barato. */
+void drawPixelIcon (juce::Graphics& g, int icon, juce::Rectangle<float> r, bool small)
+{
+    static std::map<int, juce::Image> cache;
+    // Encogida la barra, en una rejilla más pequeña (los píxeles no se pueden escalar sin emborronarse)
+    const int n = small ? 14 : 18;
+    auto& img = cache[(icon * 2 + (style::currentTint().darkBackground() ? 1 : 0)) * 2 + (small ? 1 : 0)];
+    if (img.isNull())
+    {
+        juce::Image smooth (juce::Image::ARGB, n, n, true);
+        {
+            juce::Graphics sg (smooth);
+            sg.addTransform (juce::AffineTransform::scale ((float) n / 18.0f));
+            drawFlatIcon (sg, icon, juce::Rectangle<float> (18.0f, 18.0f));
+        }
+        img = juce::Image (juce::Image::ARGB, n, n, true);
+        auto opaque = [&smooth, n] (int x, int y) { return x >= 0 && y >= 0 && x < n && y < n && smooth.getPixelAt (x, y).getAlpha() >= 110; };
+        for (int y = 0; y < n; ++y)
+            for (int x = 0; x < n; ++x)
+                if (opaque (x, y))
+                {
+                    auto col = smooth.getPixelAt (x, y).withAlpha (1.0f);
+                    const bool rim = ! opaque (x - 1, y) || ! opaque (x + 1, y) || ! opaque (x, y - 1) || ! opaque (x, y + 1);
+                    if (rim) col = col.getBrightness() > 0.85f ? juce::Colour (0xff3a3f48) : col.darker (0.9f);
+                    img.setPixelAt (x, y, col);
+                }
+    }
+    // En píxeles enteros, sin suavizar
+    const auto c = r.getCentre();
+    g.setImageResamplingQuality (juce::Graphics::lowResamplingQuality);
+    g.drawImageAt (img, juce::roundToInt (c.x - (float) n * 0.5f), juce::roundToInt (c.y - (float) n * 0.5f));
+}
+
+void drawIcon (juce::Graphics& g, int icon, juce::Rectangle<float> r, bool compact)
 {
     const auto& set = style::icons();
-    if (set.set == style::Icons::Lines)      drawLineIcon (g, icon, r, set.colour, 1.6f);
-    else if (set.set == style::Icons::Round) drawRoundIcon (g, icon, r, set.colour);
-    else                                     drawClassicIcon (g, icon, r);
+    // Encogida, la barra tiene botones más pequeños: los iconos, también (si no, quedan apretados)
+    juce::Graphics::ScopedSaveState save (g);
+    if (compact && set.set != style::Icons::Pixel)
+        g.addTransform (juce::AffineTransform::scale (0.8f, 0.8f, r.getCentreX(), r.getCentreY()));
+    switch (set.set)
+    {
+        case style::Icons::Lines: drawLineIcon (g, icon, r, set.colour, 1.6f); break;
+        case style::Icons::Bold:  drawLineIcon (g, icon, r, set.colour, 2.4f); break;
+        case style::Icons::Round: drawRoundIcon (g, icon, r, set.colour); break;
+        case style::Icons::Solid: drawSolidIcon (g, icon, r, set.colour); break;
+        case style::Icons::Flat:  drawFlatIcon (g, icon, r); break;
+        case style::Icons::Pixel: drawPixelIcon (g, icon, r, compact); break;
+        default:                  drawClassicIcon (g, icon, r); break;
+    }
 }
 } // namespace
 
@@ -263,7 +438,7 @@ public:
         auto* bar = findParentComponentOfClass<TransportBar>();
         const bool labels = style::icons().labels && (bar == nullptr || ! bar->isCompact());
         auto iconArea = (labels ? r.removeFromTop (r.getHeight() - 13) : r).translated (style::relief() ? 0.0f : shift, shift);
-        drawIcon (g, icon, iconArea);
+        drawIcon (g, icon, iconArea, bar != nullptr && bar->isCompact());
         if (! labels)
             return;
         g.setColour (style::ink());

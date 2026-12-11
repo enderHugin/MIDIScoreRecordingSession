@@ -49,7 +49,6 @@ const std::vector<Type>& types()
     // Los mismos que pone el instalador (tools/make_site.py)
     static const std::vector<Type> list {
         { "MIDIScoreRecordingSession.session", txt ("Obras (.session)"), { ".session" }, true },
-        { "MIDIScoreRecordingSession.sesion", txt ("Obras antiguas (.sesion)"), { ".sesion" }, true },
         { "MIDIScoreRecordingSession.mid", txt ("Archivos MIDI (.mid, .midi, .kar, .rmi)"), { ".mid", ".midi", ".kar", ".rmi" }, false },
     };
     return list;
@@ -129,6 +128,25 @@ void dissociate (const Type& t)
     notifyShell();
    #else
     juce::ignoreUnused (t);
+   #endif
+}
+
+void removeObsolete()
+{
+   #if JUCE_WINDOWS
+    const juce::String old ("MIDIScoreRecordingSession.sesion");
+    if (! juce::WindowsRegistry::keyExists (classes + old + "\\"))
+        return;
+    juce::WindowsRegistry::deleteKey (classes + old + "\\shell\\open\\command");
+    juce::WindowsRegistry::deleteKey (classes + old + "\\shell\\open");
+    juce::WindowsRegistry::deleteKey (classes + old + "\\shell");
+    juce::WindowsRegistry::deleteKey (classes + old + "\\DefaultIcon");
+    juce::WindowsRegistry::deleteKey (classes + old);
+    juce::WindowsRegistry::deleteValue (classes + ".sesion\\OpenWithProgids\\" + old);
+    juce::WindowsRegistry::deleteValue (capabilities + "FileAssociations\\.sesion");
+    if (juce::WindowsRegistry::getValue (classes + ".sesion\\") == old)
+        juce::WindowsRegistry::deleteValue (classes + ".sesion\\");
+    notifyShell();
    #endif
 }
 

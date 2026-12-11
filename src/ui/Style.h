@@ -42,7 +42,7 @@ void setShape (const Shape&);
 /** Iconos de la barra superior (parte del tema). */
 struct Icons
 {
-    enum Set { Classic, Lines, Round };
+    enum Set { Classic, Lines, Round, Solid, Bold, Flat, Pixel, numSets };
     int set = Classic;
     juce::Colour colour { 0xff2b3a55 };  // color de los iconos de línea y de los botones redondos
     bool labels = true;                  // texto bajo cada icono
@@ -73,6 +73,11 @@ juce::Colour blend (juce::Colour base, juce::Colour top, Blend mode, float amoun
 struct TrackLook
 {
     float sat = 1.0f, bri = 0.0f, con = 0.0f;
+    /** Conservar el brillo / el contraste del tema (entonces bri o con no cuentan). */
+    bool keepBri = false, keepCon = false;
+    /** themeLuminance: la luminosidad del fondo de la zona, para keepBri (el color de la pista,
+        aclarado u oscurecido hasta verse tan claro como el tema). */
+    juce::Colour adjust (juce::Colour c, float themeLuminance) const noexcept;
     juce::Colour adjust (juce::Colour c) const noexcept
     {
         float h, s, v;
@@ -82,7 +87,7 @@ struct TrackLook
         if (bri < 0.0f) out = out.interpolatedWith (juce::Colours::black, juce::jmin (1.0f, -bri));
         return out;
     }
-    bool operator== (const TrackLook& o) const noexcept { return sat == o.sat && bri == o.bri && con == o.con; }
+    bool operator== (const TrackLook& o) const noexcept { return sat == o.sat && bri == o.bri && con == o.con && keepBri == o.keepBri && keepCon == o.keepCon; }
 };
 void setMixerTrackLook (const TrackLook&);
 const TrackLook& mixerTrackLook();

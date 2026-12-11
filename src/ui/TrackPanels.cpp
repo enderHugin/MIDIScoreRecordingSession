@@ -441,8 +441,18 @@ void MasterStrip::updateMeter()
     if (std::abs (l - meter) > 0.002f)
     {
         meter = l;
-        repaint();
+        // Solo los pilotos (antes, todo el panel 30 veces por segundo al sonar)
+        repaint (meterBounds().getSmallestIntegerContainer().expanded (4));
     }
+}
+
+juce::Rectangle<float> MasterStrip::meterBounds() const
+{
+    auto r = getLocalBounds().reduced (6);
+    if (MixerStrip::compact)
+        return r.removeFromBottom (4).toFloat();
+    r.removeFromRight (26);
+    return { (float) r.getX() + 94, (float) r.getY() + 54, 10.0f, (float) r.getHeight() - 70 };
 }
 
 void MasterStrip::paint (juce::Graphics& g)

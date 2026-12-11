@@ -106,6 +106,9 @@ private:
     void showPage (int p);
     struct TrackRow { juce::Label label, hueNote; juce::Slider sat, bri, con; };
     std::array<TrackRow, 2> trackRows;
+    // Mezclador: conservar el brillo y el contraste del tema (y no dejar moverlos)
+    juce::ToggleButton keepBri, keepCon;
+    void showKeepState();
     juce::Slider opacity;
     juce::ComboBox mode;
     std::unique_ptr<juce::FileChooser> chooser;

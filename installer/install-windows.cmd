@@ -14,7 +14,7 @@ exit /b %SS_RC%
 # Instalador de MIDI Score Recording Session para Windows.
 # Todo va a carpetas del usuario (sin administrador): descarga el programa ya compilado, comprueba
 # que llega entero (huella sha256) y lo deja instalado con sus accesos directos, su icono, su
-# entrada en "Aplicaciones instaladas" y los tipos de archivo (.sesion y "Abrir con" para .mid).
+# entrada en "Aplicaciones instaladas" y los tipos de archivo (.session y "Abrir con" para .mid).
 # Volver a ejecutarlo actualiza. Para quitarlo: desde "Aplicaciones instaladas" de Windows, o
 # ejecutando este archivo con "desinstalar".
 # Variables opcionales (se ponen con "set" en una ventana de comandos y se ejecuta el instalador desde ahi):
@@ -262,6 +262,15 @@ try {
     # programa abre ese tipo, queda como el de siempre (doble clic). Si ya hay otro elegido, Windows no
     # deja cambiarlo por su cuenta: se explica al final como hacerlo.
     $needChoice = @()
+    # Las obras .sesion (de antes de la 0.12) ya no se asocian: se quita lo que pusieron versiones anteriores
+    try {
+        $old = 'MIDIScoreRecordingSession.sesion'
+        Remove-Item -LiteralPath ('HKCU:\Software\Classes\' + $old) -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-ItemProperty -LiteralPath 'HKCU:\Software\Classes\.sesion\OpenWithProgids' -Name $old -ErrorAction SilentlyContinue
+        Remove-ItemProperty -LiteralPath 'HKCU:\Software\MIDIScoreRecordingSession\Capabilities\FileAssociations' -Name '.sesion' -ErrorAction SilentlyContinue
+        $k = Get-Item -LiteralPath 'HKCU:\Software\Classes\.sesion' -ErrorAction SilentlyContinue
+        if ($k -and $k.GetValue('') -eq $old) { Remove-Item -LiteralPath 'HKCU:\Software\Classes\.sesion' -Recurse -Force -ErrorAction SilentlyContinue }
+    } catch { }
     foreach ($a in $Assoc) {
         try {
             $pk = 'HKCU:\Software\Classes\' + $a.progid

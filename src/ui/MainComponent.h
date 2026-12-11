@@ -97,7 +97,7 @@ private:
         cmdScaleVelocity, cmdTranspose, cmdQuantize, cmdLyrics, cmdFullLyrics, cmdLyricFont, cmdArticulation, cmdSlur, cmdGliss,
         // Ayuda
         cmdHelp, cmdReference, cmdUpdates, cmdKofi, cmdAbout,
-        cmdLoopPlay, cmdLoopClear, cmdTranscribePiano, cmdAutoOctaveClefs, cmdLibraryOpen, cmdLibrarySave, cmdLiveUsers, cmdLiveShare, cmdTouchAid, cmdImportScoreImage, cmdSoundOnAim
+        cmdLoopPlay, cmdLoopClear, cmdTranscribePiano, cmdAutoOctaveClefs, cmdLibraryOpen, cmdLibrarySave, cmdLiveUsers, cmdLiveShare, cmdTouchAid, cmdImportScoreImage, cmdSoundOnAim, cmdGpuDrawing
     };
 
     struct ClassicLook : public juce::LookAndFeel_V4, public style::TintedLook
@@ -211,6 +211,12 @@ private:
     juce::Image loadedImage;
     juce::File themesFolder() const { return stateFile ("temas"); }
     juce::File themeImagesFolder() const { return themesFolder().getChildFile ("imagenes"); }
+    void requestApplyTheme();
+    /** Windows: dibujar con la tarjeta gráfica (Direct2D) o sin ella (GDI); según el ajuste. */
+    void applyRenderingEngine();
+    bool themeApplyDue = false;
+    int renderCheckTicks = 0;
+    juce::uint32 lastThemeApply = 0;
     void applyTheme();
     class ThemeEditor* themeEditor = nullptr; // la ventana de temas, si está abierta
     void applyMixerTint();

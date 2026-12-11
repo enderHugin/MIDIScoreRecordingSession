@@ -161,7 +161,6 @@ void applyToSystem()
     // Los tipos de archivo registrados (por el instalador o en Configuración)
     const juce::String classes ("HKEY_CURRENT_USER\\Software\\Classes\\");
     const std::pair<const char*, Kind> types[] = { { "MIDIScoreRecordingSession.session", Kind::Session },
-                                                   { "MIDIScoreRecordingSession.sesion", Kind::Session },
                                                    { "MIDIScoreRecordingSession.mid", Kind::Mid } };
     for (auto& [progId, kind] : types)
     {

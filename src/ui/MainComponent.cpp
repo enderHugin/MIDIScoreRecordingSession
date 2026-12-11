@@ -1585,8 +1585,29 @@ void MainComponent::focusScore()
         canvas.grabKeyboardFocus();
 }
 
+void MainComponent::applyRenderingEngine()
+{
+   #if JUCE_WINDOWS
+    // Motores de JUCE en Windows: 0 = GDI (por programa), 1 = Direct2D (tarjeta gráfica)
+    const bool gpu = settings.getUserSettings()->getBoolValue ("dibujoTarjeta", true);
+    for (int i = juce::Desktop::getInstance().getNumComponents(); --i >= 0;)
+        if (auto* peer = juce::Desktop::getInstance().getComponent (i)->getPeer())
+        {
+            const auto engines = peer->getAvailableRenderingEngines();
+            const int want = gpu ? engines.indexOf ("Direct2D") : engines.indexOf ("Software Renderer");
+            if (want >= 0 && peer->getCurrentRenderingEngine() != want)
+            {
+                peer->setCurrentRenderingEngine (want);
+                peer->getComponent().repaint();
+            }
+        }
+   #endif
+}
+
 void MainComponent::restoreIcons()
 {
+    assoc::removeObsolete();
+    applyRenderingEngine();
     iconsets::restore (*settings.getUserSettings());
 }
 
@@ -1595,6 +1616,21 @@ void MainComponent::restoreFloatingWindows()
     setPaletteFloating (settings.getUserSettings()->getBoolValue ("paletteFloating", true));
     updateFloatingWindows();
     applyTheme(); // ahora ya existe la barra de menús
+}
+
+void MainComponent::requestApplyTheme()
+{
+    // Al arrastrar un deslizador del editor de temas llegan muchos cambios seguidos: aplicar el tema
+    // (rehacer los colores de todas las ventanas) como mucho unas 15 veces por segundo; el último, siempre
+    const auto now = juce::Time::getMillisecondCounter();
+    if (now - lastThemeApply >= 66)
+    {
+        lastThemeApply = now;
+        themeApplyDue = false;
+        applyTheme();
+    }
+    else
+        themeApplyDue = true;
 }
 
 void MainComponent::applyTheme()
@@ -2347,7 +2383,7 @@ void MainComponent::showThemeEditor()
     }
     auto* editor = new ThemeEditor (theme, themesFolder(), themeImagesFolder(), [this]
     {
-        applyTheme();
+        requestApplyTheme();
         themeSaveDue = juce::Time::getMillisecondCounter() + 800; // se guarda al dejar de mover (no en cada paso)
     },
     [this] { applyTheme(); }); // probar un tema: se ve, pero no se guarda
@@ -2885,6 +2921,13 @@ void MainComponent::timerCallback()
     if (liveScoreDue && juce::Time::getMillisecondCounter() - lastChangeTime > 600)
         sendLiveScore();
     autosaveIfNeeded();
+   #if JUCE_WINDOWS
+    // Las ventanas que se abren (paleta, diálogos...), con el mismo dibujo que la principal
+    if (++renderCheckTicks % 30 == 0 && ! settings.getUserSettings()->getBoolValue ("dibujoTarjeta", true))
+        applyRenderingEngine();
+   #endif
+    if (themeApplyDue && juce::Time::getMillisecondCounter() - lastThemeApply >= 66)
+        requestApplyTheme();
     if (themeSaveDue != 0 && juce::Time::getMillisecondCounter() >= themeSaveDue)
     {
         themeSaveDue = 0;
@@ -3492,41 +3535,79 @@ void MainComponent::showInstrumentMenu (int trackIndex, bool selector)
     const int numBuiltInSounds = (int) SynthPatch::builtIns().size();
     const auto current = engine.instrumentName (trackId);
 
-    // La lista para elegir instrumento (clic derecho, o "Cambiar de instrumento" en las opciones)
-    auto fillSelector = [&] (juce::PopupMenu& m)
+    // Un menú solo (clic o clic derecho): primero qué suena y lo que se puede hacer con ello;
+    // después, los otros tipos de instrumento, cada uno con la misma marca de color que en el mezclador.
+    using Kind = TrackActions::InstrumentKind;
+    const auto kind = actions.instrumentKind ? actions.instrumentKind (trackIndex) : Kind::SoundFont;
+    auto kindTag = [] (Kind k)
     {
-        juce::PopupMenu sounds;
-        for (int i = 0; i < numBuiltInSounds; ++i)
-            sounds.addItem (300 + i, SynthPatch::builtIns()[(size_t) i].name, true, currentSynth != nullptr && currentSound == SynthPatch::builtIns()[(size_t) i].name);
-        if (! savedSounds.isEmpty())
-            sounds.addSeparator();
-        for (int i = 0; i < savedSounds.size(); ++i)
-            sounds.addItem (300 + numBuiltInSounds + i, savedSounds[i].getFileNameWithoutExtension(), true,
-                            currentSynth != nullptr && currentSound == savedSounds[i].getFileNameWithoutExtension());
-        m.addSubMenu (txt ("Sintetizador interno"), sounds, true, nullptr, currentSynth != nullptr);
-        for (int i = 0; i < instruments.size(); ++i)
-            m.addItem (100 + i, pluginLabel (instruments[i]), true, usesPlugin && instruments[i].name == current);
-        if (instruments.isEmpty())
-            m.addItem (-1, txt ("(no hay plugins de instrumento: búscalos abajo)"), false);
-        m.addSeparator();
-        m.addItem (3, txt ("Puerto MIDI / General MIDI..."), true, track.usesMidiOutput());
-        m.addItem (4, txt ("Buscar plugins VST3..."));
+        switch (k)
+        {
+            case Kind::SoundFont: return juce::String ("SF2");
+            case Kind::Fm:        return juce::String ("FM");
+            case Kind::Plugin:    return juce::String ("VST");
+            case Kind::MidiPort:  return juce::String ("MIDI");
+        }
+        return juce::String();
     };
+    auto badge = [] (Kind k) -> std::unique_ptr<juce::Drawable>
+    {
+        const juce::Colour c = k == Kind::SoundFont ? juce::Colour (0xff2e9d57) : k == Kind::Fm ? juce::Colour (0xffd9822b)
+                             : k == Kind::Plugin ? juce::Colour (0xff7a4fc4) : juce::Colour (0xff3f6fb5);
+        juce::Path box;
+        box.addRoundedRectangle (2.0f, 2.0f, 12.0f, 12.0f, 2.5f);
+        auto d = std::make_unique<juce::DrawablePath>();
+        d->setPath (box);
+        d->setFill (c);
+        return d;
+    };
+    auto add = [] (juce::PopupMenu& menu, int id, const juce::String& text, bool enabled, bool ticked, std::unique_ptr<juce::Drawable> image)
+    {
+        // Con marca de color no se ve la de elegido: lo dice el texto
+        juce::PopupMenu::Item it (ticked ? text + "   " + txt ("(el que tiene)") : text);
+        it.itemID = id;
+        it.isEnabled = enabled;
+        it.isTicked = ticked;
+        it.image = std::move (image);
+        menu.addItem (std::move (it));
+    };
+    const bool isGm = ! track.usesMidiOutput() && currentSynth != nullptr && currentSynth->isGeneralMidi();
+    const bool isFm = ! track.usesMidiOutput() && currentSynth != nullptr && ! currentSynth->isGeneralMidi();
 
     juce::PopupMenu m;
-    if (selector)
+    m.addSectionHeader (txt ("Pista ") + juce::String (trackIndex + 1) + " «" + track.name + "»" + txt (": suena con"));
     {
-        m.addSectionHeader (txt ("Elegir instrumento de la pista ") + juce::String (trackIndex + 1));
-        fillSelector (m);
+        juce::String now = instrumentLabel (trackIndex);
+        if (track.usesMidiOutput())  now = txt ("Puerto MIDI ") + track.midiOutputName + ": " + now;
+        else if (isGm)               now = "General MIDI: " + now;
+        else if (isFm)               now = txt ("Sintetizador interno: ") + now;
+        else                         now = txt ("Plugin: ") + now;
+        juce::PopupMenu::Item info (kindTag (kind) + "   " + now);
+        info.itemID = -1;
+        info.isEnabled = false;
+        info.image = badge (kind);
+        info.colour = juce::Colours::black;
+        m.addItem (std::move (info));
     }
-    else
+    m.addItem (1, txt ("Abrir su ventana (también con doble clic)"), usesPlugin || currentSynth != nullptr);
+    if (isGm || track.usesMidiOutput())
     {
-        m.addSectionHeader (txt ("Pista ") + juce::String (trackIndex + 1) + ": "
-                            + (track.usesMidiOutput() ? track.midiOutputName : current.isNotEmpty() ? current : txt ("Sintetizador interno")));
-        m.addItem (1, txt ("Abrir la ventana del instrumento (doble clic)"), usesPlugin || currentSynth != nullptr);
-        juce::PopupMenu change;
-        fillSelector (change);
-        m.addSubMenu (txt ("Cambiar de instrumento (clic derecho)"), change);
+        static const char* families[16] = { "Pianos", "Percusión afinada", "Órganos", "Guitarras", "Bajos", "Cuerdas",
+                                            "Conjuntos y coros", "Metales", "Lengüetas", "Flautas", "Sintetizador (solista)",
+                                            "Sintetizador (fondo)", "Efectos de sintetizador", "Étnicos", "Percusión",
+                                            "Efectos de sonido" };
+        juce::PopupMenu programs;
+        for (int f = 0; f < 16; ++f)
+        {
+            juce::PopupMenu sub;
+            for (int i = 0; i < 8; ++i)
+                sub.addItem (1000 + f * 8 + i, juce::String (f * 8 + i + 1) + "  " + gmInstrumentName (f * 8 + i), true, track.program == f * 8 + i);
+            programs.addSubMenu (juce::String::fromUTF8 (families[f]), sub, true, nullptr, track.program / 8 == f);
+        }
+        if (track.channel != 10)
+            m.addSubMenu (txt ("Instrumento General MIDI: ") + gmInstrumentName (juce::jmax (0, track.program)), programs);
+    }
+    {
         juce::PopupMenu channels;
         const int heard = engine.channelFor (track);
         if (heard != track.channel)
@@ -3534,11 +3615,46 @@ void MainComponent::showInstrumentMenu (int trackIndex, bool selector)
         for (int ch = 1; ch <= 16; ++ch)
             channels.addItem (200 + ch, juce::String (ch) + (ch == 10 ? txt ("  (percusión GM)") : juce::String()), true, track.channel == ch);
         m.addSubMenu (txt ("Canal MIDI: ") + juce::String (track.channel) + (heard != track.channel ? txt (" (suena por el 1)") : juce::String()), channels);
-        m.addSeparator();
-        m.addItem (5, txt ("Ajustes de la pista..."));
     }
 
-    m.showMenuAsync (juce::PopupMenu::Options().withMousePosition(),
+    m.addSectionHeader (txt ("Cambiar a otro instrumento"));
+    add (m, 2, "SF2   " + txt ("General MIDI: los 128 instrumentos de siempre (SoundFont)"), true, isGm, badge (Kind::SoundFont));
+    {
+        juce::PopupMenu sounds;
+        for (int i = 0; i < numBuiltInSounds; ++i)
+            sounds.addItem (300 + i, SynthPatch::builtIns()[(size_t) i].name, true, isFm && currentSound == SynthPatch::builtIns()[(size_t) i].name);
+        if (! savedSounds.isEmpty())
+            sounds.addSectionHeader (txt ("Guardados por ti"));
+        for (int i = 0; i < savedSounds.size(); ++i)
+            sounds.addItem (300 + numBuiltInSounds + i, savedSounds[i].getFileNameWithoutExtension(), true,
+                            isFm && currentSound == savedSounds[i].getFileNameWithoutExtension());
+        juce::PopupMenu::Item it ("FM   " + txt ("Sintetizador interno: sonidos propios") + (isFm ? "   " + txt ("(el que tiene)") : juce::String()));
+        it.subMenu = std::make_unique<juce::PopupMenu> (std::move (sounds));
+        it.isTicked = isFm;
+        it.image = badge (Kind::Fm);
+        m.addItem (std::move (it));
+    }
+    {
+        juce::PopupMenu vst;
+        for (int i = 0; i < instruments.size(); ++i)
+            vst.addItem (100 + i, pluginLabel (instruments[i]), true, usesPlugin && instruments[i].name == current);
+        if (instruments.isEmpty())
+            vst.addItem (-1, txt ("(aún no hay ninguno: búscalos abajo)"), false);
+        vst.addSeparator();
+        vst.addItem (4, txt ("Buscar plugins VST3..."));
+        juce::PopupMenu::Item it ("VST   " + txt ("Plugin de instrumento (VST3)") + (instruments.isEmpty() ? juce::String() : "  (" + juce::String (instruments.size()) + ")")
+                                + (usesPlugin ? "   " + txt ("(el que tiene)") : juce::String()));
+        it.subMenu = std::make_unique<juce::PopupMenu> (std::move (vst));
+        it.isTicked = usesPlugin;
+        it.image = badge (Kind::Plugin);
+        m.addItem (std::move (it));
+    }
+    add (m, 3, "MIDI   " + txt ("Un aparato o puerto MIDI de fuera..."), true, track.usesMidiOutput(), badge (Kind::MidiPort));
+    m.addSeparator();
+    m.addItem (5, txt ("Todos los ajustes de la pista..."));
+    juce::ignoreUnused (selector);
+
+    m.showMenuAsync (juce::PopupMenu::Options().withMousePosition().withStandardItemHeight (24),
         [this, trackId, instruments, savedSounds, numBuiltInSounds] (int result)
         {
             const int index = project.song.indexOfTrack (trackId);
@@ -3561,8 +3677,41 @@ void MainComponent::showInstrumentMenu (int trackIndex, bool selector)
                 project.notifyChanged();
                 return;
             }
+            if (result >= 1000 && result < 1128)
+            {
+                // Instrumento General MIDI de la pista
+                auto& t = project.song.tracks[(size_t) index];
+                project.checkpoint();
+                t.program = result - 1000;
+                if (auto* synth = dynamic_cast<BasicSynth*> (engine.getProcessor (trackId)); synth != nullptr && synth->isGeneralMidi())
+                {
+                    synth->setGmProgram (t.program);
+                    synth->auditionNote (60);
+                }
+                project.dirty = true;
+                project.notifyChanged();
+                return;
+            }
             if (result == 1) openEditor (index);
-            else if (result == 2) loadInstrument (trackId, nullptr);
+            else if (result == 2)
+            {
+                // General MIDI con el sintetizador interno, con el instrumento que diga la pista
+                auto* synth = dynamic_cast<BasicSynth*> (engine.getProcessor (trackId));
+                if (synth == nullptr || project.song.tracks[(size_t) index].usesMidiOutput())
+                {
+                    loadInstrument (trackId, nullptr);
+                    synth = dynamic_cast<BasicSynth*> (engine.getProcessor (trackId));
+                }
+                if (synth != nullptr)
+                {
+                    if (! synth->isGeneralMidi())
+                        synth->setPatch (SynthPatch::generalMidiPatch());
+                    synth->setGmProgram (juce::jmax (0, project.song.tracks[(size_t) index].program));
+                    synth->auditionNote (60);
+                }
+                project.dirty = true;
+                project.notifyChanged();
+            }
             else if (result == 3 || result == 5) showTrackSettings (index);
             else if (result == 4) plugins.showScanner();
             else if (result > 200 && result <= 216) project.rechannelTrack (index, result - 200);
@@ -5721,6 +5870,10 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdCompactMixer, "Mezclador encogido", "", true, mixerCompact);
             m.addSeparator();
             item (cmdRelief, "Aspecto con relieve (3D) (del tema)", "", true, theme.relief);
+           #if JUCE_WINDOWS
+            item (cmdGpuDrawing, "Dibujar con la tarjeta gráfica (si va lento, prueba a quitarlo)", "", true,
+                  settings.getUserSettings()->getBoolValue ("dibujoTarjeta", true));
+           #endif
             item (cmdThemes, "Temas (colores, forma y fondo)...");
             submenu ("Iconos del programa y de sus archivos", [&]
             {
@@ -5927,6 +6080,11 @@ void MainComponent::invoke (int command)
             theme.relief = ! theme.relief;
             applyTheme();
             themeSaveDue = juce::Time::getMillisecondCounter() + 800;
+            break;
+        case cmdGpuDrawing:
+            settings.getUserSettings()->setValue ("dibujoTarjeta", ! settings.getUserSettings()->getBoolValue ("dibujoTarjeta", true));
+            applyRenderingEngine();
+            menuItemsChanged();
             break;
         case cmdKeyboardMode: project.pianoMode = ! project.pianoMode; project.notifyChanged (false); break;
         case cmdFloatingPalette: setPaletteFloating (paletteWindow == nullptr); break;

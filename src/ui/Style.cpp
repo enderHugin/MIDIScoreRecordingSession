@@ -1,5 +1,6 @@
 // Style.cpp
 #include "Style.h"
+#include <unordered_map>
 #include <map>
 #include <functional>
 
@@ -61,26 +62,87 @@ juce::ColourGradient vertical (juce::Rectangle<float> r, juce::Colour top, juce:
     return juce::ColourGradient (top, r.getX(), r.getY(), bottom, r.getX(), r.getBottom(), false);
 }
 
+/** Una sombra difuminada: su color, cuánto se difumina y dónde cae. */
+struct ShadowLayer { juce::Colour colour; int radius; juce::Point<int> offset; };
+
+/** Lo mismo que juce::DropShadow::drawForPath (una o varias, una encima de otra), pero guardando
+    el resultado: difuminar es lo más caro de dibujar una pieza con relieve, y casi todas son iguales
+    (mismos botones, mismas franjas). Se guarda ya con su color y se dibuja de una vez. */
+void cachedShadows (juce::Graphics& g, const juce::Path& shape, std::initializer_list<ShadowLayer> layersIn)
+{
+    std::vector<ShadowLayer> layers;
+    for (auto& l : layersIn)
+        if (! l.colour.isTransparent() && l.radius > 0)
+            layers.push_back (l);
+    if (layers.empty())
+        return;
+    struct Entry { juce::Image image; int x = 0, y = 0; uint32_t used = 0; };
+    static std::unordered_map<std::string, Entry> cache;
+    static uint32_t clock = 0;
+    const auto origin = shape.getBounds().getPosition();
+    const juce::Point<int> whole ((int) std::floor (origin.x), (int) std::floor (origin.y));
+    // La forma, llevada a (0, 0) salvo la parte fraccionaria (en cuartos de píxel: no se nota)
+    const juce::Point<float> frac (std::round ((origin.x - (float) whole.x) * 4.0f) * 0.25f, std::round ((origin.y - (float) whole.y) * 4.0f) * 0.25f);
+    juce::Path local (shape);
+    local.applyTransform (juce::AffineTransform::translation (frac.x - origin.x, frac.y - origin.y));
+    auto key = local.toString().toStdString();
+    int reach = 0;
+    for (auto& l : layers)
+    {
+        key += "|" + std::to_string (l.radius) + "," + std::to_string (l.colour.getARGB()) + "," + std::to_string (l.offset.x) + "," + std::to_string (l.offset.y);
+        reach = juce::jmax (reach, l.radius + 1 + juce::jmax (std::abs (l.offset.x), std::abs (l.offset.y)));
+    }
+    if (cache.size() > 400)
+    {
+        // Demasiadas (al cambiar de tema o de tamaño): fuera las que hace más que no se usan
+        for (auto it = cache.begin(); it != cache.end();)
+            it = clock - it->second.used > 200 ? cache.erase (it) : std::next (it);
+    }
+    auto& e = cache[key];
+    if (e.image.isNull())
+    {
+        const auto area = local.getBounds().getSmallestIntegerContainer().expanded (reach);
+        // Ya con su color: dibujar una imagen normal en una posición entera es una copia, lo más rápido
+        juce::Image img (juce::Image::ARGB, juce::jmax (1, area.getWidth()), juce::jmax (1, area.getHeight()), true);
+        {
+            juce::Graphics g2 (img);
+            juce::Path p (local);
+            p.applyTransform (juce::AffineTransform::translation ((float) -area.getX(), (float) -area.getY()));
+            for (auto& l : layers)
+                juce::DropShadow (l.colour, l.radius, l.offset).drawForPath (g2, p);
+        }
+        e.image = img;
+        e.x = area.getX();
+        e.y = area.getY();
+    }
+    e.used = ++clock;
+    g.drawImageAt (e.image, whole.x + e.x, whole.y + e.y, false);
+}
+
 /** Sombra difuminada de verdad (sin bordes dibujados). */
 void softShadow (juce::Graphics& g, const juce::Path& shape, float alpha, int blur, juce::Point<int> offset)
 {
     const float k = currentShape.shadow;
     if (k <= 0.01f)
         return;
-    juce::DropShadow (juce::Colours::black.withAlpha (ca (juce::jmin (1.0f, alpha * k))), juce::jmax (1, juce::roundToInt ((float) blur * juce::jmax (0.6f, k))),
-                      offset).drawForPath (g, shape);
+    cachedShadows (g, shape, { { juce::Colours::black.withAlpha (ca (juce::jmin (1.0f, alpha * k))),
+                                 juce::jmax (1, juce::roundToInt ((float) blur * juce::jmax (0.6f, k))), offset } });
 }
 
 /** Sombra que cabe en el sitio que hay alrededor de la pieza (room px): si se sale del componente,
     se ve cortada en recto. La cantidad de sombra del tema cambia su intensidad, no su tamaño. */
-void softShadowWithin (juce::Graphics& g, const juce::Path& shape, float alpha, int room, juce::Point<int> offset)
+ShadowLayer shadowWithin (float alpha, int room, juce::Point<int> offset)
 {
     const float k = currentShape.shadow;
     if (k <= 0.01f || room <= 0)
-        return;
+        return { juce::Colours::transparentBlack, 0, offset };
     const int reach = juce::jmax (std::abs (offset.x), std::abs (offset.y));
-    const int radius = juce::jmax (1, room - reach);
-    juce::DropShadow (juce::Colours::black.withAlpha (ca (juce::jmin (1.0f, alpha * k))), radius, offset).drawForPath (g, shape);
+    return { juce::Colours::black.withAlpha (ca (juce::jmin (1.0f, alpha * k))), juce::jmax (1, room - reach), offset };
+}
+
+void softShadowWithin (juce::Graphics& g, const juce::Path& shape, float alpha, int room, juce::Point<int> offset)
+{
+    cachedShadows (g, shape, { shadowWithin (alpha, room, offset) });
 }
 
 /** Brillo de arriba: con dureza, el borde de abajo es nítido (charol); sin ella, se difumina. */
@@ -130,11 +192,14 @@ void rubberShape (juce::Graphics& g, const juce::Path& shape, juce::Rectangle<fl
             break;
     }
     g.fillPath (shape);
+    // Todo lo de encima (bisel, brillo, sombra de dentro), recortado a la forma una sola vez:
+    // recortar con una forma es caro (sobre todo con la tarjeta gráfica, en Windows)
+    juce::Graphics::ScopedSaveState clipToShape (g);
+    g.reduceClipRegion (shape);
     if (currentShape.volumeStyle == 3 && d > 0.01f)
     {
         // Bisel: luz en el borde de arriba e izquierda, sombra en el de abajo y derecha
         juce::Graphics::ScopedSaveState save (g);
-        g.reduceClipRegion (shape);
         const float w = juce::jlimit (1.0f, 3.0f, 1.5f * d);
         juce::Path lit, dark;
         lit = shape; lit.applyTransform (juce::AffineTransform::translation (w, w));
@@ -157,7 +222,6 @@ void rubberShape (juce::Graphics& g, const juce::Path& shape, juce::Rectangle<fl
     {
         // Hundido: sombra interior arriba
         juce::Graphics::ScopedSaveState save (g);
-        g.reduceClipRegion (shape);
         g.setGradientFill (vertical (body.withHeight (body.getHeight() * 0.45f), juce::Colours::black.withAlpha (ca (0.22f)),
                                      juce::Colours::transparentBlack));
         g.fillRect (body);
@@ -171,8 +235,7 @@ void rubberShape (juce::Graphics& g, const juce::Path& shape, juce::Rectangle<fl
             case 1: // reflejo en diagonal: una banda de luz que cruza de arriba a la izquierda
             {
                 juce::Graphics::ScopedSaveState save (g);
-                g.reduceClipRegion (shape);
-                juce::ColourGradient grad (juce::Colours::white.withAlpha (glossAlpha * 0.9f), body.getX(), body.getY(),
+                        juce::ColourGradient grad (juce::Colours::white.withAlpha (glossAlpha * 0.9f), body.getX(), body.getY(),
                                            juce::Colours::white.withAlpha (0.0f), body.getCentreX(), body.getCentreY(), false);
                 const float h = currentShape.hardness;
                 if (h > 0.01f)
@@ -184,42 +247,52 @@ void rubberShape (juce::Graphics& g, const juce::Path& shape, juce::Rectangle<fl
             case 2: // punto de luz: un reflejo redondo arriba a la izquierda
             {
                 juce::Graphics::ScopedSaveState save (g);
-                g.reduceClipRegion (shape);
-                const float rad = juce::jmin (body.getWidth(), body.getHeight()) * 0.55f * juce::jlimit (0.2f, 3.0f, currentShape.spotSize);
+                        // Un óvalo con las proporciones de la pieza: en un botón ancho, ancho (antes era un círculo
+                // del tamaño del lado corto, y en los botones de texto quedaba diminuto)
+                const float size = 0.55f * juce::jlimit (0.2f, 3.0f, currentShape.spotSize);
+                const float rx = body.getWidth() * size, ry = body.getHeight() * size;
                 // Anclaje en una rejilla de 3 x 3 y desplazamiento a partir de ahí
                 static const float place[] = { 0.28f, 0.5f, 0.72f };
                 const int anchor = juce::jlimit (0, 8, currentShape.spotAnchor);
                 const juce::Point<float> c (body.getX() + body.getWidth() * (place[anchor % 3] + currentShape.spotX * 0.5f),
                                             body.getY() + body.getHeight() * (place[anchor / 3] + currentShape.spotY * 0.5f));
+                if (rx < 0.5f || ry < 0.5f)
+                    break;
+                // El degradado es redondo: se dibuja un círculo de radio ry, estirado en horizontal
+                g.addTransform (juce::AffineTransform::scale (rx / ry, 1.0f, c.x, c.y));
                 juce::ColourGradient grad (juce::Colours::white.withAlpha (glossAlpha), c.x, c.y,
-                                           juce::Colours::white.withAlpha (0.0f), c.x + rad, c.y, true);
+                                           juce::Colours::white.withAlpha (0.0f), c.x + ry, c.y, true);
                 const float h = currentShape.hardness;
                 if (h > 0.01f)
                     grad.addColour (juce::jlimit (0.05, 0.95, 0.35 + 0.5 * h), juce::Colours::white.withAlpha (glossAlpha * 0.6f));
                 g.setGradientFill (grad);
-                g.fillEllipse (juce::Rectangle<float> (rad * 2.0f, rad * 2.0f).withCentre (c));
+                g.fillEllipse (juce::Rectangle<float> (ry * 2.0f, ry * 2.0f).withCentre (c));
                 break;
             }
             case 3: // línea de luz justo por dentro del borde de arriba
             {
                 juce::Graphics::ScopedSaveState save (g);
-                g.reduceClipRegion (shape);
-                // Dureza: blanda = una franja más ancha que se desvanece hacia abajo; dura = una línea fina y nítida
+                        // Dureza: blanda = una franja más ancha que se desvanece hacia abajo; dura = una línea fina y nítida.
+                // La franja no pasa de unos pocos píxeles aunque la pieza sea alta (franjas del mezclador),
+                // y va de lado a lado: la recorta la propia forma, así sigue sus esquinas
                 const float h = currentShape.hardness;
-                auto line = body.reduced (juce::jmax (1.0f, radius * 0.6f), 0.0f)
-                                .withHeight (juce::jmax (1.5f, body.getHeight() * (0.20f - 0.12f * h)))
+                const float cap = 4.0f + 12.0f * (1.0f - h);
+                auto line = body.reduced (juce::jmax (0.5f, radius * 0.6f * h), 0.0f)
+                                .withHeight (juce::jlimit (1.5f, juce::jmax (1.5f, cap), body.getHeight() * (0.20f - 0.12f * h)))
                                 .translated (0.0f, 1.0f);
                 g.setGradientFill (vertical (line, juce::Colours::white.withAlpha (glossAlpha),
-                                             juce::Colours::white.withAlpha (glossAlpha * (0.05f + 0.9f * h))));
-                g.fillRoundedRectangle (line, line.getHeight() * (0.5f - 0.35f * h));
+                                             juce::Colours::white.withAlpha (glossAlpha * 0.9f * h)));
+                if (h > 0.5f)
+                    g.fillRoundedRectangle (line, line.getHeight() * 0.5f);
+                else
+                    g.fillRect (line);
                 break;
             }
             default:
             {
                 // Brillo de goma: franja suave en la mitad de arriba
                 juce::Graphics::ScopedSaveState save (g);
-                g.reduceClipRegion (shape);
-                juce::Path sheen;
+                        juce::Path sheen;
                 // Mismo margen en todos los botones, sean anchos o estrechos
                 const float inset = juce::jmin (3.0f, body.getWidth() * 0.1f);
                 auto top = body.reduced (inset, 1.0f).withHeight (body.getHeight() * 0.46f);
@@ -231,7 +304,6 @@ void rubberShape (juce::Graphics& g, const juce::Path& shape, juce::Rectangle<fl
         }
         // Rebote de luz abajo
         juce::Graphics::ScopedSaveState save (g);
-        g.reduceClipRegion (shape);
         auto bottom = body.withTrimmedTop (body.getHeight() * 0.75f);
         g.setGradientFill (vertical (bottom, juce::Colours::transparentBlack, juce::Colours::black.withAlpha (ca (0.10f))));
         g.fillRect (bottom);
@@ -254,8 +326,8 @@ juce::Rectangle<float> rubber (juce::Graphics& g, juce::Rectangle<float> r, juce
 
     if (! pressed)
     {
-        softShadowWithin (g, shape, 0.38f, room + 1, { 0, 1 }); // sombra que lo separa del fondo (abajo hay 1 px más)
-        softShadowWithin (g, shape, 0.18f, 1, { 0, 1 });        // contacto
+        // La sombra que lo separa del fondo (abajo hay 1 px más) y la de contacto, de una vez
+        cachedShadows (g, shape, { shadowWithin (0.38f, room + 1, { 0, 1 }), shadowWithin (0.18f, 1, { 0, 1 }) });
     }
     else
         softShadowWithin (g, shape, 0.18f, room - 1, { 0, 0 });
@@ -431,8 +503,10 @@ TintScope::TintScope (const juce::Component& c) : previous (activeTint)
         {
             local = *activeTint;
             // El tono, de la pista; saturación, brillo y contraste, del tema
-            local.over = mixerTrackLook().adjust (juce::Colour ((juce::uint32) (juce::int64) *v));
-            local.con = juce::jlimit (-1.0f, 1.0f, local.con + mixerTrackLook().con);
+            const auto& look = mixerTrackLook();
+            local.over = look.adjust (juce::Colour ((juce::uint32) (juce::int64) *v), luminance (activeTint->applyHsb (face)));
+            if (! look.keepCon)
+                local.con = juce::jlimit (-1.0f, 1.0f, local.con + look.con);
             local.overMode = (Blend) (int) props.getWithDefault ("tintOverMode", 0);
             local.overAmount = (float) (double) props.getWithDefault ("tintOverAmount", 0.0);
             activeTint = &local;
@@ -444,6 +518,25 @@ TintScope::TintScope (const juce::Component& c) : previous (activeTint)
 TintScope::TintScope (const Tint& t) : previous (activeTint) { activeTint = &t; }
 TintScope::~TintScope() { activeTint = previous; }
 const Tint& currentTint() { return *activeTint; }
+
+juce::Colour TrackLook::adjust (juce::Colour c, float themeLuminance) const noexcept
+{
+    if (! keepBri)
+        return adjust (c);
+    // El tono y la saturación de la pista, con la luminosidad del fondo del tema:
+    // desde el color puro, hacia el negro o hacia el blanco hasta igualarla
+    float h, s, v;
+    c.getHSB (h, s, v);
+    const auto pure = juce::Colour::fromHSV (h, juce::jlimit (0.0f, 1.0f, s * sat), 1.0f, c.getFloatAlpha());
+    auto at = [&pure] (float t) { return t < 0.0f ? pure.interpolatedWith (juce::Colours::black, -t) : pure.interpolatedWith (juce::Colours::white, t); };
+    float lo = -1.0f, hi = 1.0f;
+    for (int i = 0; i < 18; ++i)
+    {
+        const float mid = 0.5f * (lo + hi);
+        (luminance (at (mid)) < themeLuminance ? lo : hi) = mid;
+    }
+    return at (0.5f * (lo + hi));
+}
 
 namespace { TrackLook mixerLook; }
 void setMixerTrackLook (const TrackLook& l) { mixerLook = l; }

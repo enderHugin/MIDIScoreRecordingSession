@@ -27,6 +27,8 @@ juce::StringArray associate (const Type& type);
 void dissociate (const Type& type);
 /** Abre la configuración de Windows (Aplicaciones predeterminadas) en la página del programa. */
 void openWindowsDefaults();
+/** Quita lo que versiones anteriores registraron para las obras .sesion (ya no se asocian). */
+void removeObsolete();
 bool supported();
 } // namespace assoc
 

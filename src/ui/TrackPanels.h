@@ -99,6 +99,7 @@ public:
 private:
     Knob reverb { "Reverb" }, chorus { "Chorus" };
     juce::Slider volume;
+    juce::Rectangle<float> meterBounds() const;
     float meter = 0.0f;
 };
 } // namespace ss

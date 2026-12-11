@@ -8,6 +8,42 @@
 
 namespace ss
 {
+/** Diagnóstico (--medir-pintado): cuánto tarda en dibujarse cada parte de la ventana. */
+bool measurePainting = false;
+
+void printPaintTimes (juce::Component& window)
+{
+    struct Row { juce::String name; double ms; };
+    std::vector<Row> rows;
+    auto measure = [] (juce::Component& c)
+    {
+        juce::Image img (juce::Image::ARGB, juce::jmax (1, c.getWidth()), juce::jmax (1, c.getHeight()), true);
+        const int n = 20;
+        const auto t0 = juce::Time::getMillisecondCounterHiRes();
+        for (int i = 0; i < n; ++i)
+        {
+            juce::Graphics g (img);
+            c.paintEntireComponent (g, true);
+        }
+        return (juce::Time::getMillisecondCounterHiRes() - t0) / n;
+    };
+    std::function<void (juce::Component&, int, const juce::String&)> walk = [&] (juce::Component& c, int depth, const juce::String& path)
+    {
+        if (! c.isVisible() || c.getWidth() <= 0 || c.getHeight() <= 0)
+            return;
+        auto name = c.getName().isNotEmpty() ? c.getName() : juce::String (typeid (c).name());
+        const auto full = path.isEmpty() ? name : path + " / " + name;
+        rows.push_back ({ full + " (" + juce::String (c.getWidth()) + "x" + juce::String (c.getHeight()) + ")", measure (c) });
+        if (depth < 3)
+            for (auto* child : c.getChildren())
+                walk (*child, depth + 1, full);
+    };
+    walk (window, 0, {});
+    std::sort (rows.begin(), rows.end(), [] (const Row& a, const Row& b) { return a.ms > b.ms; });
+    for (size_t i = 0; i < juce::jmin<size_t> (40, rows.size()); ++i)
+        std::cout << juce::String (rows[i].ms, 2) << " ms  " << rows[i].name << std::endl;
+}
+
 class MainWindow : public juce::DocumentWindow
 {
 public:
@@ -41,6 +77,13 @@ public:
                 safe->content->focusScore();
             }
         });
+        if (measurePainting)
+            juce::Timer::callAfterDelay (3000, [safe = juce::Component::SafePointer<MainWindow> (this)]
+            {
+                if (safe != nullptr)
+                    printPaintTimes (*safe);
+                juce::JUCEApplication::getInstance()->systemRequestedQuit();
+            });
     }
 
     /** Teclas que ningún componente ha atendido (por ejemplo, si nada tiene el foco). */
@@ -129,6 +172,8 @@ public:
         args.addTokens (commandLine, true);
         for (auto& a : args)
             a = a.unquoted(); // los vacíos se conservan: "--original" "" es un valor
+
+        measurePainting = args.contains ("--medir-pintado");
 
         // Proceso ayudante para analizar un plugin (si el plugin hace que se cierre, solo se cierra este)
         if (const int i = args.indexOf (PluginManager::helperFlag); i >= 0 && i + 3 < args.size())

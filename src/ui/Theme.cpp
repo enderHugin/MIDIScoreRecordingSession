@@ -94,8 +94,8 @@ juce::var Theme::toVar (bool embedImage, const juce::File& imagesDir) const
     form->setProperty ("puntoV", juce::roundToInt (shape.spotY * 100.0f));
     root->setProperty ("forma", juce::var (form));
     auto* ic = new juce::DynamicObject();
-    static const char* sets[] = { "clasicos", "lineas", "redondos" };
-    ic->setProperty ("estilo", sets[juce::jlimit (0, 2, icons.set)]);
+    static const char* sets[] = { "clasicos", "lineas", "redondos", "rellenos", "gruesos", "planos", "pixel" };
+    ic->setProperty ("estilo", sets[juce::jlimit (0, (int) style::Icons::numSets - 1, icons.set)]);
     ic->setProperty ("color", "#" + icons.colour.toDisplayString (false));
     ic->setProperty ("texto", icons.labels);
     root->setProperty ("iconos", juce::var (ic));
@@ -106,6 +106,8 @@ juce::var Theme::toVar (bool embedImage, const juce::File& imagesDir) const
             o->setProperty ("saturacion", juce::roundToInt (l.sat * 100.0f));
             o->setProperty ("brillo", juce::roundToInt (l.bri * 100.0f));
             o->setProperty ("contraste", juce::roundToInt (l.con * 100.0f));
+            if (l.keepBri) o->setProperty ("brilloDelTema", true);
+            if (l.keepCon) o->setProperty ("contrasteDelTema", true);
             return juce::var (o);
         };
         auto* tracks = new juce::DynamicObject();
@@ -203,6 +205,8 @@ Theme Theme::fromVar (const juce::var& v, const juce::File& imagesDir)
             l.sat = juce::jlimit (0.0f, 2.0f, (float) (double) o.getProperty ("saturacion", 100) / 100.0f);
             l.bri = juce::jlimit (-1.0f, 1.0f, (float) (double) o.getProperty ("brillo", 0) / 100.0f);
             l.con = juce::jlimit (-1.0f, 1.0f, (float) (double) o.getProperty ("contraste", 0) / 100.0f);
+            l.keepBri = (bool) o.getProperty ("brilloDelTema", false);
+            l.keepCon = (bool) o.getProperty ("contrasteDelTema", false);
         };
         readLook (tracks["mezclador"], t.trackMixer);
         readLook (tracks["partitura"], t.trackScore);
@@ -210,7 +214,10 @@ Theme Theme::fromVar (const juce::var& v, const juce::File& imagesDir)
     if (const auto ic = v["iconos"]; ic.isObject())
     {
         const auto set = ic.getProperty ("estilo", {}).toString();
-        t.icons.set = set == "lineas" ? style::Icons::Lines : set == "redondos" ? style::Icons::Round : style::Icons::Classic;
+        static const char* sets[] = { "clasicos", "lineas", "redondos", "rellenos", "gruesos", "planos", "pixel" };
+        t.icons.set = style::Icons::Classic;
+        for (int i = 0; i < (int) style::Icons::numSets; ++i)
+            if (set == sets[i]) t.icons.set = i;
         const auto c = ic.getProperty ("color", {}).toString().trimCharactersAtStart ("#");
         if (c.length() == 6) t.icons.colour = juce::Colour::fromString ("ff" + c);
         t.icons.labels = (bool) ic.getProperty ("texto", true);

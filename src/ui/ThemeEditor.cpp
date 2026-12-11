@@ -321,6 +321,23 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
         tr.bri.onValueChange = onValue;
         tr.con.onValueChange = onValue;
     }
+    keepBri.setButtonText (txt ("El del tema"));
+    keepCon.setButtonText (txt ("El del tema"));
+    keepBri.setTooltip (txt ("Cada franja, con su color pero tan clara (u oscura) como el fondo del mezclador en el tema; "
+                             "el deslizador de brillo deja de contar"));
+    keepCon.setTooltip (txt ("Las luces, sombras y bordes de las franjas, como los del tema; el deslizador de contraste deja de contar"));
+    for (auto* b : { &keepBri, &keepCon })
+    {
+        b->onClick = [this]
+        {
+            if (updating) return;
+            theme.trackMixer.keepBri = keepBri.getToggleState();
+            theme.trackMixer.keepCon = keepCon.getToggleState();
+            showKeepState();
+            changed();
+        };
+        addAndMakeVisible (*b);
+    }
 
     // Relieve y forma
     title (shapeTitle, txt ("Forma de las piezas con relieve"));
@@ -417,8 +434,15 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
 
     // Iconos de la barra superior
     plain (iconsLabel, txt ("Iconos de arriba"));
-    iconSet.addItemList ({ txt ("Clásicos"), txt ("De línea"), txt ("Botones redondos") }, 1);
-    iconSet.onChange = [this] { if (! updating) { theme.icons.set = iconSet.getSelectedItemIndex(); changed(); } };
+    iconSet.addItemList ({ txt ("Clásicos"), txt ("De línea"), txt ("Botones redondos"), txt ("Rellenos (un color)"),
+                           txt ("De línea gruesa"), txt ("Planos de colores"), txt ("Píxel (de los 90)") }, 1);
+    iconSet.onChange = [this]
+    {
+        if (updating) return;
+        theme.icons.set = iconSet.getSelectedItemIndex();
+        iconSwatch->setEnabled (theme.icons.set != style::Icons::Classic && theme.icons.set != style::Icons::Flat && theme.icons.set != style::Icons::Pixel);
+        changed();
+    };
     addAndMakeVisible (iconSet);
     iconSwatch = std::make_unique<Swatch> ([this] { return theme.icons.colour; }, [this] (juce::Colour c) { theme.icons.colour = c; changed(); });
     addAndMakeVisible (*iconSwatch);
@@ -490,6 +514,8 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
         for (auto& tr : trackRows)
             for (auto* c : std::initializer_list<juce::Component*> { &tr.label, &tr.hueNote, &tr.sat, &tr.bri, &tr.con })
                 p3.push_back (c);
+        p3.push_back (&keepBri);
+        p3.push_back (&keepCon);
     }
 
     fillList();
@@ -705,8 +731,9 @@ void ThemeEditor::resized()
         trackSatHead.setBounds (head.removeFromLeft (colW));
         trackBriHead.setBounds (head.removeFromLeft (colW));
         trackConHead.setBounds (head);
-        for (auto& tr : trackRows)
+        for (size_t k = 0; k < trackRows.size(); ++k)
         {
+            auto& tr = trackRows[k];
             auto line = p.removeFromTop (34);
             tr.label.setBounds (line.removeFromLeft (labelW));
             line.removeFromLeft (swatchW);
@@ -714,6 +741,14 @@ void ThemeEditor::resized()
             tr.sat.setBounds (line.removeFromLeft (colW).reduced (4, 6));
             tr.bri.setBounds (line.removeFromLeft (colW).reduced (4, 6));
             tr.con.setBounds (line.reduced (4, 6));
+            if (k == 0)
+            {
+                // Bajo el brillo y el contraste del mezclador: conservar los del tema
+                auto keep = p.removeFromTop (24);
+                keep.removeFromLeft (labelW + swatchW + 2 * colW);
+                keepBri.setBounds (keep.removeFromLeft (colW).reduced (4, 0));
+                keepCon.setBounds (keep.withWidth (colW).reduced (4, 0));
+            }
         }
         p.removeFromTop (12);
         trackPreview = p.withHeight (juce::jmin (p.getHeight(), 120));
@@ -735,10 +770,12 @@ void ThemeEditor::paintTrackPreview (juce::Graphics& g)
     {
         auto cell = strips.removeFromLeft (w).reduced (3.0f, 2.0f);
         style::Tint t = theme.zone (ThemeZone::Mixer);
-        t.over = theme.trackMixer.adjust (samples[i]);
+        const auto base = t.applyHsb (style::face);
+        t.over = theme.trackMixer.adjust (samples[i], 0.299f * base.getFloatRed() + 0.587f * base.getFloatGreen() + 0.114f * base.getFloatBlue());
         t.overMode = style::Blend::Normal;
         t.overAmount = 0.6f;
-        t.con = juce::jlimit (-1.0f, 1.0f, t.con + theme.trackMixer.con);
+        if (! theme.trackMixer.keepCon)
+            t.con = juce::jlimit (-1.0f, 1.0f, t.con + theme.trackMixer.con);
         const style::TintScope scope (t);
         style::panel (g, cell);
         style::knob (g, juce::Rectangle<float> (22.0f, 22.0f).withCentre ({ cell.getCentreX(), cell.getY() + 22.0f }), -0.6f);
@@ -762,6 +799,12 @@ void ThemeEditor::paintTrackPreview (juce::Graphics& g)
     }
 }
 
+void ThemeEditor::showKeepState()
+{
+    trackRows[0].bri.setEnabled (! theme.trackMixer.keepBri);
+    trackRows[0].con.setEnabled (! theme.trackMixer.keepCon);
+}
+
 void ThemeEditor::refreshControls()
 {
     const juce::ScopedValueSetter<bool> svs (updating, true);
@@ -773,6 +816,9 @@ void ThemeEditor::refreshControls()
         trackRows[(size_t) k].bri.setValue (l.bri * 100.0, juce::dontSendNotification);
         trackRows[(size_t) k].con.setValue (l.con * 100.0, juce::dontSendNotification);
     }
+    keepBri.setToggleState (theme.trackMixer.keepBri, juce::dontSendNotification);
+    keepCon.setToggleState (theme.trackMixer.keepCon, juce::dontSendNotification);
+    showKeepState();
     for (int i = 0; i < kNumThemeZones; ++i)
     {
         const auto& z = theme.zones[(size_t) i];
@@ -795,7 +841,7 @@ void ThemeEditor::refreshControls()
     showSpotControls();
     iconSet.setSelectedItemIndex (theme.icons.set, juce::dontSendNotification);
     iconLabels.setToggleState (theme.icons.labels, juce::dontSendNotification);
-    iconSwatch->setEnabled (theme.icons.set != style::Icons::Classic);
+    iconSwatch->setEnabled (theme.icons.set != style::Icons::Classic && theme.icons.set != style::Icons::Flat && theme.icons.set != style::Icons::Pixel);
     const bool withPalette = theme.linkedTogether (ThemeZone::Toolbar, ThemeZone::Palettes);
     iconsLabel.setText (withPalette ? txt ("Iconos (y los de la paleta)") : txt ("Iconos de los botones"), juce::dontSendNotification);
     iconsLabel.setTooltip (withPalette ? txt ("«Botones superiores» está enlazado con «Paletas»: el color de los iconos vale también para los símbolos de la paleta")

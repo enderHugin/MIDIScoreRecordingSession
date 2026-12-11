@@ -25,7 +25,8 @@ public:
         const bool on = isOn && isOn();
         const bool pressed = on || down;
         // El botón activo (cian) se queda cian; sobre él, el símbolo siempre en negro
-        const bool iconColour = style::paletteUsesIcons() && style::icons().set != style::Icons::Classic;
+        const bool iconColour = style::paletteUsesIcons() && style::icons().set != style::Icons::Classic
+                                && style::icons().set != style::Icons::Flat && style::icons().set != style::Icons::Pixel;
         const auto symbol = on ? juce::Colours::black : iconColour ? style::icons().colour : style::ink();
 
         if (style::relief())
