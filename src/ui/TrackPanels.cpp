@@ -180,8 +180,18 @@ void MixerStrip::updateMeter()
 void MixerStrip::paint (juce::Graphics& g)
 {
     const style::TintScope scope (*this);
-    style::panel (g, getLocalBounds().toFloat()); // la pista elegida se ve en el nombre (fondo azul oscuro)
-    bevel (g, getLocalBounds().toFloat(), false);   // franjas pegadas: entre una y otra, solo su borde
+    // Cada pista, una pieza con relieve como los botones de arriba (pegadas: entre una y otra, solo
+    // su borde); sin relieve, un panel con bisel. La pista elegida se ve en el nombre
+    if (style::relief())
+    {
+        style::panel (g, getLocalBounds().toFloat());
+        style::joinedButton (g, getLocalBounds().toFloat(), style::face, false, false);
+    }
+    else
+    {
+        style::panel (g, getLocalBounds().toFloat());
+        bevel (g, getLocalBounds().toFloat(), false);
+    }
 
     if (compact)
     {
@@ -439,7 +449,10 @@ void MasterStrip::paint (juce::Graphics& g)
 {
     const style::TintScope scope (*this);
     style::panel (g, getLocalBounds().toFloat());
-    bevel (g, getLocalBounds().toFloat().reduced (1.0f), false);
+    if (style::relief())
+        style::joinedButton (g, getLocalBounds().toFloat(), style::face, false, false); // como las pistas
+    else
+        bevel (g, getLocalBounds().toFloat().reduced (1.0f), false);
 
     if (MixerStrip::compact)
     {

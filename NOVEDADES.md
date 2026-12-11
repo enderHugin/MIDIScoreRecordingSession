@@ -1,6 +1,9 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.47.2 — 2026-12-11
+- **Mezclador:** con relieve, cada pista (y la general) es una pieza con relieve como los botones de arriba, pegada a la de al lado: el relieve marca dónde empieza y acaba cada una.
+
 ## 0.47.1 — 2026-12-10
 - **Botonera de arriba y mezclador sin huecos:** los botones de arriba van pegados unos a otros, con su relieve, sin más separación que su propio borde; igual las franjas de las pistas del mezclador, cada una con su relieve entero.
 
