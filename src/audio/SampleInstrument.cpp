@@ -590,7 +590,7 @@ void SampleInstrument::setKeys (int sampleIndex, int lowKey, int highKey)
 
 juce::String SampleInstrument::fileFilter()
 {
-    return "*.wav;*.aif;*.aiff;*.flac;*.ogg;*.mp3;*.iff;*.8svx;*.16sv;*.s3i;*.xi;*.its;*.iti";
+    return "*.muestras;*.wav;*.aif;*.aiff;*.flac;*.ogg;*.mp3;*.iff;*.8svx;*.16sv;*.s3i;*.xi;*.its;*.iti";
 }
 
 bool SampleInstrument::loadSample (const juce::File& file, Sample& out, juce::String& error)
@@ -616,6 +616,8 @@ bool SampleInstrument::load (const juce::File& file, SampleInstrument& out, juce
     const Bytes b { (const juce::uint8*) mb.getData(), mb.getSize() };
     const auto ext = file.getFileExtension().toLowerCase();
     bool ok;
+    if (b.has (0, "MSRS-MUESTRAS"))
+        return fromMemory (mb.getData(), mb.getSize(), out); // un instrumento de muestras guardado (.muestras)
     if (b.has (0, "FORM") && (b.has (8, "8SVX") || b.has (8, "16SV")))
         ok = load8svx (b, out, error);
     else if (b.has (0, "IMPI"))

@@ -1,6 +1,14 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.51.0 — 2026-12-14
+- **Biblioteca compartida, por clases:** arriba, «Música», «Temas» e «Instrumentos». Al explorar o guardar una clase no se ven las carpetas ni los archivos de las otras: los temas van en la carpeta «temas» de tu biblioteca, y los instrumentos en «instrumentos». La música sigue donde estaba.
+- **Instrumentos en la biblioteca:** desde la clase Instrumentos se guarda el de la pista elegida: uno de muestras (.muestras, con sus sonidos) o un sonido del sintetizador FM (.sonidofm). Al abrir uno, se pone en la pista elegida. También se abren de allí sonidos sueltos (WAV, XI, ITI...). En la ventana de elegir instrumento, Muestras › «Biblioteca compartida...».
+- **Guardar** (tu biblioteca): «Renombrar...» cambia el nombre del archivo elegido o, si no hay ninguno elegido, de la carpeta. «Eliminar» quita el archivo elegido o, si no hay ninguno, la carpeta si está vacía. Renombrar y quitar carpetas se hace en un solo cambio en GitHub, sin volver a subir nada.
+- **Abrir:** sin carpetas nuevas, renombrar ni eliminar; solo explorar, abrir y valorar, lo tuyo y lo de otros.
+- **Cada usuario, con su foto de GitHub.** La tuya lleva un aro verde y «tú»; las de los demás, «de otro». Encima de los archivos se dice de quién son.
+- Al renombrar un archivo, las estrellas que le habían puesto otros se quedan con el nombre viejo.
+
 ## 0.50.0 — 2026-12-14
 - **Instrumento de muestras (sonidos grabados).** Un tipo de instrumento nuevo, «SMP» en el mezclador:
   - Abre WAV, AIFF, FLAC, OGG y MP3, y los formatos de los trackers: IFF/8SVX (Amiga, también comprimido), S3I (Scream Tracker 3), XI (FastTracker 2), ITS e ITI (Impulse Tracker, también comprimidos).

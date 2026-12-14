@@ -214,6 +214,8 @@ private:
     juce::File themeImagesFolder() const { return themesFolder().getChildFile ("imagenes"); }
     /** Un tema de un archivo (de la biblioteca compartida): a la lista de temas, y se pone. */
     void importThemeFile (const juce::File&);
+    /** Un instrumento de la biblioteca (.muestras, .sonidofm o un sonido) para la pista elegida. */
+    void openInstrumentFile (const juce::File&);
     int libraryFormat = 0; // con qué formato se abre la biblioteca al guardar (2 = tema)
     void requestApplyTheme();
     /** Windows: dibujar con la tarjeta gráfica (Direct2D) o sin ella (GDI); según el ajuste. */

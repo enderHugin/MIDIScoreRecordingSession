@@ -3,6 +3,40 @@
 
 namespace ss::library
 {
+juce::StringArray extensionsOf (Category c)
+{
+    switch (c)
+    {
+        case Category::Themes:      return { ".tema" };
+        case Category::Instruments: return { ".muestras", ".sonidofm", ".wav", ".aif", ".aiff", ".flac", ".xi", ".iti", ".its", ".s3i", ".iff", ".8svx" };
+        case Category::Music:       break;
+    }
+    return { ".mid", ".midi", ".kar", ".session" };
+}
+
+Category categoryOfFile (const juce::String& path)
+{
+    const auto name = path.fromLastOccurrenceOf ("/", false, false).toLowerCase();
+    for (auto c : { Category::Themes, Category::Instruments })
+        for (auto& e : extensionsOf (c))
+            if (name.endsWith (e))
+                return c;
+    return Category::Music;
+}
+
+juce::String rootOf (Category c)
+{
+    return c == Category::Themes ? "temas" : c == Category::Instruments ? "instrumentos" : "";
+}
+
+bool folderIn (Category c, const juce::String& folder)
+{
+    const auto first = folder.upToFirstOccurrenceOf ("/", false, false);
+    if (c == Category::Music)
+        return first != rootOf (Category::Themes) && first != rootOf (Category::Instruments);
+    return first == rootOf (c) && folder.contains ("/"); // la raíz de la clase no es una carpeta más
+}
+
 juce::String Client::encodePath (const juce::String& path)
 {
     juce::StringArray parts;
@@ -102,7 +136,11 @@ void Client::listFiles (const juce::String& owner, std::function<void (std::vect
                 if (type != "blob")
                     continue;
                 const auto name = path.fromLastOccurrenceOf ("/", false, false).toLowerCase();
-                if (! (name.endsWith (".mid") || name.endsWith (".midi") || name.endsWith (".kar") || name.endsWith (".session") || name.endsWith (".tema")))
+                bool known = false;
+                for (auto c : { Category::Music, Category::Themes, Category::Instruments })
+                    for (auto& e : extensionsOf (c))
+                        known = known || name.endsWith (e);
+                if (! known)
                     continue;
                 Entry e;
                 e.owner = owner;
@@ -187,6 +225,90 @@ void Client::remove (const juce::String& path, const juce::String& sha, std::fun
     web::request ("DELETE", api + "/repos/" + me + "/" + repoName + "/contents/" + encodePath (path), headers (true),
                   juce::MemoryBlock (body.toRawUTF8(), body.getNumBytesAsUTF8()),
                   [done] (web::Response r) { done (r.ok(), r.ok() ? juce::String() : errorText (r)); });
+}
+
+void Client::rewrite (std::function<bool (juce::String&)> change, const juce::String& message, std::function<void (bool, juce::String)> done)
+{
+    // Con los datos de git (sin bajar ni subir el contenido de ningún archivo): la rama, su último
+    // cambio y su árbol; un árbol nuevo con las rutas cambiadas; un cambio con ese árbol; y la rama, a él
+    if (! canWrite()) { done (false, juce::String::fromUTF8 ("Conecta tu cuenta de GitHub para escribir.")); return; }
+    const auto repo = api + "/repos/" + me + "/" + repoName;
+    web::request ("GET", repo, headers(), {}, [this, repo, change, message, done] (web::Response r)
+    {
+        if (! r.ok()) { done (false, errorText (r)); return; }
+        const auto branch = r.json().getProperty ("default_branch", "main").toString();
+        web::request ("GET", repo + "/git/ref/heads/" + branch, headers(), {}, [this, repo, branch, change, message, done] (web::Response ref)
+        {
+            if (! ref.ok()) { done (false, errorText (ref)); return; }
+            const auto head = ref.json().getProperty ("object", {}).getProperty ("sha", {}).toString();
+            web::request ("GET", repo + "/git/trees/" + head + "?recursive=1", headers(), {},
+                          [this, repo, branch, head, change, message, done] (web::Response tree)
+            {
+                if (! tree.ok()) { done (false, errorText (tree)); return; }
+                juce::Array<juce::var> entries;
+                const auto json = tree.json();
+                const auto all = json.getProperty ("tree", {});
+                if (auto* list = all.getArray())
+                    for (auto& t : *list)
+                    {
+                        if (t.getProperty ("type", {}).toString() == "tree")
+                            continue; // las carpetas salen solas de las rutas de los archivos
+                        auto path = t.getProperty ("path", {}).toString();
+                        if (! change (path))
+                            continue;
+                        auto* o = new juce::DynamicObject();
+                        o->setProperty ("path", path);
+                        o->setProperty ("mode", t.getProperty ("mode", "100644"));
+                        o->setProperty ("type", t.getProperty ("type", "blob"));
+                        o->setProperty ("sha", t.getProperty ("sha", {}));
+                        entries.add (juce::var (o));
+                    }
+                auto* body = new juce::DynamicObject();
+                body->setProperty ("tree", entries);
+                const auto treeJson = juce::JSON::toString (juce::var (body), true);
+                web::request ("POST", repo + "/git/trees", headers (true), juce::MemoryBlock (treeJson.toRawUTF8(), treeJson.getNumBytesAsUTF8()),
+                              [this, repo, branch, head, message, done] (web::Response made)
+                {
+                    if (! made.ok()) { done (false, errorText (made)); return; }
+                    auto* c = new juce::DynamicObject();
+                    c->setProperty ("message", message);
+                    c->setProperty ("tree", made.json().getProperty ("sha", {}));
+                    c->setProperty ("parents", juce::Array<juce::var> { juce::var (head) });
+                    const auto commitJson = juce::JSON::toString (juce::var (c), true);
+                    web::request ("POST", repo + "/git/commits", headers (true), juce::MemoryBlock (commitJson.toRawUTF8(), commitJson.getNumBytesAsUTF8()),
+                                  [this, repo, branch, done] (web::Response commit)
+                    {
+                        if (! commit.ok()) { done (false, errorText (commit)); return; }
+                        auto* u = new juce::DynamicObject();
+                        u->setProperty ("sha", commit.json().getProperty ("sha", {}));
+                        const auto refJson = juce::JSON::toString (juce::var (u), true);
+                        web::request ("PATCH", repo + "/git/refs/heads/" + branch, headers (true),
+                                      juce::MemoryBlock (refJson.toRawUTF8(), refJson.getNumBytesAsUTF8()),
+                                      [done] (web::Response moved) { done (moved.ok(), moved.ok() ? juce::String() : errorText (moved)); });
+                    });
+                });
+            });
+        });
+    });
+}
+
+void Client::avatar (const juce::String& login, std::function<void (juce::Image)> done)
+{
+    static std::map<juce::String, juce::Image> cache;
+    if (auto it = cache.find (login); it != cache.end())
+    {
+        done (it->second);
+        return;
+    }
+    web::request ("GET", avatars + "/" + juce::URL::addEscapeChars (login, false) + "?s=64", {}, {},
+                  [login, done] (web::Response r)
+    {
+        juce::Image img;
+        if (r.ok())
+            img = juce::ImageFileFormat::loadFrom (r.data.getData(), r.data.getSize());
+        cache[login] = img;
+        done (img);
+    });
 }
 
 void Client::ratingsOf (const juce::String& owner, std::function<void (std::map<juce::String, int>, juce::String)> done)

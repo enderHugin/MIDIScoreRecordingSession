@@ -35,12 +35,36 @@ public:
         if (selected) g.fillAll (style::selectionColour());
         const auto& u = owner.users[row];
         const bool me = u == owner.lib.me;
+        // Su foto de GitHub (redonda); mientras llega, un círculo con la inicial
+        const juce::Rectangle<float> pic (6.0f, ((float) h - 24.0f) * 0.5f, 24.0f, 24.0f);
+        if (auto* img = owner.avatarOf (u); img != nullptr && img->isValid())
+        {
+            juce::Graphics::ScopedSaveState save (g);
+            juce::Path circle;
+            circle.addEllipse (pic);
+            g.reduceClipRegion (circle);
+            g.drawImage (*img, pic, juce::RectanglePlacement::fillDestination);
+        }
+        else
+        {
+            g.setColour (juce::Colour::fromHSV ((float) (u.hashCode() & 255) / 255.0f, 0.45f, 0.75f, 1.0f));
+            g.fillEllipse (pic);
+            g.setColour (juce::Colours::white);
+            g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
+            g.drawText (u.substring (0, 1).toUpperCase(), pic, juce::Justification::centred);
+        }
+        if (me)
+        {
+            // Lo propio: un aro de color alrededor de la foto
+            g.setColour (juce::Colour (0xff2e9d57));
+            g.drawEllipse (pic.expanded (1.5f), 2.0f);
+        }
         g.setColour (selected ? juce::Colours::white : juce::Colours::black);
         g.setFont (juce::FontOptions (14.0f, me ? juce::Font::bold : juce::Font::plain));
-        g.drawText (u, 8, 0, w - 8, h, juce::Justification::centredLeft, true);
+        g.drawText (u, 38, 0, w - 38, h, juce::Justification::centredLeft, true);
         g.setFont (juce::FontOptions (12.0f));
-        g.setColour (selected ? juce::Colours::white.withAlpha (0.7f) : juce::Colour (0xff808080));
-        g.drawText (me ? txt ("tú") : txt ("solo lectura"), 0, 0, w - 6, h, juce::Justification::centredRight);
+        g.setColour (selected ? juce::Colours::white.withAlpha (0.7f) : (me ? juce::Colour (0xff2e9d57) : juce::Colour (0xff808080)));
+        g.drawText (me ? txt ("tú") : txt ("de otro"), 0, 0, w - 6, h, juce::Justification::centredRight);
     }
     void selectedRowsChanged (int row) override
     {
@@ -59,7 +83,7 @@ class LibraryDialog::FoldersModel : public juce::ListBoxModel
 {
 public:
     explicit FoldersModel (LibraryDialog& d) : owner (d) {}
-    int getNumRows() override { return owner.folders.size() + 1; }
+    int getNumRows() override { return owner.categoryFolders.size() + 1; }
     void paintListBoxItem (int row, juce::Graphics& g, int w, int h, bool selected) override
     {
         if (selected) g.fillAll (style::selectionColour());
@@ -70,14 +94,15 @@ public:
             g.drawText (txt ("(todas)"), 8, 0, w - 8, h, juce::Justification::centredLeft, true);
             return;
         }
-        const auto& f = owner.folders[row - 1];
+        if (row - 1 >= owner.categoryFolders.size()) return;
+        const auto f = owner.shownFolderName (owner.categoryFolders[row - 1]);
         const int depth = f.retainCharacters ("/").length();
         g.drawText (f.fromLastOccurrenceOf ("/", false, false), 8 + depth * 14, 0, w - 8 - depth * 14, h,
                     juce::Justification::centredLeft, true);
     }
     void selectedRowsChanged (int row) override
     {
-        owner.folder = row <= 0 ? juce::String() : owner.folders[row - 1];
+        owner.folder = row <= 0 || row - 1 >= owner.categoryFolders.size() ? juce::String() : owner.categoryFolders[row - 1];
         owner.filter();
     }
 private:
@@ -97,7 +122,7 @@ public:
         g.setColour (selected ? juce::Colours::white : juce::Colours::black);
         g.setFont (juce::FontOptions (14.0f));
         // Con «(todas)», la carpeta delante del nombre
-        const auto label = owner.folder.isEmpty() ? e.path : e.name();
+        const auto label = owner.folder.isEmpty() ? owner.shownFolderName (e.path) : e.name();
         g.drawText (label, 8, 0, w - 170, h, juce::Justification::centredLeft, true);
         const auto it = owner.ratings.find (e.key());
         g.setFont (juce::FontOptions (13.0f));
@@ -118,7 +143,8 @@ public:
     }
     void selectedRowsChanged (int) override
     {
-        if (auto* e = owner.selectedFile(); e != nullptr && owner.mode == Mode::Save && owner.mine())
+        if (auto* e = owner.selectedFile(); e != nullptr && owner.mode == Mode::Save && owner.mine()
+                                            && library::categoryOfFile (e->path) != library::Category::Instruments)
             owner.nameEditor.setText (e->name().upToLastOccurrenceOf (".", false, false), false);
         owner.updateButtons();
     }
@@ -171,6 +197,19 @@ LibraryDialog::LibraryDialog (Mode m, Host h) : mode (m), host (std::move (h))
         addAndMakeVisible (l);
     };
     label (title, mode == Mode::Open ? txt ("Abrir de la biblioteca compartida") : txt ("Guardar en la biblioteca compartida"), true, 16.0f);
+    // Música, temas e instrumentos, por separado
+    for (auto c : { library::Category::Music, library::Category::Themes, library::Category::Instruments })
+    {
+        auto* b = categoryTabs.add (new juce::TextButton (c == library::Category::Music ? txt ("Música")
+                                                          : c == library::Category::Themes ? txt ("Temas") : txt ("Instrumentos")));
+        b->setRadioGroupId (8201);
+        b->setClickingTogglesState (false);
+        b->setTooltip (c == library::Category::Music ? txt ("MIDIs y sesiones")
+                       : c == library::Category::Themes ? txt ("Temas: colores, forma y fondo del programa")
+                                                        : txt ("Instrumentos de muestras y sonidos del sintetizador FM"));
+        b->onClick = [this, c] { showCategory (c); };
+        addAndMakeVisible (b);
+    }
     label (account, {});
     account.setJustificationType (juce::Justification::centredRight);
     label (usersHead, txt ("Usuarios"), true);
@@ -183,7 +222,7 @@ LibraryDialog::LibraryDialog (Mode m, Host h) : mode (m), host (std::move (h))
 
     for (auto* l : { &usersList, &foldersList, &filesList })
     {
-        l->setRowHeight (24);
+        l->setRowHeight (l == &usersList ? 32 : 24);
         l->setColour (juce::ListBox::backgroundColourId, juce::Colours::white);
         l->setOutlineThickness (1);
         addAndMakeVisible (*l);
@@ -203,21 +242,26 @@ LibraryDialog::LibraryDialog (Mode m, Host h) : mode (m), host (std::move (h))
             txt ("Tu cuenta de GitHub: para guardar en tu biblioteca, crear carpetas y valorar las de otros"));
     button (refresh, txt ("Actualizar"), [this] { loadUsers(); });
     button (newFolder, txt ("Nueva carpeta..."), [this] { doNewFolder(); }, txt ("Una carpeta nueva en tu biblioteca (dentro de la elegida)"));
-    button (removeButton, txt ("Eliminar"), [this] { doRemove(); }, txt ("Quitar el archivo elegido de tu biblioteca"));
+    button (renameButton, txt ("Renombrar..."), [this] { doRename(); },
+            txt ("Cambiar el nombre del archivo elegido o, si no hay ninguno elegido, de la carpeta"));
+    button (removeButton, txt ("Eliminar"), [this] { doRemove(); },
+            txt ("Quitar el archivo elegido de tu biblioteca o, si no hay ninguno elegido, la carpeta (si está vacía)"));
     button (action, mode == Mode::Open ? txt ("Abrir") : txt ("Guardar aquí"), [this] { mode == Mode::Open ? doOpen() : doSave(); });
     button (cancel, txt ("Cerrar"), [this] { if (host.close) host.close(); });
 
-    nameEditor.setText (host.suggestedName ? host.suggestedName() : juce::String());
     nameEditor.onReturnKey = [this] { doSave(); };
-    format.addItemList ({ txt ("MIDI (.mid)"), txt ("Sesión completa (.session)"), txt ("El tema actual (.tema)") }, 1);
-    format.setSelectedItemIndex (juce::jlimit (0, 2, host.initialFormat), juce::dontSendNotification);
     format.setTooltip (txt ("MIDI: lo abre cualquier programa. Sesión: con todo (letra, marcas, instrumentos, efectos...). "
-                            "Tema: los colores, la forma y la imagen de fondo, para que otros lo usen"));
+                            "Tema: los colores, la forma y la imagen de fondo. Instrumento: el de la pista elegida (de muestras o FM)"));
     addAndMakeVisible (nameEditor);
     addAndMakeVisible (format);
     nameLabel.setVisible (mode == Mode::Save);
     nameEditor.setVisible (mode == Mode::Save);
     format.setVisible (mode == Mode::Save);
+    // Al abrir no se cambia nada: ni carpetas nuevas, ni renombrar, ni eliminar
+    newFolder.setVisible (mode == Mode::Save);
+    renameButton.setVisible (mode == Mode::Save);
+    removeButton.setVisible (mode == Mode::Save);
+    showCategory (host.initialCategory);
 
     stars->onRate = [this] (int n) { rate (n); };
     stars->setTooltip (txt ("Valora el archivo elegido (de otro usuario). Clic en la misma estrella: quitar la valoración"));
@@ -270,6 +314,13 @@ void LibraryDialog::resized()
     title.setBounds (top.removeFromLeft (360));
     account.setBounds (top);
     r.removeFromTop (8);
+    auto tabs = r.removeFromTop (30);
+    for (auto* b : categoryTabs)
+    {
+        b->setBounds (tabs.removeFromLeft (130));
+        tabs.removeFromLeft (4);
+    }
+    r.removeFromTop (8);
 
     auto bottom = r.removeFromBottom (30);
     cancel.setBounds (bottom.removeFromRight (100));
@@ -290,6 +341,8 @@ void LibraryDialog::resized()
     refresh.setBounds (tools.removeFromLeft (100));
     tools.removeFromLeft (8);
     newFolder.setBounds (tools.removeFromLeft (130));
+    tools.removeFromLeft (8);
+    renameButton.setBounds (tools.removeFromLeft (110));
     tools.removeFromLeft (8);
     removeButton.setBounds (tools.removeFromLeft (90));
     stars->setBounds (tools.removeFromRight (130).withSizeKeepingCentre (130, 24));
@@ -336,11 +389,13 @@ void LibraryDialog::updateButtons()
     connect.setButtonText (lib.canWrite() ? txt ("Cuenta...") : txt ("Conectar..."));
     const auto* e = selectedFile();
     newFolder.setEnabled (mine() && busy == 0);
-    removeButton.setEnabled (mine() && e != nullptr && busy == 0);
+    renameButton.setEnabled (mine() && busy == 0 && (e != nullptr || folder.isNotEmpty()));
+    removeButton.setEnabled (mine() && busy == 0 && (e != nullptr || (folder.isNotEmpty() && folderIsEmpty (folder))));
     action.setEnabled (busy == 0 && (mode == Mode::Open ? e != nullptr : mine()));
-    filesHead.setText (user.isEmpty() ? txt ("Archivos")
-                       : mine() ? txt ("Archivos de tu biblioteca")
-                                : txt ("Archivos de ") + user + txt (" (solo lectura)"), juce::dontSendNotification);
+    const auto what = category == library::Category::Music ? txt ("Música") : category == library::Category::Themes ? txt ("Temas") : txt ("Instrumentos");
+    filesHead.setText (user.isEmpty() ? what
+                       : user == lib.me ? what + txt (" de tu biblioteca")
+                                        : what + txt (" de ") + user + txt (" (de otro: solo abrir y valorar)"), juce::dontSendNotification);
     const bool canRate = lib.canWrite() && e != nullptr && e->owner != lib.me && busy == 0;
     stars->setEnabled (canRate);
     const auto it = e != nullptr ? myRatings.find (e->key()) : myRatings.end();
@@ -384,8 +439,7 @@ void LibraryDialog::loadFiles()
 {
     files.clear();
     folders.clear();
-    filter();
-    foldersList.updateContent();
+    showCategory (category); // vacío mientras llega lo del usuario elegido
     ++busy;
     setStatus (txt ("Leyendo la biblioteca de ") + user + "...");
     updateButtons();
@@ -398,13 +452,10 @@ void LibraryDialog::loadFiles()
         if (who != safe->user) { safe->updateButtons(); return; }  // ya se eligió otro
         safe->files = std::move (found);
         safe->folders = dirs;
-        safe->foldersList.updateContent();
-        const int f = safe->folders.indexOf (safe->folder);
-        safe->foldersList.selectRow (f >= 0 ? f + 1 : 0);
-        safe->filter();
+        safe->showCategory (safe->category); // carpetas y archivos de la clase que se ve
         if (error.isNotEmpty()) safe->setStatus (error, true);
-        else safe->setStatus (safe->files.empty() ? (safe->mine() ? txt ("Tu biblioteca está vacía.") : txt ("No tiene archivos."))
-                                                  : juce::String (safe->files.size()) + txt (" archivos"));
+        else safe->setStatus (safe->shown.empty() ? (safe->mine() ? txt ("Aquí no tienes nada todavía.") : txt ("No tiene nada de esto."))
+                                                  : juce::String ((int) safe->shown.size()) + txt (" archivos"));
         safe->updateButtons();
     });
 }
@@ -441,11 +492,113 @@ void LibraryDialog::loadRatings()
         });
 }
 
+void LibraryDialog::showCategory (library::Category c)
+{
+    category = c;
+    for (int i = 0; i < categoryTabs.size(); ++i)
+        categoryTabs[i]->setToggleState (i == (int) c, juce::dontSendNotification);
+    categoryFolders.clear();
+    for (auto& f : folders)
+        if (library::folderIn (c, f))
+            categoryFolders.add (f);
+    if (! categoryFolders.contains (folder))
+        folder = {};
+    foldersList.updateContent();
+    foldersList.repaint(); // con las mismas filas, updateContent no vuelve a pintar los nombres
+    {
+        const int f = categoryFolders.indexOf (folder);
+        foldersList.selectRow (f >= 0 ? f + 1 : 0); // y filter()
+    }
+    // Qué se puede guardar en esta clase (si no cambia de clase, se queda lo elegido)
+    const int keep = formatKinds.isEmpty() || shownFormatsFor != (int) c ? 0 : format.getSelectedItemIndex();
+    if (shownFormatsFor != (int) c && host.suggestedName)
+        nameEditor.setText (host.suggestedName (c), false); // otra clase: el nombre de lo que se va a guardar
+    shownFormatsFor = (int) c;
+    formatKinds.clear();
+    format.clear (juce::dontSendNotification);
+    if (c == library::Category::Music)
+    {
+        format.addItem (txt ("MIDI (.mid)"), 1);
+        format.addItem (txt ("Sesión completa (.session)"), 2);
+        formatKinds.addArray ({ 0, 1 });
+    }
+    else if (c == library::Category::Themes)
+    {
+        format.addItem (txt ("El tema actual (.tema)"), 1);
+        formatKinds.add (2);
+    }
+    else
+    {
+        format.addItem (txt ("El instrumento de la pista elegida"), 1);
+        formatKinds.add (3);
+    }
+    format.setSelectedItemIndex (juce::jlimit (0, format.getNumItems() - 1, keep), juce::dontSendNotification);
+    filter();
+}
+
+void LibraryDialog::applyLocally (const std::function<bool (juce::String&)>& change)
+{
+    // Archivos y carpetas, con la misma regla que se ha mandado a GitHub
+    std::vector<library::Entry> kept;
+    for (auto e : files)
+        if (change (e.path))
+            kept.push_back (e);
+    files = std::move (kept);
+    juce::StringArray dirs;
+    for (auto d : folders)
+    {
+        // Una carpeta cambia como cambiaría un archivo que estuviera dentro
+        auto probe = d + "/x";
+        if (change (probe))
+            dirs.addIfNotAlreadyThere (probe.upToLastOccurrenceOf ("/", false, false));
+    }
+    for (auto& e : files)
+        for (auto f = e.folder(); f.isNotEmpty(); f = f.containsChar ('/') ? f.upToLastOccurrenceOf ("/", false, false) : juce::String())
+            dirs.addIfNotAlreadyThere (f);
+    dirs.sortNatural();
+    folders = dirs;
+}
+
+juce::String LibraryDialog::baseFolder() const
+{
+    return folder.isNotEmpty() ? folder : library::rootOf (category);
+}
+
+juce::String LibraryDialog::shownFolderName (const juce::String& full) const
+{
+    const auto root = library::rootOf (category);
+    return root.isNotEmpty() && full.startsWith (root + "/") ? full.substring (root.length() + 1) : full;
+}
+
+bool LibraryDialog::folderIsEmpty (const juce::String& f) const
+{
+    for (auto& e : files)
+        if (e.path.startsWith (f + "/"))
+            return false;
+    return true;
+}
+
+const juce::Image* LibraryDialog::avatarOf (const juce::String& login)
+{
+    if (auto it = avatars.find (login); it != avatars.end())
+        return &it->second;
+    avatars[login] = {}; // pedida
+    juce::Component::SafePointer<LibraryDialog> safe (this);
+    lib.avatar (login, [safe, login] (juce::Image img)
+    {
+        if (safe == nullptr) return;
+        safe->avatars[login] = img;
+        safe->usersList.repaint();
+    });
+    return nullptr;
+}
+
 void LibraryDialog::filter()
 {
     shown.clear();
     for (auto& e : files)
-        if (folder.isEmpty() || e.folder() == folder)
+        if (library::categoryOfFile (e.path) == category
+            && (folder.isEmpty() || e.folder() == folder))
             shown.push_back (&e);
     filesList.updateContent();
     filesList.deselectAllRows();
@@ -538,21 +691,22 @@ void LibraryDialog::doOpen()
 void LibraryDialog::doSave()
 {
     if (! mine() || busy > 0) return;
-    const int kind = format.getSelectedItemIndex();
+    const int kind = formatKinds[juce::jmax (0, format.getSelectedItemIndex())];
     auto name = juce::File::createLegalFileName (nameEditor.getText().trim());
     if (name.isEmpty()) { setStatus (txt ("Escribe un nombre."), true); return; }
-    const auto ext = kind == 0 ? juce::String (".mid") : kind == 1 ? juce::String (".session") : juce::String (".tema");
-    if (! name.endsWithIgnoreCase (ext))
-        name = name.upToLastOccurrenceOf (".mid", false, true).upToLastOccurrenceOf (".session", false, true)
-                   .upToLastOccurrenceOf (".tema", false, true) + ext;
-    const auto path = (folder.isEmpty() ? juce::String() : folder + "/") + name;
-
     juce::MemoryBlock data;
-    if (! host.exportCurrent || ! host.exportCurrent (kind, data) || data.getSize() == 0)
+    juce::String ext, why;
+    if (! host.exportCurrent || ! host.exportCurrent (kind, data, ext, why) || data.getSize() == 0)
     {
-        setStatus (txt ("No se pudo preparar el archivo."), true);
+        setStatus (why.isNotEmpty() ? why : txt ("No se pudo preparar el archivo."), true);
         return;
     }
+    for (auto& known : library::extensionsOf (category))
+        if (name.endsWithIgnoreCase (known))
+            name = name.dropLastCharacters (known.length());
+    name += ext;
+    const auto base = baseFolder();
+    const auto path = (base.isEmpty() ? juce::String() : base + "/") + name;
     juce::String sha;
     for (auto& e : files)
         if (e.path == path) sha = e.sha;
@@ -592,7 +746,7 @@ void LibraryDialog::doNewFolder()
 {
     if (! mine()) return;
     auto* w = new juce::AlertWindow (txt ("Nueva carpeta"),
-                                     folder.isEmpty() ? txt ("Nombre de la carpeta:") : txt ("Nombre de la carpeta (dentro de «") + folder + txt ("»):"),
+                                     folder.isEmpty() ? txt ("Nombre de la carpeta:") : txt ("Nombre de la carpeta (dentro de «") + shownFolderName (folder) + txt ("»):"),
                                      juce::MessageBoxIconType::NoIcon);
     w->addTextEditor ("name", {});
     w->addButton (txt ("Crear"), 1, juce::KeyPress (juce::KeyPress::returnKey));
@@ -604,7 +758,8 @@ void LibraryDialog::doNewFolder()
         if (safe == nullptr || r != 1) return;
         const auto name = juce::File::createLegalFileName (w->getTextEditorContents ("name").trim());
         if (name.isEmpty()) return;
-        const auto path = (safe->folder.isEmpty() ? juce::String() : safe->folder + "/") + name;
+        const auto base = safe->baseFolder();
+        const auto path = (base.isEmpty() ? juce::String() : base + "/") + name;
         ++safe->busy;
         safe->updateButtons();
         safe->lib.ensureRepo ([safe, path] (bool ok, juce::String error)
@@ -631,7 +786,37 @@ void LibraryDialog::doNewFolder()
 void LibraryDialog::doRemove()
 {
     const auto* e = selectedFile();
-    if (e == nullptr || ! mine()) return;
+    if (! mine()) return;
+    if (e == nullptr)
+    {
+        // Una carpeta vacía (con sus subcarpetas vacías): se quitan sus marcas, de una vez
+        if (folder.isEmpty() || ! folderIsEmpty (folder)) return;
+        const auto gone = folder;
+        auto* w = new juce::AlertWindow (txt ("Eliminar carpeta"), txt ("¿Quitar la carpeta vacía «") + shownFolderName (gone) + txt ("»?"),
+                                         juce::MessageBoxIconType::QuestionIcon);
+        w->addButton (txt ("Eliminar"), 1);
+        w->addButton (txt ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+        w->setAlwaysOnTop (true);
+        juce::Component::SafePointer<LibraryDialog> safe (this);
+        w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, gone] (int r)
+        {
+            if (safe == nullptr || r != 1) return;
+            ++safe->busy;
+            safe->updateButtons();
+            safe->lib.rewrite ([gone] (juce::String& p) { return ! p.startsWith (gone + "/"); }, "Quitar la carpeta " + gone,
+                               [safe, gone] (bool ok, juce::String error)
+            {
+                if (safe == nullptr) return;
+                --safe->busy;
+                if (! ok) { safe->setStatus (txt ("No se pudo eliminar la carpeta. ") + error, true); safe->updateButtons(); return; }
+                safe->applyLocally ([gone] (juce::String& p) { return p != gone && ! p.startsWith (gone + "/"); });
+                safe->folder = {};
+                safe->showCategory (safe->category);
+                safe->setStatus (txt ("Carpeta eliminada: ") + safe->shownFolderName (gone));
+            });
+        }), true);
+        return;
+    }
     const auto path = e->path, sha = e->sha;
     auto* w = new juce::AlertWindow (txt ("Eliminar"), txt ("¿Quitar «") + path + txt ("» de tu biblioteca?"), juce::MessageBoxIconType::WarningIcon);
     w->addButton (txt ("Eliminar"), 1);
@@ -652,6 +837,80 @@ void LibraryDialog::doRemove()
             safe->loadFiles();
         });
     }), true);
+}
+
+void LibraryDialog::askName (const juce::String& heading, const juce::String& message, const juce::String& initial,
+                             std::function<void (juce::String)> done)
+{
+    auto* w = new juce::AlertWindow (heading, message, juce::MessageBoxIconType::NoIcon);
+    w->addTextEditor ("name", initial);
+    w->addButton (txt ("Aceptar"), 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton (txt ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    w->setAlwaysOnTop (true);
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([w, done] (int r)
+    {
+        if (r != 1) return;
+        const auto name = juce::File::createLegalFileName (w->getTextEditorContents ("name").trim());
+        if (name.isNotEmpty()) done (name);
+    }), true);
+    if (auto* ed = w->getTextEditor ("name")) { ed->grabKeyboardFocus(); ed->selectAll(); }
+}
+
+void LibraryDialog::doRename()
+{
+    if (! mine() || busy > 0) return;
+    juce::Component::SafePointer<LibraryDialog> safe (this);
+    // Mover en GitHub = un cambio con las rutas nuevas (sin volver a subir nada)
+    auto run = [safe] (std::function<bool (juce::String&)> change, juce::String message, juce::String done, juce::String newFolder)
+    {
+        if (safe == nullptr) return;
+        ++safe->busy;
+        safe->updateButtons();
+        safe->setStatus (txt ("Renombrando..."));
+        safe->lib.rewrite (change, message, [safe, change, done, newFolder] (bool ok, juce::String error)
+        {
+            if (safe == nullptr) return;
+            --safe->busy;
+            if (! ok) { safe->setStatus (txt ("No se pudo renombrar. ") + error, true); safe->updateButtons(); return; }
+            // Se cambia aquí lo que ya se tenía (GitHub puede tardar un poco en dar la lista nueva)
+            safe->applyLocally (change);
+            if (newFolder.isNotEmpty()) safe->folder = newFolder;
+            safe->showCategory (safe->category);
+            safe->setStatus (done);
+        });
+    };
+    if (const auto* e = selectedFile())
+    {
+        const auto oldPath = e->path;
+        const auto ext = "." + oldPath.fromLastOccurrenceOf (".", false, false);
+        const auto dir = e->folder();
+        askName (txt ("Renombrar"), txt ("Nombre nuevo de «") + e->name() + "»:", e->name().upToLastOccurrenceOf (".", false, false),
+                 [safe, run, oldPath, ext, dir] (juce::String name)
+        {
+            if (safe == nullptr) return;
+            if (! name.endsWithIgnoreCase (ext)) name += ext;
+            const auto newPath = (dir.isEmpty() ? juce::String() : dir + "/") + name;
+            for (auto& f : safe->files)
+                if (f.path == newPath) { safe->setStatus (txt ("Ya hay un archivo con ese nombre ahí."), true); return; }
+            run ([oldPath, newPath] (juce::String& p) { if (p == oldPath) p = newPath; return true; },
+                 "Renombrar " + oldPath + " a " + newPath, txt ("Renombrado: ") + name, {});
+        });
+        return;
+    }
+    if (folder.isEmpty()) return;
+    const auto oldFolder = folder;
+    const auto parent = oldFolder.containsChar ('/') ? oldFolder.upToLastOccurrenceOf ("/", false, false) : juce::String();
+    askName (txt ("Renombrar carpeta"), txt ("Nombre nuevo de la carpeta «") + shownFolderName (oldFolder) + "»:",
+             oldFolder.fromLastOccurrenceOf ("/", false, false),
+             [safe, run, oldFolder, parent] (juce::String name)
+    {
+        if (safe == nullptr) return;
+        const auto newFolder = (parent.isEmpty() ? juce::String() : parent + "/") + name;
+        if (newFolder == oldFolder) return;
+        if (safe->folders.contains (newFolder)) { safe->setStatus (txt ("Ya hay una carpeta con ese nombre ahí."), true); return; }
+        run ([oldFolder, newFolder] (juce::String& p) { if (p.startsWith (oldFolder + "/")) p = newFolder + p.substring (oldFolder.length()); return true; },
+             "Renombrar la carpeta " + oldFolder + " a " + newFolder, txt ("Carpeta renombrada: ") + name, newFolder);
+    });
 }
 
 void LibraryDialog::rate (int n)

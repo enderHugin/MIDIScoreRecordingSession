@@ -1790,20 +1790,47 @@ void MainComponent::showLibrary (bool save)
                 return;
             if (f.hasFileExtension (".tema"))
                 safe->importThemeFile (f); // un tema: a la lista de temas, y se pone
+            else if (library::categoryOfFile (f.getFileName()) == library::Category::Instruments)
+                safe->openInstrumentFile (f); // un instrumento: para la pista elegida
             else
                 safe->maybeSave ([safe, f] { if (safe != nullptr) safe->openFile (f); });
         });
     };
-    host.initialFormat = libraryFormat;
-    host.exportCurrent = [this] (int kind, juce::MemoryBlock& out)
+    host.initialCategory = libraryFormat == 2 ? library::Category::Themes : libraryFormat == 3 ? library::Category::Instruments : library::Category::Music;
+    host.exportCurrent = [this] (int kind, juce::MemoryBlock& out, juce::String& ext, juce::String& why)
     {
         if (kind == 2)
         {
             // El tema que se ve ahora, con su imagen dentro
             const auto json = juce::JSON::toString (theme.toVar (true, themeImagesFolder()), true);
             out.replaceAll (json.toRawUTF8(), json.getNumBytesAsUTF8());
+            ext = ".tema";
             return true;
         }
+        if (kind == 3)
+        {
+            // El instrumento de la pista elegida: de muestras (con sus sonidos) o un sonido FM
+            const int ti = project.currentTrack;
+            if (ti < 0 || ti >= (int) project.song.tracks.size())
+                return false;
+            auto* p = engine.getProcessor (project.song.tracks[(size_t) ti].id);
+            if (auto* sampler = dynamic_cast<Sampler*> (p))
+            {
+                out = sampler->getInstrument()->toMemory();
+                ext = ".muestras";
+                return true;
+            }
+            if (auto* synth = dynamic_cast<BasicSynth*> (p); synth != nullptr && ! synth->isGeneralMidi())
+            {
+                const auto json = synth->getPatch().toJson();
+                out.replaceAll (json.toRawUTF8(), json.getNumBytesAsUTF8());
+                ext = ".sonidofm";
+                return true;
+            }
+            why = txt ("La pista ") + juce::String (ti + 1) + txt (" no tiene un instrumento de muestras ni un sonido FM: eso es lo que se puede compartir.");
+            return false;
+        }
+        ext = kind == 0 ? ".mid" : ".session";
         const bool midi = kind == 0;
         const auto tmp = juce::File::createTempFile (midi ? ".mid" : ".session");
         juce::String error;
@@ -1822,9 +1849,14 @@ void MainComponent::showLibrary (bool save)
         tmp.deleteFile();
         return ok;
     };
-    host.suggestedName = [this]
+    host.suggestedName = [this] (library::Category c)
     {
-        if (libraryFormat == 2) return theme.name.isNotEmpty() ? theme.name : juce::String (txt ("Mi tema"));
+        if (c == library::Category::Themes) return theme.name.isNotEmpty() ? theme.name : juce::String (txt ("Mi tema"));
+        if (c == library::Category::Instruments)
+        {
+            const int ti = project.currentTrack;
+            return ti >= 0 && ti < (int) project.song.tracks.size() ? instrumentLabel (ti) : juce::String (txt ("Instrumento"));
+        }
         if (project.file.getFullPathName().isNotEmpty()) return project.file.getFileNameWithoutExtension();
         if (importedFrom.getFullPathName().isNotEmpty()) return importedFrom.getFileNameWithoutExtension();
         return juce::String (txt ("Sin título"));
@@ -1837,6 +1869,7 @@ void MainComponent::showLibrary (bool save)
     {
         dialog->client().api = server + "/api";
         dialog->client().raw = server + "/raw";
+        dialog->client().avatars = server + "/avatars";
     }
     const auto area = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea;
     dialog->setSize (juce::jmin (960, area.getWidth() - 40), juce::jmin (560, area.getHeight() - 60));
@@ -2405,6 +2438,27 @@ void MainComponent::showTouchAid()
     o.resizable = false;
     o.componentToCentreAround = this;
     style::launchDialog (o);
+}
+
+void MainComponent::openInstrumentFile (const juce::File& f)
+{
+    const int ti = project.currentTrack;
+    if (ti < 0 || ti >= (int) project.song.tracks.size())
+        return;
+    if (f.hasFileExtension (".sonidofm"))
+    {
+        // Un sonido del sintetizador FM: a la carpeta de sonidos guardados, y a la pista
+        auto dest = BasicSynth::soundsFolder().getChildFile (f.getFileNameWithoutExtension() + ".json");
+        dest.getParentDirectory().createDirectory();
+        f.copyFileTo (dest);
+        auto saved = BasicSynth::soundsFolder().findChildFiles (juce::File::findFiles, false, "*.json");
+        saved.sort();
+        const int i = saved.indexOf (dest);
+        if (i >= 0)
+            applyInstrumentChoice (project.song.tracks[(size_t) ti].id, 300 + (int) SynthPatch::builtIns().size() + i);
+        return;
+    }
+    useSamplesFile (ti, f); // de muestras (.muestras, o un sonido: WAV, XI, ITI...)
 }
 
 void MainComponent::importThemeFile (const juce::File& f)
@@ -3822,7 +3876,7 @@ void MainComponent::showInstrumentChooser (int trackIndex)
         {
             case Kind::SoundFont: return juce::StringArray { txt ("Ajustes de la pista (banco, canal)...") };
             case Kind::Fm:        return juce::StringArray { txt ("Editar el sonido...") };
-            case Kind::Samples:   return juce::StringArray { txt ("Abrir archivo..."), txt ("Editar: bucles, teclas, envolvente...") };
+            case Kind::Samples:   return juce::StringArray { txt ("Abrir archivo..."), txt ("Editar: bucles, teclas, envolvente..."), txt ("Biblioteca compartida...") };
             case Kind::Plugin:    return juce::StringArray { txt ("Buscar plugins VST3..."), txt ("Abrir su ventana") };
             case Kind::MidiPort:  return juce::StringArray { txt ("Ajustes de la pista (programa, banco)...") };
         }
@@ -3846,7 +3900,18 @@ void MainComponent::showInstrumentChooser (int trackIndex)
                         applyInstrumentChoice (trackId, 300); // el primer sonido FM, para tener qué editar
                     openEditor (i);
                     break;
-                case Kind::Samples:  useSamples (i, action == 0); break;
+                case Kind::Samples:
+                    if (action == 2)
+                    {
+                        // Instrumentos de otros (o los tuyos), para esta pista
+                        project.currentTrack = i;
+                        libraryFormat = 3;
+                        showLibrary (false);
+                        libraryFormat = 0;
+                    }
+                    else
+                        useSamples (i, action == 0);
+                    break;
                 case Kind::Plugin:   if (action == 0) plugins.showScanner(); else openEditor (i); break;
             }
         });

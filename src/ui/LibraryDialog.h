@@ -19,11 +19,12 @@ public:
         std::function<void (const juce::String&)> saveToken;
         /** Abrir un archivo descargado (después de preguntar si guardar lo actual). */
         std::function<void (const juce::File&)> open;
-        /** Lo actual como archivo: midi = true, .mid; si no, sesión. Nombre sugerido. */
-        /** kind: 0 = MIDI (.mid), 1 = sesión (.session), 2 = el tema actual (.tema). */
-        std::function<bool (int kind, juce::MemoryBlock& out)> exportCurrent;
-        int initialFormat = 0;
-        std::function<juce::String()> suggestedName;
+        /** Lo actual como archivo. kind: 0 = MIDI (.mid), 1 = sesión (.session), 2 = el tema actual (.tema),
+            3 = el instrumento de la pista actual (ext dice cuál: .muestras o .sonidofm). error: por qué no. */
+        std::function<bool (int kind, juce::MemoryBlock& out, juce::String& ext, juce::String& error)> exportCurrent;
+        library::Category initialCategory = library::Category::Music;
+        /** El nombre que se propone al guardar, según lo que se guarda (música, tema o instrumento). */
+        std::function<juce::String (library::Category)> suggestedName;
         std::function<void()> close;
         juce::File tempFolder;
     };
@@ -47,6 +48,11 @@ private:
 
     Mode mode;
     Host host;
+    library::Category category = library::Category::Music;
+    juce::StringArray categoryFolders;      // las carpetas de la clase que se ve
+    juce::Array<int> formatKinds;           // lo que guarda cada opción de «format»
+    int shownFormatsFor = -1;
+    std::map<juce::String, juce::Image> avatars;
     library::Client lib;
 
     juce::StringArray users;
@@ -61,7 +67,8 @@ private:
     int busy = 0;
 
     juce::Label title, account, usersHead, foldersHead, filesHead, status, nameLabel, starsLabel;
-    juce::TextButton connect, refresh, newFolder, removeButton, action, cancel;
+    juce::TextButton connect, refresh, newFolder, renameButton, removeButton, action, cancel;
+    juce::OwnedArray<juce::TextButton> categoryTabs;
     juce::TextEditor nameEditor;
     juce::ComboBox format;
     std::unique_ptr<UsersModel> usersModel;
@@ -83,6 +90,14 @@ private:
     void doSave();
     void doNewFolder();
     void doRemove();
+    void doRename();
+    void showCategory (library::Category);
+    void applyLocally (const std::function<bool (juce::String&)>& change);
+    juce::String baseFolder() const;                      // donde se guarda / se crea: la carpeta elegida o la raíz de la clase
+    juce::String shownFolderName (const juce::String& full) const;
+    bool folderIsEmpty (const juce::String& folder) const;
+    const juce::Image* avatarOf (const juce::String& login);
+    void askName (const juce::String& title, const juce::String& message, const juce::String& initial, std::function<void (juce::String)> done);
     void rate (int stars);
     juce::String currentFolderForSave() const;
 

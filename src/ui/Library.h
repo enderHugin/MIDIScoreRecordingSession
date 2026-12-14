@@ -1,6 +1,7 @@
 // Library.h
 #pragma once
 #include "WebRequest.h"
+#include <juce_graphics/juce_graphics.h>
 #include <map>
 #include <vector>
 
@@ -19,6 +20,15 @@ struct Entry
     juce::String key() const { return owner + "/" + path; }   // para las valoraciones
 };
 
+/** Lo que guarda la biblioteca, por separado: la música (en la raíz, como siempre), los temas
+    (carpeta «temas») y los instrumentos (carpeta «instrumentos»). Al explorar uno no se ven los otros. */
+enum class Category { Music, Themes, Instruments };
+Category categoryOfFile (const juce::String& path);
+juce::String rootOf (Category);                                   // "" para la música
+bool folderIn (Category, const juce::String& folder);             // si la carpeta es de esa clase
+/** Las extensiones de cada clase (con punto). */
+juce::StringArray extensionsOf (Category);
+
 struct Rating
 {
     double average = 0.0;
@@ -34,6 +44,7 @@ public:
 
     juce::String api = "https://api.github.com";
     juce::String raw = "https://raw.githubusercontent.com";
+    juce::String avatars = "https://avatars.githubusercontent.com";
     juce::String token;   // vacío: solo lectura
     juce::String me;      // usuario de GitHub del token (cuando se ha comprobado)
 
@@ -52,6 +63,12 @@ public:
     void upload (const juce::String& path, const juce::MemoryBlock& data, const juce::String& sha, const juce::String& message,
                  std::function<void (bool ok, juce::String newSha, juce::String error)> done);
     void remove (const juce::String& path, const juce::String& sha, std::function<void (bool ok, juce::String error)> done);
+    /** Cambiar de sitio o quitar archivos del repositorio propio, de una vez (un solo cambio):
+        change recibe la ruta de cada archivo; la cambia (renombrar, mover) o devuelve false (quitarlo). */
+    void rewrite (std::function<bool (juce::String& path)> change, const juce::String& message,
+                  std::function<void (bool ok, juce::String error)> done);
+    /** La foto de un usuario (de GitHub). */
+    void avatar (const juce::String& login, std::function<void (juce::Image)> done);
     /** Las valoraciones que ha dado un usuario («dueño/ruta» -> estrellas), y el sha de su archivo. */
     void ratingsOf (const juce::String& owner, std::function<void (std::map<juce::String, int>, juce::String sha)> done);
 
