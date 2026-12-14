@@ -92,6 +92,14 @@ juce::var Theme::toVar (bool embedImage, const juce::File& imagesDir) const
     form->setProperty ("puntoAnclaje", shape.spotAnchor);
     form->setProperty ("puntoH", juce::roundToInt (shape.spotX * 100.0f));
     form->setProperty ("puntoV", juce::roundToInt (shape.spotY * 100.0f));
+    form->setProperty ("bordeGrosor", juce::roundToInt (shape.bevelWidth * 100.0f));
+    form->setProperty ("bordeOpacidad", juce::roundToInt (shape.bevelOpacity * 100.0f));
+    form->setProperty ("bordeDegradado", juce::roundToInt (shape.bevelFade * 100.0f));
+    {
+        static const char* textures[] = { "ninguna", "grano", "metal", "tela", "madera", "papel" };
+        form->setProperty ("textura", textures[juce::jlimit (0, style::Shape::numTextures - 1, shape.texture)]);
+        form->setProperty ("texturaCantidad", juce::roundToInt (shape.textureAmount * 100.0f));
+    }
     root->setProperty ("forma", juce::var (form));
     auto* ic = new juce::DynamicObject();
     static const char* sets[] = { "clasicos", "lineas", "redondos", "rellenos", "gruesos", "planos", "pixel" };
@@ -196,6 +204,16 @@ Theme Theme::fromVar (const juce::var& v, const juce::File& imagesDir)
         t.shape.spotAnchor = juce::jlimit (0, 8, (int) form.getProperty ("puntoAnclaje", 0));
         t.shape.spotX = pct ("puntoH", 0.0f, -1.0f, 1.0f);
         t.shape.spotY = pct ("puntoV", 0.0f, -1.0f, 1.0f);
+        // Las líneas del bisel: los temas de antes las sacaban del volumen (grosor y fuerza)
+        t.shape.bevelWidth = pct ("bordeGrosor", juce::jlimit (1.0f, 3.0f, 1.5f * t.shape.depth), 0.5f, 6.0f);
+        t.shape.bevelOpacity = pct ("bordeOpacidad", juce::jlimit (0.0f, 1.0f, 0.55f * t.shape.depth), 0.0f, 1.0f);
+        t.shape.bevelFade = pct ("bordeDegradado", 0.0f, 0.0f, 1.0f);
+        static const char* textures[] = { "ninguna", "grano", "metal", "tela", "madera", "papel" };
+        const auto tex = form.getProperty ("textura", "ninguna").toString();
+        t.shape.texture = 0;
+        for (int i = 0; i < style::Shape::numTextures; ++i)
+            if (tex == textures[i]) t.shape.texture = i;
+        t.shape.textureAmount = pct ("texturaCantidad", 0.5f, 0.0f, 1.0f);
     }
     if (const auto tracks = v["pistasConColor"]; tracks.isObject())
     {

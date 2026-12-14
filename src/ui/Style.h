@@ -29,12 +29,21 @@ struct Shape
     float spotSize = 1.0f;
     int spotAnchor = 0;
     float spotX = 0.0f, spotY = 0.0f;
+    /** Las líneas del bisel (tipo de volumen 3): grosor en píxeles, opacidad (0..1) y degradado a lo
+        ancho de la línea (0 = igual de fuerte en todo su grosor; 1 = fuerte en el borde, nada por dentro). */
+    float bevelWidth = 1.5f, bevelOpacity = 0.55f, bevelFade = 0.0f;
+    /** Textura de la superficie de las piezas: 0 ninguna, 1 grano, 2 metal cepillado, 3 tela, 4 madera, 5 papel. */
+    int texture = 0;
+    float textureAmount = 0.5f;
     bool operator== (const Shape& o) const noexcept
     {
         return roundness == o.roundness && gloss == o.gloss && hardness == o.hardness && shadow == o.shadow && depth == o.depth
             && volumeStyle == o.volumeStyle && glossStyle == o.glossStyle
-            && spotSize == o.spotSize && spotAnchor == o.spotAnchor && spotX == o.spotX && spotY == o.spotY;
+            && spotSize == o.spotSize && spotAnchor == o.spotAnchor && spotX == o.spotX && spotY == o.spotY
+            && bevelWidth == o.bevelWidth && bevelOpacity == o.bevelOpacity && bevelFade == o.bevelFade
+            && texture == o.texture && textureAmount == o.textureAmount;
     }
+    static constexpr int numTextures = 6;
 };
 const Shape& shape();
 void setShape (const Shape&);

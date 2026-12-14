@@ -209,9 +209,10 @@ LibraryDialog::LibraryDialog (Mode m, Host h) : mode (m), host (std::move (h))
 
     nameEditor.setText (host.suggestedName ? host.suggestedName() : juce::String());
     nameEditor.onReturnKey = [this] { doSave(); };
-    format.addItemList ({ txt ("MIDI (.mid)"), txt ("Sesión completa (.session)") }, 1);
-    format.setSelectedItemIndex (0, juce::dontSendNotification);
-    format.setTooltip (txt ("MIDI: lo abre cualquier programa. Sesión: con todo (letra, marcas, instrumentos, efectos...)"));
+    format.addItemList ({ txt ("MIDI (.mid)"), txt ("Sesión completa (.session)"), txt ("El tema actual (.tema)") }, 1);
+    format.setSelectedItemIndex (juce::jlimit (0, 2, host.initialFormat), juce::dontSendNotification);
+    format.setTooltip (txt ("MIDI: lo abre cualquier programa. Sesión: con todo (letra, marcas, instrumentos, efectos...). "
+                            "Tema: los colores, la forma y la imagen de fondo, para que otros lo usen"));
     addAndMakeVisible (nameEditor);
     addAndMakeVisible (format);
     nameLabel.setVisible (mode == Mode::Save);
@@ -537,16 +538,17 @@ void LibraryDialog::doOpen()
 void LibraryDialog::doSave()
 {
     if (! mine() || busy > 0) return;
-    const bool midi = format.getSelectedItemIndex() == 0;
+    const int kind = format.getSelectedItemIndex();
     auto name = juce::File::createLegalFileName (nameEditor.getText().trim());
     if (name.isEmpty()) { setStatus (txt ("Escribe un nombre."), true); return; }
-    const auto ext = midi ? juce::String (".mid") : juce::String (".session");
+    const auto ext = kind == 0 ? juce::String (".mid") : kind == 1 ? juce::String (".session") : juce::String (".tema");
     if (! name.endsWithIgnoreCase (ext))
-        name = name.upToLastOccurrenceOf (".mid", false, true).upToLastOccurrenceOf (".session", false, true) + ext;
+        name = name.upToLastOccurrenceOf (".mid", false, true).upToLastOccurrenceOf (".session", false, true)
+                   .upToLastOccurrenceOf (".tema", false, true) + ext;
     const auto path = (folder.isEmpty() ? juce::String() : folder + "/") + name;
 
     juce::MemoryBlock data;
-    if (! host.exportCurrent || ! host.exportCurrent (midi, data) || data.getSize() == 0)
+    if (! host.exportCurrent || ! host.exportCurrent (kind, data) || data.getSize() == 0)
     {
         setStatus (txt ("No se pudo preparar el archivo."), true);
         return;

@@ -24,6 +24,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "ui/UnsureReview.h"
 #include "ui/IconSets.h"
+#include "audio/Sampler.h"
 #include <iostream>
 #include <set>
 
@@ -1085,6 +1086,76 @@ int main (int argc, char** argv)
         juce::FileOutputStream a (juce::File ("/tmp/bench_entera.png")); a.setPosition (0); a.truncate(); png.writeImageToStream (whole, a);
         juce::FileOutputStream b (juce::File ("/tmp/bench_franjas.png")); b.setPosition (0); b.truncate(); png.writeImageToStream (strips, b);
         return 0;
+    }
+
+    {
+        // Instrumento de muestras: los archivos de prueba de tools/muestras/hacer_pruebas.py (si están en /tmp/smp)
+        const juce::File dir ("/tmp/smp");
+        if (dir.isDirectory())
+        {
+            bool all = true;
+            for (auto& f : dir.findChildFiles (juce::File::findFiles, false))
+            {
+                ss::SampleInstrument inst;
+                juce::String why;
+                const bool ok = ss::SampleInstrument::load (f, inst, why);
+                juce::String line = f.getFileName() + ": ";
+                if (! ok)
+                {
+                    std::cout << "muestras " << line << "FALLO " << why << std::endl;
+                    all = false;
+                    continue;
+                }
+                for (auto& smp : inst.samples)
+                    line << "[" << smp.name << " " << smp.length() << " x" << smp.data.getNumChannels() << " " << (int) smp.rate << "Hz raiz "
+                         << smp.rootNote << " bucle " << (int) smp.loop << " " << smp.loopStart << "-" << smp.loopEnd
+                         << " sost " << (int) smp.sustainLoop << " pico " << juce::String (smp.data.getMagnitude (0, smp.length()), 2) << "] ";
+                line << "teclas 48->" << inst.keyMap[48] << " 84->" << inst.keyMap[84] << " env " << (int) inst.envelope.points.size();
+                // Guardar y leer: lo mismo
+                ss::SampleInstrument back;
+                const auto mem = inst.toMemory();
+                const bool same = ss::SampleInstrument::fromMemory (mem.getData(), mem.getSize(), back)
+                                  && back.samples.size() == inst.samples.size()
+                                  && back.samples.front().length() == inst.samples.front().length()
+                                  && back.samples.front().loopEnd == inst.samples.front().loopEnd
+                                  && std::abs (back.samples.front().data.getSample (0, 100) - inst.samples.front().data.getSample (0, 100)) < 0.001f;
+                // Que suene: 3 s con la tecla pulsada (con bucle, sigue sonando al final)
+                ss::Sampler sampler;
+                sampler.setInstrument (inst);
+                sampler.prepareToPlay (44100.0, 512);
+                juce::AudioBuffer<float> buf (2, 512);
+                float firstRms = 0, lastRms = 0;
+                for (int b = 0; b < 260; ++b)
+                {
+                    juce::MidiBuffer midi;
+                    if (b == 0) midi.addEvent (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 100), 0);
+                    sampler.processBlock (buf, midi);
+                    const float rms = buf.getRMSLevel (0, 0, 512);
+                    if (b == 5) firstRms = rms;
+                    if (b == 255) lastRms = rms;
+                }
+                const bool loops = inst.samples.front().loop != ss::SampleInstrument::Loop::Off;
+                const bool sounds = firstRms > 0.01f && (! loops || inst.envelope.active() || lastRms > 0.01f);
+                line << " guardar " << (same ? "ok" : "FALLO") << " suena " << (sounds ? "ok" : "FALLO") << " (" << juce::String (firstRms, 3) << ", " << juce::String (lastRms, 3) << ")";
+                all &= same && sounds;
+                std::cout << "muestras " << line << std::endl;
+            }
+            std::cout << "muestras: " << (all ? "ok" : "FALLO") << std::endl;
+            // La ventana del instrumento, con el XI de prueba (en /tmp/smp_editor.png)
+            ss::SampleInstrument inst;
+            juce::String why;
+            if (ss::SampleInstrument::load (dir.getChildFile ("prueba.xi"), inst, why))
+            {
+                ss::Sampler sampler;
+                sampler.setInstrument (inst);
+                std::unique_ptr<juce::AudioProcessorEditor> ed (sampler.createEditor());
+                ed->setSize (1040, 670);
+                auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
+                juce::File ("/tmp/smp_editor.png").deleteFile();
+                juce::FileOutputStream so (juce::File ("/tmp/smp_editor.png"));
+                juce::PNGImageFormat().writeImageToStream (img, so);
+            }
+        }
     }
 
     {

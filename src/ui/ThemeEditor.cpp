@@ -207,6 +207,10 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
     button (remove, "Eliminar", [this] { deleteSelected(); });
     button (import, txt ("Importar..."), [this] { importTheme(); }, txt ("Añadir un tema desde un archivo .json"));
     button (exportButton, txt ("Exportar..."), [this] { exportTheme(); }, txt ("Guardar el tema actual en un archivo .json (con la imagen dentro)"));
+    button (shareButton, txt ("Compartir..."), [this] { if (onLibrary) onLibrary (true); },
+            txt ("Guardar el tema actual en la biblioteca compartida, para que otros lo usen"));
+    button (fromLibraryButton, txt ("De la biblioteca..."), [this] { if (onLibrary) onLibrary (false); },
+            txt ("Abrir un tema de la biblioteca compartida (los tuyos o los de otros)"));
     button (chooseImageButton, txt ("Elegir..."), [this] { chooseImage(); });
     button (clearImage, "Quitar", [this] { theme.imageFile = {}; changed(); });
     button (classic, txt ("Volver al Clásico"), [this] { theme = Theme(); changed (false); });
@@ -432,6 +436,51 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
     for (auto* l : { &spotSizeLabel, &spotAnchorLabel, &spotXLabel, &spotYLabel })
         addChildComponent (*l);
 
+    // Líneas del bisel (con el tipo de volumen «Bisel») y textura de la superficie
+    plain (bevelWidthLabel, txt ("Grosor del borde"));
+    plain (bevelOpacityLabel, txt ("Opacidad del borde"));
+    plain (bevelFadeLabel, txt ("Degradado del borde"));
+    plain (textureLabel, txt ("Textura"));
+    plain (textureAmountLabel, txt ("Cantidad de textura"));
+    bevelWidth.setRange (0.5, 6.0, 0.1);
+    bevelOpacity.setRange (0.0, 100.0, 1.0);
+    bevelFade.setRange (0.0, 100.0, 1.0);
+    textureAmount.setRange (0.0, 100.0, 1.0);
+    bevelWidth.setTooltip (txt ("Grosor de las líneas de luz y de sombra del bisel, en píxeles"));
+    bevelOpacity.setTooltip (txt ("Lo que se ven las líneas del bisel: 0 = nada (transparentes), 100 = del todo"));
+    bevelFade.setTooltip (txt ("0 = la línea es igual de fuerte en todo su grosor; 100 = fuerte en el borde y se desvanece hacia dentro"));
+    textureAmount.setTooltip (txt ("Cuánto se nota la textura sobre botones y paneles"));
+    for (auto* sl : { &bevelWidth, &bevelOpacity, &bevelFade, &textureAmount })
+    {
+        sl->setSliderStyle (juce::Slider::LinearHorizontal);
+        sl->setTextBoxStyle (juce::Slider::TextBoxRight, false, 46, 20);
+        sl->onValueChange = [this]
+        {
+            if (updating) return;
+            theme.shape.bevelWidth = (float) bevelWidth.getValue();
+            theme.shape.bevelOpacity = (float) bevelOpacity.getValue() / 100.0f;
+            theme.shape.bevelFade = (float) bevelFade.getValue() / 100.0f;
+            theme.shape.textureAmount = (float) textureAmount.getValue() / 100.0f;
+            changed();
+        };
+    }
+    for (auto* sl : { &bevelWidth, &bevelOpacity, &bevelFade })
+        addChildComponent (*sl);
+    for (auto* l : { &bevelWidthLabel, &bevelOpacityLabel, &bevelFadeLabel })
+        addChildComponent (*l);
+    textureBox.addItemList ({ txt ("Ninguna"), txt ("Grano"), txt ("Metal cepillado"), txt ("Tela"), txt ("Madera"), txt ("Papel") }, 1);
+    textureBox.setTooltip (txt ("Una textura sobre la superficie de botones, mandos y paneles"));
+    textureBox.onChange = [this]
+    {
+        if (updating) return;
+        theme.shape.texture = juce::jmax (0, textureBox.getSelectedItemIndex());
+        changed();
+    };
+    addAndMakeVisible (textureBox);
+    addAndMakeVisible (textureAmount);
+    addAndMakeVisible (textureLabel);
+    addAndMakeVisible (textureAmountLabel);
+
     // Iconos de la barra superior
     plain (iconsLabel, txt ("Iconos de arriba"));
     iconSet.addItemList ({ txt ("Clásicos"), txt ("De línea"), txt ("Botones redondos"), txt ("Rellenos (un color)"),
@@ -498,7 +547,8 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
                 p0.push_back (c);
         auto& p1 = pages[1];
         for (auto* c : std::initializer_list<juce::Component*> { &reliefToggle, &shapeTitle, &volumeStyleLabel, &volumeStyleBox,
-                                                                 &glossStyleLabel, &glossStyleBox })
+                                                                 &glossStyleLabel, &glossStyleBox, &textureLabel, &textureBox,
+                                                                 &textureAmountLabel, &textureAmount })
             p1.push_back (c);
         for (size_t i = 0; i < shapeSliders.size(); ++i) { p1.push_back (&shapeLabels[i]); p1.push_back (&shapeSliders[i]); }
         auto& p2 = pages[2];
@@ -578,7 +628,7 @@ void ThemeEditor::resized()
     r.removeFromLeft (16);
 
     listTitle.setBounds (left.removeFromTop (24));
-    auto buttons = left.removeFromBottom (92);
+    auto buttons = left.removeFromBottom (124);
     list.setBounds (left.withTrimmedBottom (6));
     auto line1 = buttons.removeFromTop (28);
     use.setBounds (line1.removeFromLeft (70));
@@ -591,6 +641,11 @@ void ThemeEditor::resized()
     import.setBounds (line2);
     buttons.removeFromTop (4);
     exportButton.setBounds (buttons.removeFromTop (28));
+    buttons.removeFromTop (4);
+    auto line4 = buttons.removeFromTop (28);
+    shareButton.setBounds (line4.removeFromLeft ((line4.getWidth() - 4) / 2));
+    line4.removeFromLeft (4);
+    fromLibraryButton.setBounds (line4);
 
     // Pestañas arriba; abajo, la explicación de la pestaña y «Volver al Clásico»
     if (tabs != nullptr)
@@ -677,6 +732,23 @@ void ThemeEditor::resized()
         spotX.setBounds (half.reduced (4, 4).withTrimmedRight (14));
         spotYLabel.setBounds (line.removeFromLeft (130));
         spotY.setBounds (line.reduced (4, 4));
+        // Bisel: grosor y opacidad; degradado y textura
+        line = p.removeFromTop (30);
+        half = line.removeFromLeft (line.getWidth() / 2);
+        bevelWidthLabel.setBounds (half.removeFromLeft (130));
+        bevelWidth.setBounds (half.reduced (4, 4).withTrimmedRight (14));
+        bevelOpacityLabel.setBounds (line.removeFromLeft (130));
+        bevelOpacity.setBounds (line.reduced (4, 4));
+        line = p.removeFromTop (30);
+        half = line.removeFromLeft (line.getWidth() / 2);
+        bevelFadeLabel.setBounds (half.removeFromLeft (130));
+        bevelFade.setBounds (half.reduced (4, 4).withTrimmedRight (14));
+        line = p.removeFromTop (30);
+        half = line.removeFromLeft (line.getWidth() / 2);
+        textureLabel.setBounds (half.removeFromLeft (130));
+        textureBox.setBounds (half.reduced (4, 3).withTrimmedRight (14));
+        textureAmountLabel.setBounds (line.removeFromLeft (130));
+        textureAmount.setBounds (line.reduced (4, 4));
     }
 
     // 2: partitura y fondo
@@ -838,6 +910,11 @@ void ThemeEditor::refreshControls()
     spotX.setValue (theme.shape.spotX * 100.0, juce::dontSendNotification);
     spotY.setValue (theme.shape.spotY * 100.0, juce::dontSendNotification);
     spotAnchor.setSelectedItemIndex (juce::jlimit (0, 8, theme.shape.spotAnchor), juce::dontSendNotification);
+    bevelWidth.setValue (theme.shape.bevelWidth, juce::dontSendNotification);
+    bevelOpacity.setValue (theme.shape.bevelOpacity * 100.0, juce::dontSendNotification);
+    bevelFade.setValue (theme.shape.bevelFade * 100.0, juce::dontSendNotification);
+    textureBox.setSelectedItemIndex (juce::jlimit (0, style::Shape::numTextures - 1, theme.shape.texture), juce::dontSendNotification);
+    textureAmount.setValue (theme.shape.textureAmount * 100.0, juce::dontSendNotification);
     showSpotControls();
     iconSet.setSelectedItemIndex (theme.icons.set, juce::dontSendNotification);
     iconLabels.setToggleState (theme.icons.labels, juce::dontSendNotification);
@@ -905,6 +982,9 @@ void ThemeEditor::listBoxItemDoubleClicked (int, const juce::MouseEvent&) { useS
 void ThemeEditor::selectedRowsChanged (int row)
 {
     remove.setEnabled (row >= 0 && ! isBuiltIn (row));
+    // Con las flechas (o cualquier cambio de la fila elegida): igual que un clic, se prueba
+    if (! quietSelection && row >= 0 && row != previewedRow)
+        previewRow (row);
 }
 
 bool ThemeEditor::loadRow (int row, Theme& out)
@@ -920,14 +1000,78 @@ bool ThemeEditor::loadRow (int row, Theme& out)
 
 void ThemeEditor::listBoxItemClicked (int row, const juce::MouseEvent&)
 {
-    // Un clic: probar el tema (se ve en todo el programa, pero no se guarda). Al cerrar sin
-    // elegirlo, vuelve el que había.
+    // Al cambiar de fila ya lo ha hecho selectedRowsChanged; esto es para un clic en la fila elegida
+    // cuando lo que se ve es otro tema
+    if (row != previewedRow && row == list.getSelectedRow() && ! asking)
+        previewRow (row);
+}
+
+void ThemeEditor::selectQuietly (int row)
+{
+    const juce::ScopedValueSetter<bool> svs (quietSelection, true);
+    if (row >= 0) list.selectRow (row);
+    else list.deselectAllRows();
+}
+
+void ThemeEditor::previewRow (int row)
+{
+    // Con cambios sin guardar, antes de pasar a otro tema: guardarlos, descartarlos o seguir
+    if (asking)
+        return;
+    if (modified)
+    {
+        asking = true;
+        const int back = previewedRow;
+        selectQuietly (back);
+        juce::String target;
+        if (isBuiltIn (row)) target = Theme::builtIns()[(size_t) row].name;
+        else if (row - (int) Theme::builtIns().size() < saved.size()) target = saved[row - (int) Theme::builtIns().size()].getFileNameWithoutExtension();
+        auto* w = new juce::AlertWindow (txt ("Cambios sin guardar"),
+                                         txt ("Has cambiado este tema. ¿Guardar los cambios antes de pasar a «") + target + txt ("»?"),
+                                         juce::MessageBoxIconType::QuestionIcon);
+        w->addButton (txt ("Guardar..."), 1, juce::KeyPress (juce::KeyPress::returnKey));
+        w->addButton (txt ("No guardar"), 2);
+        w->addButton (txt ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+        w->setAlwaysOnTop (true);
+        juce::Component::SafePointer<ThemeEditor> safe (this);
+        w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, row, target] (int r)
+        {
+            if (safe == nullptr)
+                return;
+            safe->asking = false;
+            if (r == 0)
+                return;
+            auto go = [safe, row, target]
+            {
+                if (safe == nullptr) return;
+                safe->modified = false;
+                // La fila puede haber cambiado al guardar (un tema nuevo en la lista): se busca por nombre
+                int at = row;
+                for (int i = 0; i < safe->getNumRows(); ++i)
+                {
+                    const auto name = safe->isBuiltIn (i) ? Theme::builtIns()[(size_t) i].name
+                                                          : safe->saved[i - (int) Theme::builtIns().size()].getFileNameWithoutExtension();
+                    if (name == target) { at = i; break; }
+                }
+                safe->selectQuietly (at);
+                safe->previewRow (at);
+            };
+            if (r == 1)
+                safe->saveDialog (safe->autoName(), [go] (bool ok) { if (ok) go(); });
+            else
+                go();
+        }), true);
+        w->toFront (true);
+        return;
+    }
+    // Probar el tema (se ve en todo el programa, pero no se guarda). Al cerrar sin elegirlo, vuelve el que había.
     Theme t;
     if (! loadRow (row, t))
         return;
     if (! committed)
         committed = theme;
     theme = t;
+    previewedRow = row;
     refreshControls();
     if (onPreview) onPreview();
     else if (onChange) onChange();
@@ -1015,7 +1159,10 @@ void ThemeEditor::saveDialog (const juce::String& suggested, std::function<void 
         fillList();
         for (int i = 0; i < saved.size(); ++i)
             if (saved[i].getFileNameWithoutExtension() == fileName)
-                list.selectRow ((int) Theme::builtIns().size() + i);
+            {
+                selectQuietly ((int) Theme::builtIns().size() + i);
+                previewedRow = (int) Theme::builtIns().size() + i;
+            }
         changed (false);
         if (done) done (true);
     }), true);    if (auto* ed = w->getTextEditor ("name")) ed->grabKeyboardFocus();
@@ -1154,6 +1301,11 @@ void ThemeEditor::showSpotControls()
                                 (juce::Component*) &spotAnchor, (juce::Component*) &spotSizeLabel,
                                 (juce::Component*) &spotAnchorLabel, (juce::Component*) &spotXLabel, (juce::Component*) &spotYLabel })
         c->setVisible (spot);
+    // Las líneas del bisel, solo con el volumen «Bisel»
+    const bool bevel = theme.shape.volumeStyle == 3 && page == 1;
+    for (juce::Component* c : { (juce::Component*) &bevelWidth, (juce::Component*) &bevelOpacity, (juce::Component*) &bevelFade,
+                                (juce::Component*) &bevelWidthLabel, (juce::Component*) &bevelOpacityLabel, (juce::Component*) &bevelFadeLabel })
+        c->setVisible (bevel);
 }
 
 } // namespace ss

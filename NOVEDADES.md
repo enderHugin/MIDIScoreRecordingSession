@@ -1,6 +1,27 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.50.0 — 2026-12-14
+- **Instrumento de muestras (sonidos grabados).** Un tipo de instrumento nuevo, «SMP» en el mezclador:
+  - Abre WAV, AIFF, FLAC, OGG y MP3, y los formatos de los trackers: IFF/8SVX (Amiga, también comprimido), S3I (Scream Tracker 3), XI (FastTracker 2), ITS e ITI (Impulse Tracker, también comprimidos).
+  - De los XI e ITI se toman todas sus muestras, qué tecla toca cada una y su envolvente de volumen. De los WAV, su bucle y su nota base, si los traen.
+  - Se guarda dentro de la obra (el sonido, comprimido sin pérdida), así la obra se lleva a otro ordenador sin más archivos.
+- **Ventana del instrumento de muestras**, para editar el sonido:
+  - La forma de onda con sus marcas, que se arrastran: principio (S), final (E), bucle (L) y bucle de sostenido (s). La rueda acerca y aleja; arrastrar el fondo desplaza; doble clic, verlo todo.
+  - Tipo de bucle: Forward (adelante), Ping-Pong (ida y vuelta) y Backward (al llegar al final del bucle, suena hacia atrás una y otra vez). Aparte, un bucle de sostenido, que suena mientras se mantiene la tecla.
+  - Nota base, afinación fina, volumen, panorama, y las teclas de cada muestra. En el teclado de la ventana, cada tecla sale del color de su muestra: clic para escucharla; Mayúsculas + arrastrar para dar esas teclas a la muestra elegida.
+  - Envolvente Attack, Decay, Sustain y Release (o la del archivo, que se puede quitar).
+  - Ediciones: invertir (al revés), normalizar, recortar a S–E, fundido de entrada y de salida, con Deshacer. «Exportar WAV...» guarda la muestra con su bucle y su nota.
+  - Se puede arrastrar un archivo de sonido a la ventana.
+- **Elegir el instrumento, más fácil:** clic en el instrumento de una pista (mezclador), o Pista › Instrumento de la pista, abre una ventana con los cinco tipos: General MIDI, sintetizador FM, muestras, plugins VST3 y aparato MIDI. Cada tipo tiene su lista: un clic lo pone y suena; doble clic lo pone y cierra. El menú rápido de antes sigue con clic derecho.
+- **Temas:**
+  - Se pueden guardar en la biblioteca compartida, no solo la música («Compartir...» en el editor de temas, o el formato «El tema actual» al guardar en la biblioteca). «De la biblioteca...» abre uno de los tuyos o de otros: se añade a tus temas y se pone.
+  - Al moverte por la lista de temas con las flechas, cada tema se prueba igual que con un clic.
+  - Si habías cambiado algo y pasas a otro tema (con clic o con las flechas), pregunta si guardar los cambios, no guardarlos o seguir con el tema.
+  - Texturas para la superficie de botones, mandos y paneles: grano, metal cepillado, tela, madera y papel, con la cantidad que quieras.
+  - Las líneas del bisel tienen sus propios ajustes: grosor, opacidad y degradado a lo ancho de la línea (fuerte en el borde y desvaneciéndose hacia dentro). Antes, el volumen y el contraste cambiaban su grosor.
+- En directo: un instrumento de muestras muy grande (más de 150 KB) no cabe en los mensajes. Quien mira oye en su lugar el instrumento General MIDI de la pista.
+
 ## 0.49.0 — 2026-12-11
 - **Más ligero en PCs modestos:**
   - Las sombras de botones, mandos y franjas se calculan una vez y se reutilizan (antes, en cada repintado); cada pieza se recorta a su forma una vez en lugar de tres o cuatro. Dibujar la ventana entera cuesta alrededor de un 25 % menos.

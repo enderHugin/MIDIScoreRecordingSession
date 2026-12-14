@@ -19,6 +19,7 @@
 
 namespace ss
 {
+struct SampleInstrument;
 class MainComponent : public juce::Component,
                       public juce::MenuBarModel,
                       public juce::FileDragAndDropTarget,
@@ -97,7 +98,7 @@ private:
         cmdScaleVelocity, cmdTranspose, cmdQuantize, cmdLyrics, cmdFullLyrics, cmdLyricFont, cmdArticulation, cmdSlur, cmdGliss,
         // Ayuda
         cmdHelp, cmdReference, cmdUpdates, cmdKofi, cmdAbout,
-        cmdLoopPlay, cmdLoopClear, cmdTranscribePiano, cmdAutoOctaveClefs, cmdLibraryOpen, cmdLibrarySave, cmdLiveUsers, cmdLiveShare, cmdTouchAid, cmdImportScoreImage, cmdSoundOnAim, cmdGpuDrawing
+        cmdLoopPlay, cmdLoopClear, cmdTranscribePiano, cmdAutoOctaveClefs, cmdLibraryOpen, cmdLibrarySave, cmdLiveUsers, cmdLiveShare, cmdTouchAid, cmdImportScoreImage, cmdSoundOnAim, cmdGpuDrawing, cmdInstrumentChooser
     };
 
     struct ClassicLook : public juce::LookAndFeel_V4, public style::TintedLook
@@ -211,6 +212,9 @@ private:
     juce::Image loadedImage;
     juce::File themesFolder() const { return stateFile ("temas"); }
     juce::File themeImagesFolder() const { return themesFolder().getChildFile ("imagenes"); }
+    /** Un tema de un archivo (de la biblioteca compartida): a la lista de temas, y se pone. */
+    void importThemeFile (const juce::File&);
+    int libraryFormat = 0; // con qué formato se abre la biblioteca al guardar (2 = tema)
     void requestApplyTheme();
     /** Windows: dibujar con la tarjeta gráfica (Direct2D) o sin ella (GDI); según el ajuste. */
     void applyRenderingEngine();
@@ -268,6 +272,14 @@ private:
     void showMarkMenu (int trackIndex, uint32_t markId);
     void showProgramMenu (int trackIndex, uint32_t eventId, juce::Component* target);
     /** selector = false: opciones del instrumento; true: elegir otro (clic derecho). */
+    /** Instrumento de muestras en la pista (chooseFile: primero elegir un archivo). */
+    /** Cambiar el instrumento de una pista (los números del menú del instrumento). */
+    void applyInstrumentChoice (uint32_t trackId, int result);
+    void useSamples (int trackIndex, bool chooseFile, std::shared_ptr<SampleInstrument> preloaded = nullptr);
+    void useSamplesFile (int trackIndex, const juce::File&);
+    void rememberSampleFile (const juce::File&);
+    /** La ventana para elegir el instrumento de una pista, por tipos. */
+    void showInstrumentChooser (int trackIndex);
     void showInstrumentMenu (int trackIndex, bool selector);
     void showInsertMenu (int trackIndex, bool selector);
     void loadInsertAt (uint32_t trackId, int slot, const juce::PluginDescription& desc);

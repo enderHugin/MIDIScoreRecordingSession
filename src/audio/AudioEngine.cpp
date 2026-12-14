@@ -3,6 +3,7 @@
 #include "../model/GeneralMidi.h"
 #include "../model/SongIO.h"
 #include "BasicSynth.h"
+#include "Sampler.h"
 #include <algorithm>
 #include <cmath>
 
@@ -342,6 +343,20 @@ void AudioEngine::useBasicSynth (uint32_t trackId)
 void AudioEngine::loadPlugin (uint32_t trackId, const juce::PluginDescription& desc, const juce::MemoryBlock& state,
                               std::function<void (const juce::String&)> done)
 {
+    if (Sampler::isSamplerDescription (desc))
+    {
+        // El instrumento de muestras es del programa: se crea aquí mismo
+        auto sampler = std::make_unique<Sampler>();
+        if (state.getSize() > 0)
+            sampler->setStateInformation (state.getData(), (int) state.getSize());
+        prepare (*sampler);
+        juce::String xml;
+        if (auto x = Sampler::description().createXml())
+            xml = x->toString();
+        replaceProcessor (trackId, std::move (sampler), desc.name, xml);
+        if (done) done ({});
+        return;
+    }
     if (onPluginLoad) onPluginLoad (desc.name, true); // marca: si el programa se cierra ahora, se sabrá cuál fue
     plugins.formats.createPluginInstanceAsync (desc, sampleRate, blockSize,
         [this, trackId, desc, state, done] (std::unique_ptr<juce::AudioPluginInstance> instance, const juce::String& error)

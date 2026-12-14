@@ -20,7 +20,9 @@ public:
         /** Abrir un archivo descargado (después de preguntar si guardar lo actual). */
         std::function<void (const juce::File&)> open;
         /** Lo actual como archivo: midi = true, .mid; si no, sesión. Nombre sugerido. */
-        std::function<bool (bool midi, juce::MemoryBlock& out)> exportCurrent;
+        /** kind: 0 = MIDI (.mid), 1 = sesión (.session), 2 = el tema actual (.tema). */
+        std::function<bool (int kind, juce::MemoryBlock& out)> exportCurrent;
+        int initialFormat = 0;
         std::function<juce::String()> suggestedName;
         std::function<void()> close;
         juce::File tempFolder;

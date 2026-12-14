@@ -163,6 +163,98 @@ juce::ColourGradient sheenGradient (juce::Rectangle<float> r, float alpha)
     Devuelve el rectángulo del cuerpo (para centrar el icono encima). */
 /** Volumen, bisel y brillo de una pieza con la forma que sea (botón, mando redondo, piloto),
     siguiendo el tipo de volumen y de brillo del tema. body: el rectángulo que la contiene. */
+/** Texturas hechas aquí (sin archivos): 128 x 128, que se repiten sin costura. Blanco donde aclara,
+    negro donde oscurece, con más o menos opacidad. */
+const juce::Image& textureImage (int kind)
+{
+    static std::array<juce::Image, Shape::numTextures> cache;
+    kind = juce::jlimit (0, Shape::numTextures - 1, kind);
+    auto& img = cache[(size_t) kind];
+    if (img.isValid())
+        return img;
+    constexpr int n = 128;
+    img = juce::Image (juce::Image::ARGB, n, n, true);
+    juce::Random rnd (1234 + kind);
+    std::vector<float> v ((size_t) (n * n), 0.0f);
+    auto at = [&v] (int x, int y) -> float& { return v[(size_t) (((y % n + n) % n) * n + ((x % n + n) % n))]; };
+    switch (kind)
+    {
+        case 1: // grano: ruido fino
+            for (auto& x : v) x = rnd.nextFloat() * 2.0f - 1.0f;
+            break;
+        case 2: // metal cepillado: rayas horizontales finas (ruido estirado)
+        {
+            std::vector<float> row ((size_t) n);
+            for (int y = 0; y < n; ++y)
+            {
+                const float base = rnd.nextFloat() * 2.0f - 1.0f;
+                for (int x = 0; x < n; ++x)
+                    row[(size_t) x] = base * 0.6f + (rnd.nextFloat() * 2.0f - 1.0f) * 0.4f;
+                for (int x = 0; x < n; ++x)
+                {
+                    float acc = 0;
+                    for (int k = -6; k <= 6; ++k) acc += row[(size_t) ((x + k + n) % n)];
+                    at (x, y) = acc / 13.0f * 1.6f;
+                }
+            }
+            break;
+        }
+        case 3: // tela: trama de hilos cruzados
+            for (int y = 0; y < n; ++y)
+                for (int x = 0; x < n; ++x)
+                {
+                    const bool over = ((x / 2) + (y / 2)) % 2 == 0;
+                    const float thread = over ? std::sin ((float) y * 1.5708f) : std::sin ((float) x * 1.5708f);
+                    at (x, y) = thread * 0.5f + (rnd.nextFloat() - 0.5f) * 0.4f;
+                }
+            break;
+        case 4: // madera: vetas onduladas (se repite: ondas de periodo entero)
+            for (int y = 0; y < n; ++y)
+                for (int x = 0; x < n; ++x)
+                {
+                    const float wave = 6.0f * std::sin ((float) x / n * juce::MathConstants<float>::twoPi * 2.0f)
+                                     + 3.0f * std::sin ((float) x / n * juce::MathConstants<float>::twoPi * 5.0f + 1.0f);
+                    const float rings = std::sin (((float) y + wave) / n * juce::MathConstants<float>::twoPi * 9.0f);
+                    at (x, y) = rings * 0.7f + (rnd.nextFloat() - 0.5f) * 0.25f;
+                }
+            break;
+        case 5: // papel: manchas suaves y fibras
+        {
+            for (auto& x : v) x = rnd.nextFloat() * 2.0f - 1.0f;
+            // suavizar (manchas)
+            for (int pass = 0; pass < 3; ++pass)
+            {
+                auto copy = v;
+                for (int y = 0; y < n; ++y)
+                    for (int x = 0; x < n; ++x)
+                    {
+                        float acc = 0;
+                        for (int dy = -1; dy <= 1; ++dy)
+                            for (int dx = -1; dx <= 1; ++dx)
+                                acc += copy[(size_t) (((y + dy + n) % n) * n + (x + dx + n) % n)];
+                        at (x, y) = acc / 9.0f * 2.2f;
+                    }
+            }
+            for (int f = 0; f < 60; ++f)
+            {
+                int x = rnd.nextInt (n), y = rnd.nextInt (n);
+                const int len = 4 + rnd.nextInt (10), dx = rnd.nextBool() ? 1 : 0;
+                for (int k = 0; k < len; ++k)
+                    at (x + k * dx, y + k * (1 - dx)) += 0.5f;
+            }
+            break;
+        }
+        default: break;
+    }
+    for (int y = 0; y < n; ++y)
+        for (int x = 0; x < n; ++x)
+        {
+            const float t = juce::jlimit (-1.0f, 1.0f, at (x, y));
+            img.setPixelAt (x, y, (t >= 0 ? juce::Colours::white : juce::Colours::black).withAlpha (std::abs (t) * 0.35f));
+        }
+    return img;
+}
+
 void rubberShape (juce::Graphics& g, const juce::Path& shape, juce::Rectangle<float> body, float radius,
                   juce::Colour fill, bool pressed, bool hover)
 {
@@ -196,26 +288,42 @@ void rubberShape (juce::Graphics& g, const juce::Path& shape, juce::Rectangle<fl
     // recortar con una forma es caro (sobre todo con la tarjeta gráfica, en Windows)
     juce::Graphics::ScopedSaveState clipToShape (g);
     g.reduceClipRegion (shape);
-    if (currentShape.volumeStyle == 3 && d > 0.01f)
+    if (currentShape.volumeStyle == 3 && currentShape.bevelOpacity > 0.005f)
     {
-        // Bisel: luz en el borde de arriba e izquierda, sombra en el de abajo y derecha
+        // Bisel: luz en el borde de arriba e izquierda, sombra en el de abajo y derecha. Su grosor y su
+        // opacidad son del tema (no del volumen ni del contraste); con degradado, la línea es fuerte en
+        // el borde y se desvanece hacia dentro (varias capas, cada una más estrecha que la anterior)
         juce::Graphics::ScopedSaveState save (g);
-        const float w = juce::jlimit (1.0f, 3.0f, 1.5f * d);
-        juce::Path lit, dark;
-        lit = shape; lit.applyTransform (juce::AffineTransform::translation (w, w));
-        dark = shape; dark.applyTransform (juce::AffineTransform::translation (-w, -w));
-        juce::Path rim (shape);
-        rim.setUsingNonZeroWinding (false);
-        juce::Path litEdge (rim), darkEdge (rim);
-        litEdge.addPath (lit);
-        darkEdge.addPath (dark);
-        // Pulsado: la sombra arriba a la izquierda y la luz abajo a la derecha (hundido)
-        g.setColour (pressed ? juce::Colours::black.withAlpha (ca (juce::jmin (1.0f, 0.30f * d)))
-                             : juce::Colours::white.withAlpha (ca (juce::jmin (1.0f, 0.55f * d))));
-        g.fillPath (litEdge);
-        g.setColour (pressed ? juce::Colours::white.withAlpha (ca (juce::jmin (1.0f, 0.40f * d)))
-                             : juce::Colours::black.withAlpha (ca (juce::jmin (1.0f, 0.28f * d))));
-        g.fillPath (darkEdge);
+        const float w = juce::jlimit (0.5f, 6.0f, currentShape.bevelWidth);
+        const float fade = juce::jlimit (0.0f, 1.0f, currentShape.bevelFade);
+        const int layers = fade > 0.01f ? juce::jlimit (2, 6, juce::roundToInt (w * 2.0f)) : 1;
+        const float litA = ca (juce::jmin (1.0f, currentShape.bevelOpacity)), darkA = ca (juce::jmin (1.0f, currentShape.bevelOpacity * 0.5f));
+        for (int k = 0; k < layers; ++k)
+        {
+            // Capa k: de 0 a w·(k+1)/layers; la más ancha lleva lo que no es degradado
+            const float t = w * (float) (k + 1) / (float) layers;
+            const float share = fade / (float) layers + (k == layers - 1 ? 1.0f - fade : 0.0f);
+            juce::Path rim (shape);
+            rim.setUsingNonZeroWinding (false);
+            juce::Path litEdge (rim), darkEdge (rim);
+            juce::Path lit (shape), dark (shape);
+            lit.applyTransform (juce::AffineTransform::translation (t, t));
+            dark.applyTransform (juce::AffineTransform::translation (-t, -t));
+            litEdge.addPath (lit);
+            darkEdge.addPath (dark);
+            // Pulsado: la sombra arriba a la izquierda y la luz abajo a la derecha (hundido)
+            g.setColour (pressed ? juce::Colours::black.withAlpha (darkA * share * 1.1f) : juce::Colours::white.withAlpha (litA * share));
+            g.fillPath (litEdge);
+            g.setColour (pressed ? juce::Colours::white.withAlpha (litA * share * 0.7f) : juce::Colours::black.withAlpha (darkA * share));
+            g.fillPath (darkEdge);
+        }
+    }
+
+    // Textura de la superficie (encima del color, debajo del brillo)
+    if (currentShape.texture > 0 && currentShape.textureAmount > 0.01f)
+    {
+        g.setTiledImageFill (textureImage (currentShape.texture), 0, 0, juce::jlimit (0.0f, 1.0f, currentShape.textureAmount));
+        g.fillPath (shape);
     }
 
     if (pressed)
@@ -695,14 +803,20 @@ void panel (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour base)
     const float d = juce::jlimit (0.0f, 2.0f, currentShape.depth) * ck();
     switch (currentShape.volumeStyle)
     {
-        case 3: // bisel: plano, con borde de luz arriba y de sombra abajo
+        case 3: // bisel: plano, con borde de luz arriba y de sombra abajo (grosor, opacidad y degradado del tema)
+        {
             g.setColour (base);
             g.fillRect (r);
-            g.setColour (juce::Colours::white.withAlpha (juce::jlimit (0.0f, 1.0f, 0.28f * d)));
-            g.fillRect (r.withHeight (1.0f));
-            g.setColour (juce::Colours::black.withAlpha (juce::jlimit (0.0f, 1.0f, 0.22f * d)));
-            g.fillRect (r.withTop (r.getBottom() - 1.0f));
+            const float w = juce::jlimit (0.5f, 6.0f, currentShape.bevelWidth);
+            const float op = juce::jlimit (0.0f, 1.0f, currentShape.bevelOpacity) * 0.5f * ck();
+            const float fade = currentShape.bevelFade;
+            g.setGradientFill (vertical (r.withHeight (w), juce::Colours::white.withAlpha (op), juce::Colours::white.withAlpha (op * (1.0f - fade))));
+            g.fillRect (r.withHeight (w));
+            const auto low = r.withTop (r.getBottom() - w);
+            g.setGradientFill (vertical (low, juce::Colours::black.withAlpha (op * 0.8f * (1.0f - fade)), juce::Colours::black.withAlpha (op * 0.8f)));
+            g.fillRect (low);
             break;
+        }
         case 2: // cóncavo: claro abajo
             g.setGradientFill (vertical (r, base.darker (0.08f * d), base.brighter (0.18f * d)));
             g.fillRect (r);
@@ -719,6 +833,11 @@ void panel (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour base)
             g.setGradientFill (vertical (r, base.brighter (0.22f * d), base.darker (0.08f * d)));
             g.fillRect (r);
             break;
+    }
+    if (currentShape.texture > 0 && currentShape.textureAmount > 0.01f)
+    {
+        g.setTiledImageFill (textureImage (currentShape.texture), 0, 0, juce::jlimit (0.0f, 1.0f, currentShape.textureAmount));
+        g.fillRect (r);
     }
 }
 

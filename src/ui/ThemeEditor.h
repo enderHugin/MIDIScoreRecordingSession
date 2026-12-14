@@ -21,6 +21,8 @@ public:
     void requestClose (std::function<void()> close);
     /** Cerrar la ventana sin preguntar (tras «Usar»). */
     std::function<void()> onClose;
+    /** La biblioteca compartida: guardar el tema actual en ella (true) o abrir uno de allí (false). */
+    std::function<void (bool save)> onLibrary;
     /** La disposición de la ventana: se guarda con cada tema nuevo y se aplica al usar un tema que la tenga. */
     std::function<juce::var()> captureLayout;
     std::function<void (const juce::var&)> applyLayout;
@@ -46,6 +48,10 @@ private:
     void listBoxItemDoubleClicked (int row, const juce::MouseEvent&) override;
     void listBoxItemClicked (int row, const juce::MouseEvent&) override;
     bool loadRow (int row, Theme& out);
+    void previewRow (int row);
+    void selectQuietly (int row);
+    int previewedRow = -1;
+    bool quietSelection = false, asking = false;
     void selectedRowsChanged (int) override;
 
     void fillList();
@@ -76,7 +82,7 @@ private:
     juce::Label listTitle, zonesTitle, hueHead, satHead, briHead, conHead, backTitle, windowLabel, paperLabel, scoreLabel, staffLabel, notesLabel, textLabel, imageLabel, imageName,
         opacityLabel, modeLabel, hint;
     juce::ListBox list;
-    juce::TextButton use, saveAsButton, remove, import, exportButton, chooseImageButton, clearImage, classic;
+    juce::TextButton use, saveAsButton, remove, import, exportButton, chooseImageButton, clearImage, classic, shareButton, fromLibraryButton;
     std::array<ZoneRow, kNumThemeZones> rows;
     std::unique_ptr<Swatch> windowSwatch, paperSwatch, iconSwatch, staffSwatch, notesSwatch, textSwatch, selectionSwatch, activeSwatch;
     juce::Label accentLabel, selectionLabel, activeLabel;
@@ -90,6 +96,10 @@ private:
     juce::ComboBox volumeStyleBox, glossStyleBox;
     // Punto de luz (solo con ese tipo de brillo): tamaño, anclaje y desplazamiento
     juce::Label spotSizeLabel, spotAnchorLabel, spotXLabel, spotYLabel;
+    // Líneas del bisel y textura
+    juce::Label bevelWidthLabel, bevelOpacityLabel, bevelFadeLabel, textureLabel, textureAmountLabel;
+    juce::Slider bevelWidth, bevelOpacity, bevelFade, textureAmount;
+    juce::ComboBox textureBox;
     juce::Slider spotSize, spotX, spotY;
     juce::ComboBox spotAnchor;
     void showSpotControls();

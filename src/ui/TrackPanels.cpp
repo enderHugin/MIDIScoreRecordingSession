@@ -261,6 +261,7 @@ void MixerStrip::paint (juce::Graphics& g)
             case Kind::Fm:        mark = juce::Colour (0xffd9822b); tag = "FM"; break;
             case Kind::Plugin:    mark = juce::Colour (0xff7a4fc4); tag = "VST"; break;
             case Kind::MidiPort:  mark = juce::Colour (0xff3f6fb5); tag = "MIDI"; break;
+            case Kind::Samples:   mark = juce::Colour (0xff1b8f96); tag = "SMP"; break;
         }
         const auto back = juce::Colours::white.interpolatedWith (mark, 0.16f);
         g.setColour (back);
@@ -514,5 +515,30 @@ void MasterStrip::resized()
     reverb.setBounds (r.getX(), r.getY() + 2, 90, 22);
     chorus.setBounds (r.getX(), r.getY() + 26, 90, 22);
     volume.setBounds (r.getX() + 52, r.getY() + 52, 26, r.getHeight() - 68);
+}
+juce::String TrackActions::kindTag (InstrumentKind k)
+{
+    switch (k)
+    {
+        case InstrumentKind::SoundFont: return "SF2";
+        case InstrumentKind::Fm:        return "FM";
+        case InstrumentKind::Plugin:    return "VST";
+        case InstrumentKind::MidiPort:  return "MIDI";
+        case InstrumentKind::Samples:   return "SMP";
+    }
+    return {};
+}
+
+juce::Colour TrackActions::kindColour (InstrumentKind k)
+{
+    switch (k)
+    {
+        case InstrumentKind::SoundFont: return juce::Colour (0xff2e9d57);
+        case InstrumentKind::Fm:        return juce::Colour (0xffd9822b);
+        case InstrumentKind::Plugin:    return juce::Colour (0xff7a4fc4);
+        case InstrumentKind::MidiPort:  return juce::Colour (0xff3f6fb5);
+        case InstrumentKind::Samples:   return juce::Colour (0xff1b8f96);
+    }
+    return juce::Colours::grey;
 }
 } // namespace ss

@@ -102,7 +102,7 @@ void Client::listFiles (const juce::String& owner, std::function<void (std::vect
                 if (type != "blob")
                     continue;
                 const auto name = path.fromLastOccurrenceOf ("/", false, false).toLowerCase();
-                if (! (name.endsWith (".mid") || name.endsWith (".midi") || name.endsWith (".kar") || name.endsWith (".session")))
+                if (! (name.endsWith (".mid") || name.endsWith (".midi") || name.endsWith (".kar") || name.endsWith (".session") || name.endsWith (".tema")))
                     continue;
                 Entry e;
                 e.owner = owner;
