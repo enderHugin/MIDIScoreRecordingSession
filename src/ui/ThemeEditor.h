@@ -30,6 +30,10 @@ public:
     const Theme& chosenTheme() const { return committed ? *committed : theme; }
     ~ThemeEditor() override;
     void resized() override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void paintOverChildren (juce::Graphics&) override;
     void paint (juce::Graphics&) override;
 
 private:
@@ -84,6 +88,13 @@ private:
     juce::ListBox list;
     juce::TextButton use, saveAsButton, remove, import, exportButton, chooseImageButton, clearImage, classic, shareButton, fromLibraryButton;
     std::array<ZoneRow, kNumThemeZones> rows;
+    // Copiar los ajustes de una zona a otra: clic derecho (copiar / pegar) o arrastrando su nombre
+    int zoneAt (juce::Point<int>) const;
+    void copyZone (int from, int to);
+    void zoneMenu (int zone);
+    std::optional<ZoneTint> zoneClipboard;
+    int dragZone = -1, dropZone = -1;
+    juce::Point<int> dragPos;
     std::unique_ptr<Swatch> windowSwatch, paperSwatch, iconSwatch, staffSwatch, notesSwatch, textSwatch, selectionSwatch, activeSwatch;
     juce::Label accentLabel, selectionLabel, activeLabel;
     juce::Label iconsLabel;

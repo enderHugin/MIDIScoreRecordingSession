@@ -1,5 +1,6 @@
 // PluginWindow.h
 #pragma once
+#include "Style.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <functional>
 
@@ -20,8 +21,8 @@ public:
         }
         centreWithSize (juce::jmax (200, getWidth()), juce::jmax (100, getHeight()));
         // Delante de la ventana principal (como la paleta): al hacer clic en la partitura no se esconde detrás
-        setAlwaysOnTop (true);
         setVisible (true);
+        style::floatAbove (*this);
     }
 
     /** Las teclas que la ventana no usa van a la principal (Espacio = reproducir / parar, etc.). */

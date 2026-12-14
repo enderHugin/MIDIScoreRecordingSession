@@ -821,7 +821,7 @@ void SampleEditor::exportWav()
 
 void SampleEditor::paint (juce::Graphics& g)
 {
-    g.fillAll (style::windowFace());
+    style::fillSurface (g, style::windowFace());
     g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
     const char* titles[] = { "Sample", "Pitch & Keys", "Envelope" };
     const juce::Rectangle<int> boxes[] = { sampleBox, editBox, envBox };

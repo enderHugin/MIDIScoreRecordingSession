@@ -219,6 +219,10 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
     {
         auto& row = rows[(size_t) i];
         plain (row.label, txt (Theme::zoneName ((ThemeZone) i)));
+        // El nombre (y su muestra de color) se arrastra a otra zona para copiarle los ajustes;
+        // con clic derecho, copiar y pegar
+        row.label.setInterceptsMouseClicks (false, false);
+        row.label.setTooltip (txt ("Arrastra el nombre a otra zona para copiarle estos ajustes. Clic derecho: copiar y pegar"));
         auto setup = [this] (juce::Slider& s, double lo, double hi, const juce::String& suffix)
         {
             s.setSliderStyle (juce::Slider::LinearHorizontal);
@@ -606,7 +610,7 @@ ThemeEditor::~ThemeEditor()
 
 void ThemeEditor::paint (juce::Graphics& g)
 {
-    g.fillAll (style::windowFace());
+    style::fillSurface (g, style::windowFace());
     // Muestra del color de cada zona, sobre el gris de siempre
     if (page == 3)
         paintTrackPreview (g);
@@ -619,6 +623,123 @@ void ThemeEditor::paint (juce::Graphics& g)
         g.setColour (juce::Colour (0xff707070));
         g.drawRoundedRectangle (r, 3.0f, 1.0f);
     }
+}
+
+int ThemeEditor::zoneAt (juce::Point<int> p) const
+{
+    if (page != 0)
+        return -1;
+    for (int i = 0; i < kNumThemeZones; ++i)
+    {
+        const auto& l = rows[(size_t) i].label;
+        // El nombre y la muestra de color de al lado
+        if (l.isVisible() && l.getBounds().withRight (l.getRight() + 30).contains (p))
+            return i;
+    }
+    return -1;
+}
+
+void ThemeEditor::copyZone (int from, int to)
+{
+    if (from < 0 || to < 0 || from == to)
+        return;
+    auto z = theme.zones[(size_t) from];
+    theme.zones[(size_t) to] = z;
+    // Si la de destino está en un grupo, el grupo entero (cambian a la vez)
+    if (const int grp = theme.link[(size_t) to]; grp != 0)
+        for (int j = 0; j < kNumThemeZones; ++j)
+            if (theme.link[(size_t) j] == grp)
+                theme.zones[(size_t) j] = z;
+    refreshControls();
+    changed();
+}
+
+void ThemeEditor::zoneMenu (int zone)
+{
+    const auto name = txt (Theme::zoneName ((ThemeZone) zone));
+    juce::PopupMenu m;
+    m.addSectionHeader (name);
+    m.addItem (1, txt ("Copiar sus ajustes (tono, saturación, brillo, contraste)"));
+    m.addItem (2, txt ("Pegar aquí"), zoneClipboard.has_value());
+    m.addItem (3, txt ("Pegar en todas las zonas"), zoneClipboard.has_value());
+    juce::PopupMenu to;
+    for (int i = 0; i < kNumThemeZones; ++i)
+        if (i != zone)
+            to.addItem (100 + i, txt (Theme::zoneName ((ThemeZone) i)));
+    m.addSubMenu (txt ("Copiar sus ajustes a"), to);
+    juce::Component::SafePointer<ThemeEditor> safe (this);
+    m.showMenuAsync (juce::PopupMenu::Options().withMousePosition(), [safe, zone] (int r)
+    {
+        if (safe == nullptr || r == 0) return;
+        if (r == 1) safe->zoneClipboard = safe->theme.zones[(size_t) zone];
+        else if (r >= 100) safe->copyZone (zone, r - 100);
+        else if (safe->zoneClipboard)
+        {
+            const auto z = *safe->zoneClipboard;
+            for (int i = 0; i < kNumThemeZones; ++i)
+                if (r == 3 || i == zone)
+                {
+                    safe->theme.zones[(size_t) i] = z;
+                    if (const int grp = safe->theme.link[(size_t) i]; grp != 0)
+                        for (int j = 0; j < kNumThemeZones; ++j)
+                            if (safe->theme.link[(size_t) j] == grp)
+                                safe->theme.zones[(size_t) j] = z;
+                }
+            safe->refreshControls();
+            safe->changed();
+        }
+    });
+}
+
+void ThemeEditor::mouseDown (const juce::MouseEvent& e)
+{
+    const int z = zoneAt (e.getPosition());
+    if (z < 0) return;
+    if (e.mods.isPopupMenu())
+    {
+        zoneMenu (z);
+        return;
+    }
+    dragZone = z;
+    dropZone = -1;
+    dragPos = e.getPosition();
+}
+
+void ThemeEditor::mouseDrag (const juce::MouseEvent& e)
+{
+    if (dragZone < 0 || e.getDistanceFromDragStart() < 4) return;
+    dragPos = e.getPosition();
+    const int z = zoneAt (dragPos);
+    dropZone = z != dragZone ? z : -1;
+    setMouseCursor (juce::MouseCursor::DraggingHandCursor);
+    repaint();
+}
+
+void ThemeEditor::mouseUp (const juce::MouseEvent&)
+{
+    if (dragZone >= 0 && dropZone >= 0)
+        copyZone (dragZone, dropZone);
+    dragZone = dropZone = -1;
+    setMouseCursor (juce::MouseCursor::NormalCursor);
+    repaint();
+}
+
+void ThemeEditor::paintOverChildren (juce::Graphics& g)
+{
+    if (dragZone < 0 || page != 0)
+        return;
+    // La fila de destino, marcada; y la muestra de color que se lleva, bajo el ratón
+    if (dropZone >= 0)
+    {
+        const auto& l = rows[(size_t) dropZone].label;
+        g.setColour (style::selectionColour().withAlpha (0.25f));
+        g.fillRoundedRectangle (l.getBounds().withRight (getWidth() - 12).toFloat().expanded (2.0f, 1.0f), 4.0f);
+    }
+    const auto swatch = juce::Rectangle<float> (26.0f, 18.0f).withCentre (dragPos.toFloat() + juce::Point<float> (16.0f, 12.0f));
+    g.setColour (theme.zones[(size_t) dragZone].apply (faceColour));
+    g.fillRoundedRectangle (swatch, 3.0f);
+    g.setColour (juce::Colours::black.withAlpha (0.6f));
+    g.drawRoundedRectangle (swatch, 3.0f, 1.0f);
 }
 
 void ThemeEditor::resized()
@@ -1032,7 +1153,6 @@ void ThemeEditor::previewRow (int row)
         w->addButton (txt ("Guardar..."), 1, juce::KeyPress (juce::KeyPress::returnKey));
         w->addButton (txt ("No guardar"), 2);
         w->addButton (txt ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
-        w->setAlwaysOnTop (true);
         juce::Component::SafePointer<ThemeEditor> safe (this);
         w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, row, target] (int r)
         {
@@ -1142,7 +1262,6 @@ void ThemeEditor::saveDialog (const juce::String& suggested, std::function<void 
     w->addTextEditor ("name", suggested);
     w->addButton ("Guardar", 1, juce::KeyPress (juce::KeyPress::returnKey));
     w->addButton ("Cancelar", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-    w->setAlwaysOnTop (true);
     w->enterModalState (true, juce::ModalCallbackFunction::create ([this, w, done] (int r)
     {
         const auto name = w->getTextEditorContents ("name").trim();
@@ -1185,7 +1304,6 @@ void ThemeEditor::requestClose (std::function<void()> close)
     w->addButton (txt ("Sí"), 1, juce::KeyPress (juce::KeyPress::returnKey));
     w->addButton ("No", 2);
     w->addButton (txt ("Seguir editando"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
-    w->setAlwaysOnTop (true);
     w->enterModalState (true, juce::ModalCallbackFunction::create ([this, name, close] (int r)
     {
         if (r == 1)

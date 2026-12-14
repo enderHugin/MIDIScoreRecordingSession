@@ -302,7 +302,7 @@ void LibraryDialog::start()
 
 void LibraryDialog::paint (juce::Graphics& g)
 {
-    g.fillAll (style::windowFace());
+    style::fillSurface (g, style::windowFace());
 }
 
 void LibraryDialog::resized()
@@ -625,7 +625,6 @@ void LibraryDialog::connectDialog()
     if (lib.token.isNotEmpty())
         w->addButton (txt ("Desconectar"), 3);
     w->addButton (txt ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
-    w->setAlwaysOnTop (true);
     juce::Component::SafePointer<LibraryDialog> safe (this);
     w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, w] (int r)
     {
@@ -738,7 +737,6 @@ void LibraryDialog::doSave()
                                      juce::MessageBoxIconType::QuestionIcon);
     w->addButton (txt ("Reemplazar"), 1);
     w->addButton (txt ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
-    w->setAlwaysOnTop (true);
     w->enterModalState (true, juce::ModalCallbackFunction::create ([go] (int r) { if (r == 1) go(); }), true);
 }
 
@@ -751,7 +749,6 @@ void LibraryDialog::doNewFolder()
     w->addTextEditor ("name", {});
     w->addButton (txt ("Crear"), 1, juce::KeyPress (juce::KeyPress::returnKey));
     w->addButton (txt ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
-    w->setAlwaysOnTop (true);
     juce::Component::SafePointer<LibraryDialog> safe (this);
     w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, w] (int r)
     {
@@ -796,7 +793,6 @@ void LibraryDialog::doRemove()
                                          juce::MessageBoxIconType::QuestionIcon);
         w->addButton (txt ("Eliminar"), 1);
         w->addButton (txt ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
-        w->setAlwaysOnTop (true);
         juce::Component::SafePointer<LibraryDialog> safe (this);
         w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, gone] (int r)
         {
@@ -821,7 +817,6 @@ void LibraryDialog::doRemove()
     auto* w = new juce::AlertWindow (txt ("Eliminar"), txt ("¿Quitar «") + path + txt ("» de tu biblioteca?"), juce::MessageBoxIconType::WarningIcon);
     w->addButton (txt ("Eliminar"), 1);
     w->addButton (txt ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
-    w->setAlwaysOnTop (true);
     juce::Component::SafePointer<LibraryDialog> safe (this);
     w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, path, sha] (int r)
     {
@@ -846,7 +841,6 @@ void LibraryDialog::askName (const juce::String& heading, const juce::String& me
     w->addTextEditor ("name", initial);
     w->addButton (txt ("Aceptar"), 1, juce::KeyPress (juce::KeyPress::returnKey));
     w->addButton (txt ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
-    w->setAlwaysOnTop (true);
     w->enterModalState (true, juce::ModalCallbackFunction::create ([w, done] (int r)
     {
         if (r != 1) return;

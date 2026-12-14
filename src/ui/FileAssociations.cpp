@@ -234,7 +234,7 @@ void FileAssociationsPanel::refresh()
 
 void FileAssociationsPanel::paint (juce::Graphics& g)
 {
-    g.fillAll (style::windowFace());
+    style::fillSurface (g, style::windowFace());
 }
 
 void FileAssociationsPanel::resized()

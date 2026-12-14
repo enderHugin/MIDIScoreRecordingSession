@@ -212,7 +212,7 @@ int Form::totalHeight() const
 
 void Form::paint (juce::Graphics& g)
 {
-    g.fillAll (style::windowFace());
+    style::fillSurface (g, style::windowFace());
     g.setColour (juce::Colours::black);
     g.setFont (juce::FontOptions (13.0f));
     int y = 14;
@@ -561,7 +561,7 @@ bool TrackSettingsPanel::keyPressed (const juce::KeyPress& key, juce::Component*
 
 void TrackSettingsPanel::paint (juce::Graphics& g)
 {
-    g.fillAll (style::windowFace());
+    style::fillSurface (g, style::windowFace());
     g.setColour (juce::Colour (0xff808080));
     g.drawRect (outputGroup, 1);
     g.setColour (style::windowFace());
@@ -637,7 +637,7 @@ public:
         setSize (520, 170);
     }
 
-    void paint (juce::Graphics& g) override { g.fillAll (style::windowFace()); }
+    void paint (juce::Graphics& g) override { style::fillSurface (g, style::windowFace()); }
     void resized() override
     {
         for (int i = 0; i < buttons.size(); ++i)
@@ -931,7 +931,7 @@ void MidiListPanel::deleteSelected()
 
 void MidiListPanel::paint (juce::Graphics& g)
 {
-    g.fillAll (style::windowFace());
+    style::fillSurface (g, style::windowFace());
 }
 
 void MidiListPanel::resized()

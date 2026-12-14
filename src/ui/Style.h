@@ -152,6 +152,14 @@ float rounded (float radius);
 /** Radio de las esquinas de las ventanas sueltas, según el redondeo del tema (0 = rectas). */
 float windowRadius();
 /** La ventana se dibuja con esquinas redondeadas (relieve y ventana transparente por fuera). */
+/** Ventanas del programa por encima de la principal, sin taparse sobre otras aplicaciones:
+    en Windows, la principal es su "dueña"; en Linux y macOS, "siempre encima" (como antes). */
+/** Un fondo (de ventana, de paleta...) de un color, con la textura del tema encima si la hay. */
+void fillSurface (juce::Graphics& g, juce::Colour colour);
+void setMainWindow (juce::Component* window);
+void floatAbove (juce::Component& window);
+/** Pasa por todas las ventanas abiertas y las deja con la principal como dueña (Windows). */
+void ownAllWindows();
 bool roundedWindow (const juce::Component& window);
 
 /** Ventana con esquinas redondeadas cuando el tema tiene relieve: un poco más de borde para

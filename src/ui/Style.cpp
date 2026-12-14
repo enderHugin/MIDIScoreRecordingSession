@@ -421,10 +421,10 @@ void rubberShape (juce::Graphics& g, const juce::Path& shape, juce::Rectangle<fl
 juce::Rectangle<float> rubber (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour fill, float radius, bool pressed, bool hover,
                                bool joined = false)
 {
-    // Con más sombra en el tema, la pieza deja un poco más de sitio alrededor para que la sombra
-    // quepa entera (si no, se cortaba en recto contra el borde del botón). Pegados unos a otros
-    // (botonera de arriba), solo arriba y abajo: a los lados toca el vecino
-    const int room = 2 + juce::jlimit (0, 2, juce::roundToInt ((currentShape.shadow - 1.0f) * 2.0f));
+    // Sitio alrededor para la sombra: siempre el mismo (la cantidad de sombra del tema cambia lo
+    // oscura que es, no el tamaño de la pieza). Pegados unos a otros (botonera de arriba), solo
+    // arriba y abajo: a los lados toca el vecino
+    const int room = 2;
     auto body = (joined ? r.reduced (0.0f, (float) room) : r.reduced ((float) room)).withTrimmedBottom (1.0f);
     if (pressed)
         body = body.translated (0.0f, 1.0f);
@@ -687,6 +687,17 @@ juce::Colour windowBackground()
 
 float windowRadius() { return rounded (6.0f); }
 
+void fillSurface (juce::Graphics& g, juce::Colour colour)
+{
+    g.fillAll (colour);
+    // La textura, también en los fondos (no solo en las piezas), con algo menos de fuerza
+    if (relief() && currentShape.texture > 0 && currentShape.textureAmount > 0.01f)
+    {
+        g.setTiledImageFill (textureImage (currentShape.texture), 0, 0, juce::jlimit (0.0f, 1.0f, currentShape.textureAmount * 0.8f));
+        g.fillAll();
+    }
+}
+
 bool roundedWindow (const juce::Component& window)
 {
     if (! relief() || windowRadius() < 0.5f)
@@ -704,18 +715,13 @@ public:
         : RoundedWindow<juce::DialogWindow> (o.dialogTitle, windowBackground(), o.escapeKeyTriggersCloseButton, false)
     {
         setUsingNativeTitleBar (false);
-        // Como el de JUCE: por encima de las paletas flotantes, si las hay
-        bool anyOnTop = false;
-        for (int i = juce::Desktop::getInstance().getNumComponents(); --i >= 0;)
-            if (auto* c = juce::Desktop::getInstance().getComponent (i); c != nullptr && c->isAlwaysOnTop() && c->isShowing())
-                anyOnTop = true;
-        setAlwaysOnTop (anyOnTop);
         if (o.content.willDeleteObject())
             setContentOwned (o.content.release(), true);
         else
             setContentNonOwned (o.content.release(), true);
         setResizable (o.resizable, o.useBottomRightCornerResizer);
         addToDesktop (getDesktopWindowStyleFlags());
+        floatAbove (*this); // por encima del programa (no de otras aplicaciones)
         centreAroundComponent (o.componentToCentreAround, getWidth(), getHeight());
     }
     void closeButtonPressed() override { setVisible (false); }

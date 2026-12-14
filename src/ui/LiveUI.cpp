@@ -86,7 +86,7 @@ void LiveDialog::timerCallback()
     list.repaint();
 }
 
-void LiveDialog::paint (juce::Graphics& g) { g.fillAll (style::windowFace()); }
+void LiveDialog::paint (juce::Graphics& g) { style::fillSurface (g, style::windowFace()); }
 
 void LiveDialog::resized()
 {
@@ -319,7 +319,7 @@ void WatchView::scrollBarMoved (juce::ScrollBar*, double start)
     canvas.repaint();
 }
 
-void WatchView::paint (juce::Graphics& g) { g.fillAll (style::windowFace()); }
+void WatchView::paint (juce::Graphics& g) { style::fillSurface (g, style::windowFace()); }
 
 void WatchView::resized()
 {

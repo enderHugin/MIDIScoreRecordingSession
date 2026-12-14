@@ -1,6 +1,19 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.52.0 — 2026-12-15
+- **Las ventanas del programa ya no tapan a las demás aplicaciones.** Antes, temas, biblioteca, paleta, plugins y avisos se ponían «siempre encima» de todo Windows. Ahora pertenecen a la ventana principal: quedan encima de ella, pero no de otros programas, y se minimizan con ella.
+- **La sombra ya no encoge los botones:** subir la sombra del tema cambia la sombra, no el tamaño.
+- **La textura (grano, metal, tela, madera, papel) se ve también en el fondo** de la ventana, paletas, mezclador y ventanas, no solo en los botones.
+- **Con mucho redondeo:** los botones redondos de la paleta ya no quedan cortados por el borde; la ventana de temas ya no saca una barra de desplazamiento sin necesidad; la barra de título sigue la esquina redondeada (sin puntas claras) y la X de cerrar se ve sobre ella y se pone roja al pasar por encima.
+- **Temas › Colores de las zonas: copiar los ajustes de una zona a otra.** Arrastra el nombre de una zona sobre otra y le pasa tono, saturación, brillo y contraste. Con clic derecho: copiar, pegar aquí, pegar en todas o «copiar sus ajustes a ▸» una zona concreta. Las zonas enlazadas cambian juntas.
+- **Menús más ordenados:**
+  - Archivo: «Biblioteca compartida ▸» (Abrir, Guardar) y «En directo ▸» (Compartir lo que compongo, Usuarios en directo).
+  - Ver: primero lo que se muestra, luego pantalla y tamaños, y al final Temas, «Aspecto ▸» (relieve, tema al abrir una obra, letras del navegador) e Iconos.
+  - Opciones: los ajustes de instrumentos y MIDI en «Instrumentos y MIDI ▸».
+  - «Dibujar con la tarjeta gráfica» pasa a Configuración, y «Memoria del sistema» a Ayuda.
+  - Pista: «Elegir su instrumento...», «Ventana de su instrumento» y «Ajustes de la pista...», juntos.
+
 ## 0.51.0 — 2026-12-14
 - **Biblioteca compartida, por clases:** arriba, «Música», «Temas» e «Instrumentos». Al explorar o guardar una clase no se ven las carpetas ni los archivos de las otras: los temas van en la carpeta «temas» de tu biblioteca, y los instrumentos en «instrumentos». La música sigue donde estaba.
 - **Instrumentos en la biblioteca:** desde la clase Instrumentos se guarda el de la pista elegida: uno de muestras (.muestras, con sus sonidos) o un sonido del sintetizador FM (.sonidofm). Al abrir uno, se pone en la pista elegida. También se abren de allí sonidos sueltos (WAV, XI, ITI...). En la ventana de elegir instrumento, Muestras › «Biblioteca compartida...».

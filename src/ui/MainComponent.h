@@ -125,6 +125,8 @@ private:
         void fillResizableWindowBackground (juce::Graphics&, int w, int h, const juce::BorderSize<int>&, juce::ResizableWindow&) override;
         void drawResizableWindowBorder (juce::Graphics&, int w, int h, const juce::BorderSize<int>&, juce::ResizableWindow&) override;
         void drawResizableFrame (juce::Graphics&, int w, int h, const juce::BorderSize<int>&) override;
+        // El botón de cerrar de las ventanas sueltas: sin cuadro claro detrás, como la barra
+        juce::Button* createDocumentWindowButton (int buttonType) override;
         // Pestañas: con el color de la zona; con relieve, redondeadas por arriba
         void drawTabButton (juce::TabBarButton&, juce::Graphics&, bool isMouseOver, bool isMouseDown) override;
         void drawTabAreaBehindFrontButton (juce::TabbedButtonBar&, juce::Graphics&, int w, int h) override;

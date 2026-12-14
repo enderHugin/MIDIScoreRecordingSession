@@ -4,6 +4,7 @@
 #include "transcribe/OnnxBackend.h"
 #include "transcribe/PianoArrange.h"
 #include "ui/MainComponent.h"
+#include "ui/Style.h"
 #include "audio/PluginManager.h"
 
 namespace ss
@@ -74,6 +75,7 @@ public:
             {
                 safe->content->restoreFloatingWindows();
                 safe->content->restoreIcons();
+                ss::style::setMainWindow (safe.getComponent()); // las demás ventanas, por encima de esta
                 safe->content->focusScore();
             }
         });

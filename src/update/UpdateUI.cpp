@@ -1,4 +1,5 @@
 // UpdateUI.cpp
+#include "../ui/Style.h"
 #include "UpdateUI.h"
 
 namespace ss
@@ -38,8 +39,8 @@ public:
         setContentNonOwned (&content, true);
         setResizable (false, false);
         centreWithSize (content.getWidth(), content.getHeight());
-        setAlwaysOnTop (true);
         setVisible (true);
+        ss::style::floatAbove (*this);
         enterModalState (true, nullptr, false); // lo de detrás, bloqueado mientras esté abierta
     }
 

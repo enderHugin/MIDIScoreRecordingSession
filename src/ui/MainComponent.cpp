@@ -114,31 +114,73 @@ void MainComponent::ClassicLook::applyTint (const style::Tint& t)
     setColour (juce::DocumentWindow::textColourId, juce::Colours::white);
 }
 
-void MainComponent::ClassicLook::drawDocumentWindowTitleBar (juce::DocumentWindow& window, juce::Graphics& g, int w, int h,
-                                                             int, int, const juce::Image*, bool)
+namespace
 {
-    // Barra de título de las ventanas flotantes, al estilo Windows 3.1
-    const auto base = style::windowTitle (window.isActiveWindow());
-    if (style::roundedWindow (window))
-    {
-        // Esquinas de arriba redondeadas, como la ventana (el borde ya ocupa un poco)
-        const float r = juce::jmax (0.0f, style::windowRadius() - (float) window.getBorderThickness().getTop());
-        juce::Path clip;
-        clip.addRoundedRectangle (0.0f, 0.0f, (float) w, (float) h + r * 2.0f, r, r, true, true, false, false);
-        g.reduceClipRegion (clip);
-    }
+/** La franja de la barra de título: con relieve, un degradado; si no, plana. */
+void paintTitleBand (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour base)
+{
     if (style::relief())
     {
-        g.setGradientFill (juce::ColourGradient (base.brighter (0.35f), 0.0f, 0.0f, base.darker (0.25f), 0.0f, (float) h, false));
-        g.fillRect (0, 0, w, h);
+        g.setGradientFill (juce::ColourGradient (base.brighter (0.35f), 0.0f, r.getY(), base.darker (0.25f), 0.0f, r.getBottom(), false));
+        g.fillRect (r);
         g.setColour (juce::Colours::white.withAlpha (0.25f));
-        g.drawHorizontalLine (0, 0.0f, (float) w);
+        g.drawHorizontalLine ((int) r.getY(), r.getX(), r.getRight());
     }
     else
     {
         g.setColour (base);
-        g.fillRect (0, 0, w, h);
+        g.fillRect (r);
     }
+}
+
+/** Cerrar: una X blanca sobre la barra; al pasar por encima, fondo rojo (en la esquina redondeada, siguiendo la curva). */
+class TitleCloseButton : public juce::Button
+{
+public:
+    TitleCloseButton() : juce::Button ("close") { setTooltip (juce::String::fromUTF8 ("Cerrar")); }
+    void paintButton (juce::Graphics& g, bool over, bool down) override
+    {
+        auto r = getLocalBounds().toFloat();
+        if (over || down)
+        {
+            juce::Graphics::ScopedSaveState save (g);
+            if (auto* w = findParentComponentOfClass<juce::DocumentWindow>(); w != nullptr && style::roundedWindow (*w))
+            {
+                // La esquina de arriba a la derecha de la ventana, redondeada: el rojo no se sale
+                const auto inWindow = w->getLocalArea (this, getLocalBounds()).toFloat();
+                juce::Path clip;
+                clip.addRoundedRectangle (w->getLocalBounds().toFloat(), style::windowRadius());
+                clip.applyTransform (juce::AffineTransform::translation (-inWindow.getX(), -inWindow.getY()));
+                g.reduceClipRegion (clip);
+            }
+            g.setColour (down ? juce::Colour (0xffa01d12) : juce::Colour (0xffc42b1c));
+            g.fillRect (r.withTop (r.getY() - 8.0f).withRight (r.getRight() + 8.0f));
+        }
+        const float s = juce::jmin (r.getWidth(), r.getHeight()) * 0.28f;
+        const auto c = r.getCentre();
+        juce::Path x;
+        x.startNewSubPath (c.x - s, c.y - s); x.lineTo (c.x + s, c.y + s);
+        x.startNewSubPath (c.x + s, c.y - s); x.lineTo (c.x - s, c.y + s);
+        g.setColour (juce::Colours::white);
+        g.strokePath (x, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    }
+};
+} // namespace
+
+juce::Button* MainComponent::ClassicLook::createDocumentWindowButton (int buttonType)
+{
+    if (buttonType == juce::DocumentWindow::closeButton)
+        return new TitleCloseButton();
+    return LookAndFeel_V4::createDocumentWindowButton (buttonType);
+}
+
+void MainComponent::ClassicLook::drawDocumentWindowTitleBar (juce::DocumentWindow& window, juce::Graphics& g, int w, int h,
+                                                             int, int, const juce::Image*, bool)
+{
+    // Barra de título de las ventanas flotantes, al estilo Windows 3.1. Con esquinas redondeadas, la
+    // franja ya la ha pintado el fondo de la ventana de lado a lado (hasta la curva): aquí, solo el texto
+    if (! style::roundedWindow (window))
+        paintTitleBand (g, juce::Rectangle<float> ((float) w, (float) h), style::windowTitle (window.isActiveWindow()));
     g.setColour (juce::Colours::white);
     g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
     g.drawText (window.getName(), 4, 0, w - 26, h, juce::Justification::centred, true);
@@ -152,8 +194,15 @@ void MainComponent::ClassicLook::fillResizableWindowBackground (juce::Graphics& 
         LookAndFeel_V4::fillResizableWindowBackground (g, w, h, border, window);
         return;
     }
-    g.setColour (window.getBackgroundColour().withAlpha (1.0f));
-    g.fillRoundedRectangle (juce::Rectangle<float> ((float) w, (float) h), style::windowRadius());
+    const juce::Rectangle<float> all ((float) w, (float) h);
+    juce::Graphics::ScopedSaveState save (g);
+    juce::Path shape;
+    shape.addRoundedRectangle (all, style::windowRadius());
+    g.reduceClipRegion (shape);
+    style::fillSurface (g, window.getBackgroundColour().withAlpha (1.0f));
+    // La barra de título, de borde a borde y desde arriba del todo: sin esquinas sueltas entre la curva y la barra
+    if (auto* doc = dynamic_cast<juce::DocumentWindow*> (&window); doc != nullptr && doc->getTitleBarHeight() > 0 && ! doc->isUsingNativeTitleBar())
+        paintTitleBand (g, all.withHeight ((float) (border.getTop() + doc->getTitleBarHeight())), style::windowTitle (doc->isActiveWindow()));
 }
 
 void MainComponent::ClassicLook::drawResizableWindowBorder (juce::Graphics& g, int w, int h, const juce::BorderSize<int>& border,
@@ -1665,6 +1714,8 @@ void MainComponent::applyTheme()
             if (w->isOpaque() != wasOpaque && w->getPeer() != nullptr)
                 w->addToDesktop (w->getDesktopWindowStyleFlags());
             w->sendLookAndFeelChange();
+            if (auto* tool = dynamic_cast<ToolWindow*> (w))
+                tool->refit(); // con otro borde, la ventana se ajusta a lo de dentro
         }
     for (int i = juce::Desktop::getInstance().getNumComponents(); --i >= 0;)
         juce::Desktop::getInstance().getComponent (i)->repaint(); // ventanas flotantes incluidas
@@ -1880,8 +1931,8 @@ void MainComponent::showLibrary (bool save)
     window->setResizable (true, false);
     window->setResizeLimits (720, 420, 2000, 1400);
     window->setCentrePosition (area.getCentre());
-    window->setAlwaysOnTop (true);
     window->setVisible (true);
+    style::floatAbove (*window);
     window->enterModalState (true, nullptr, false);
     libraryWindow = std::move (window);
     dialog->start();
@@ -2537,17 +2588,32 @@ void MainComponent::showThemeEditor()
     // En pantallas bajas (portátiles), con barra de desplazamiento
     const auto area = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea;
     const int h = juce::jmin (editor->getHeight(), area.getHeight() - 60);
-    auto* holder = new juce::Viewport();
+    // El editor ocupa lo que haya (al cambiar el borde de la ventana con el redondeo, el sitio cambia
+    // un poco): solo si no cabe ni lo mínimo sale la barra de desplazamiento
+    struct FitViewport : juce::Viewport
+    {
+        int minHeight = 520;
+        void resized() override
+        {
+            if (auto* c = getViewedComponent())
+            {
+                const bool scroll = getHeight() < minHeight;
+                c->setSize (juce::jmax (100, getWidth() - (scroll ? getScrollBarThickness() : 0)), juce::jmax (minHeight, getHeight()));
+            }
+            juce::Viewport::resized();
+        }
+    };
+    auto* holder = new FitViewport();
     holder->setViewedComponent (editor, true);
     holder->setScrollBarsShown (true, false);
-    holder->setSize (editor->getWidth() + (h < editor->getHeight() ? holder->getScrollBarThickness() : 0), h);
+    holder->setSize (editor->getWidth() + (h < holder->minHeight ? holder->getScrollBarThickness() : 0), h);
     window->setContentOwned (holder, true);
     window->setResizable (true, false);
     window->setResizeLimits (400, 300, editor->getWidth() + 40, editor->getHeight() + 40);
     // Siempre en el centro y a su tamaño, aunque la última vez se cerrara en otro sitio o con otro tamaño
     window->setCentrePosition (area.getCentre());
-    window->setAlwaysOnTop (true);
     window->setVisible (true);
+    style::floatAbove (*window);
     // Con una ventana delante no se puede usar lo de detrás (menús, botones, paletas): se evita que
     // dos cosas cambien a la vez. Se cierra destruyéndola, y con eso deja de bloquear.
     window->enterModalState (true, nullptr, false);
@@ -2701,7 +2767,7 @@ void MainComponent::updateFloatingWindows()
 
 void MainComponent::paint (juce::Graphics& g)
 {
-    g.fillAll (theme.window);
+    style::fillSurface (g, theme.window);
     const auto titleFace = theme.zone (ThemeZone::Toolbar).apply (face);
 
     auto drawTitle = [&] (juce::Rectangle<int> r, const juce::String& text)
@@ -3047,6 +3113,10 @@ void MainComponent::timerCallback()
         sendLiveScore();
     autosaveIfNeeded();
    #if JUCE_WINDOWS
+    // Las ventanas que se abren (paleta, diálogos, avisos...), con la principal como dueña:
+    // por encima de ella, pero no de otras aplicaciones
+    if (renderCheckTicks % 10 == 0)
+        style::ownAllWindows();
     // Las ventanas que se abren (paleta, diálogos...), con el mismo dibujo que la principal
     if (++renderCheckTicks % 30 == 0 && ! settings.getUserSettings()->getBoolValue ("dibujoTarjeta", true))
         applyRenderingEngine();
@@ -6172,9 +6242,16 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdSave, "Guardar", "Ctrl+S");
             item (cmdSaveAs, "Guardar como...");
             m.addSeparator();
-            item (cmdLibraryOpen, "Abrir de la biblioteca compartida...");
-            item (cmdLibrarySave, "Guardar en la biblioteca compartida...");
-            item (cmdLiveShare, "Compartir lo que compongo, en directo", "", true, live.isSharing());
+            submenu ("Biblioteca compartida (música, temas, instrumentos)", [&]
+            {
+                item (cmdLibraryOpen, "Abrir...");
+                item (cmdLibrarySave, "Guardar...");
+            });
+            submenu ("En directo", [&]
+            {
+                item (cmdLiveShare, "Compartir lo que compongo", "", true, live.isSharing());
+                item (cmdLiveUsers, "Usuarios en directo (ver cómo compone otro)...");
+            });
             m.addSeparator();
             submenu ("Importar", [&]
             {
@@ -6258,21 +6335,16 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
                     item (cmdPasteNew, "Pegar en pistas nuevas", "", true, pastePref == 2);
                 });
             }
-           #if JUCE_WASM
-            notInBrowser ("Al importar MIDI, tocarlo por el sintetizador GS de Windows");
-           #else
-            item (cmdMidiImportPort, "Al importar MIDI, tocarlo por el sintetizador GS de Windows (si no, el General MIDI interno)", "", true,
-                  settings.getUserSettings()->getBoolValue ("midiImportOnPort", false));
-           #endif
-            item (cmdOwnChannel1, "Plugins y sintetizador interno: tocar siempre por el canal 1 (cada pista tiene el suyo)", "", true, o.ownInstrumentOnChannel1);
-           #if ! JUCE_WASM // el navegador no la dice
+            submenu ("Instrumentos y MIDI", [&]
             {
-                juce::PopupMenu::Item mem (txt ("Memoria del sistema: ") + juce::String (juce::SystemStats::getMemorySizeInMegabytes()) + " MB");
-                mem.itemID = cmdMemory;
-                mem.isEnabled = false;
-                m.addItem (mem);
-            }
-           #endif
+               #if JUCE_WASM
+                notInBrowser ("Al importar MIDI, tocarlo por el sintetizador GS de Windows");
+               #else
+                item (cmdMidiImportPort, "Al importar MIDI, tocarlo por el sintetizador GS de Windows (si no, el General MIDI interno)", "", true,
+                      settings.getUserSettings()->getBoolValue ("midiImportOnPort", false));
+               #endif
+                item (cmdOwnChannel1, "Plugins y sintetizador interno: tocar siempre por el canal 1 (cada pista tiene el suyo)", "", true, o.ownInstrumentOnChannel1);
+            });
             break;
         case 3: // Configuración
             item (cmdAudioSettings, "Dispositivos de audio y MIDI...");
@@ -6289,30 +6361,37 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
            #endif
             m.addSeparator();
             item (cmdShortcuts, "Atajos de teclado y rueda del ratón...");
+           #if JUCE_WINDOWS
+            m.addSeparator();
+            item (cmdGpuDrawing, "Dibujar con la tarjeta gráfica (si va lento, prueba a quitarlo)", "", true,
+                  settings.getUserSettings()->getBoolValue ("dibujoTarjeta", true));
+           #endif
             break;
         case 4: // Ver: lo que cambia lo que se ve
             item (cmdViewScore, "Partitura", "Ctrl+1", true, showScore);
             item (cmdViewMixer, "Mezclador", "Ctrl+2", true, showMixer);
             item (cmdViewMidiList, "Lista MIDI", "Ctrl+3", true, showMidiList);
+            item (cmdFloatingPalette, "Paleta flotante (si no, acoplada a la izquierda)", "", true, paletteWindow != nullptr);
+            item (cmdShowStepEntry, "Parámetros de entrada por pasos", "", true, o.showStepEntry);
             m.addSeparator();
             item (cmdFollowNotes, "Seguir las notas en la partitura", "", true, o.followNotes);
-            item (cmdShowMeters, "Mostrar vúmetros", "", true, o.showMeters);
-            item (cmdShowStepEntry, "Mostrar parámetros de entrada por pasos", "", true, o.showStepEntry);
-            item (cmdFloatingPalette, "Paleta flotante (si no, acoplada a la izquierda)", "", true, paletteWindow != nullptr);
-            item (cmdTouchAid, "Pantalla táctil: puntero o lupa para el dedo...", "", true, canvas.touchAid.mode != TouchAid::Off);
-            m.addSeparator();
-            item (cmdLiveUsers, "Usuarios en directo...");
+            item (cmdShowMeters, "Vúmetros", "", true, o.showMeters);
             m.addSeparator();
             item (cmdFullScreen, "Pantalla completa", "F11");
             item (cmdCompactToolbar, "Barra de botones encogida (solo iconos)", "", true, toolbarCompact);
             item (cmdCompactMixer, "Mezclador encogido", "", true, mixerCompact);
+            item (cmdTouchAid, "Pantalla táctil: puntero o lupa para el dedo...", "", true, canvas.touchAid.mode != TouchAid::Off);
             m.addSeparator();
-            item (cmdRelief, "Aspecto con relieve (3D) (del tema)", "", true, theme.relief);
-           #if JUCE_WINDOWS
-            item (cmdGpuDrawing, "Dibujar con la tarjeta gráfica (si va lento, prueba a quitarlo)", "", true,
-                  settings.getUserSettings()->getBoolValue ("dibujoTarjeta", true));
-           #endif
-            item (cmdThemes, "Temas (colores, forma y fondo)...");
+            item (cmdThemes, "Temas (colores, forma, texturas y fondo)...");
+            submenu ("Aspecto", [&]
+            {
+                item (cmdRelief, "Con relieve (3D) (del tema)", "", true, theme.relief);
+                item (cmdSongTheme, "Al abrir una obra, usar el tema con que se guardó", "", true,
+                      settings.getUserSettings()->getBoolValue ("useSongTheme", true));
+               #if JUCE_WASM
+                item (cmdBrowserText, "Letras dibujadas por el navegador (si no, por el programa)", "", true, juce::BrowserGlyphs::isEnabled());
+               #endif
+            });
             submenu ("Iconos del programa y de sus archivos", [&]
             {
                 auto iconItem = [&target] (int id, const juce::String& name, bool ticked, std::unique_ptr<juce::Drawable> image)
@@ -6349,11 +6428,6 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
                 target->addItem (note);
                #endif
             });
-            item (cmdSongTheme, "Al abrir una obra, usar el tema con que se guardó", "", true,
-                  settings.getUserSettings()->getBoolValue ("useSongTheme", true));
-           #if JUCE_WASM
-            item (cmdBrowserText, "Letras dibujadas por el navegador (si no, por el programa)", "", true, juce::BrowserGlyphs::isEnabled());
-           #endif
             break;
         case 5: // Pista
             item (cmdTrackInsert, "Insertar nueva...", "Ctrl+I");
@@ -6364,9 +6438,9 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdTrackRechannel, "Cambiar canal...");
             item (cmdTrackSplit, "Dividir por altura...");
             m.addSeparator();
-            item (cmdInstrumentChooser, "Instrumento de la pista...");
-            item (cmdTrackSettings, "Ajustes de la pista...");
-            item (cmdOpenEditor, "Ventana del instrumento");
+            item (cmdInstrumentChooser, "Elegir su instrumento...");
+            item (cmdOpenEditor, "Ventana de su instrumento");
+            item (cmdTrackSettings, "Ajustes de la pista (canal, banco, clave...)...");
             break;
         case 6: // Música
             item (cmdInsertMeasure, "Insertar compás...");
@@ -6402,6 +6476,14 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addSeparator();
             item (cmdKofi, "Invítame a un café en Ko-fi");
             item (cmdAbout, "Acerca de MIDI Score Recording Session");
+           #if ! JUCE_WASM // el navegador no la dice
+            {
+                juce::PopupMenu::Item mem (txt ("Memoria del sistema: ") + juce::String (juce::SystemStats::getMemorySizeInMegabytes()) + " MB");
+                mem.itemID = cmdMemory;
+                mem.isEnabled = false;
+                m.addItem (mem);
+            }
+           #endif
             break;
         default:
             break;

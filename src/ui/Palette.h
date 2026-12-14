@@ -76,9 +76,37 @@ public:
         setTitleBarTextCentred (true);
         setResizable (resizable, false);
         setWantsKeyboardFocus (false);
+        wanted = content.getLocalBounds();
         setContentNonOwned (&content, true);
-        setAlwaysOnTop (true);
         addToDesktop (getDesktopWindowStyleFlags());
+        style::floatAbove (*this); // por encima del programa, no de otras aplicaciones
+        refit();
+    }
+
+    /** El contenido, siempre a su tamaño: si el borde cambia (con el redondeo del tema, las esquinas
+        piden más borde), crece la ventana, no se recorta lo de dentro (los botones de la paleta). */
+    void refit()
+    {
+        if (! isResizable() && getContentComponent() != nullptr && ! wanted.isEmpty())
+        {
+            const juce::ScopedValueSetter<bool> svs (fitting, true);
+            setContentComponentSize (wanted.getWidth(), wanted.getHeight());
+        }
+    }
+    void childBoundsChanged (juce::Component* c) override
+    {
+        if (c != nullptr && c == getContentComponent() && ! fitting)
+            wanted = c->getLocalBounds(); // lo ha cambiado quien lo usa (zoom de la paleta...)
+        RoundedWindow::childBoundsChanged (c);
+    }
+    void resized() override
+    {
+        {
+            const juce::ScopedValueSetter<bool> svs (fitting, true);
+            RoundedWindow::resized();
+        }
+        if (auto* c = getContentComponent(); c != nullptr && ! isResizable() && ! wanted.isEmpty() && c->getLocalBounds() != wanted)
+            juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<ToolWindow> (this)] { if (safe != nullptr) safe->refit(); });
     }
 
     ~ToolWindow() override { clearContentComponent(); }
@@ -129,6 +157,8 @@ public:
         if (onMoving) onMoving();
         dragging = true;
     }
+    juce::Rectangle<int> wanted;
+    bool fitting = false;
     void mouseUp (const juce::MouseEvent& e) override
     {
         juce::DocumentWindow::mouseUp (e);
