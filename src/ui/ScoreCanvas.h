@@ -312,6 +312,11 @@ private:
     juce::Rectangle<int> scaledFor;
     float backgroundOpacity = 0.35f;
     int backgroundMode = 0;
+    int paperTexture = 0;
+    float paperTextureAmount = 0.0f;
+public:
+    void setPaperTexture (int kind, float amount) { paperTexture = kind; paperTextureAmount = amount; repaint(); }
+private:
     juce::Colour rowColour() const;
 public:
     /** Cómo se ve, en la pista en edición, el color propio de la pista (del tema). */

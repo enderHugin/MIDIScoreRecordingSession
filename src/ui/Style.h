@@ -156,6 +156,8 @@ float windowRadius();
     en Windows, la principal es su "dueña"; en Linux y macOS, "siempre encima" (como antes). */
 /** Un fondo (de ventana, de paleta...) de un color, con la textura del tema encima si la hay. */
 void fillSurface (juce::Graphics& g, juce::Colour colour);
+/** Textura n.º kind (1..5; 0 = ninguna): 128 x 128, se repite sin costura. */
+const juce::Image& textureImage (int kind);
 void setMainWindow (juce::Component* window);
 void floatAbove (juce::Component& window);
 /** Pasa por todas las ventanas abiertas y las deja con la principal como dueña (Windows). */
@@ -225,7 +227,7 @@ inline juce::Colour ink (juce::Colour normal = juce::Colours::black) { return cu
 /** Marco en relieve (o hundido). Con relieve: degradado suave y bordes redondeados. */
 void bevel (juce::Graphics& g, juce::Rectangle<float> r, bool sunken);
 /** Fondo de un panel (franja del mezclador, barra de herramientas). */
-void panel (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour base = face);
+void panel (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour base = face, bool textured = true);
 /** Un LED: apagado gris, encendido con brillo y reflejo. */
 void led (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour colour, bool lit);
 /** Botón cuadrado de color (Mute, Solo, Rec). */

@@ -620,14 +620,51 @@ void LibraryDialog::connectDialog()
              "«msrs-biblioteca» de tu cuenta; se crea la primera vez que guardes."),
         juce::MessageBoxIconType::NoIcon);
     w->addTextEditor ("token", lib.token, "Token:", true);
+    // Ver el token (está tapado con puntos) y copiarlo, por si se quiere usar en otro equipo
+    struct TokenTools : juce::Component
+    {
+        juce::ToggleButton show { txt ("Ver el token") };
+        juce::TextButton copy { txt ("Copiar") };
+        juce::TextEditor* editor = nullptr;
+        explicit TokenTools (juce::TextEditor* e) : editor (e)
+        {
+            addAndMakeVisible (show);
+            addAndMakeVisible (copy);
+            show.onClick = [this]
+            {
+                if (editor == nullptr) return;
+                editor->setPasswordCharacter (show.getToggleState() ? 0 : (juce::juce_wchar) 0x2022);
+                editor->setText (editor->getText(), false); // se vuelve a dibujar con o sin puntos
+            };
+            copy.setTooltip (txt ("Copia el token al portapapeles"));
+            copy.onClick = [this]
+            {
+                if (editor != nullptr && editor->getText().trim().isNotEmpty())
+                {
+                    juce::SystemClipboard::copyTextToClipboard (editor->getText().trim());
+                    copy.setButtonText (txt ("Copiado"));
+                }
+            };
+            setSize (360, 28);
+        }
+        void resized() override
+        {
+            auto r = getLocalBounds();
+            show.setBounds (r.removeFromLeft (160));
+            copy.setBounds (r.removeFromLeft (100).reduced (0, 2));
+        }
+    };
+    auto* tools = new TokenTools (w->getTextEditor ("token"));
+    w->addCustomComponent (tools); // la ventana no lo borra: se borra al cerrarla (abajo)
     w->addButton (txt ("Conectar"), 1, juce::KeyPress (juce::KeyPress::returnKey));
     w->addButton (txt ("Crear token en GitHub"), 2);
     if (lib.token.isNotEmpty())
         w->addButton (txt ("Desconectar"), 3);
     w->addButton (txt ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
     juce::Component::SafePointer<LibraryDialog> safe (this);
-    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, w] (int r)
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, w, tools] (int r)
     {
+        delete tools;
         if (safe == nullptr) return;
         if (r == 2)
         {

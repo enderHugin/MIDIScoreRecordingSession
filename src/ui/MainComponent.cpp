@@ -230,7 +230,7 @@ void MainComponent::ClassicLook::drawTabButton (juce::TabBarButton& button, juce
     const style::TintScope scope (tint);
     const auto area = button.getActiveArea().toFloat();
     const bool front = button.isFrontTab();
-    auto base = style::bg (front ? style::face : style::face.darker (0.10f));
+    auto base = style::bg (front ? style::face.brighter (0.05f) : style::face.darker (0.18f)); // la de delante, bien distinta
     if (isMouseOver && ! front)
         base = base.brighter (0.06f);
     if (isMouseDown)
@@ -238,15 +238,12 @@ void MainComponent::ClassicLook::drawTabButton (juce::TabBarButton& button, juce
     const auto edge = style::bg (style::face).darker (0.45f);
     if (style::relief())
     {
-        // Redondeada por arriba (las esquinas sueltas); abajo se une a la página
-        juce::Path p;
-        const float tr = style::rounded (5.0f); // según el redondeo del tema
-        p.addRoundedRectangle (area.getX(), area.getY(), area.getWidth(), area.getHeight() + 1.0f, tr, tr, true, true, false, false);
-        g.setGradientFill (juce::ColourGradient (base.brighter (front ? 0.18f : 0.08f), 0.0f, area.getY(),
-                                                 base.darker (front ? 0.0f : 0.06f), 0.0f, area.getBottom(), false));
-        g.fillPath (p);
-        g.setColour (edge);
-        g.strokePath (p, juce::PathStrokeType (1.0f));
+        // Una pieza del tema (volumen, brillo, textura, bisel), redondeada por arriba; por abajo
+        // se recorta y se une a la página
+        juce::Graphics::ScopedSaveState save (g);
+        g.reduceClipRegion (area.withTrimmedBottom (front ? -1.0f : 0.0f).getSmallestIntegerContainer());
+        const float extra = style::rounded (5.0f) + 8.0f;
+        style::rubberBody (g, area.withHeight (area.getHeight() + extra), base, 5.0f, isMouseDown, isMouseOver && ! front);
     }
     else
     {
@@ -356,7 +353,7 @@ void MainComponent::ClassicLook::drawButtonBackground (juce::Graphics& g, juce::
 void MainComponent::ClassicLook::drawMenuBarBackground (juce::Graphics& g, int width, int height, bool, juce::MenuBarComponent&)
 {
     const style::TintScope scope (tint);
-    style::panel (g, juce::Rectangle<float> ((float) width, (float) height), style::face);
+    style::panel (g, juce::Rectangle<float> ((float) width, (float) height), style::face, false); // el menú, sin textura
 }
 
 void MainComponent::ClassicLook::drawMenuBarItem (juce::Graphics& g, int width, int height, int, const juce::String& itemText,
@@ -1750,6 +1747,7 @@ void MainComponent::applyTheme()
                                                    : juce::Image();
     }
     canvas.setBackground (theme.paper, loadedImage, theme.imageOpacity, theme.imageMode);
+    canvas.setPaperTexture (theme.paperTexture, theme.paperTextureAmount);
     canvas.setScoreColours (theme.staff, theme.notes, theme.text);
     canvas.setSelectionColour (theme.selection);
     repaint();
@@ -2767,7 +2765,7 @@ void MainComponent::updateFloatingWindows()
 
 void MainComponent::paint (juce::Graphics& g)
 {
-    style::fillSurface (g, theme.window);
+    g.fillAll (theme.window); // el fondo de la ventana, sin textura
     const auto titleFace = theme.zone (ThemeZone::Toolbar).apply (face);
 
     auto drawTitle = [&] (juce::Rectangle<int> r, const juce::String& text)

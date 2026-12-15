@@ -165,7 +165,7 @@ juce::ColourGradient sheenGradient (juce::Rectangle<float> r, float alpha)
     siguiendo el tipo de volumen y de brillo del tema. body: el rectángulo que la contiene. */
 /** Texturas hechas aquí (sin archivos): 128 x 128, que se repiten sin costura. Blanco donde aclara,
     negro donde oscurece, con más o menos opacidad. */
-const juce::Image& textureImage (int kind)
+const juce::Image& textureImageCached (int kind)
 {
     static std::array<juce::Image, Shape::numTextures> cache;
     kind = juce::jlimit (0, Shape::numTextures - 1, kind);
@@ -322,7 +322,7 @@ void rubberShape (juce::Graphics& g, const juce::Path& shape, juce::Rectangle<fl
     // Textura de la superficie (encima del color, debajo del brillo)
     if (currentShape.texture > 0 && currentShape.textureAmount > 0.01f)
     {
-        g.setTiledImageFill (textureImage (currentShape.texture), 0, 0, juce::jlimit (0.0f, 1.0f, currentShape.textureAmount));
+        g.setTiledImageFill (textureImageCached (currentShape.texture), 0, 0, juce::jlimit (0.0f, 1.0f, currentShape.textureAmount));
         g.fillPath (shape);
     }
 
@@ -687,13 +687,15 @@ juce::Colour windowBackground()
 
 float windowRadius() { return rounded (6.0f); }
 
+const juce::Image& textureImage (int kind) { return textureImageCached (kind); }
+
 void fillSurface (juce::Graphics& g, juce::Colour colour)
 {
     g.fillAll (colour);
     // La textura, también en los fondos (no solo en las piezas), con algo menos de fuerza
     if (relief() && currentShape.texture > 0 && currentShape.textureAmount > 0.01f)
     {
-        g.setTiledImageFill (textureImage (currentShape.texture), 0, 0, juce::jlimit (0.0f, 1.0f, currentShape.textureAmount * 0.8f));
+        g.setTiledImageFill (textureImageCached (currentShape.texture), 0, 0, juce::jlimit (0.0f, 1.0f, currentShape.textureAmount * 0.8f));
         g.fillAll();
     }
 }
@@ -796,7 +798,7 @@ void bevel (juce::Graphics& g, juce::Rectangle<float> r, bool sunken)
     }
 }
 
-void panel (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour base)
+void panel (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour base, bool textured)
 {
     base = bg (base);
     if (! reliefOn)
@@ -840,9 +842,9 @@ void panel (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour base)
             g.fillRect (r);
             break;
     }
-    if (currentShape.texture > 0 && currentShape.textureAmount > 0.01f)
+    if (textured && currentShape.texture > 0 && currentShape.textureAmount > 0.01f)
     {
-        g.setTiledImageFill (textureImage (currentShape.texture), 0, 0, juce::jlimit (0.0f, 1.0f, currentShape.textureAmount));
+        g.setTiledImageFill (textureImageCached (currentShape.texture), 0, 0, juce::jlimit (0.0f, 1.0f, currentShape.textureAmount));
         g.fillRect (r);
     }
 }

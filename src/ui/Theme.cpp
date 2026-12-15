@@ -126,6 +126,11 @@ juce::var Theme::toVar (bool embedImage, const juce::File& imagesDir) const
     root->setProperty ("fondoVentana", "#" + window.toDisplayString (false));
     root->setProperty ("papel", "#" + paper.toDisplayString (false));
     {
+        static const char* names[] = { "ninguna", "grano", "metal", "tela", "madera", "papel" };
+        root->setProperty ("texturaPapel", names[juce::jlimit (0, style::Shape::numTextures - 1, paperTexture)]);
+        root->setProperty ("texturaPapelCantidad", juce::roundToInt (paperTextureAmount * 100.0f));
+    }
+    {
         auto* acc = new juce::DynamicObject();
         acc->setProperty ("seleccion", "#" + selection.toDisplayString (false));
         acc->setProperty ("activo", "#" + active.toDisplayString (false));
@@ -242,6 +247,14 @@ Theme Theme::fromVar (const juce::var& v, const juce::File& imagesDir)
     }
     t.window = colour ("fondoVentana", t.window);
     t.paper = colour ("papel", t.paper);
+    {
+        static const char* names[] = { "ninguna", "grano", "metal", "tela", "madera", "papel" };
+        const auto tex = v.getProperty ("texturaPapel", "ninguna").toString();
+        t.paperTexture = 0;
+        for (int i = 0; i < style::Shape::numTextures && i < 6; ++i)
+            if (tex == names[i]) t.paperTexture = i;
+        t.paperTextureAmount = juce::jlimit (0.0f, 1.0f, (float) (double) v.getProperty ("texturaPapelCantidad", 30) / 100.0f);
+    }
     if (const auto acc = v["acentos"]; acc.isObject())
     {
         auto ac = [&acc] (const char* key, juce::Colour fallback)

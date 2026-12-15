@@ -95,6 +95,9 @@ private:
     std::optional<ZoneTint> zoneClipboard;
     int dragZone = -1, dropZone = -1;
     juce::Point<int> dragPos;
+    juce::Label paperTextureLabel, paperTextureAmountLabel;
+    juce::ComboBox paperTextureBox;
+    juce::Slider paperTextureAmount;
     std::unique_ptr<Swatch> windowSwatch, paperSwatch, iconSwatch, staffSwatch, notesSwatch, textSwatch, selectionSwatch, activeSwatch;
     juce::Label accentLabel, selectionLabel, activeLabel;
     juce::Label iconsLabel;

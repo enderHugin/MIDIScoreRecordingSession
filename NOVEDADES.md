@@ -1,6 +1,13 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.52.1 — 2026-12-15
+- **Arreglado: en la web, la biblioteca abierta desde Temas no respondía** (no se podía elegir ni abrir nada). La ventana de temas se quedaba, sin verse, delante de la de la biblioteca y se llevaba los clics.
+- **Pestañas con relieve:** siguen el tema (volumen, brillo, textura y bisel); la elegida, más clara.
+- **Sin textura en el fondo de la ventana ni en el menú.** Sigue en botones, paletas, mezclador y ventanas.
+- **La partitura, con textura propia:** Temas › Partitura y fondo › «Textura del papel» y su cantidad, aparte de la de los botones. Se guarda con el tema.
+- **Cuenta de GitHub:** «Ver el token» lo muestra (normalmente va tapado con puntos) y «Copiar» lo pasa al portapapeles, por ejemplo para usarlo en otro equipo.
+
 ## 0.52.0 — 2026-12-15
 - **Las ventanas del programa ya no tapan a las demás aplicaciones.** Antes, temas, biblioteca, paleta, plugins y avisos se ponían «siempre encima» de todo Windows. Ahora pertenecen a la ventana principal: quedan encima de ella, pero no de otros programas, y se minimizan con ella.
 - **La sombra ya no encoge los botones:** subir la sombra del tema cambia la sombra, no el tamaño.

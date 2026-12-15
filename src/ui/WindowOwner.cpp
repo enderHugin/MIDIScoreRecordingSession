@@ -42,6 +42,14 @@ void setMainWindow (juce::Component* window)
 
 void floatAbove (juce::Component& window)
 {
+    // Delante de todo lo del programa, también de otra ventana que bloquee (la de temas, al abrir
+    // desde ella la biblioteca). Se hace después: al crear la ventana, JUCE ya la puso delante y,
+    // como aún no bloqueaba, devolvió delante a la que bloqueaba. Al llegar aquí ya bloquea ella.
+    juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<juce::Component> (&window)]
+    {
+        if (safe != nullptr && safe->isShowing())
+            safe->toFront (true);
+    });
    #if JUCE_WINDOWS
     window.setAlwaysOnTop (false);
     own (window);

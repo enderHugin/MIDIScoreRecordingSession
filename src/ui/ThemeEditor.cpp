@@ -507,6 +507,18 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
     paperSwatch = std::make_unique<Swatch> ([this] { return theme.paper; }, [this] (juce::Colour c) { theme.paper = c; changed(); });
     addAndMakeVisible (*windowSwatch);
     addAndMakeVisible (*paperSwatch);
+    // Textura propia del papel de la partitura
+    plain (paperTextureLabel, txt ("Textura del papel"));
+    plain (paperTextureAmountLabel, txt ("Cantidad"));
+    paperTextureBox.addItemList ({ txt ("Ninguna"), txt ("Grano"), txt ("Metal cepillado"), txt ("Tela"), txt ("Madera"), txt ("Papel") }, 1);
+    paperTextureBox.setTooltip (txt ("Una textura sobre el fondo de la partitura (aparte de la de botones y paneles)"));
+    paperTextureBox.onChange = [this] { if (! updating) { theme.paperTexture = juce::jmax (0, paperTextureBox.getSelectedItemIndex()); changed(); } };
+    paperTextureAmount.setSliderStyle (juce::Slider::LinearHorizontal);
+    paperTextureAmount.setTextBoxStyle (juce::Slider::TextBoxRight, false, 46, 20);
+    paperTextureAmount.setRange (0.0, 100.0, 1.0);
+    paperTextureAmount.onValueChange = [this] { if (! updating) { theme.paperTextureAmount = (float) paperTextureAmount.getValue() / 100.0f; changed(); } };
+    addAndMakeVisible (paperTextureBox);
+    addAndMakeVisible (paperTextureAmount);
     staffSwatch = std::make_unique<Swatch> ([this] { return theme.staff; }, [this] (juce::Colour c) { theme.staff = c; changed(); });
     notesSwatch = std::make_unique<Swatch> ([this] { return theme.notes; }, [this] (juce::Colour c) { theme.notes = c; changed(); });
     textSwatch = std::make_unique<Swatch> ([this] { return theme.text; }, [this] (juce::Colour c) { theme.text = c; changed(); });
@@ -557,6 +569,7 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
         for (size_t i = 0; i < shapeSliders.size(); ++i) { p1.push_back (&shapeLabels[i]); p1.push_back (&shapeSliders[i]); }
         auto& p2 = pages[2];
         for (auto* c : std::initializer_list<juce::Component*> { &backTitle, &windowLabel, windowSwatch.get(), &paperLabel, paperSwatch.get(),
+                                                                 &paperTextureLabel, &paperTextureBox, &paperTextureAmountLabel, &paperTextureAmount,
                                                                  &scoreLabel, &staffLabel, staffSwatch.get(), &notesLabel, notesSwatch.get(),
                                                                  &textLabel, textSwatch.get(), &accentLabel, &selectionLabel, selectionSwatch.get(),
                                                                  &activeLabel, activeSwatch.get(), &imageLabel, &chooseImageButton, &clearImage,
@@ -882,6 +895,12 @@ void ThemeEditor::resized()
         colourLine.removeFromLeft (30);
         paperLabel.setBounds (colourLine.removeFromLeft (160));
         paperSwatch->setBounds (colourLine.removeFromLeft (60).reduced (2, 4));
+        auto paperLine = p.removeFromTop (32);
+        paperTextureLabel.setBounds (paperLine.removeFromLeft (150));
+        paperTextureBox.setBounds (paperLine.removeFromLeft (180).reduced (0, 3));
+        paperLine.removeFromLeft (30);
+        paperTextureAmountLabel.setBounds (paperLine.removeFromLeft (80));
+        paperTextureAmount.setBounds (paperLine.removeFromLeft (220).reduced (0, 5));
         auto scoreLine = p.removeFromTop (32);
         scoreLabel.setBounds (scoreLine.removeFromLeft (90));
         staffLabel.setBounds (scoreLine.removeFromLeft (90));
@@ -1045,6 +1064,8 @@ void ThemeEditor::refreshControls()
     iconsLabel.setTooltip (withPalette ? txt ("«Botones superiores» está enlazado con «Paletas»: el color de los iconos vale también para los símbolos de la paleta")
                                        : txt ("Solo los botones de arriba. Enlaza «Botones superiores» con «Paletas» para que la paleta use el mismo color"));
     opacity.setValue (theme.imageOpacity * 100.0, juce::dontSendNotification);
+    paperTextureBox.setSelectedItemIndex (theme.paperTexture, juce::dontSendNotification);
+    paperTextureAmount.setValue (theme.paperTextureAmount * 100.0, juce::dontSendNotification);
     mode.setSelectedItemIndex (theme.imageMode, juce::dontSendNotification);
     const bool hasImage = theme.imageFile.isNotEmpty();
     imageName.setText (hasImage ? theme.imageFile : txt ("(ninguna)"), juce::dontSendNotification);

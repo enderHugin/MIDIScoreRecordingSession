@@ -28,6 +28,8 @@ struct Theme
     }
     juce::Colour window { 0xff808080 };   // fondo de la ventana (alrededor de las zonas)
     juce::Colour paper { 0xffffffff };    // fondo de la partitura
+    int paperTexture = 0;                 // textura del papel de la partitura (como las de la forma; 0 = ninguna)
+    float paperTextureAmount = 0.3f;
     juce::Colour staff { 0xff505050 };    // partitura: pentagrama, barras de compás
     juce::Colour notes { 0xff000000 };    // partitura: notas, silencios, claves y demás símbolos
     juce::Colour text { 0xff000000 };     // partitura: nombres de pista y letra
