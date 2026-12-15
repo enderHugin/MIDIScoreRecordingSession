@@ -1202,26 +1202,105 @@ void ThemeEditor::fillList()
                                                          o.getProperty ("ruta", {}).toString(), o.getProperty ("sha", {}).toString(),
                                                          o.getProperty ("descartada", {}).toString() };
         }
+    buildItems();
+}
+
+void ThemeEditor::buildItems()
+{
+    // Plegados: se recuerda (en la carpeta de los temas)
+    if (! foldedLoaded)
+    {
+        foldedLoaded = true;
+        for (auto& t : juce::StringArray::fromTokens (folder.getChildFile ("plegados.txt").loadFileAsString(), ",", {}))
+            if (t.trim().isNotEmpty()) folded.insert (t.getIntValue());
+    }
+    items.clear();
+    for (int gIndex = 0; gIndex < 3; ++gIndex)
+    {
+        std::vector<ListItem> members;
+        if (gIndex == 2)
+            for (int i = 0; i < (int) Theme::builtIns().size(); ++i) members.push_back ({ 2, -1, i, -1 });
+        else
+            for (int i = 0; i < saved.size(); ++i)
+                if ((origins.count (saved[i].getFileNameWithoutExtension()) > 0) == (gIndex == 1))
+                    members.push_back ({ gIndex, -1, -1, i });
+        if (members.empty()) continue;
+        items.push_back ({ gIndex, gIndex, -1, -1 });
+        if (folded.count (gIndex) == 0)
+            items.insert (items.end(), members.begin(), members.end());
+    }
     list.updateContent();
     list.repaint();
 }
 
+void ThemeEditor::toggleGroup (int gIndex)
+{
+    // Lo elegido se mantiene (si sigue a la vista)
+    const int selSaved = savedIndexOf (list.getSelectedRow()), selBuilt = builtInIndexOf (list.getSelectedRow());
+    const int prevSaved = savedIndexOf (previewedRow), prevBuilt = builtInIndexOf (previewedRow);
+    if (folded.count (gIndex) > 0) folded.erase (gIndex); else folded.insert (gIndex);
+    juce::StringArray ids;
+    for (int f : folded) ids.add (juce::String (f));
+    folder.createDirectory();
+    folder.getChildFile ("plegados.txt").replaceWithText (ids.joinIntoString (","));
+    buildItems();
+    auto find = [this] (int s, int b) { for (int r = 0; r < (int) items.size(); ++r) if ((s >= 0 && items[(size_t) r].savedIndex == s) || (b >= 0 && items[(size_t) r].builtIn == b)) return r; return -1; };
+    previewedRow = find (prevSaved, prevBuilt);
+    selectQuietly (find (selSaved, selBuilt));
+}
+
+int ThemeEditor::rowOfSaved (int i)
+{
+    for (int r = 0; r < (int) items.size(); ++r)
+        if (items[(size_t) r].savedIndex == i) return r;
+    // En un grupo plegado: se despliega
+    const int gIndex = i >= 0 && i < saved.size() && origins.count (saved[i].getFileNameWithoutExtension()) > 0 ? 1 : 0;
+    if (folded.count (gIndex) > 0) { folded.erase (gIndex); buildItems(); return rowOfSaved (i); }
+    return -1;
+}
+
+int ThemeEditor::rowOfBuiltIn (int i)
+{
+    for (int r = 0; r < (int) items.size(); ++r)
+        if (items[(size_t) r].builtIn == i) return r;
+    return -1;
+}
+
 int ThemeEditor::getNumRows()
 {
-    return (int) Theme::builtIns().size() + saved.size();
+    return (int) items.size();
 }
 
 void ThemeEditor::paintListBoxItem (int row, juce::Graphics& g, int width, int height, bool selected)
 {
+    if (isHeader (row))
+    {
+        // Cabecera de grupo: ▾/▸ y cuántos tiene (clic: plegar o desplegar)
+        const int gIndex = items[(size_t) row].header;
+        int count = 0;
+        for (int i = 0; i < saved.size(); ++i)
+            count += (gIndex == 0 && origins.count (saved[i].getFileNameWithoutExtension()) == 0)
+                   || (gIndex == 1 && origins.count (saved[i].getFileNameWithoutExtension()) > 0) ? 1 : 0;
+        if (gIndex == 2) count = (int) Theme::builtIns().size();
+        g.fillAll (juce::Colour (0xffeceff3));
+        g.setColour (juce::Colour (0xff505860));
+        g.setFont (juce::FontOptions (12.5f, juce::Font::bold));
+        const juce::String names[] = { txt ("Tuyos"), txt ("De otros"), txt ("De fábrica") };
+        g.drawText (juce::String::fromUTF8 (folded.count (gIndex) > 0 ? "\xe2\x96\xb8 " : "\xe2\x96\xbe ") + names[gIndex]
+                        + "  (" + juce::String (count) + ")", 6, 0, width - 6, height, juce::Justification::centredLeft);
+        return;
+    }
     if (selected)
         g.fillAll (style::selectionColour());
     juce::String name;
     if (isBuiltIn (row))
-        name = Theme::builtIns()[(size_t) row].name;
-    else if (row - (int) Theme::builtIns().size() < saved.size())
-        name = saved[row - (int) Theme::builtIns().size()].getFileNameWithoutExtension();
+        name = Theme::builtIns()[(size_t) builtInIndexOf (row)].name;
+    else if (savedIndexOf (row) >= 0 && savedIndexOf (row) < saved.size())
+        name = saved[savedIndexOf (row)].getFileNameWithoutExtension();
     g.setColour (selected ? juce::Colours::white : juce::Colours::black);
-    g.setFont (juce::FontOptions (14.0f, isBuiltIn (row) ? juce::Font::plain : juce::Font::bold));
+    // Los tuyos en negrita; los de otros en cursiva; los de fábrica, normales
+    g.setFont (juce::FontOptions (14.0f, isBuiltIn (row) ? juce::Font::plain
+                                         : origins.count (name) > 0 ? juce::Font::italic : juce::Font::bold));
     g.drawText (name, 8, 0, width - (origins.count (name) > 0 ? 100 : 36), height, juce::Justification::centredLeft, true);
     if (! isBuiltIn (row) && origins.count (name) > 0)
     {
@@ -1290,20 +1369,24 @@ void ThemeEditor::paintListBoxItem (int row, juce::Graphics& g, int width, int h
             g.strokePath (tick, juce::PathStrokeType (2.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
         }
     }
-    if (isBuiltIn (row))
-    {
-        g.setColour (selected ? juce::Colours::white.withAlpha (0.7f) : juce::Colour (0xff808080));
-        g.setFont (juce::FontOptions (12.0f));
-        g.drawText (txt ("de fábrica"), 0, 0, width - 6, height, juce::Justification::centredRight);
-    }
 }
 
-void ThemeEditor::listBoxItemDoubleClicked (int, const juce::MouseEvent&) { ++renameToken; useSelected(); }
+void ThemeEditor::listBoxItemDoubleClicked (int row, const juce::MouseEvent&) { ++renameToken; if (! isHeader (row)) useSelected(); }
 
 void ThemeEditor::selectedRowsChanged (int row)
 {
-    remove.setEnabled (row >= 0 && ! isBuiltIn (row));
-    updateButton.setEnabled (row >= 0 && ! isBuiltIn (row));
+    if (isHeader (row) && ! quietSelection)
+    {
+        // Una cabecera no se elige: con las flechas se salta a la siguiente fila de tema
+        const int dir = row >= previewedRow ? 1 : -1;
+        int next = row + dir;
+        while (next >= 0 && next < (int) items.size() && isHeader (next)) next += dir;
+        if (next < 0 || next >= (int) items.size()) next = previewedRow;
+        list.selectRow (next);
+        return;
+    }
+    remove.setEnabled (savedIndexOf (row) >= 0);
+    updateButton.setEnabled (savedIndexOf (row) >= 0);
     // Con las flechas (o cualquier cambio de la fila elegida): igual que un clic, se prueba
     if (! quietSelection && row >= 0 && row != previewedRow)
         previewRow (row);
@@ -1313,18 +1396,23 @@ bool ThemeEditor::loadRow (int row, Theme& out)
 {
     if (isBuiltIn (row))
     {
-        out = Theme::builtIns()[(size_t) row];
+        out = Theme::builtIns()[(size_t) builtInIndexOf (row)];
         return true;
     }
-    const int i = row - (int) Theme::builtIns().size();
+    const int i = savedIndexOf (row);
     return i >= 0 && i < saved.size() && Theme::loadFrom (saved[i], images, out);
 }
 
 void ThemeEditor::listBoxItemClicked (int row, const juce::MouseEvent& e)
 {
+    if (isHeader (row))
+    {
+        toggleGroup (items[(size_t) row].header);
+        return;
+    }
     if (! isBuiltIn (row))
     {
-        const int i = row - (int) Theme::builtIns().size();
+        const int i = savedIndexOf (row);
         const auto name = i >= 0 && i < saved.size() ? saved[i].getFileNameWithoutExtension() : juce::String();
         if (origins.count (name) > 0)
         {
@@ -1387,7 +1475,7 @@ void ThemeEditor::refreshShared()
 
 void ThemeEditor::tryUpdate (int row)
 {
-    const int i = row - (int) Theme::builtIns().size();
+    const int i = savedIndexOf (row);
     if (i < 0 || i >= saved.size() || ! fetchEntry) return;
     const auto file = saved[i];
     const auto name = file.getFileNameWithoutExtension();
@@ -1469,7 +1557,7 @@ void ThemeEditor::publishVersion (const juce::String& name)
 
 void ThemeEditor::startRename (int row)
 {
-    const int i = row - (int) Theme::builtIns().size();
+    const int i = savedIndexOf (row);
     if (i < 0 || i >= saved.size()) return;
     finishRename (false);
     renamer = std::make_unique<juce::TextEditor>();
@@ -1523,14 +1611,14 @@ void ThemeEditor::finishRename (bool commit)
     for (int k = 0; k < saved.size(); ++k)
         if (saved[k] == target)
         {
-            selectQuietly ((int) Theme::builtIns().size() + k);
-            previewedRow = (int) Theme::builtIns().size() + k;
+            selectQuietly (rowOfSaved (k));
+            previewedRow = rowOfSaved (k);
         }
 }
 
 void ThemeEditor::toggleShared (int row)
 {
-    const int i = row - (int) Theme::builtIns().size();
+    const int i = savedIndexOf (row);
     if (i < 0 || i >= saved.size() || sharingBusy) return;
     if (! sharingConnected)
     {
@@ -1586,8 +1674,8 @@ void ThemeEditor::previewRow (int row)
         const int back = previewedRow;
         selectQuietly (back);
         juce::String target;
-        if (isBuiltIn (row)) target = Theme::builtIns()[(size_t) row].name;
-        else if (row - (int) Theme::builtIns().size() < saved.size()) target = saved[row - (int) Theme::builtIns().size()].getFileNameWithoutExtension();
+        if (isBuiltIn (row)) target = Theme::builtIns()[(size_t) builtInIndexOf (row)].name;
+        else if (savedIndexOf (row) >= 0) target = saved[savedIndexOf (row)].getFileNameWithoutExtension();
         auto* w = new juce::AlertWindow (txt ("Cambios sin guardar"),
                                          txt ("Has cambiado este tema. ¿Guardar los cambios antes de pasar a «") + target + txt ("»?"),
                                          juce::MessageBoxIconType::QuestionIcon);
@@ -1610,8 +1698,8 @@ void ThemeEditor::previewRow (int row)
                 int at = row;
                 for (int i = 0; i < safe->getNumRows(); ++i)
                 {
-                    const auto name = safe->isBuiltIn (i) ? Theme::builtIns()[(size_t) i].name
-                                                          : safe->saved[i - (int) Theme::builtIns().size()].getFileNameWithoutExtension();
+                    const auto name = safe->isHeader (i) ? juce::String() : safe->isBuiltIn (i) ? Theme::builtIns()[(size_t) safe->builtInIndexOf (i)].name
+                                                          : safe->saved[safe->savedIndexOf (i)].getFileNameWithoutExtension();
                     if (name == target) { at = i; break; }
                 }
                 safe->selectQuietly (at);
@@ -1674,7 +1762,7 @@ void ThemeEditor::useSelected()
 void ThemeEditor::updateSelected()
 {
     // Los cambios, en el tema elegido de tu lista (sin preguntar el nombre)
-    const int i = list.getSelectedRow() - (int) Theme::builtIns().size();
+    const int i = savedIndexOf (list.getSelectedRow());
     if (i < 0 || i >= saved.size())
     {
         juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Actualizar"),
@@ -1747,8 +1835,8 @@ void ThemeEditor::saveDialog (const juce::String& suggested, std::function<void 
         for (int i = 0; i < saved.size(); ++i)
             if (saved[i].getFileNameWithoutExtension() == fileName)
             {
-                selectQuietly ((int) Theme::builtIns().size() + i);
-                previewedRow = (int) Theme::builtIns().size() + i;
+                selectQuietly (rowOfSaved (i));
+                previewedRow = rowOfSaved (i);
             }
         changed (false);
         publishVersion (fileName); // si es uno tuyo expuesto: ¿también la versión nueva allí?
@@ -1792,7 +1880,7 @@ void ThemeEditor::requestClose (std::function<void()> close)
 
 void ThemeEditor::deleteSelected()
 {
-    const int i = list.getSelectedRow() - (int) Theme::builtIns().size();
+    const int i = savedIndexOf (list.getSelectedRow());
     if (i < 0 || i >= saved.size())
         return;
     const auto file = saved[i];

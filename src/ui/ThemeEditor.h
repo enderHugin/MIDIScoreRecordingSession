@@ -103,7 +103,19 @@ private:
     void refreshControls();
     /** edit = true: se ha tocado un parámetro (queda modificado); false: se ha cargado un tema entero. */
     void changed (bool edit = true);
-    bool isBuiltIn (int row) const { return row >= 0 && row < (int) Theme::builtIns().size(); }
+    // La lista, por grupos plegables: los tuyos, los de otros, los de fábrica (plegados: se recuerda)
+    struct ListItem { int group = 0; int header = -1; int builtIn = -1; int savedIndex = -1; };
+    std::vector<ListItem> items;
+    std::set<int> folded;
+    bool foldedLoaded = false;
+    void buildItems();
+    void toggleGroup (int group);
+    int savedIndexOf (int row) const { return row >= 0 && row < (int) items.size() ? items[(size_t) row].savedIndex : -1; }
+    int builtInIndexOf (int row) const { return row >= 0 && row < (int) items.size() ? items[(size_t) row].builtIn : -1; }
+    bool isHeader (int row) const { return row >= 0 && row < (int) items.size() && items[(size_t) row].header >= 0; }
+    bool isBuiltIn (int row) const { return builtInIndexOf (row) >= 0; }
+    int rowOfSaved (int i);      // (despliega su grupo si hace falta)
+    int rowOfBuiltIn (int i);
 
     Theme& theme;
     juce::File folder, images;

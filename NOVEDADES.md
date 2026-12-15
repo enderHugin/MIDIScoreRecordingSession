@@ -1,6 +1,11 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.57.1 — 2026-12-15
+- **La lista de Temas, por grupos plegables:** primero «Tuyos» (en negrita), luego «De otros» (en cursiva, con la foto y el nombre de su autor) y al final «De fábrica».
+  - Cada grupo tiene su cabecera con ▾/▸ y cuántos temas hay. Un clic lo pliega o lo despliega, y se recuerda para la próxima vez.
+  - Con las flechas, las cabeceras se saltan.
+
 ## 0.57.0 — 2026-12-15
 - **«Social»: todo lo que es con los demás, con un mismo nombre y un mismo signo** (dos personas, en violeta). Antes se llamaba «Escaparate».
   - Archivo › Social: abrir música de otros (o tuya), publicar esta obra y, en directo, compartir lo que compongo o ver cómo compone otro.
