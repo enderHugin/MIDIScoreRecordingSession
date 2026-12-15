@@ -1,5 +1,6 @@
 // ThemeEditor.h
 #pragma once
+#include <map>
 #include "Theme.h"
 #include <optional>
 
@@ -23,6 +24,12 @@ public:
     std::function<void()> onClose;
     /** La biblioteca compartida: guardar el tema actual en ella (true) o abrir uno de allí (false). */
     std::function<void (bool save)> onLibrary;
+    /** Compartir en el Escaparate (la casilla de cada tema tuyo): cuáles están (nombre -> sha), y
+        ponerlo o quitarlo. connected = falso si no hay cuenta. */
+    std::function<void (std::function<void (bool connected, std::map<juce::String, juce::String> shared)>)> loadShared;
+    std::function<void (const juce::File& themeFile, bool share, const juce::String& sha,
+                        std::function<void (bool ok, juce::String newSha, juce::String error)>)> setShared;
+    void refreshShared();
     /** La disposición de la ventana: se guarda con cada tema nuevo y se aplica al usar un tema que la tenga. */
     std::function<juce::var()> captureLayout;
     std::function<void (const juce::var&)> applyLayout;
@@ -101,7 +108,10 @@ private:
     juce::ComboBox paperTextureBox;
     juce::ToggleButton textureInvert, paperTextureInvert;
     juce::TextButton textureImageButton, paperTextureImageButton;
-    juce::Label fileLabel, showcaseLabel;
+    juce::Label fileLabel, showcaseLabel, shareHeader;
+    bool sharingConnected = false, sharingBusy = false;
+    std::map<juce::String, juce::String> sharedThemes; // nombre del tema (sin extensión) -> sha en el Escaparate
+    void toggleShared (int row);
     juce::Slider paperTextureAmount;
     std::unique_ptr<Swatch> windowSwatch, paperSwatch, iconSwatch, staffSwatch, notesSwatch, textSwatch, selectionSwatch, activeSwatch;
     juce::Label accentLabel, selectionLabel, activeLabel;

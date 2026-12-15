@@ -2767,6 +2767,56 @@ void MainComponent::showThemeEditor()
             libraryFormat = 0;
         });
     };
+    // La casilla «Compartir» de cada tema tuyo: en el Escaparate, en temas/<nombre>.tema
+    editor->loadShared = [this] (std::function<void (bool, std::map<juce::String, juce::String>)> done)
+    {
+        themeShareClient.token = settings.getUserSettings()->getValue ("bibliotecaToken");
+        if (const auto server = libraryTestServer(); server.isNotEmpty())
+        {
+            themeShareClient.api = server + "/api";
+            themeShareClient.raw = server + "/raw";
+        }
+        if (themeShareClient.token.isEmpty()) { done (false, {}); return; }
+        themeShareClient.verify ([this, done] (juce::String login, juce::String)
+        {
+            if (login.isEmpty()) { done (false, {}); return; }
+            themeShareClient.listFiles (login, [done] (std::vector<library::Entry> files, juce::StringArray, juce::String)
+            {
+                std::map<juce::String, juce::String> shared;
+                for (auto& e : files)
+                    if (e.path.startsWith ("temas/") && e.path.endsWithIgnoreCase (".tema"))
+                        shared[e.name().upToLastOccurrenceOf (".", false, false)] = e.sha + "|" + e.path;
+                done (true, shared);
+            });
+        });
+    };
+    editor->setShared = [this] (const juce::File& file, bool share, const juce::String& shaAndPath,
+                                std::function<void (bool, juce::String, juce::String)> done)
+    {
+        if (! share)
+        {
+            const auto sha = shaAndPath.upToFirstOccurrenceOf ("|", false, false);
+            const auto path = shaAndPath.fromFirstOccurrenceOf ("|", false, false);
+            themeShareClient.remove (path, sha, [done] (bool ok, juce::String error) { done (ok, {}, error); });
+            return;
+        }
+        // Con sus imágenes dentro (el nombre del archivo lo pone el programa: el del tema)
+        Theme t;
+        if (! Theme::loadFrom (file, themeImagesFolder(), t)) { done (false, {}, txt ("No se pudo leer el tema.")); return; }
+        auto tmp = juce::File::createTempFile (".tema");
+        t.saveTo (tmp, true, themeImagesFolder());
+        juce::MemoryBlock data;
+        tmp.loadFileAsData (data);
+        tmp.deleteFile();
+        const auto path = "temas/" + juce::File::createLegalFileName (file.getFileNameWithoutExtension()) + ".tema";
+        themeShareClient.ensureRepo ([this, path, data, done] (bool ok, juce::String error)
+        {
+            if (! ok) { done (false, {}, error); return; }
+            themeShareClient.upload (path, data, {}, "Tema compartido: " + path,
+                                     [path, done] (bool ok2, juce::String sha, juce::String error2) { done (ok2, sha + "|" + path, error2); });
+        });
+    };
+    editor->refreshShared();
     editor->captureLayout = [this] { return captureLayout(); };
     editor->applyLayout = [this] (const juce::var& v) { applyLayout (v); };
     editor->setSize (980, 590); // pestañas: la más alta es la de las zonas (una fila por zona)

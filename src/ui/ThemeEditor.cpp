@@ -216,6 +216,9 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
     button (shareButton, txt ("Publicar..."), [this] { if (onLibrary) onLibrary (true); },
             txt ("Poner el tema actual en el escaparate, para que otros lo usen"));
     plain (fileLabel, txt ("Archivo"));
+    plain (shareHeader, txt ("Compartir"));
+    shareHeader.setJustificationType (juce::Justification::centredRight);
+    shareHeader.setTooltip (txt ("Marca un tema tuyo para exponerlo en el Escaparate: los demás lo podrán agregar a su lista"));
     plain (showcaseLabel, txt ("Escaparate"));
     button (chooseImageButton, txt ("Elegir..."), [this] { chooseImage(); });
     button (clearImage, "Quitar", [this] { theme.imageFile = {}; changed(); });
@@ -808,6 +811,7 @@ void ThemeEditor::resized()
     r.removeFromLeft (16);
 
     listTitle.setBounds (left.removeFromTop (24));
+    shareHeader.setBounds (listTitle.getBounds().withTrimmedRight (2)); // sobre la columna de las casillas
     auto buttons = left.removeFromBottom (28 + 8 + 20 + 28 + 8 + 20 + 28);
     list.setBounds (left.withTrimmedBottom (6));
     auto pair = [] (juce::Rectangle<int> line, juce::Component& a, juce::Component& b)
@@ -822,7 +826,8 @@ void ThemeEditor::resized()
     pair (buttons.removeFromTop (28), import, exportButton);      // archivos
     buttons.removeFromTop (8);
     showcaseLabel.setBounds (buttons.removeFromTop (20));
-    pair (buttons.removeFromTop (28), fromLibraryButton, shareButton); // el escaparate
+    fromLibraryButton.setBounds (buttons.removeFromTop (28)); // el escaparate (compartir: la casilla de cada tema)
+    shareButton.setVisible (false);
 
     // Pestañas arriba; abajo, la explicación de la pestaña y «Volver al Clásico»
     if (tabs != nullptr)
@@ -1164,7 +1169,26 @@ void ThemeEditor::paintListBoxItem (int row, juce::Graphics& g, int width, int h
         name = saved[row - (int) Theme::builtIns().size()].getFileNameWithoutExtension();
     g.setColour (selected ? juce::Colours::white : juce::Colours::black);
     g.setFont (juce::FontOptions (14.0f, isBuiltIn (row) ? juce::Font::plain : juce::Font::bold));
-    g.drawText (name, 8, 0, width - 8, height, juce::Justification::centredLeft, true);
+    g.drawText (name, 8, 0, width - 36, height, juce::Justification::centredLeft, true);
+    if (! isBuiltIn (row) && name.isNotEmpty())
+    {
+        // La casilla de compartir (en el Escaparate, para que otros lo añadan a su lista)
+        const bool on = sharedThemes.count (name) > 0;
+        auto box = juce::Rectangle<float> ((float) width - 26.0f, (float) height * 0.5f - 8.0f, 16.0f, 16.0f);
+        g.setColour (juce::Colours::white.withAlpha (sharingConnected ? 1.0f : 0.5f));
+        g.fillRoundedRectangle (box, 3.0f);
+        g.setColour (juce::Colour (0xff606060).withAlpha (sharingConnected ? 1.0f : 0.4f));
+        g.drawRoundedRectangle (box, 3.0f, 1.2f);
+        if (on)
+        {
+            juce::Path tick;
+            tick.startNewSubPath (box.getX() + 3.5f, box.getCentreY());
+            tick.lineTo (box.getX() + 6.8f, box.getBottom() - 3.5f);
+            tick.lineTo (box.getRight() - 3.0f, box.getY() + 3.5f);
+            g.setColour (juce::Colour (0xff1f8f3a));
+            g.strokePath (tick, juce::PathStrokeType (2.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        }
+    }
     if (isBuiltIn (row))
     {
         g.setColour (selected ? juce::Colours::white.withAlpha (0.7f) : juce::Colour (0xff808080));
@@ -1194,12 +1218,71 @@ bool ThemeEditor::loadRow (int row, Theme& out)
     return i >= 0 && i < saved.size() && Theme::loadFrom (saved[i], images, out);
 }
 
-void ThemeEditor::listBoxItemClicked (int row, const juce::MouseEvent&)
+void ThemeEditor::listBoxItemClicked (int row, const juce::MouseEvent& e)
 {
+    // En la casilla de compartir
+    if (! isBuiltIn (row) && e.x >= list.getVisibleRowWidth() - 32)
+    {
+        toggleShared (row);
+        return;
+    }
     // Al cambiar de fila ya lo ha hecho selectedRowsChanged; esto es para un clic en la fila elegida
     // cuando lo que se ve es otro tema
     if (row != previewedRow && row == list.getSelectedRow() && ! asking)
         previewRow (row);
+}
+
+void ThemeEditor::refreshShared()
+{
+    if (! loadShared) return;
+    juce::Component::SafePointer<ThemeEditor> safe (this);
+    loadShared ([safe] (bool connected, std::map<juce::String, juce::String> shared)
+    {
+        if (safe == nullptr) return;
+        safe->sharingConnected = connected;
+        safe->sharedThemes = std::move (shared);
+        safe->list.repaint();
+    });
+}
+
+void ThemeEditor::toggleShared (int row)
+{
+    const int i = row - (int) Theme::builtIns().size();
+    if (i < 0 || i >= saved.size() || sharingBusy) return;
+    if (! sharingConnected)
+    {
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Compartir"),
+                                                txt ("Para compartir tus temas, conecta tu cuenta del Escaparate: «Explorar...» › «Conectar...»."));
+        return;
+    }
+    const auto file = saved[i];
+    const auto name = file.getFileNameWithoutExtension();
+    const bool share = sharedThemes.count (name) == 0;
+    const auto question = share ? txt ("¿Exponer este tema para que los demás usuarios lo puedan agregar a su lista?")
+                                : txt ("¿Dejar de exponer este tema para que los demás usuarios lo puedan agregar a su lista?");
+    juce::Component::SafePointer<ThemeEditor> safe (this);
+    juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, txt ("«") + name + txt ("»"), question,
+                                        share ? txt ("Exponer") : txt ("Dejar de exponer"), txt ("Cancelar"), nullptr,
+                                        juce::ModalCallbackFunction::create ([safe, file, name, share] (int r)
+    {
+        if (safe == nullptr || r != 1 || ! safe->setShared) return;
+        safe->sharingBusy = true;
+        const auto sha = share ? juce::String() : safe->sharedThemes[name];
+        safe->setShared (file, share, sha, [safe, name, share] (bool ok, juce::String newSha, juce::String error)
+        {
+            if (safe == nullptr) return;
+            safe->sharingBusy = false;
+            if (! ok)
+            {
+                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, txt ("Compartir"),
+                                                        (share ? txt ("No se pudo exponer: ") : txt ("No se pudo dejar de exponer: ")) + error);
+                return;
+            }
+            if (share) safe->sharedThemes[name] = newSha;
+            else safe->sharedThemes.erase (name);
+            safe->list.repaint();
+        });
+    }));
 }
 
 void ThemeEditor::selectQuietly (int row)

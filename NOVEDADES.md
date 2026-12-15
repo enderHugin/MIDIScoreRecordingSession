@@ -1,6 +1,13 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.56.0 — 2026-12-15
+- **Compartir un tema es marcar una casilla.** En la lista de Temas, cada tema tuyo (los de negrita) lleva una casilla en la columna «Compartir».
+  - Al marcarla, el programa pregunta: «¿Exponer este tema para que los demás usuarios lo puedan agregar a su lista?». Al desmarcarla: «¿Dejar de exponer...?».
+  - El programa lo pone en tu Escaparate (temas/<nombre>.tema, con sus imágenes dentro) o lo quita. El nombre del archivo lo pone él, sin carpetas ni diálogo de guardar.
+  - Sin cuenta conectada, las casillas salen apagadas y, al tocarlas, dicen cómo conectarla.
+  - Ya no hay botón «Publicar...». Para ver los temas de los demás sigue «Explorar...».
+
 ## 0.55.0 — 2026-12-15
 - **Ajustes iguales en todos tus dispositivos** (Configuración › «Ajustes iguales en todos tus dispositivos...»). Funciona con la misma cuenta del Escaparate en el programa, la web y el móvil. Para conectar el móvil, el QR de la 0.54.
   - **Siempre:** tus temas (y el que usas, con sus imágenes) y tus sonidos del sintetizador FM.

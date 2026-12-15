@@ -242,6 +242,7 @@ private:
     void loadOptionsFromSettings();
     void applySyncedSettings();
     std::unique_ptr<SettingsSync> settingsSync;
+    library::Client themeShareClient; // la casilla «Compartir» de la ventana de temas
     const Theme& themeToKeep() const { return previewSavedTheme != nullptr ? *previewSavedTheme : theme; }
     // En directo: quién comparte lo que compone (servidor público de mensajes)
     net::Live live;
