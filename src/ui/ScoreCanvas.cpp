@@ -509,6 +509,21 @@ ScoreCanvas::Hit ScoreCanvas::noteAt (juce::Point<float> p) const
         if (juce::Rectangle<float> (x - 3, y - sp * 0.75f, headW + 6, sp * 1.5f).contains (p))
             return { ti, it->id };
     }
+    // Si no hay cabeza justo ahí, una nota larga también se coge por cualquier parte de lo que dura
+    // (sus trozos ligados en otros compases y las ligaduras), aunque su principio esté tapado o lejos.
+    const auto* best = (const Note*) nullptr;
+    for (auto it = t.notes.rbegin(); it != t.notes.rend(); ++it)
+    {
+        const float x0 = xForTick (it->start), x1 = xForTick (it->end());
+        if (p.x < x0 - 3 || p.x > x1)
+            continue;
+        const auto pos = staffPos (ti, t.staffForPitch (it->pitch), measureOf (it->start));
+        const float y = pos.yForStep (displayStep (t, *it));
+        if (std::abs (p.y - y) <= sp * 0.6f && (best == nullptr || it->start > best->start))
+            best = &*it; // la que empezó más tarde, si se solapan
+    }
+    if (best != nullptr)
+        return { ti, best->id };
     return {};
 }
 
@@ -1453,6 +1468,20 @@ void ScoreCanvas::paintStaffMusic (juce::Graphics& g, int trackIndex, int staff,
 
     const float headW = music.width (glyph::headBlack, sp);
     const float stemW = sp * 0.12f;
+
+    // Bajo el ratón, una franja suave con todo lo que dura la nota: se ve dónde empieza aunque su
+    // cabeza quede tapada por otras, y hasta dónde llega
+    if (hoverNote != 0 && drag == Drag::None)
+        for (auto* n : notes)
+            if (n->id == hoverNote)
+            {
+                const float y = pos.yForStep (displayStep (t, *n));
+                const float x0 = xForTick (n->start) - sp * 0.3f, x1 = xForTick (n->end());
+                g.setColour (juce::Colour (0xffd81e1e).withAlpha (0.13f));
+                g.fillRoundedRectangle (x0, y - sp * 0.6f, juce::jmax (headW, x1 - x0), sp * 1.2f, sp * 0.5f);
+                break;
+            }
+
     std::map<int, int> accidentals;
     int currentMeasure = -1;
 

@@ -1,6 +1,10 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.57.5 — 2026-12-15
+- **Notas largas, fáciles de coger.** Una nota que dura varios compases se selecciona, se arrastra o se borra pinchando en cualquier parte de lo que dura (sus trozos ligados o las ligaduras), no solo en su primera cabeza, que a menudo queda tapada por otras notas o lejos de la vista.
+- **Se ve la nota entera bajo el ratón:** una franja suave marca dónde empieza y hasta dónde llega, aunque su principio esté tapado.
+
 ## 0.57.4 — 2026-12-15
 - **Ventana Social.** Archivo › Social... abre una sola ventana con todo lo que es con los demás: tu nombre (editable), tu cuenta (Conectar / Cuenta...), abrir música de otros, publicar la obra, tus ajustes en tus aparatos y el directo (compartir, avisos y quién está compartiendo).
 - **Mayús + rueda sobre una nota** dice en la barra de estado la fuerza (velocidad) o cuánto suena, y la nota suena para oír el cambio.
