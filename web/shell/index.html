@@ -93,8 +93,68 @@
       monitorRunDependencies () {},
       onAbort (what) { window.juceStartupError ('abort: ' + what); },
       // Cada versión con su propia dirección: el navegador no mezcla archivos de dos versiones
-      locateFile (path, prefix) { return prefix + path + '?v=__WEBVERSION__'; }
+      locateFile (path, prefix) { return prefix + path + '?v=__WEBVERSION__'; },
+      // La aplicación (el .wasm) se descarga a mano para ir diciendo cuánto falta. Después de la
+      // primera vez sale de la copia guardada (service worker) y es casi inmediato.
+      instantiateWasm (imports, receive) {
+        const total = __WASMBYTES__;
+        const bar = document.getElementById ('progreso');
+        const mb = (n) => (n / 1048576).toLocaleString ('es', { maximumFractionDigits: 1 });
+        const show = (loaded) => {
+          window.juceProgressAt = Date.now();
+          if (bar) bar.style.width = Math.min (100, loaded * 100 / total).toFixed (1) + '%';
+          say ('Descargando la aplicación: ' + mb (loaded) + ' de ' + mb (total) + ' MB (solo la primera vez)\u2026');
+        };
+        fetch (window.Module.locateFile ('MIDIScoreRecordingSession.wasm', ''))
+          .then (async (res) => {
+            if (! res.ok) throw new Error ('no se pudo descargar la aplicación (' + res.status + ')');
+            if (! res.body || ! res.body.getReader) return new Uint8Array (await res.arrayBuffer());
+            const reader = res.body.getReader();
+            const chunks = [];
+            let loaded = 0, lastShown = 0;
+            for (;;) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              chunks.push (value);
+              loaded += value.length;
+              if (loaded - lastShown > 200000) { lastShown = loaded; show (loaded); }
+            }
+            const bytes = new Uint8Array (loaded);
+            let at = 0;
+            for (const c of chunks) { bytes.set (c, at); at += c.length; }
+            return bytes;
+          })
+          .then ((bytes) => {
+            if (bar) bar.style.width = '100%';
+            window.juceProgressAt = Date.now();
+            say ('Preparando la aplicación\u2026');
+            return WebAssembly.instantiate (bytes, imports);
+          })
+          .then ((r) => receive (r.instance, r.module))
+          .catch ((e) => window.juceStartupError (String (e)));
+        return {};
+      }
     };
+
+    // Versión nueva descargada en segundo plano (por el service worker): se avisa, y se usa al volver
+    // a abrir o al pulsar «Usar ahora»
+    if (navigator.serviceWorker)
+      navigator.serviceWorker.addEventListener ('message', (e) => {
+        if (! e.data || e.data.tipo !== 'nueva-version' || e.data.version === '__WEBVERSION__' || document.getElementById ('aviso-version')) return;
+        const d = document.createElement ('div');
+        d.id = 'aviso-version';
+        d.className = 'sin-juce';
+        d.append ('Versión ' + e.data.version + ' lista: se usará la próxima vez que abras. ');
+        const now = document.createElement ('button');
+        now.textContent = 'Usar ahora';
+        now.onclick = () => location.reload();
+        const no = document.createElement ('button');
+        no.textContent = '\u2715';
+        no.title = 'Cerrar';
+        no.onclick = () => d.remove();
+        d.append (now, no);
+        document.body.appendChild (d);
+      });
 
     // La memoria compartida: el iPad no deja reservar mucha de una vez ("Out of memory"),
     // así que se prueba de más a menos. Empieza en 32 MB y crece hasta ese máximo si hace falta.
@@ -145,8 +205,16 @@
       }
     } else {
       sessionStorage.removeItem ('coiRecarga2');
-      say ('Descargando la aplicación (unos 10 MB la primera vez)\u2026');
-      setTimeout (() => { if (document.getElementById ('cargando') && ! estado().querySelector ('button')) { say ('Está tardando mucho.', 'crossOriginIsolated=' + window.crossOriginIsolated + '\n' + navigator.userAgent); retry(); } }, 60000);
+      say ('Descargando la aplicación (solo la primera vez)\u2026');
+      // «Está tardando mucho» solo si en un minuto no ha avanzado nada (una conexión lenta sí avanza)
+      window.juceProgressAt = Date.now();
+      const slow = setInterval (() => {
+        if (! document.getElementById ('cargando')) { clearInterval (slow); return; }
+        if (Date.now() - window.juceProgressAt > 60000 && ! estado().querySelector ('button')) {
+          clearInterval (slow);
+          say ('Está tardando mucho.', 'crossOriginIsolated=' + window.crossOriginIsolated + '\n' + navigator.userAgent); retry();
+        }
+      }, 5000);
     }
   }) ();
 </script>

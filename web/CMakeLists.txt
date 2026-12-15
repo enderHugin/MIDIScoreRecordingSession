@@ -55,7 +55,8 @@ target_link_options(MIDIScoreRecordingSession PRIVATE
 set(SHELL_FILES juce-web.js juce-web.css coi-serviceworker.js manifest.json)
 add_custom_command(TARGET MIDIScoreRecordingSession POST_BUILD
     COMMAND ${CMAKE_COMMAND} -DIN=${CMAKE_CURRENT_SOURCE_DIR}/shell/index.html -DOUT=$<TARGET_FILE_DIR:MIDIScoreRecordingSession>/index.html
-            -DVERSION=${APP_VERSION} -P ${CMAKE_CURRENT_SOURCE_DIR}/stamp_version.cmake)
+            -DVERSION=${APP_VERSION} -DWASM=$<TARGET_FILE_DIR:MIDIScoreRecordingSession>/MIDIScoreRecordingSession.wasm
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/stamp_version.cmake)
 foreach(f ${SHELL_FILES})
     add_custom_command(TARGET MIDIScoreRecordingSession POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_CURRENT_SOURCE_DIR}/shell/${f} $<TARGET_FILE_DIR:MIDIScoreRecordingSession>/${f})

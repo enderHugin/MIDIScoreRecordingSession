@@ -20,6 +20,8 @@ Estados: **hecho** (y en qué versión) · **a medias** (y qué falta) · **sin 
 
 ## Hecho
 
+- Web: carga desde la copia guardada (al momento tras la primera vez), versión nueva en segundo plano con aviso, barra de la primera descarga con MB (0.57.9). Lo que no se puede: abrir una parte antes que el resto (la aplicación es una sola pieza).
+
 - Los temas eliminados ya no vuelven: lo borrado se sincroniza entre aparatos (0.57.8). (Los .session solo guardan el tema en uso, no todos.)
 - Tus temas compartidos aparecen en «Tuyos» en todos tus aparatos (0.57.8).
 - Pestañas: la actual, del color de un botón; las demás, más oscuras (0.57.8; en la 0.57.4 lo había entendido al revés).

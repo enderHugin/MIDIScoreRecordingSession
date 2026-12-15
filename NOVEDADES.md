@@ -1,6 +1,10 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.57.9 — 2026-12-15
+- **La web arranca al momento después de la primera vez.** Se guarda una copia de la aplicación en el navegador: al abrir ya no se descarga de nuevo. Las versiones nuevas se bajan en segundo plano mientras trabajas y avisan arriba («Versión X lista: se usará la próxima vez que abras» · «Usar ahora»).
+- **La primera descarga dice cuánto lleva** (MB de los que hay) y la barra avanza; «Está tardando mucho» solo sale si de verdad se para.
+
 ## 0.57.8 — 2026-12-15
 - **Los temas que eliminas ya no vuelven.** Al sincronizar tus aparatos, lo borrado también se sincroniza: se anota y se borra en los demás, en vez de volver desde el que aún lo tenía.
 - **Tus temas compartidos, en todos tus aparatos.** Con tu cuenta, los que compartiste desde otro aparato aparecen en «Tuyos» y se eligen como los demás.
