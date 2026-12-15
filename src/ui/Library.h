@@ -23,6 +23,11 @@ struct Entry
 /** Lo que guarda la biblioteca, por separado: la música (en la raíz, como siempre), los temas
     (carpeta «temas») y los instrumentos (carpeta «instrumentos»). Al explorar uno no se ven los otros. */
 enum class Category { Music, Themes, Instruments };
+/** Temas sin dueño (su autor los quitó de su lista): limbo/temas/... en su repositorio, a la vista de
+    todos hasta que nadie los use (lo que usa cada uno: temas-usados.json en su repositorio). */
+constexpr const char* limboRoot = "limbo";
+constexpr const char* usedThemesFile = "temas-usados.json";
+constexpr const char* limboUser = "*sin-dueno*"; // el «usuario» de la lista que reúne el limbo de todos
 Category categoryOfFile (const juce::String& path);
 juce::String rootOf (Category);                                   // "" para la música
 bool folderIn (Category, const juce::String& folder);             // si la carpeta es de esa clase
@@ -63,6 +68,8 @@ public:
     void upload (const juce::String& path, const juce::MemoryBlock& data, const juce::String& sha, const juce::String& message,
                  std::function<void (bool ok, juce::String newSha, juce::String error)> done);
     void remove (const juce::String& path, const juce::String& sha, std::function<void (bool ok, juce::String error)> done);
+    /** Un archivo pequeño (texto): el propio por la API (al día y con su sha), el de otros tal cual. */
+    void readText (const juce::String& owner, const juce::String& path, std::function<void (bool found, juce::String text, juce::String sha)> done);
     /** Cambiar de sitio o quitar archivos del repositorio propio, de una vez (un solo cambio):
         change recibe la ruta de cada archivo; la cambia (renombrar, mover) o devuelve false (quitarlo). */
     void rewrite (std::function<bool (juce::String& path)> change, const juce::String& message,

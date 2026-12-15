@@ -55,6 +55,15 @@ juce::var Theme::toVar (bool embedImage, const juce::File& imagesDir) const
     root->setProperty ("tipo", "tema-midi-score-recording-session");
     root->setProperty ("version", 1);
     root->setProperty ("nombre", name);
+    if (originOwner.isNotEmpty())
+    {
+        auto* o = new juce::DynamicObject();
+        o->setProperty ("usuario", originOwner);
+        o->setProperty ("ruta", originPath);
+        o->setProperty ("sha", originSha);
+        if (skippedSha.isNotEmpty()) o->setProperty ("descartada", skippedSha);
+        root->setProperty ("origen", juce::var (o));
+    }
     auto* zonesObj = new juce::DynamicObject();
     for (int i = 0; i < kNumThemeZones; ++i)
     {
@@ -181,6 +190,13 @@ Theme Theme::fromVar (const juce::var& v, const juce::File& imagesDir)
 {
     Theme t;
     t.name = v.getProperty ("nombre", t.name).toString();
+    if (const auto o = v["origen"]; o.isObject())
+    {
+        t.originOwner = o.getProperty ("usuario", {}).toString();
+        t.originPath = o.getProperty ("ruta", {}).toString();
+        t.originSha = o.getProperty ("sha", {}).toString();
+        t.skippedSha = o.getProperty ("descartada", {}).toString();
+    }
     if (v["disposicion"].isObject())
         t.layout = v["disposicion"];
     if (auto* zonesObj = v["zonas"].getDynamicObject())

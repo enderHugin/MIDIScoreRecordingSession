@@ -2,6 +2,9 @@
 #pragma once
 #include <map>
 #include "Theme.h"
+#include "Style.h"
+#include "Library.h"
+#include <set>
 #include <optional>
 
 namespace ss
@@ -30,6 +33,21 @@ public:
     std::function<void (const juce::File& themeFile, bool share, const juce::String& sha,
                         std::function<void (bool ok, juce::String newSha, juce::String error)>)> setShared;
     void refreshShared();
+    /** El tamaño de cada zona (se guarda con el tema): "barra", "mezclador", "paleta", "partitura". */
+    std::function<double (const juce::String& key)> getZoom;
+    std::function<void (const juce::String& key, double zoom)> setZoom;
+    void refreshZooms();
+    /** La foto de un usuario (para los temas que vienen de otros). */
+    std::function<void (const juce::String& login, std::function<void (juce::Image)>)> loadAvatar;
+    /** Los temas de otros que tienes (de dónde vienen): si hay versión nueva (nombre -> archivo del
+        Escaparate) y cuáles ya no tienen dueño. */
+    struct Origin { juce::String name, owner, path, sha, skipped; };
+    std::function<void (std::vector<Origin>, std::function<void (std::map<juce::String, library::Entry> updates, std::set<juce::String> orphans)>)> checkOrigins;
+    std::function<void (const library::Entry&, std::function<void (bool ok, juce::File)>)> fetchEntry;
+    /** Un tema tuyo expuesto que quitas de tu lista: deja de ser tuyo y pasa al limbo. */
+    std::function<void (const juce::String& shaAndPath, std::function<void (bool ok, juce::String error)>)> moveToLimbo;
+    /** Un tema tuyo expuesto que renombras: también en el Escaparate. */
+    std::function<void (const juce::String& shaAndPath, const juce::String& newName, std::function<void (bool ok, juce::String newShaAndPath)>)> renameShared;
     /** La disposición de la ventana: se guarda con cada tema nuevo y se aplica al usar un tema que la tenga. */
     std::function<juce::var()> captureLayout;
     std::function<void (const juce::var&)> applyLayout;
@@ -51,7 +69,11 @@ private:
         juce::Label label;
         juce::Slider hue, sat, bri, con;
         std::unique_ptr<juce::Button> link;
+        juce::Slider zoom;          // el tamaño de la zona (%), si tiene (paletas, mezclador, botones)
+        juce::String zoomKey;
     };
+    juce::Label zoomHead, scoreZoomLabel;
+    juce::Slider scoreZoom;
 
     // Lista de temas
     int getNumRows() override;
@@ -95,7 +117,9 @@ private:
     juce::Label listTitle, zonesTitle, hueHead, satHead, briHead, conHead, backTitle, windowLabel, paperLabel, scoreLabel, staffLabel, notesLabel, textLabel, imageLabel, imageName,
         opacityLabel, modeLabel, hint;
     juce::ListBox list;
-    juce::TextButton use, saveAsButton, remove, import, exportButton, chooseImageButton, clearImage, classic, shareButton, fromLibraryButton;
+    juce::TextButton use, saveAsButton, updateButton, remove, import, exportButton, chooseImageButton, clearImage, classic, shareButton;
+    style::SocialButton fromLibraryButton;
+    void updateSelected();
     std::array<ZoneRow, kNumThemeZones> rows;
     // Copiar los ajustes de una zona a otra: clic derecho (copiar / pegar) o arrastrando su nombre
     int zoneAt (juce::Point<int>) const;
@@ -112,6 +136,17 @@ private:
     bool sharingConnected = false, sharingBusy = false;
     std::map<juce::String, juce::String> sharedThemes; // nombre del tema (sin extensión) -> sha en el Escaparate
     void toggleShared (int row);
+    std::map<juce::String, Origin> origins;              // nombre -> de dónde viene (los de otros)
+    std::map<juce::String, library::Entry> updates;      // nombre -> su versión nueva
+    std::set<juce::String> orphans;                      // nombre -> su autor lo quitó (sin dueño)
+    std::map<juce::String, juce::Image> avatars;         // usuario -> su foto (vacía mientras llega)
+    void tryUpdate (int row);
+    void publishVersion (const juce::String& name);
+    // Renombrar: clic en el tema ya elegido (sin doble clic) abre el nombre para escribir
+    std::unique_ptr<juce::TextEditor> renamer;
+    int renameToken = 0;
+    void startRename (int row);
+    void finishRename (bool commit);
     juce::Slider paperTextureAmount;
     std::unique_ptr<Swatch> windowSwatch, paperSwatch, iconSwatch, staffSwatch, notesSwatch, textSwatch, selectionSwatch, activeSwatch;
     juce::Label accentLabel, selectionLabel, activeLabel;

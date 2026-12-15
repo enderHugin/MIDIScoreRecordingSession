@@ -51,7 +51,7 @@ struct QrPanel : juce::Component
         image = makeQrImage (address, 5);
         text.setJustificationType (juce::Justification::centredTop);
         text.setText (txt ("Ábrelo con la cámara del móvil (o de la tableta): la web de MIDI Score Recording Session se abre ya "
-                           "conectada a tu cuenta, para abrir y guardar en el Escaparate.\n"
+                           "conectada a tu cuenta, para abrir y guardar en Social.\n"
                            "Quien vea este código puede usar tu cuenta: enséñalo solo a tu dispositivo."),
                       juce::dontSendNotification);
         addAndMakeVisible (text);

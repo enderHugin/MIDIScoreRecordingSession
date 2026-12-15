@@ -430,7 +430,7 @@ MainComponent::MainComponent()
         settings.saveIfNeeded();
         juce::MessageManager::callAsync ([]
         {
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Escaparate"),
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Social"),
                                                     txt ("Conectado a tu cuenta (desde el código QR de tu otro dispositivo)."));
         });
     }
@@ -603,7 +603,12 @@ MainComponent::MainComponent()
     canvas.addTrackMenuItems = [this] (juce::PopupMenu& m, int i) { addTrackMenuItems (m, i); };
     canvas.onTrackMenuItem = [this] (int r, int i) { trackMenuChosen (r, i); };
     canvas.onEmptyPaperDoubleClick = [this] { dialogTrackInsert(); }; // pista nueva, al final
-    canvas.onScoreZoomChanged = [this] (double) { saveOptions(); layoutTracks(); ruler.repaint(); };
+    canvas.onScoreZoomChanged = [this] (double z)
+    {
+        saveOptions(); layoutTracks(); ruler.repaint();
+        showZoomNotice (txt ("Partitura"), z);
+        if (themeEditor != nullptr) themeEditor->refreshZooms();
+    };
     addMouseListener (this, true); // Ctrl+rueda en la barra superior y el mezclador
     // Sintetizador interno: dónde se guardan sus sonidos y qué hacen sus botones
     BasicSynth::soundsFolder() = stateFile ("sonidos");
@@ -1876,7 +1881,7 @@ namespace
 class LibraryWindow : public style::RoundedWindow<juce::DocumentWindow>
 {
 public:
-    LibraryWindow() : RoundedWindow (txt ("Escaparate (compartido)"), style::windowBackground(), juce::DocumentWindow::closeButton) {}
+    LibraryWindow() : RoundedWindow (txt ("Social"), style::windowBackground(), juce::DocumentWindow::closeButton) {}
     std::function<void()> onClose;
     void closeButtonPressed() override { if (onClose) onClose(); }
     bool keyPressed (const juce::KeyPress& k) override
@@ -2004,6 +2009,7 @@ void MainComponent::showLibrary (bool save)
     host.previewPlay = [this] (const juce::File& f, juce::String& why) { return previewPlayFile (f, why); };
     host.previewSounding = [this] { return previewSounding && guestPlaying && engine.isPlaying() && engine.positionTicks() < previewEndTick; };
     host.endPreview = [this] { endPreview(); };
+    host.openedEntry = [this] (const library::Entry& e, const juce::String& me) { pendingOrigin = e; pendingOriginMe = me; };
 
     auto* dialog = new LibraryDialog (save ? LibraryDialog::Mode::Save : LibraryDialog::Mode::Open, std::move (host));
     if (const auto server = libraryTestServer(); server.isNotEmpty())
@@ -2715,6 +2721,36 @@ void MainComponent::endPreview()
     }
 }
 
+void MainComponent::cleanLimbo (const juce::String& me, const std::vector<library::Entry>& limbo)
+{
+    // Los temas tuyos que están en el limbo y que ya no usa nadie, fuera (una vez al día como mucho)
+    auto* props = settings.getUserSettings();
+    const auto now = juce::Time::currentTimeMillis();
+    if (limbo.empty() || now - (juce::int64) props->getDoubleValue ("limboRevisado", 0.0) < 24 * 3600 * 1000)
+        return;
+    props->setValue ("limboRevisado", (double) now);
+    themeShareClient.listUsers ([this, me, limbo] (juce::StringArray users, juce::String error)
+    {
+        if (error.isNotEmpty()) return;
+        auto used = std::make_shared<juce::StringArray>();
+        auto pending = std::make_shared<int> (users.size());
+        for (auto& u : users)
+            themeShareClient.readText (u, library::usedThemesFile, [this, me, limbo, used, pending] (bool found, juce::String text, juce::String)
+            {
+                if (found)
+                    if (auto* arr = juce::JSON::parse (text).getArray())
+                        for (auto& k : *arr) used->add (k.toString());
+                if (--*pending > 0) return;
+                for (auto& e : limbo)
+                {
+                    const auto key = me + "/" + e.path.fromFirstOccurrenceOf ("/", false, false); // la ruta de cuando era tuyo
+                    if (! used->contains (key))
+                        themeShareClient.remove (e.path, e.sha, [] (bool, juce::String) {});
+                }
+            });
+    });
+}
+
 void MainComponent::importThemeFile (const juce::File& f)
 {
     Theme t;
@@ -2722,6 +2758,19 @@ void MainComponent::importThemeFile (const juce::File& f)
     {
         showError ("Tema", txt ("Ese archivo no es un tema."));
         return;
+    }
+    // Del Escaparate de otro (o del limbo): se recuerda de dónde, para avisar de sus versiones nuevas
+    if (pendingOrigin.path.isNotEmpty())
+    {
+        if (pendingOrigin.owner != pendingOriginMe)
+        {
+            t.originOwner = pendingOrigin.owner;
+            t.originPath = pendingOrigin.path.startsWith (juce::String (library::limboRoot) + "/")
+                         ? pendingOrigin.path.fromFirstOccurrenceOf ("/", false, false) : pendingOrigin.path;
+            t.originSha = pendingOrigin.sha;
+            t.skippedSha = {};
+        }
+        pendingOrigin = {};
     }
     auto folder = themesFolder();
     folder.createDirectory();
@@ -2780,13 +2829,19 @@ void MainComponent::showThemeEditor()
         themeShareClient.verify ([this, done] (juce::String login, juce::String)
         {
             if (login.isEmpty()) { done (false, {}); return; }
-            themeShareClient.listFiles (login, [done] (std::vector<library::Entry> files, juce::StringArray, juce::String)
+            themeShareClient.listFiles (login, [this, login, done] (std::vector<library::Entry> files, juce::StringArray, juce::String)
             {
                 std::map<juce::String, juce::String> shared;
+                std::vector<library::Entry> limbo;
                 for (auto& e : files)
+                {
                     if (e.path.startsWith ("temas/") && e.path.endsWithIgnoreCase (".tema"))
                         shared[e.name().upToLastOccurrenceOf (".", false, false)] = e.sha + "|" + e.path;
+                    if (e.path.startsWith (juce::String (library::limboRoot) + "/"))
+                        limbo.push_back (e);
+                }
                 done (true, shared);
+                cleanLimbo (login, limbo);
             });
         });
     };
@@ -2808,16 +2863,117 @@ void MainComponent::showThemeEditor()
         juce::MemoryBlock data;
         tmp.loadFileAsData (data);
         tmp.deleteFile();
-        const auto path = "temas/" + juce::File::createLegalFileName (file.getFileNameWithoutExtension()) + ".tema";
-        themeShareClient.ensureRepo ([this, path, data, done] (bool ok, juce::String error)
+        const auto existingSha = shaAndPath.upToFirstOccurrenceOf ("|", false, false);
+        const auto path = shaAndPath.contains ("|") ? shaAndPath.fromFirstOccurrenceOf ("|", false, false)
+                                                    : "temas/" + juce::File::createLegalFileName (file.getFileNameWithoutExtension()) + ".tema";
+        themeShareClient.ensureRepo ([this, path, data, existingSha, done] (bool ok, juce::String error)
         {
             if (! ok) { done (false, {}, error); return; }
-            themeShareClient.upload (path, data, {}, "Tema compartido: " + path,
+            themeShareClient.upload (path, data, existingSha, (existingSha.isEmpty() ? "Tema compartido: " : "Versión nueva: ") + path,
                                      [path, done] (bool ok2, juce::String sha, juce::String error2) { done (ok2, sha + "|" + path, error2); });
+        });
+    };
+    // Los temas de otros que tienes: ¿versión nueva? ¿sin dueño? (y se apunta cuáles usas, para el limbo)
+    editor->checkOrigins = [this] (std::vector<ThemeEditor::Origin> origins,
+                                   std::function<void (std::map<juce::String, library::Entry>, std::set<juce::String>)> done)
+    {
+        if (const auto server = libraryTestServer(); server.isNotEmpty())
+        {
+            themeShareClient.api = server + "/api";
+            themeShareClient.raw = server + "/raw";
+            themeShareClient.avatars = server + "/avatars";
+        }
+        std::map<juce::String, std::vector<ThemeEditor::Origin>> byOwner;
+        for (auto& o : origins) byOwner[o.owner].push_back (o);
+        auto updates = std::make_shared<std::map<juce::String, library::Entry>>();
+        auto gone = std::make_shared<std::set<juce::String>>();
+        auto pending = std::make_shared<int> ((int) byOwner.size());
+        for (auto& [owner, list] : byOwner)
+        {
+            themeShareClient.listFiles (owner, [list, updates, gone, pending, done] (std::vector<library::Entry> files, juce::StringArray, juce::String error)
+            {
+                if (error.isEmpty())
+                    for (auto& o : list)
+                    {
+                        const library::Entry* now = nullptr;
+                        bool inLimbo = false;
+                        for (auto& e : files)
+                        {
+                            if (e.path == o.path) now = &e;
+                            if (e.path == juce::String (library::limboRoot) + "/" + o.path) inLimbo = true;
+                        }
+                        if (now != nullptr && now->sha != o.sha && now->sha != o.skipped)
+                            (*updates)[o.name] = *now;
+                        else if (now == nullptr && inLimbo)
+                            gone->insert (o.name);
+                    }
+                if (--*pending == 0) done (*updates, *gone);
+            });
+        }
+        // Cuáles usas (en tu Escaparate), para que un tema sin dueño no desaparezca mientras alguien lo tenga
+        juce::StringArray used;
+        for (auto& o : origins) used.addIfNotAlreadyThere (o.owner + "/" + o.path);
+        used.sort (true);
+        const auto json = juce::JSON::toString (juce::var (used), true);
+        if (json != settings.getUserSettings()->getValue ("temasUsadosSubidos") && themeShareClient.token.isNotEmpty())
+            themeShareClient.verify ([this, json] (juce::String login, juce::String)
+            {
+                if (login.isEmpty()) return;
+                themeShareClient.readText (login, library::usedThemesFile, [this, json] (bool, juce::String, juce::String sha)
+                {
+                    themeShareClient.ensureRepo ([this, json, sha] (bool ok, juce::String)
+                    {
+                        if (! ok) return;
+                        themeShareClient.upload (library::usedThemesFile, juce::MemoryBlock (json.toRawUTF8(), json.getNumBytesAsUTF8()), sha,
+                                                 "Temas de otros que uso", [this, json] (bool ok2, juce::String, juce::String)
+                        {
+                            if (ok2) settings.getUserSettings()->setValue ("temasUsadosSubidos", json);
+                        });
+                    });
+                });
+            });
+    };
+    editor->fetchEntry = [this] (const library::Entry& e, std::function<void (bool, juce::File)> done)
+    {
+        const auto dest = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("msrs-temas").getChildFile (e.owner).getChildFile (e.name());
+        themeShareClient.download (e, dest, [dest, done] (bool ok, juce::String) { done (ok, dest); });
+    };
+    editor->moveToLimbo = [this] (const juce::String& shaAndPath, std::function<void (bool, juce::String)> done)
+    {
+        const auto path = shaAndPath.fromFirstOccurrenceOf ("|", false, false);
+        themeShareClient.rewrite ([path] (juce::String& p)
+        {
+            if (p == path) p = juce::String (library::limboRoot) + "/" + p; // mismo contenido, en el limbo
+            return true;
+        }, "Al limbo (sin dueño): " + path, done);
+    };
+    editor->renameShared = [this] (const juce::String& shaAndPath, const juce::String& newName, std::function<void (bool, juce::String)> done)
+    {
+        // El archivo nuevo (con el nombre nuevo dentro) y fuera el viejo
+        const auto oldSha = shaAndPath.upToFirstOccurrenceOf ("|", false, false);
+        const auto oldPath = shaAndPath.fromFirstOccurrenceOf ("|", false, false);
+        Theme t;
+        if (! Theme::loadFrom (themesFolder().getChildFile (newName + ".json"), themeImagesFolder(), t)) { done (false, {}); return; }
+        auto tmp = juce::File::createTempFile (".tema");
+        t.saveTo (tmp, true, themeImagesFolder());
+        juce::MemoryBlock data;
+        tmp.loadFileAsData (data);
+        tmp.deleteFile();
+        const auto path = "temas/" + newName + ".tema";
+        themeShareClient.upload (path, data, {}, "Renombrado: " + oldPath + " -> " + path,
+                                 [this, path, oldPath, oldSha, done] (bool ok, juce::String sha, juce::String)
+        {
+            if (! ok) { done (false, {}); return; }
+            themeShareClient.remove (oldPath, oldSha, [] (bool, juce::String) {});
+            done (true, sha + "|" + path);
         });
     };
     editor->refreshShared();
     editor->captureLayout = [this] { return captureLayout(); };
+    editor->getZoom = [this] (const juce::String& key) { return zoneZoom (key); };
+    editor->setZoom = [this] (const juce::String& key, double z) { setZoneZoom (key, z); };
+    editor->refreshZooms();
+    editor->loadAvatar = [this] (const juce::String& login, std::function<void (juce::Image)> done) { themeShareClient.avatar (login, done); };
     editor->applyLayout = [this] (const juce::var& v) { applyLayout (v); };
     editor->setSize (980, 590); // pestañas: la más alta es la de las zonas (una fila por zona)
 
@@ -3123,17 +3279,48 @@ void MainComponent::mouseWheelMove (const juce::MouseEvent& e, const juce::Mouse
     const double factor = d > 0 ? 1.1 : 1.0 / 1.1;
     auto isIn = [&e] (juce::Component& zone) { return &zone == e.eventComponent || zone.isParentOf (e.eventComponent); };
     if (isIn (transport))
+    {
         toolbarZoom = juce::jlimit (0.7, 2.0, toolbarZoom * factor);
+        showZoomNotice (txt ("Botones superiores"), toolbarZoom);
+    }
     else if (isIn (mixerViewport) || isIn (master))
+    {
         mixerZoom = juce::jlimit (0.6, 2.0, mixerZoom * factor);
+        showZoomNotice (txt ("Mezclador"), mixerZoom);
+    }
     else if (isIn (paletteHolder))
     {
         paletteZoom = juce::jlimit (0.6, 2.0, paletteZoom * factor);
         fitPaletteWindow();
         paletteHolder.resized();
+        showZoomNotice (txt ("Paleta"), paletteZoom);
     }
     else
         return;
+    saveOptions();
+    resized();
+    if (themeEditor != nullptr) themeEditor->refreshZooms();
+}
+
+void MainComponent::showZoomNotice (const juce::String& zone, double zoom)
+{
+    // Ctrl+rueda: el tamaño de la zona, en la barra de estado mientras se cambia
+    statusNotice = zone + ": " + juce::String (juce::roundToInt (zoom * 100.0)) + " %";
+    statusNoticeUntil = juce::Time::getMillisecondCounter() + 2500;
+    updateStatus();
+}
+
+double MainComponent::zoneZoom (const juce::String& key) const
+{
+    return key == "barra" ? toolbarZoom : key == "mezclador" ? mixerZoom : key == "paleta" ? paletteZoom : canvas.scoreZoom;
+}
+
+void MainComponent::setZoneZoom (const juce::String& key, double z)
+{
+    if (key == "barra") toolbarZoom = juce::jlimit (0.7, 2.0, z);
+    else if (key == "mezclador") mixerZoom = juce::jlimit (0.6, 2.0, z);
+    else if (key == "paleta") { paletteZoom = juce::jlimit (0.6, 2.0, z); fitPaletteWindow(); paletteHolder.resized(); }
+    else canvas.setScoreZoom (z);
     saveOptions();
     resized();
 }
@@ -4196,8 +4383,8 @@ void MainComponent::showInstrumentChooser (int trackIndex)
         switch (k)
         {
             case Kind::SoundFont: return juce::StringArray { txt ("Ajustes de la pista (banco, canal)...") };
-            case Kind::Fm:        return juce::StringArray { txt ("Editar el sonido..."), txt ("Escaparate..."), txt ("Publicar este sonido...") };
-            case Kind::Samples:   return juce::StringArray { txt ("Abrir archivo..."), txt ("Editar: bucles, teclas, envolvente..."), txt ("Escaparate..."), txt ("Publicar este instrumento...") };
+            case Kind::Fm:        return juce::StringArray { txt ("Editar el sonido..."), txt ("Explorar otros"), txt ("Publicar este") };
+            case Kind::Samples:   return juce::StringArray { txt ("Abrir archivo..."), txt ("Editar: bucles, teclas, envolvente..."), txt ("Explorar otros"), txt ("Publicar este") };
             case Kind::Plugin:    return juce::StringArray { txt ("Buscar plugins VST3..."), txt ("Abrir su ventana") };
             case Kind::MidiPort:  return juce::StringArray { txt ("Ajustes de la pista (programa, banco)...") };
         }
@@ -6558,16 +6745,18 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdSave, "Guardar", "Ctrl+S");
             item (cmdSaveAs, "Guardar como...");
             m.addSeparator();
-            submenu ("Escaparate (música compartida)", [&]
             {
-                item (cmdLibraryOpen, "Abrir...");
-                item (cmdLibrarySave, "Guardar...");
-            });
-            submenu ("En directo", [&]
-            {
-                item (cmdLiveShare, "Compartir lo que compongo", "", true, live.isSharing());
-                item (cmdLiveUsers, "Usuarios en directo (ver cómo compone otro)...");
-            });
+                // Social: todo lo que es con los demás (obras de otros, publicar, en directo), con su signo
+                juce::PopupMenu social;
+                target = &social;
+                item (cmdLibraryOpen, "Abrir música de otros (o tuya)...");
+                item (cmdLibrarySave, "Publicar esta obra...");
+                target->addSeparator();
+                item (cmdLiveShare, "En directo: compartir lo que compongo", "", true, live.isSharing());
+                item (cmdLiveUsers, "En directo: ver cómo compone otro...");
+                target = &m;
+                m.addSubMenu (txt ("Social"), social, true, std::make_unique<juce::DrawableImage> (style::socialIconImage (32)));
+            }
             m.addSeparator();
             submenu ("Importar", [&]
             {

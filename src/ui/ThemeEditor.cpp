@@ -166,7 +166,22 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
     plain (satHead, txt ("Saturación"));
     plain (briHead, "Brillo");
     plain (conHead, "Contraste");
-    for (auto* l : { &hueHead, &satHead, &briHead, &conHead })
+    plain (zoomHead, txt ("Tamaño"));
+    zoomHead.setTooltip (txt ("Lo grande que se ve cada zona (también con Ctrl+rueda sobre ella). Se guarda con el tema"));
+    plain (scoreZoomLabel, txt ("Partitura"));
+    auto zoomSlider = [this] (juce::Slider& s, const juce::String& key, double lo, double hi)
+    {
+        s.setSliderStyle (juce::Slider::LinearBar); // un número que se arrastra (o se escribe)
+        s.setTextBoxStyle (juce::Slider::TextBoxLeft, false, 64, 22);
+        s.setColour (juce::Slider::trackColourId, juce::Colour (0x553a7bd5)); // la barra, suave: el número se lee
+        s.setRange (lo, hi, 5.0);
+        s.setTextValueSuffix (" %");
+        s.setTooltip (txt ("Tamaño de la zona (Ctrl+rueda sobre ella hace lo mismo). Se guarda con el tema"));
+        s.onValueChange = [this, &s, key] { if (! updating && setZoom) { setZoom (key, s.getValue() / 100.0); modified = true; showKeepState(); } };
+        addAndMakeVisible (s);
+    };
+    zoomSlider (scoreZoom, "partitura", 30.0, 300.0);
+    for (auto* l : { &hueHead, &satHead, &briHead, &conHead, &zoomHead })
         l->setJustificationType (juce::Justification::centred);
     plain (windowLabel, txt ("Fondo de la ventana"));
     plain (paperLabel, txt ("Papel de la partitura"));
@@ -205,28 +220,41 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
     button (use, txt ("Aceptar"), [this] { useSelected(); },
             txt ("Quedarse con el tema (el elegido, o el que has cambiado: entonces se guarda con un nombre) y cerrar"));
     // Tus temas (la lista)
-    button (saveAsButton, txt ("Guardar como..."), [this] { saveAs(); }, txt ("Guardar el tema actual en tu lista, con un nombre"));
+    button (saveAsButton, txt ("Guardar como..."), [this] { saveAs(); }, txt ("Guardar el tema actual en tu lista, con un nombre nuevo"));
+    button (updateButton, txt ("Actualizar"), [this] { updateSelected(); },
+            txt ("Guardar los cambios en el tema elegido de tu lista (el mismo nombre). Si lo compartes, pregunta si publicar la versión nueva"));
     button (remove, "Eliminar", [this] { deleteSelected(); }, txt ("Quitar de tu lista el tema elegido (los de fábrica no se pueden quitar)"));
     // Archivos .tema (para llevarlos a otro equipo, mandarlos...)
-    button (import, txt ("Abrir..."), [this] { importTheme(); }, txt ("Añadir a tu lista un tema desde un archivo"));
-    button (exportButton, txt ("Guardar..."), [this] { exportTheme(); }, txt ("Guardar el tema actual en un archivo (con sus imágenes dentro)"));
+    button (import, txt ("Importar..."), [this] { importTheme(); }, txt ("Añadir a tu lista un tema desde un archivo"));
+    button (exportButton, txt ("Exportar..."), [this] { exportTheme(); }, txt ("Guardar el tema actual en un archivo (con sus imágenes dentro)"));
     // El escaparate (lo compartido)
-    button (fromLibraryButton, txt ("Explorar..."), [this] { if (onLibrary) onLibrary (false); },
-            txt ("Ver los temas del escaparate (los tuyos y los de otros): al elegir uno, se prueba"));
+    button (fromLibraryButton, txt ("Explorar"), [this] { if (onLibrary) onLibrary (false); },
+            txt ("Ver los temas de Social (los tuyos y los de otros): al elegir uno, se prueba"));
     button (shareButton, txt ("Publicar..."), [this] { if (onLibrary) onLibrary (true); },
-            txt ("Poner el tema actual en el escaparate, para que otros lo usen"));
-    plain (fileLabel, txt ("Archivo"));
+            txt ("Poner el tema actual en Social, para que otros lo usen"));
+    plain (fileLabel, txt ("Local"));
     plain (shareHeader, txt ("Compartir"));
     shareHeader.setJustificationType (juce::Justification::centredRight);
-    shareHeader.setTooltip (txt ("Marca un tema tuyo para exponerlo en el Escaparate: los demás lo podrán agregar a su lista"));
-    plain (showcaseLabel, txt ("Escaparate"));
+    shareHeader.setTooltip (txt ("Marca un tema tuyo para exponerlo en Social: los demás lo podrán agregar a su lista"));
+    plain (showcaseLabel, txt ("Social"));
     button (chooseImageButton, txt ("Elegir..."), [this] { chooseImage(); });
     button (clearImage, "Quitar", [this] { theme.imageFile = {}; changed(); });
-    button (classic, txt ("Volver al Clásico"), [this] { theme = Theme(); changed (false); });
+    button (classic, txt ("Resetear"), [this]
+    {
+        // Vuelta a lo más sencillo: el Clásico, plano (sin relieve), como el MIDISOFT Recording Session de siempre
+        theme = Theme();
+        theme.relief = false;
+        theme.shape.texture = 0;
+        changed (false);
+    }, txt ("Volver a un tema plano, como el MIDISOFT Recording Session clásico"));
 
     for (int i = 0; i < kNumThemeZones; ++i)
     {
         auto& row = rows[(size_t) i];
+        row.zoomKey = i == (int) ThemeZone::Palettes ? "paleta" : i == (int) ThemeZone::Mixer ? "mezclador"
+                    : i == (int) ThemeZone::Toolbar ? "barra" : "";
+        if (row.zoomKey.isNotEmpty())
+            zoomSlider (row.zoom, row.zoomKey, row.zoomKey == "barra" ? 70.0 : 60.0, 200.0);
         plain (row.label, txt (Theme::zoneName ((ThemeZone) i)));
         // El nombre (y su muestra de color) se arrastra a otra zona para copiarle los ajustes;
         // con clic derecho, copiar y pegar
@@ -605,11 +633,14 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
     {
         auto& p0 = pages[0];
         for (auto* c : std::initializer_list<juce::Component*> { &zonesTitle, &linkHead, &hueHead, &satHead, &briHead, &conHead,
-                                                                 &iconsLabel, &iconSet, iconSwatch.get(), &iconLabels })
+                                                                 &iconsLabel, &iconSet, iconSwatch.get(), &iconLabels, &zoomHead, &scoreZoomLabel, &scoreZoom })
             p0.push_back (c);
         for (auto& row : rows)
+        {
             for (auto* c : std::initializer_list<juce::Component*> { &row.label, &row.hue, &row.sat, &row.bri, &row.con, row.link.get() })
                 p0.push_back (c);
+            if (row.zoomKey.isNotEmpty()) p0.push_back (&row.zoom);
+        }
         auto& p1 = pages[1];
         for (auto* c : std::initializer_list<juce::Component*> { &reliefToggle, &shapeTitle, &volumeStyleLabel, &volumeStyleBox,
                                                                  &glossStyleLabel, &glossStyleBox, &textureLabel, &textureBox,
@@ -812,7 +843,7 @@ void ThemeEditor::resized()
 
     listTitle.setBounds (left.removeFromTop (24));
     shareHeader.setBounds (listTitle.getBounds().withTrimmedRight (2)); // sobre la columna de las casillas
-    auto buttons = left.removeFromBottom (28 + 8 + 20 + 28 + 8 + 20 + 28);
+    auto buttons = left.removeFromBottom (28 + 4 + 28 + 8 + 20 + 28 + 8 + 20 + 28);
     list.setBounds (left.withTrimmedBottom (6));
     auto pair = [] (juce::Rectangle<int> line, juce::Component& a, juce::Component& b)
     {
@@ -820,7 +851,9 @@ void ThemeEditor::resized()
         line.removeFromLeft (4);
         b.setBounds (line);
     };
-    pair (buttons.removeFromTop (28), saveAsButton, remove);      // tu lista
+    pair (buttons.removeFromTop (28), updateButton, saveAsButton);  // tu lista
+    buttons.removeFromTop (4);
+    remove.setBounds (buttons.removeFromTop (28).withWidth ((buttons.getWidth() - 4) / 2));
     buttons.removeFromTop (8);
     fileLabel.setBounds (buttons.removeFromTop (20));
     pair (buttons.removeFromTop (28), import, exportButton);      // archivos
@@ -842,7 +875,7 @@ void ThemeEditor::resized()
     r.removeFromBottom (6);
     pageArea = r;
 
-    const int labelW = 190, swatchW = 30, colW = (r.getWidth() - labelW - swatchW) / 4;
+    const int labelW = 190, swatchW = 30, zoomW = 74, colW = (r.getWidth() - labelW - swatchW - zoomW) / 4;
 
     // 0: colores de las zonas
     {
@@ -854,10 +887,15 @@ void ThemeEditor::resized()
         hueHead.setBounds (head.removeFromLeft (colW));
         satHead.setBounds (head.removeFromLeft (colW));
         briHead.setBounds (head.removeFromLeft (colW));
+        zoomHead.setBounds (head.removeFromRight (zoomW));
         conHead.setBounds (head);
         for (auto& row : rows)
         {
             auto line = p.removeFromTop (34);
+            if (row.zoomKey.isNotEmpty())
+                row.zoom.setBounds (line.removeFromRight (zoomW).reduced (4, 5));
+            else
+                line.removeFromRight (zoomW);
             row.label.setBounds (line.removeFromLeft (labelW));
             row.link->setBounds (row.label.getRight() - 50, row.label.getY() + 3, 40, row.label.getHeight() - 6);
             line.removeFromLeft (swatchW);
@@ -877,6 +915,11 @@ void ThemeEditor::resized()
                 iconLabels.setBounds (icons.removeFromLeft (180));
             }
         }
+        // La partitura no es una zona de color, pero su tamaño va con los demás
+        auto line = p.removeFromTop (34);
+        scoreZoom.setBounds (line.removeFromRight (zoomW).reduced (4, 5));
+        scoreZoomLabel.setBounds (line.removeFromRight (120).withTrimmedRight (6));
+        scoreZoomLabel.setJustificationType (juce::Justification::centredRight);
     }
 
     // 1: relieve y forma
@@ -1076,6 +1119,7 @@ void ThemeEditor::showKeepState()
 
 void ThemeEditor::refreshControls()
 {
+    refreshZooms();
     const juce::ScopedValueSetter<bool> svs (updating, true);
     reliefToggle.setToggleState (theme.relief, juce::dontSendNotification);
     for (int k = 0; k < 2; ++k)
@@ -1149,6 +1193,15 @@ void ThemeEditor::fillList()
 {
     saved = folder.findChildFiles (juce::File::findFiles, false, "*.json");
     saved.sort();
+    origins.clear();
+    for (auto& f : saved)
+        if (const auto v = juce::JSON::parse (f.loadFileAsString()); v["origen"].isObject())
+        {
+            const auto o = v["origen"];
+            origins[f.getFileNameWithoutExtension()] = { f.getFileNameWithoutExtension(), o.getProperty ("usuario", {}).toString(),
+                                                         o.getProperty ("ruta", {}).toString(), o.getProperty ("sha", {}).toString(),
+                                                         o.getProperty ("descartada", {}).toString() };
+        }
     list.updateContent();
     list.repaint();
 }
@@ -1169,8 +1222,56 @@ void ThemeEditor::paintListBoxItem (int row, juce::Graphics& g, int width, int h
         name = saved[row - (int) Theme::builtIns().size()].getFileNameWithoutExtension();
     g.setColour (selected ? juce::Colours::white : juce::Colours::black);
     g.setFont (juce::FontOptions (14.0f, isBuiltIn (row) ? juce::Font::plain : juce::Font::bold));
-    g.drawText (name, 8, 0, width - 36, height, juce::Justification::centredLeft, true);
-    if (! isBuiltIn (row) && name.isNotEmpty())
+    g.drawText (name, 8, 0, width - (origins.count (name) > 0 ? 100 : 36), height, juce::Justification::centredLeft, true);
+    if (! isBuiltIn (row) && origins.count (name) > 0)
+    {
+        // De otro usuario: de quién es, o que tiene versión nueva (clic: probarla), o que ya no tiene dueño
+        const bool update = updates.count (name) > 0;
+        g.setFont (juce::FontOptions (12.0f, update ? juce::Font::bold : juce::Font::plain));
+        g.setColour (update ? (selected ? juce::Colours::yellow : juce::Colour (0xffc05000))
+                            : (selected ? juce::Colours::white.withAlpha (0.7f) : juce::Colour (0xff808080)));
+        const auto owner = origins[name].owner;
+        const auto label = update ? txt ("nueva versión") : orphans.count (name) > 0 ? txt ("sin dueño") : owner;
+        const int textW = juce::jmin (78, juce::roundToInt (juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), label)) + 2);
+        g.drawText (label, width - 6 - textW, 0, textW, height, juce::Justification::centredRight, true);
+        if (! update && orphans.count (name) == 0)
+        {
+            // Su foto (redonda), a la izquierda de su nombre
+            const juce::Rectangle<float> pic ((float) (width - 6 - textW - 22), ((float) height - 18.0f) * 0.5f, 18.0f, 18.0f);
+            auto it = avatars.find (owner);
+            if (it == avatars.end())
+            {
+                avatars[owner] = {};
+                if (loadAvatar)
+                {
+                    juce::Component::SafePointer<ThemeEditor> safe (this);
+                    loadAvatar (owner, [safe, owner] (juce::Image img)
+                    {
+                        if (safe == nullptr) return;
+                        safe->avatars[owner] = img;
+                        safe->list.repaint();
+                    });
+                }
+            }
+            if (auto& img = avatars[owner]; img.isValid())
+            {
+                juce::Graphics::ScopedSaveState save (g);
+                juce::Path circle;
+                circle.addEllipse (pic);
+                g.reduceClipRegion (circle);
+                g.drawImage (img, pic, juce::RectanglePlacement::fillDestination);
+            }
+            else
+            {
+                g.setColour (juce::Colour::fromHSV ((float) (owner.hashCode() & 255) / 255.0f, 0.45f, 0.75f, 1.0f));
+                g.fillEllipse (pic);
+                g.setColour (juce::Colours::white);
+                g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
+                g.drawText (owner.substring (0, 1).toUpperCase(), pic, juce::Justification::centred);
+            }
+        }
+    }
+    else if (! isBuiltIn (row) && name.isNotEmpty())
     {
         // La casilla de compartir (en el Escaparate, para que otros lo añadan a su lista)
         const bool on = sharedThemes.count (name) > 0;
@@ -1197,11 +1298,12 @@ void ThemeEditor::paintListBoxItem (int row, juce::Graphics& g, int width, int h
     }
 }
 
-void ThemeEditor::listBoxItemDoubleClicked (int, const juce::MouseEvent&) { useSelected(); }
+void ThemeEditor::listBoxItemDoubleClicked (int, const juce::MouseEvent&) { ++renameToken; useSelected(); }
 
 void ThemeEditor::selectedRowsChanged (int row)
 {
     remove.setEnabled (row >= 0 && ! isBuiltIn (row));
+    updateButton.setEnabled (row >= 0 && ! isBuiltIn (row));
     // Con las flechas (o cualquier cambio de la fila elegida): igual que un clic, se prueba
     if (! quietSelection && row >= 0 && row != previewedRow)
         previewRow (row);
@@ -1220,16 +1322,42 @@ bool ThemeEditor::loadRow (int row, Theme& out)
 
 void ThemeEditor::listBoxItemClicked (int row, const juce::MouseEvent& e)
 {
-    // En la casilla de compartir
-    if (! isBuiltIn (row) && e.x >= list.getVisibleRowWidth() - 32)
+    if (! isBuiltIn (row))
     {
-        toggleShared (row);
-        return;
+        const int i = row - (int) Theme::builtIns().size();
+        const auto name = i >= 0 && i < saved.size() ? saved[i].getFileNameWithoutExtension() : juce::String();
+        if (origins.count (name) > 0)
+        {
+            if (updates.count (name) > 0 && e.x >= list.getVisibleRowWidth() - 100) { tryUpdate (row); return; } // «nueva versión»
+        }
+        else if (e.x >= list.getVisibleRowWidth() - 32) { toggleShared (row); return; } // la casilla de compartir
+        // Clic en el tema que ya estaba elegido (y no es un doble clic): escribir su nombre
+        if (row == previewedRow && row == list.getSelectedRow() && e.getNumberOfClicks() == 1 && ! asking)
+        {
+            const int token = ++renameToken;
+            juce::Component::SafePointer<ThemeEditor> safe (this);
+            juce::Timer::callAfterDelay (450, [safe, token, row]
+            {
+                if (safe != nullptr && token == safe->renameToken && safe->list.getSelectedRow() == row)
+                    safe->startRename (row);
+            });
+            return;
+        }
     }
     // Al cambiar de fila ya lo ha hecho selectedRowsChanged; esto es para un clic en la fila elegida
     // cuando lo que se ve es otro tema
     if (row != previewedRow && row == list.getSelectedRow() && ! asking)
         previewRow (row);
+}
+
+void ThemeEditor::refreshZooms()
+{
+    if (! getZoom) return;
+    const juce::ScopedValueSetter<bool> svs (updating, true);
+    for (auto& row : rows)
+        if (row.zoomKey.isNotEmpty())
+            row.zoom.setValue (juce::roundToInt (getZoom (row.zoomKey) * 100.0), juce::dontSendNotification);
+    scoreZoom.setValue (juce::roundToInt (getZoom ("partitura") * 100.0), juce::dontSendNotification);
 }
 
 void ThemeEditor::refreshShared()
@@ -1243,6 +1371,161 @@ void ThemeEditor::refreshShared()
         safe->sharedThemes = std::move (shared);
         safe->list.repaint();
     });
+    if (checkOrigins && ! origins.empty())
+    {
+        std::vector<Origin> list;
+        for (auto& [n, o] : origins) list.push_back (o);
+        checkOrigins (list, [safe] (std::map<juce::String, library::Entry> found, std::set<juce::String> gone)
+        {
+            if (safe == nullptr) return;
+            safe->updates = std::move (found);
+            safe->orphans = std::move (gone);
+            safe->list.repaint();
+        });
+    }
+}
+
+void ThemeEditor::tryUpdate (int row)
+{
+    const int i = row - (int) Theme::builtIns().size();
+    if (i < 0 || i >= saved.size() || ! fetchEntry) return;
+    const auto file = saved[i];
+    const auto name = file.getFileNameWithoutExtension();
+    if (updates.count (name) == 0) return;
+    const auto entry = updates[name];
+    juce::Component::SafePointer<ThemeEditor> safe (this);
+    fetchEntry (entry, [safe, file, name, entry] (bool ok, juce::File got)
+    {
+        if (safe == nullptr) return;
+        Theme fresh;
+        if (! ok || ! Theme::loadFrom (got, safe->images, fresh))
+        {
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, txt ("Nueva versión"), txt ("No se pudo descargar."));
+            return;
+        }
+        // Se ve ya (como al probar un tema); y se pregunta
+        const auto before = safe->theme;
+        safe->theme = fresh;
+        if (safe->onPreview) safe->onPreview();
+        juce::AlertWindow::showYesNoCancelBox (juce::MessageBoxIconType::QuestionIcon, txt ("Nueva versión de «") + name + txt ("»"),
+            txt ("Así es la versión nueva que ha publicado ") + entry.owner + txt (" (la estás viendo ahora).\n\n¿Actualizar tu tema con ella?"),
+            txt ("Actualizar"), txt ("Quedarme con la mía"), txt ("Decidir luego"), nullptr,
+            juce::ModalCallbackFunction::create ([safe, file, name, entry, fresh, before] (int r) mutable
+        {
+            if (safe == nullptr) return;
+            Theme mine;
+            Theme::loadFrom (file, safe->images, mine);
+            if (r == 1)
+            {
+                fresh.name = name;
+                fresh.originOwner = mine.originOwner;
+                fresh.originPath = mine.originPath;
+                fresh.originSha = entry.sha;
+                fresh.skippedSha = {};
+                fresh.saveTo (file, false, safe->images);
+                safe->theme = fresh;
+                safe->entryTheme = fresh;
+                safe->updates.erase (name);
+                safe->modified = false;
+                if (safe->onChange) safe->onChange(); // se queda puesto
+            }
+            else
+            {
+                if (r == 2) // esa versión no: no se vuelve a avisar de ella (sí de la siguiente)
+                {
+                    mine.skippedSha = entry.sha;
+                    mine.saveTo (file, false, safe->images);
+                    safe->updates.erase (name);
+                }
+                safe->theme = before;
+                if (safe->onPreview) safe->onPreview();
+            }
+            safe->fillList();
+            safe->refreshControls();
+        }));
+    });
+}
+
+void ThemeEditor::publishVersion (const juce::String& name)
+{
+    // Un tema tuyo expuesto que guardas con cambios: ¿la versión nueva, también en el Escaparate?
+    if (sharedThemes.count (name) == 0 || ! setShared) return;
+    const auto file = folder.getChildFile (name + ".json");
+    juce::Component::SafePointer<ThemeEditor> safe (this);
+    juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, txt ("«") + name + txt ("» está expuesto"),
+        txt ("¿Publicar esta versión? Quienes lo tienen verán «nueva versión» en su lista y podrán probarla antes de actualizar."),
+        txt ("Publicar"), txt ("Ahora no"), nullptr,
+        juce::ModalCallbackFunction::create ([safe, file, name] (int r)
+    {
+        if (safe == nullptr || r != 1) return;
+        safe->setShared (file, true, safe->sharedThemes[name], [safe, name] (bool ok, juce::String newSha, juce::String error)
+        {
+            if (safe == nullptr) return;
+            if (ok) safe->sharedThemes[name] = newSha;
+            else juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, txt ("Publicar"), txt ("No se pudo: ") + error);
+        });
+    }));
+}
+
+void ThemeEditor::startRename (int row)
+{
+    const int i = row - (int) Theme::builtIns().size();
+    if (i < 0 || i >= saved.size()) return;
+    finishRename (false);
+    renamer = std::make_unique<juce::TextEditor>();
+    renamer->setText (saved[i].getFileNameWithoutExtension(), false);
+    renamer->selectAll();
+    renamer->onReturnKey = [this] { finishRename (true); };
+    renamer->onEscapeKey = [this] { finishRename (false); };
+    renamer->onFocusLost = [this] { finishRename (true); };
+    list.addAndMakeVisible (*renamer);
+    auto r = list.getRowPosition (row, true);
+    renamer->setBounds (r.withTrimmedRight (origins.count (saved[i].getFileNameWithoutExtension()) > 0 ? 100 : 34).reduced (2, 1));
+    renamer->setComponentID (saved[i].getFullPathName());
+    renamer->grabKeyboardFocus();
+}
+
+void ThemeEditor::finishRename (bool commit)
+{
+    if (renamer == nullptr) return;
+    auto ed = std::move (renamer); // antes de nada (onFocusLost llega otra vez al quitarlo)
+    ed->onFocusLost = nullptr;
+    const juce::File file (ed->getComponentID());
+    const auto oldName = file.getFileNameWithoutExtension();
+    const auto newName = juce::File::createLegalFileName (ed->getText().trim());
+    juce::MessageManager::callAsync ([e = ed.release()] { delete e; });
+    if (! commit || newName.isEmpty() || newName == oldName || ! file.existsAsFile())
+        return;
+    auto target = folder.getChildFile (newName + ".json");
+    if (target.existsAsFile())
+    {
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Renombrar"), txt ("Ya hay un tema con ese nombre."));
+        return;
+    }
+    Theme t;
+    if (! Theme::loadFrom (file, images, t)) return;
+    t.name = newName;
+    t.saveTo (target, false, images);
+    file.deleteFile();
+    if (theme.name == oldName) { theme.name = newName; entryTheme.name = newName; }
+    // Si estaba expuesto, también allí (mismo contenido, nombre nuevo)
+    if (sharedThemes.count (oldName) > 0 && renameShared)
+    {
+        const auto shaAndPath = sharedThemes[oldName];
+        sharedThemes.erase (oldName);
+        juce::Component::SafePointer<ThemeEditor> safe (this);
+        renameShared (shaAndPath, newName, [safe, newName] (bool ok, juce::String newShaAndPath)
+        {
+            if (safe != nullptr && ok) { safe->sharedThemes[newName] = newShaAndPath; safe->list.repaint(); }
+        });
+    }
+    fillList();
+    for (int k = 0; k < saved.size(); ++k)
+        if (saved[k] == target)
+        {
+            selectQuietly ((int) Theme::builtIns().size() + k);
+            previewedRow = (int) Theme::builtIns().size() + k;
+        }
 }
 
 void ThemeEditor::toggleShared (int row)
@@ -1252,7 +1535,7 @@ void ThemeEditor::toggleShared (int row)
     if (! sharingConnected)
     {
         juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Compartir"),
-                                                txt ("Para compartir tus temas, conecta tu cuenta del Escaparate: «Explorar...» › «Conectar...»."));
+                                                txt ("Para compartir tus temas, conecta tu cuenta de Social: «Explorar...» › «Conectar...»."));
         return;
     }
     const auto file = saved[i];
@@ -1388,6 +1671,33 @@ void ThemeEditor::useSelected()
         juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Tema", txt ("No se pudo leer ese tema."));
 }
 
+void ThemeEditor::updateSelected()
+{
+    // Los cambios, en el tema elegido de tu lista (sin preguntar el nombre)
+    const int i = list.getSelectedRow() - (int) Theme::builtIns().size();
+    if (i < 0 || i >= saved.size())
+    {
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Actualizar"),
+                                                txt ("Elige en la lista uno de tus temas (los de fábrica no se cambian: usa «Guardar como...»)."));
+        return;
+    }
+    const auto file = saved[i];
+    Theme old;
+    Theme::loadFrom (file, images, old);
+    theme.name = file.getFileNameWithoutExtension();
+    theme.originOwner = old.originOwner; // si vino de otro, sigue sabiendo de dónde (para sus versiones)
+    theme.originPath = old.originPath;
+    theme.originSha = old.originSha;
+    theme.skippedSha = old.skippedSha;
+    if (captureLayout) theme.layout = captureLayout();
+    theme.saveTo (file, false, images);
+    entryTheme = theme;
+    changed (false);
+    modified = false;
+    showKeepState();
+    publishVersion (file.getFileNameWithoutExtension());
+}
+
 void ThemeEditor::saveAs()
 {
     saveDialog (theme.name, {});
@@ -1441,6 +1751,7 @@ void ThemeEditor::saveDialog (const juce::String& suggested, std::function<void 
                 previewedRow = (int) Theme::builtIns().size() + i;
             }
         changed (false);
+        publishVersion (fileName); // si es uno tuyo expuesto: ¿también la versión nueva allí?
         if (done) done (true);
     }), true);    if (auto* ed = w->getTextEditor ("name")) ed->grabKeyboardFocus();
 }
@@ -1485,16 +1796,31 @@ void ThemeEditor::deleteSelected()
     if (i < 0 || i >= saved.size())
         return;
     const auto file = saved[i];
+    const auto name = file.getFileNameWithoutExtension();
+    const bool exposed = sharedThemes.count (name) > 0;
     juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, txt ("Eliminar tema"),
-        txt ("¿Eliminar el tema «") + file.getFileNameWithoutExtension() + txt ("»?\n(El aspecto actual no cambia.)"),
+        txt ("¿Eliminar el tema «") + name + txt ("»?\n(El aspecto actual no cambia.)")
+            + (exposed ? txt ("\n\nEstá expuesto: deja de ser tuyo y pasa al limbo común («Sin dueño» en Social). "
+                             "Quien lo tenga lo sigue teniendo, y desaparecerá de allí cuando ya nadie lo use.\n\n"
+                             "Si quieres, podrás recuperarlo como tuyo (en Social › Sin dueño): solo tú puedes reclamar su autoría.")
+                       : juce::String()),
         "Eliminar", "Cancelar", nullptr,
-        juce::ModalCallbackFunction::create ([this, file] (int r)
+        juce::ModalCallbackFunction::create ([this, file, name, exposed] (int r)
         {
-            if (r == 1)
+            if (r != 1) return;
+            if (exposed && moveToLimbo)
             {
-                file.deleteFile();
-                fillList();
+                const auto shaAndPath = sharedThemes[name];
+                sharedThemes.erase (name);
+                moveToLimbo (shaAndPath, [] (bool ok, juce::String error)
+                {
+                    if (! ok)
+                        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, txt ("Limbo"),
+                                                                txt ("No se pudo pasar al limbo (sigue expuesto como tuyo): ") + error);
+                });
             }
+            file.deleteFile();
+            fillList();
         }));
 }
 

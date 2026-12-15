@@ -158,6 +158,21 @@ float windowRadius();
     en Windows, la principal es su "dueña"; en Linux y macOS, "siempre encima" (como antes). */
 /** Un fondo (de ventana, de paleta...) de un color, con la textura del tema encima si la hay. */
 void fillSurface (juce::Graphics& g, juce::Colour colour);
+
+/** «Social»: todo lo que es relacionarse con los demás (abrir y publicar obras, temas e instrumentos
+    de otros usuarios; componer en directo y ver a otros). Un mismo color y un mismo signo: tres
+    personas unidas. */
+constexpr juce::uint32 socialColour = 0xff7a4fe0;
+void drawSocialIcon (juce::Graphics& g, juce::Rectangle<float> area, juce::Colour colour = juce::Colour (socialColour));
+juce::Image socialIconImage (int size = 32);   // para los menús
+
+/** Un botón de Social: con su signo a la izquierda y un borde de su color. */
+class SocialButton : public juce::TextButton
+{
+public:
+    using juce::TextButton::TextButton;
+    void paintButton (juce::Graphics& g, bool over, bool down) override;
+};
 /** Textura n.º kind (1..5 las del programa, 6 la propia; 0 = ninguna), que se repite sin costura;
     invert: con lo claro y lo oscuro cambiados. */
 const juce::Image& textureImage (int kind, bool invert = false);

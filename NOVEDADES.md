@@ -1,6 +1,25 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.57.0 — 2026-12-15
+- **«Social»: todo lo que es con los demás, con un mismo nombre y un mismo signo** (dos personas, en violeta). Antes se llamaba «Escaparate».
+  - Archivo › Social: abrir música de otros (o tuya), publicar esta obra y, en directo, compartir lo que compongo o ver cómo compone otro.
+  - En Temas, «Explorar». En la ventana del instrumento, «Explorar otros» y «Publicar este».
+- **Versiones de los temas compartidos:**
+  - Si cambias un tema tuyo que compartes y lo guardas («Actualizar» o «Guardar como...» con su nombre), pregunta si publicar la versión nueva.
+  - Quien lo tenga lo verá en su lista como **«nueva versión»**. Con un clic se ve puesta, y elige «Actualizar», «Quedarme con la mía» (de esa versión no vuelve a avisar) o «Decidir luego».
+  - Los temas que vienen de otros llevan en la lista la foto y el nombre de su autor.
+- **El limbo:** si quitas de tu lista un tema que compartes, deja de ser tuyo y pasa a «Sin dueño», en Social › Explorar (último de la lista de usuarios).
+  - Quien ya lo tenga lo sigue teniendo. Desaparece de allí cuando ya nadie lo usa: cada uno apunta en su espacio qué temas de otros usa.
+  - Solo tú puedes recuperarlo como tuyo: al abrirlo desde Sin dueño, «Recuperarlo».
+- **Ventana de Temas:**
+  - Debajo de la lista: «Actualizar» (guarda los cambios en el tema elegido, con su nombre) y «Guardar como...».
+  - **Local:** Importar, Exportar. **Social:** Explorar.
+  - **Renombrar:** un clic en el tema que ya está elegido abre su nombre para escribirlo (Intro guarda, Esc no). Si lo compartes, también cambia allí.
+  - **Resetear** (antes «Volver al Clásico») deja un tema plano, como el MIDISOFT Recording Session clásico.
+  - **Columna «Tamaño»:** el % de las paletas, el mezclador, los botones superiores y la partitura. Se arrastra o se escribe, se ve al momento y se guarda con el tema.
+- **Ctrl+rueda dice el tamaño en la barra de estado:** «Paleta: 120 %», «Partitura: 90 %»...
+
 ## 0.56.0 — 2026-12-15
 - **Compartir un tema es marcar una casilla.** En la lista de Temas, cada tema tuyo (los de negrita) lleva una casilla en la columna «Compartir».
   - Al marcarla, el programa pregunta: «¿Exponer este tema para que los demás usuarios lo puedan agregar a su lista?». Al desmarcarla: «¿Dejar de exponer...?».

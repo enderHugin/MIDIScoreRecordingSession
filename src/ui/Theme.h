@@ -18,6 +18,9 @@ constexpr int kNumLinkGroups = 3;
 struct Theme
 {
     juce::String name { juce::String::fromUTF8 ("Cl\xc3\xa1sico") };
+    /** Si vino del Escaparate de otro usuario: de quién, de qué archivo y de qué versión (sha); para
+        avisar cuando haya una nueva. skippedSha: una versión nueva que se probó y no se quiso. */
+    juce::String originOwner, originPath, originSha, skippedSha;
     std::array<ZoneTint, kNumThemeZones> zones {};
     /** Grupo de enlace de cada zona: 0 = suelta; 1..kNumLinkGroups = las zonas del mismo grupo
         cambian a la vez (puede haber varios grupos, cada uno con sus colores). */

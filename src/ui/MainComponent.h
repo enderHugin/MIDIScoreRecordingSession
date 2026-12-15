@@ -243,6 +243,12 @@ private:
     void applySyncedSettings();
     std::unique_ptr<SettingsSync> settingsSync;
     library::Client themeShareClient; // la casilla «Compartir» de la ventana de temas
+    library::Entry pendingOrigin;      // el tema que se está abriendo del Escaparate (de quién es)
+    void cleanLimbo (const juce::String& me, const std::vector<library::Entry>& limbo);
+    void showZoomNotice (const juce::String& zone, double zoom);
+    double zoneZoom (const juce::String& key) const;     // "barra", "mezclador", "paleta", "partitura"
+    void setZoneZoom (const juce::String& key, double zoom);
+    juce::String pendingOriginMe;
     const Theme& themeToKeep() const { return previewSavedTheme != nullptr ? *previewSavedTheme : theme; }
     // En directo: quién comparte lo que compone (servidor público de mensajes)
     net::Live live;

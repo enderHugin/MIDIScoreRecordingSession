@@ -752,6 +752,57 @@ const juce::Image& textureImage (int kind, bool invert)
     return img;
 }
 
+void drawSocialIcon (juce::Graphics& g, juce::Rectangle<float> area, juce::Colour colour)
+{
+    // Dos personas, una delante de otra (cabeza y hombros): se lee bien hasta en 16 px
+    const float side = juce::jmin (area.getWidth(), area.getHeight());
+    auto r = area.withSizeKeepingCentre (side, side);
+    auto person = [&] (float cx, float headY, float headR, float bodyW, juce::Colour c)
+    {
+        g.setColour (c);
+        g.fillEllipse (cx - headR, headY - headR, headR * 2.0f, headR * 2.0f);
+        const float top = headY + headR * 1.25f, bottom = r.getBottom();
+        juce::Path body;
+        body.addRoundedRectangle (cx - bodyW * 0.5f, top, bodyW, (bottom - top) * 2.0f, bodyW * 0.45f, bodyW * 0.45f,
+                                  true, true, false, false);
+        juce::Graphics::ScopedSaveState save (g);
+        g.reduceClipRegion (r.withBottom (bottom).getSmallestIntegerContainer());
+        g.fillPath (body);
+    };
+    person (r.getX() + side * 0.68f, r.getY() + side * 0.27f, side * 0.15f, side * 0.48f, colour.withMultipliedAlpha (0.55f));
+    person (r.getX() + side * 0.38f, r.getY() + side * 0.33f, side * 0.18f, side * 0.60f, colour);
+}
+
+juce::Image socialIconImage (int size)
+{
+    juce::Image img (juce::Image::ARGB, size, size, true);
+    juce::Graphics g (img);
+    drawSocialIcon (g, juce::Rectangle<float> ((float) size, (float) size).reduced ((float) size * 0.05f));
+    return img;
+}
+
+void SocialButton::paintButton (juce::Graphics& g, bool over, bool down)
+{
+    auto& lf = getLookAndFeel();
+    lf.drawButtonBackground (g, *this, findColour (juce::TextButton::buttonColourId), over, down);
+    auto r = getLocalBounds().toFloat().reduced (2.0f);
+    g.setColour (juce::Colour (socialColour).withAlpha (isEnabled() ? 0.8f : 0.3f));
+    g.drawRoundedRectangle (r, juce::jmin (6.0f, r.getHeight() * 0.3f), 1.4f);
+    const float iconSide = juce::jmin (r.getHeight() - 6.0f, 22.0f);
+    const auto text = getButtonText();
+    const auto font = lf.getTextButtonFont (*this, getHeight());
+    const float textW = juce::GlyphArrangement::getStringWidth (font, text);
+    const float total = iconSide + 6.0f + textW;
+    float x = r.getCentreX() - total * 0.5f;
+    drawSocialIcon (g, { x, r.getCentreY() - iconSide * 0.5f, iconSide, iconSide },
+                    juce::Colour (socialColour).withAlpha (isEnabled() ? 1.0f : 0.4f));
+    x += iconSide + 6.0f;
+    g.setFont (font);
+    g.setColour (findColour (getToggleState() ? juce::TextButton::textColourOnId : juce::TextButton::textColourOffId)
+                     .withMultipliedAlpha (isEnabled() ? 1.0f : 0.5f));
+    g.drawText (text, juce::Rectangle<float> (x, r.getY(), r.getRight() - x, r.getHeight()), juce::Justification::centredLeft, true);
+}
+
 void fillSurface (juce::Graphics& g, juce::Colour colour)
 {
     g.fillAll (colour);

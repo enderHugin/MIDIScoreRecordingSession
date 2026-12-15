@@ -32,6 +32,8 @@ juce::String rootOf (Category c)
 bool folderIn (Category c, const juce::String& folder)
 {
     const auto first = folder.upToFirstOccurrenceOf ("/", false, false);
+    if (first == limboRoot)
+        return false; // lo del limbo (temas sin dueño) se ve aparte
     if (c == Category::Music)
         return first != rootOf (Category::Themes) && first != rootOf (Category::Instruments);
     return first == rootOf (c) && folder.contains ("/"); // la raíz de la clase no es una carpeta más
@@ -214,6 +216,25 @@ void Client::upload (const juce::String& path, const juce::MemoryBlock& data, co
         if (! r.ok()) { done (false, {}, errorText (r)); return; }
         done (true, r.json().getProperty ("content", {}).getProperty ("sha", {}).toString(), {});
     });
+}
+
+void Client::readText (const juce::String& owner, const juce::String& path, std::function<void (bool, juce::String, juce::String)> done)
+{
+    if (owner == me && token.isNotEmpty())
+    {
+        web::request ("GET", api + "/repos/" + owner + "/" + repoName + "/contents/" + encodePath (path), headers(), {},
+                      [done] (web::Response r)
+        {
+            if (! r.ok()) { done (false, {}, {}); return; }
+            const auto v = r.json();
+            juce::MemoryOutputStream decoded;
+            juce::Base64::convertFromBase64 (decoded, v.getProperty ("content", {}).toString().removeCharacters ("\n"));
+            done (true, decoded.toString(), v.getProperty ("sha", {}).toString());
+        });
+        return;
+    }
+    web::request ("GET", raw + "/" + owner + "/" + repoName + "/HEAD/" + encodePath (path), {}, {},
+                  [done] (web::Response r) { done (r.ok(), r.ok() ? r.text() : juce::String(), {}); });
 }
 
 void Client::remove (const juce::String& path, const juce::String& sha, std::function<void (bool, juce::String)> done)

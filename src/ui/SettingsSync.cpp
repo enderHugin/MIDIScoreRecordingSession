@@ -162,7 +162,7 @@ void SettingsSync::withClient (std::function<void (bool)> then)
     client.token = host.token ? host.token() : juce::String();
     if (client.token.isEmpty())
     {
-        lastStatus = txt ("Sin cuenta: conéctala en el Escaparate (Cuenta...).");
+        lastStatus = txt ("Sin cuenta: conéctala en Social (Cuenta...).");
         then (false);
         return;
     }
@@ -316,7 +316,7 @@ struct SyncPanel : juce::Component, private juce::Timer
     {
         intro.setJustificationType (juce::Justification::topLeft);
         intro.setText (txt ("Lo que elijas queda igual en todos tus dispositivos (este programa, la web, el móvil) con la misma cuenta "
-                            "del Escaparate. Se guarda en tu Escaparate (el repositorio público msrs-biblioteca), en "
+                            "de Social. Se guarda en tu espacio en Social (el repositorio público msrs-biblioteca), en "
                             "«ajustes-sincronizados.json»: cualquiera podría verlo. Gana lo último que se cambió."),
                        juce::dontSendNotification);
         addAndMakeVisible (intro);

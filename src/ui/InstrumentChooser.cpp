@@ -68,7 +68,9 @@ void InstrumentChooser::showKind (Kind k)
     const auto names = source.actions ? source.actions (k) : juce::StringArray();
     for (int i = 0; i < names.size(); ++i)
     {
-        auto* b = actionButtons.add (new juce::TextButton (names[i]));
+        // Lo que es con los demás (explorar los de otros, publicar el tuyo): botón de Social
+        const bool social = names[i] == txt ("Explorar otros") || names[i] == txt ("Publicar este");
+        auto* b = actionButtons.add (social ? new style::SocialButton (names[i]) : new juce::TextButton (names[i]));
         b->onClick = [this, k, i] { if (source.act) source.act (k, i); refresh(); };
         addAndMakeVisible (b);
     }
@@ -170,11 +172,11 @@ void InstrumentChooser::resized()
     // Cada botón a su ancho; si no caben todos, se reparten el sitio (sin que se quede ninguno fuera)
     int total = 0;
     for (auto* b : actionButtons)
-        total += b->getBestWidthForHeight (30) + 20 + 8;
+        total += b->getBestWidthForHeight (30) + 20 + 8 + (dynamic_cast<style::SocialButton*> (b) != nullptr ? 30 : 0);
     const float shrink = total > buttons.getWidth() ? (float) buttons.getWidth() / (float) total : 1.0f;
     for (auto* b : actionButtons)
     {
-        b->setBounds (buttons.removeFromLeft ((int) ((float) (b->getBestWidthForHeight (30) + 20) * shrink)));
+        b->setBounds (buttons.removeFromLeft ((int) ((float) (b->getBestWidthForHeight (30) + 20 + (dynamic_cast<style::SocialButton*> (b) != nullptr ? 30 : 0)) * shrink)));
         buttons.removeFromLeft ((int) (8 * shrink));
     }
 }

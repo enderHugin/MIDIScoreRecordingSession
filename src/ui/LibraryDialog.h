@@ -33,6 +33,8 @@ public:
         std::function<bool (const juce::File&, juce::String& error)> previewPlay;
         std::function<bool()> previewSounding;
         std::function<void()> endPreview;
+        /** Justo antes de open: de qué archivo del Escaparate viene, y quién es uno (vacío sin cuenta). */
+        std::function<void (const library::Entry&, const juce::String& me)> openedEntry;
     };
 
     LibraryDialog (Mode, Host);
@@ -75,6 +77,7 @@ private:
     juce::Label title, account, usersHead, foldersHead, filesHead, status, nameLabel, starsLabel;
     juce::TextButton playButton;
     bool playing = false;
+    bool reclaimAsked = false;
     int previewToken = 0;                    // la elección más reciente (las descargas viejas no se aplican)
     std::map<juce::String, juce::String> downloadedSha; // ruta local -> sha descargado (no se baja dos veces)
     void timerCallback() override;
