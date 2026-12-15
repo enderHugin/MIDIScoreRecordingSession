@@ -1,6 +1,9 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.57.7 — 2026-12-15
+- **Contador de la barra a tu gusto.** En Temas › Relieve y forma, «Contador (LEDs)»: el tono de las cifras y «Invertido» (fondo encendido de ese color con las cifras oscuras). Se guarda con el tema.
+
 ## 0.57.6 — 2026-12-15
 - **Escuchar en Social ya no mezcla tu obra.** Al escuchar una obra de otro (o lo que comparte alguien en directo) solo suena esa; antes sonaba a la vez la que tienes abierta.
 - **Valoraciones más fiables.** Las estrellas cambian en cuanto pulsas; si GitHub aún devuelve la versión anterior (tarda un poco en ponerse al día), se respeta la tuya y no se pierde, y si el guardado choca con otra versión se vuelve a intentar solo.

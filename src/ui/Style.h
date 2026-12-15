@@ -8,6 +8,10 @@ namespace ss::style
 {
 bool relief();
 void setRelief (bool on);
+/** El contador de la barra (display de LEDs): color de lo encendido e invertido (fondo encendido). */
+void setLed (juce::Colour lit, bool inverted);
+juce::Colour ledColour();
+bool ledInverted();
 
 /** Forma de las piezas con relieve (parte del tema). */
 struct Shape

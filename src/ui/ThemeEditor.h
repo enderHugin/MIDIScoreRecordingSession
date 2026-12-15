@@ -142,7 +142,9 @@ private:
     juce::Point<int> dragPos;
     juce::Label paperTextureLabel, paperTextureAmountLabel;
     juce::ComboBox paperTextureBox;
-    juce::ToggleButton textureInvert, paperTextureInvert;
+    juce::ToggleButton textureInvert, paperTextureInvert, ledInvert;
+    juce::Label ledLabel;
+    juce::Slider ledHue;
     juce::TextButton textureImageButton, paperTextureImageButton;
     juce::Label fileLabel, showcaseLabel, shareHeader;
     bool sharingConnected = false, sharingBusy = false;

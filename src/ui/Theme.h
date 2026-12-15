@@ -45,6 +45,8 @@ struct Theme
     enum ImageMode { Fill, Fit, Tile, Centre };
     int imageMode = Fill;
     bool relief = true;                   // aspecto con relieve (3D) o plano
+    float ledHue = 134.0f;                // contador de la barra (display de LEDs): tono, en grados
+    bool ledInvert = false;               // invertido: fondo encendido y cifras oscuras
     /** Disposición guardada con el tema (paleta anclada o flotante, mezclador y barra encogidos,
         y los tamaños de cada zona con el tipo de aparato en que se guardó). Vacía = no cambia nada. */
     juce::var layout;

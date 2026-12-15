@@ -1793,6 +1793,7 @@ void MainComponent::applyTheme()
     }
     style::setShape (theme.shape);
     style::setRelief (theme.relief);
+    style::setLed (juce::Colour::fromHSV (theme.ledHue / 360.0f, 0.76f, 1.0f, 1.0f), theme.ledInvert);
     style::setIcons (theme.icons);
     style::setMixerTrackLook (theme.trackMixer);
     canvas.trackScoreLook = theme.trackScore;

@@ -92,6 +92,8 @@ juce::var Theme::toVar (bool embedImage, const juce::File& imagesDir) const
     root->setProperty ("grupos", juce::var (groups));
     auto* form = new juce::DynamicObject();
     form->setProperty ("relieve", relief);
+    form->setProperty ("contadorTono", juce::roundToInt (ledHue));
+    form->setProperty ("contadorInvertido", ledInvert);
     form->setProperty ("redondeo", juce::roundToInt (shape.roundness * 100.0f));
     form->setProperty ("brillo", juce::roundToInt (shape.gloss * 100.0f));
     form->setProperty ("dureza", juce::roundToInt (shape.hardness * 100.0f));
@@ -237,6 +239,8 @@ Theme Theme::fromVar (const juce::var& v, const juce::File& imagesDir)
             return juce::jlimit (lo, hi, (float) (double) form.getProperty (key, def * 100.0f) / 100.0f);
         };
         t.relief = (bool) form.getProperty ("relieve", true);
+        t.ledHue = juce::jlimit (0.0f, 360.0f, (float) (double) form.getProperty ("contadorTono", 134.0));
+        t.ledInvert = (bool) form.getProperty ("contadorInvertido", false);
         t.shape.roundness = pct ("redondeo", 1.0f, 0.0f, 3.0f);
         t.shape.gloss = pct ("brillo", 0.5f, 0.0f, 1.0f);
         t.shape.hardness = pct ("dureza", 0.0f, 0.0f, 1.0f);

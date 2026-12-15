@@ -485,12 +485,12 @@ public:
         // Números de display de LEDs (segmentos); con relieve, además, con resplandor
         if (compact)
         {
-            style::sevenSegment (g, shown, r.reduced (6.0f, 4.0f), juce::Colour (0xff3dff6a));
+            style::sevenSegment (g, shown, r.reduced (6.0f, 4.0f), style::ledColour());
             return;
         }
-        style::sevenSegment (g, shown, r.withTrimmedBottom (14).reduced (8.0f, 5.0f), juce::Colour (0xff3dff6a));
+        style::sevenSegment (g, shown, r.withTrimmedBottom (14).reduced (8.0f, 5.0f), style::ledColour());
         g.setFont (juce::FontOptions (10.0f));
-        g.setColour (juce::Colour (0xffc0c0c0));
+        g.setColour (style::ledInverted() ? style::ledColour().withAlpha (0.8f) : juce::Colour (0xffc0c0c0));
         // Las etiquetas, bajo cada grupo de dígitos (3 : 2 : 3)
         auto labels = r.removeFromBottom (13).reduced (8.0f, 0.0f);
         const float w = labels.getWidth();

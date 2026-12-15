@@ -863,6 +863,10 @@ juce::Colour windowTitle (bool active)
     return juce::Colour::fromHSV (f.getHue(), juce::jlimit (0.35f, 0.75f, f.getSaturation() * 2.0f + 0.3f), 0.42f, 1.0f);
 }
 void setRelief (bool on) { reliefOn = on; }
+namespace { juce::Colour ledLit (0xff3dff6a); bool ledInv = false; }
+void setLed (juce::Colour lit, bool inverted) { ledLit = lit; ledInv = inverted; }
+juce::Colour ledColour() { return ledInv ? ledLit.withMultipliedBrightness (0.09f).withSaturation (0.6f) : ledLit; }
+bool ledInverted() { return ledInv; }
 const Shape& shape() { return currentShape; }
 namespace { Icons currentIcons; }
 const Icons& icons() { return currentIcons; }
@@ -1076,16 +1080,22 @@ void knob (juce::Graphics& g, juce::Rectangle<float> k, float angle)
 
 void lcd (juce::Graphics& g, juce::Rectangle<float> r)
 {
+    // Invertido: el fondo es lo que se enciende (con el tono elegido), y las cifras, oscuras
+    const auto back = ledInv ? ledLit.withMultipliedBrightness (0.85f) : juce::Colours::black;
     if (! reliefOn)
     {
-        g.setColour (juce::Colours::black);
+        g.setColour (back);
         g.fillRect (r);
         return;
     }
     g.setColour (juce::Colours::black);
     g.fillRoundedRectangle (r, rounded (4.0f));
     auto glass = r.reduced (2.0f);
-    g.setGradientFill (vertical (glass, juce::Colour (0xff0d1f12), juce::Colour (0xff020804)));
+    if (ledInv)
+        g.setGradientFill (vertical (glass, ledLit.interpolatedWith (juce::Colours::white, 0.25f), ledLit.withMultipliedBrightness (0.7f)));
+    else
+        g.setGradientFill (vertical (glass, ledLit.withMultipliedBrightness (0.12f).withMultipliedSaturation (0.6f),
+                                     ledLit.withMultipliedBrightness (0.03f)));
     g.fillRoundedRectangle (glass, rounded (3.0f));
     // Reflejo del cristal
     g.setGradientFill (sheenGradient (glass.withHeight (glass.getHeight() * 0.45f), 0.13f));
@@ -1168,7 +1178,7 @@ void sevenSegment (juce::Graphics& g, const juce::String& text, juce::Rectangle<
         const bool colon = c == ':';
         const float cw = colon ? digitW * 0.35f : digitW;
         const juce::String key = "7seg" + juce::String::charToString (c) + "/" + juce::String (digitW, 2) + "/" + juce::String (digitH, 2)
-                                 + "/" + colour.toString() + (reliefOn ? "r" : "p");
+                                 + "/" + colour.toString() + (reliefOn ? "r" : "p") + (ledInv ? "i" : "");
         const auto image = cachedImage (g, key, cw + pad * 2.0f, digitH + pad * 2.0f, [=] (juce::Graphics& ig)
         {
             juce::Path lit, ghost;
@@ -1193,12 +1203,12 @@ void sevenSegment (juce::Graphics& g, const juce::String& text, juce::Rectangle<
             ig.fillPath (ghost);
             if (! lit.isEmpty())
             {
-                if (reliefOn)
+                if (reliefOn && ! ledInv)
                     juce::DropShadow (colour.withAlpha (0.85f), juce::roundToInt (t * 2.2f), {}).drawForPath (ig, lit);
                 ig.setColour (colour);
                 ig.fillPath (lit);
-                if (! reliefOn)
-                    return; // plano: sin brillo
+                if (! reliefOn || ledInv)
+                    return; // plano (o invertido, con cifras oscuras): sin brillo
                 // Centro más claro, como si la luz saliera de dentro
                 ig.setColour (colour.interpolatedWith (juce::Colours::white, 0.45f).withAlpha (0.55f));
                 ig.strokePath (lit, juce::PathStrokeType (t * 0.12f));

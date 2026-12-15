@@ -543,7 +543,20 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
     paperTextureImageButton.setButtonText (txt ("Imagen..."));
     paperTextureImageButton.setTooltip (txt ("La imagen de la textura propia (la misma para botones y papel)"));
     paperTextureImageButton.onClick = [this] { chooseTextureImage ([this] (bool chosen) { if (chosen) { theme.paperTexture = style::Shape::customTexture; } changed(); }); };
-    for (auto* c : std::initializer_list<juce::Component*> { &textureInvert, &textureImageButton, &paperTextureInvert, &paperTextureImageButton })
+    // El contador de la barra (display de LEDs): su tono, e invertido
+    ledLabel.setText (txt ("Contador (LEDs):"), juce::dontSendNotification);
+    ledHue.setSliderStyle (juce::Slider::LinearHorizontal);
+    ledHue.setTextBoxStyle (juce::Slider::TextBoxRight, false, 46, 20);
+    ledHue.setRange (0.0, 360.0, 1.0);
+    ledHue.setTextValueSuffix (txt ("°"));
+    ledHue.setLookAndFeel (&hueLook());
+    ledHue.setTooltip (txt ("El color de las cifras del contador (Compás : Tiempo : Tick)"));
+    ledHue.onValueChange = [this] { if (! updating) { theme.ledHue = (float) ledHue.getValue(); changed(); } };
+    ledInvert.setButtonText (txt ("Invertido"));
+    ledInvert.setTooltip (txt ("Fondo encendido con ese color y cifras oscuras"));
+    ledInvert.onClick = [this] { if (! updating) { theme.ledInvert = ledInvert.getToggleState(); changed(); } };
+    for (auto* c : std::initializer_list<juce::Component*> { &textureInvert, &textureImageButton, &paperTextureInvert, &paperTextureImageButton,
+                                                             &ledLabel, &ledHue, &ledInvert })
         addAndMakeVisible (*c);
     addAndMakeVisible (textureBox);
     addAndMakeVisible (textureAmount);
@@ -647,7 +660,8 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
         auto& p1 = pages[1];
         for (auto* c : std::initializer_list<juce::Component*> { &reliefToggle, &shapeTitle, &volumeStyleLabel, &volumeStyleBox,
                                                                  &glossStyleLabel, &glossStyleBox, &textureLabel, &textureBox,
-                                                                 &textureAmountLabel, &textureAmount, &textureInvert, &textureImageButton })
+                                                                 &textureAmountLabel, &textureAmount, &textureInvert, &textureImageButton,
+                                                                 &ledLabel, &ledHue, &ledInvert })
             p1.push_back (c);
         for (size_t i = 0; i < shapeSliders.size(); ++i) { p1.push_back (&shapeLabels[i]); p1.push_back (&shapeSliders[i]); }
         auto& p2 = pages[2];
@@ -701,6 +715,7 @@ ThemeEditor::~ThemeEditor()
 {
     for (auto& row : rows)
         row.hue.setLookAndFeel (nullptr);
+    ledHue.setLookAndFeel (nullptr);
     list.setModel (nullptr);
 }
 
@@ -983,6 +998,12 @@ void ThemeEditor::resized()
         line.removeFromLeft (134);
         textureInvert.setBounds (line.removeFromLeft (110));
         textureImageButton.setBounds (line.removeFromLeft (100).reduced (0, 3));
+        p.removeFromTop (6);
+        line = p.removeFromTop (30);
+        half = line.removeFromLeft (line.getWidth() / 2);
+        ledLabel.setBounds (half.removeFromLeft (130));
+        ledHue.setBounds (half.reduced (4, 4).withTrimmedRight (14));
+        ledInvert.setBounds (line.removeFromLeft (130).withTrimmedLeft (4));
     }
 
     // 2: partitura y fondo
@@ -1163,6 +1184,8 @@ void ThemeEditor::refreshControls()
     textureBox.setSelectedItemIndex (juce::jlimit (0, style::Shape::numTextures - 1, theme.shape.texture), juce::dontSendNotification);
     textureAmount.setValue (theme.shape.textureAmount * 100.0, juce::dontSendNotification);
     textureInvert.setToggleState (theme.shape.textureInvert, juce::dontSendNotification);
+    ledHue.setValue (theme.ledHue, juce::dontSendNotification);
+    ledInvert.setToggleState (theme.ledInvert, juce::dontSendNotification);
     paperTextureInvert.setToggleState (theme.paperTextureInvert, juce::dontSendNotification);
     showSpotControls();
     iconSet.setSelectedItemIndex (theme.icons.set, juce::dontSendNotification);
