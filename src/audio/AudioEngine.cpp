@@ -1,6 +1,10 @@
 // AudioEngine.cpp
 #include "AudioEngine.h"
 #include "AudioInput.h"
+#if JUCE_WASM
+ #include <emscripten.h>
+ #include <emscripten/threading.h>
+#endif
 #include "../model/GeneralMidi.h"
 #include "../model/SongIO.h"
 #include "BasicSynth.h"
@@ -35,8 +39,14 @@ AudioEngine::~AudioEngine()
 juce::String AudioEngine::enableAudioInput (double& sampleRate)
 {
    #if JUCE_WASM
-    juce::ignoreUnused (sampleRate);
-    return txt ("En el navegador aún no se puede grabar audio: hazlo en el programa de escritorio.");
+    // En el navegador: el micrófono (o la entrada que elija el navegador) con getUserMedia. El permiso
+    // se pide ahora y llega después; si se niega, lastError lo dice
+    audioinput::lastError() = {};
+    static float micBuffer[2 * 8192];
+    sampleRate = MAIN_THREAD_EM_ASM_DOUBLE ({ return Module.juceMicStart ? Module.juceMicStart ($0, 8192, wasmMemory) : 0; }, micBuffer);
+    if (sampleRate <= 0)
+        return txt ("Este navegador no deja grabar audio.");
+    return {};
    #else
     auto setup = deviceManager.getAudioDeviceSetup();
     auto* type = deviceManager.getCurrentDeviceTypeObject();
@@ -63,6 +73,13 @@ juce::String AudioEngine::enableAudioInput (double& sampleRate)
     }
     sampleRate = device->getCurrentSampleRate();
     return {};
+   #endif
+}
+
+void AudioEngine::disableAudioInput()
+{
+   #if JUCE_WASM
+    MAIN_THREAD_EM_ASM ({ if (Module.juceMicStop) Module.juceMicStop(); });
    #endif
 }
 
@@ -1099,3 +1116,16 @@ void AudioEngine::endOfflineRender()
     deviceManager.addAudioCallback (this); // vuelve a preparar todo a la frecuencia de la tarjeta
 }
 } // namespace ss
+
+#if JUCE_WASM
+// Lo que llega del micrófono (desde juce-web.js): frames por canal, uno tras otro en el búfer de enableAudioInput
+extern "C" EMSCRIPTEN_KEEPALIVE void juce_wasmAudioIn (float* data, int frames, int channels)
+{
+    const float* chans[2] = { data, data + frames };
+    ss::audioinput::feed (chans, juce::jlimit (1, 2, channels), frames);
+}
+extern "C" EMSCRIPTEN_KEEPALIVE void juce_wasmAudioInError (const char* utf8)
+{
+    ss::audioinput::lastError() = juce::String::fromUTF8 (utf8);
+}
+#endif

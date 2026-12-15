@@ -908,6 +908,50 @@ window.Module = Module;
   Module.juceAudioStop = function () {
     if (audioNode) { audioNode.disconnect(); audioNode = null; }
   };
+  // Grabar del micrófono (editor de muestras): cada bloque se copia al búfer del programa y se le avisa
+  let mic = null;
+  Module.juceMicStart = function (bufPtr, capFrames, memory) {
+    const ctx = context();
+    if (mic) return ctx.sampleRate;
+    if (! navigator.mediaDevices || ! navigator.mediaDevices.getUserMedia) return 0;
+    mic = { stopped: false };
+    const fail = (why) => {
+      const p = Module.stringToNewUTF8 (why);
+      J ('_juce_wasmAudioInError', p);
+      J ('_free', p);
+    };
+    navigator.mediaDevices.getUserMedia ({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } })
+      .then ((stream) => {
+        if (! mic || mic.stopped) { stream.getTracks().forEach ((t) => t.stop()); return; }
+        ensureAudio();
+        mic.stream = stream;
+        mic.src = ctx.createMediaStreamSource (stream);
+        mic.node = ctx.createScriptProcessor (2048, 2, 2);
+        mic.node.onaudioprocess = (e) => {
+          const ib = e.inputBuffer, n = Math.min (ib.length, capFrames), chs = Math.min (2, ib.numberOfChannels);
+          const view = new Float32Array (memory.buffer, bufPtr, capFrames * 2);
+          view.set (ib.getChannelData (0).subarray (0, n), 0);
+          view.set (ib.getChannelData (chs > 1 ? 1 : 0).subarray (0, n), n);
+          J ('_juce_wasmAudioIn', bufPtr, n, chs);
+        };
+        mic.src.connect (mic.node);
+        mic.node.connect (ctx.destination); // no suena: la salida del nodo va en silencio
+      })
+      .catch ((err) => {
+        mic = null;
+        fail (err && err.name === 'NotAllowedError' ? 'El navegador no ha dado permiso para usar el micrófono.'
+                                                    : 'No se pudo abrir el micrófono: ' + (err && err.message ? err.message : err));
+      });
+    return ctx.sampleRate;
+  };
+  Module.juceMicStop = function () {
+    if (! mic) return;
+    mic.stopped = true;
+    if (mic.node) { mic.node.onaudioprocess = null; mic.node.disconnect(); }
+    if (mic.src) mic.src.disconnect();
+    if (mic.stream) mic.stream.getTracks().forEach ((t) => t.stop());
+    mic = null;
+  };
   function ensureAudio () {
     if (audioCtx && audioCtx.state !== 'running') audioCtx.resume().catch (() => {});
   }

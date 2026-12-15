@@ -167,10 +167,15 @@ void InstrumentChooser::resized()
     r.removeFromBottom (8);
     list.setBounds (r);
     emptyNote.setBounds (r);
+    // Cada botón a su ancho; si no caben todos, se reparten el sitio (sin que se quede ninguno fuera)
+    int total = 0;
+    for (auto* b : actionButtons)
+        total += b->getBestWidthForHeight (30) + 20 + 8;
+    const float shrink = total > buttons.getWidth() ? (float) buttons.getWidth() / (float) total : 1.0f;
     for (auto* b : actionButtons)
     {
-        b->setBounds (buttons.removeFromLeft (b->getBestWidthForHeight (30) + 20));
-        buttons.removeFromLeft (8);
+        b->setBounds (buttons.removeFromLeft ((int) ((float) (b->getBestWidthForHeight (30) + 20) * shrink)));
+        buttons.removeFromLeft ((int) (8 * shrink));
     }
 }
 } // namespace ss

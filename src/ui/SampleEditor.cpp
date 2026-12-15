@@ -463,6 +463,7 @@ void SampleEditor::finishRecording()
 {
     if (recorder == nullptr) return;
     audioinput::setSink (nullptr); // ya no entra nada: el búfer se puede leer
+    if (audioinput::disable()) audioinput::disable()();
     auto rec = std::move (recorder);
     recordButton.setButtonText (juce::String::fromUTF8 ("\xe2\x97\x8f ") + txt ("Grabar audio"));
     const int n = rec->written.load();
@@ -797,6 +798,7 @@ SampleEditor::~SampleEditor()
         loopMode.removeMouseListener (l);
         susMode.removeMouseListener (l);
     }
+    if (recorder != nullptr && audioinput::disable()) audioinput::disable()(); // y en la web se cierra el micrófono
     recorder.reset(); // deja de recibir la entrada
     if (pending)
         sampler.setInstrument (inst);
@@ -856,6 +858,16 @@ void SampleEditor::timerCallback()
         if (auto& f = Sampler::onEdited()) f (sampler);
     }
     undoButton.setEnabled (! undoStack.empty());
+    if (recorder != nullptr && audioinput::lastError().isNotEmpty())
+    {
+        // No se pudo abrir (en la web, sin permiso para el micrófono)
+        const auto why = audioinput::lastError();
+        audioinput::lastError() = {};
+        audioinput::setSink (nullptr);
+        recorder.reset();
+        recordButton.setButtonText (juce::String::fromUTF8 ("\xe2\x97\x8f ") + txt ("Grabar audio"));
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, txt ("Grabar audio"), why);
+    }
     if (recorder != nullptr)
     {
         // Grabando: el tiempo y el nivel en el botón; al llegar al máximo, se para

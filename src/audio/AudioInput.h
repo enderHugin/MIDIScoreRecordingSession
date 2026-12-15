@@ -33,4 +33,8 @@ inline void feed (const float* const* channels, int numChannels, int numSamples)
 /** Abre la entrada de audio (si no lo estaba). Devuelve el error, o vacío; rate: a cuántas muestras
     por segundo llega. Lo pone el programa al arrancar. */
 inline std::function<juce::String (double& rate)>& enable() { static std::function<juce::String (double&)> f; return f; }
+/** Ya no se graba: en la web se cierra el micrófono (en el escritorio, la entrada sigue como está). */
+inline std::function<void()>& disable() { static std::function<void()> f; return f; }
+/** Si el micrófono no se pudo abrir después (en la web, el permiso llega más tarde): por qué. */
+inline juce::String& lastError() { static juce::String e; return e; }
 } // namespace ss::audioinput

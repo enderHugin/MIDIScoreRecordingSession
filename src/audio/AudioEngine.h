@@ -25,6 +25,7 @@ public:
     juce::AudioDeviceManager deviceManager;
     /** Abre la entrada de audio (micrófono, línea...) para grabar; devuelve el error o vacío. */
     juce::String enableAudioInput (double& sampleRate);
+    void disableAudioInput();
 
     void initialise (const juce::XmlElement* savedState);
     void shutdown();

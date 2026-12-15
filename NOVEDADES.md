@@ -1,6 +1,10 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.53.3 — 2026-12-15
+- **Grabar audio también en la web:** «● Grabar audio» del editor de muestras graba ahora desde el navegador, por el micrófono (o la entrada que elija el navegador). La primera vez, el navegador pide permiso. Si no se da, sale un aviso. Al parar, el micrófono se cierra.
+- **Ventana del instrumento:** los botones de abajo («Publicar este instrumento...» incluido) se reparten el sitio cuando no caben, en vez de quedarse alguno fuera.
+
 ## 0.53.2 — 2026-12-15
 - **Editor de muestras, arreglado y más claro:**
   - **«Probar» toca la muestra elegida**, aunque no tenga teclas o las tenga otra. Antes sonaba la muestra de la tecla, y por eso parecía que Invertir o el bucle no hacían nada.

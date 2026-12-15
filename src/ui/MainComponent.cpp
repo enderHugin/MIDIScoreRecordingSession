@@ -416,6 +416,7 @@ MainComponent::MainComponent()
     auto audioState = props->getXmlValue ("audioState");
     engine.initialise (audioState.get());
     audioinput::enable() = [this] (double& rate) { return engine.enableAudioInput (rate); }; // grabar muestras
+    audioinput::disable() = [this] { engine.disableAudioInput(); };
 
     auto& o = project.options;
     if (props->containsKey ("playFrom"))
@@ -1561,6 +1562,7 @@ MainComponent::~MainComponent()
     live.setSharing (false);
     juce::Desktop::getInstance().removeGlobalMouseListener (comboWheel.get());
     audioinput::enable() = nullptr;
+    audioinput::disable() = nullptr;
     stopTimer();
     transcribe::shutdown();
     if (auto* window = findParentComponentOfClass<juce::DocumentWindow>())
