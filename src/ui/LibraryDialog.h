@@ -8,7 +8,7 @@ namespace ss
 /** Ventana de la biblioteca compartida, como un diálogo de abrir/guardar: a la izquierda los usuarios
     (tú primero), en medio sus carpetas, a la derecha los archivos con sus estrellas. Lo tuyo se puede
     cambiar; lo de los demás, solo abrir y valorar. */
-class LibraryDialog : public juce::Component
+class LibraryDialog : public juce::Component, private juce::Timer
 {
 public:
     enum class Mode { Open, Save };
@@ -27,6 +27,12 @@ public:
         std::function<juce::String (library::Category)> suggestedName;
         std::function<void()> close;
         juce::File tempFolder;
+        /** Previsualizar al explorar: un tema se pone al momento (sin guardarlo); una obra o un
+            instrumento suenan (una sesión, con su tema mientras suena). endPreview lo deja todo como estaba. */
+        std::function<void (const juce::File&)> previewTheme;
+        std::function<bool (const juce::File&, juce::String& error)> previewPlay;
+        std::function<bool()> previewSounding;
+        std::function<void()> endPreview;
     };
 
     LibraryDialog (Mode, Host);
@@ -67,6 +73,15 @@ private:
     int busy = 0;
 
     juce::Label title, account, usersHead, foldersHead, filesHead, status, nameLabel, starsLabel;
+    juce::TextButton playButton;
+    bool playing = false;
+    int previewToken = 0;                    // la elección más reciente (las descargas viejas no se aplican)
+    std::map<juce::String, juce::String> downloadedSha; // ruta local -> sha descargado (no se baja dos veces)
+    void timerCallback() override;
+    void selectionChangedForPreview();
+    void fetch (const library::Entry& e, std::function<void (bool ok, juce::File, juce::String error)> done);
+    void togglePlay();
+    void stopPreview();
     juce::TextButton connect, refresh, newFolder, renameButton, removeButton, action, cancel;
     juce::OwnedArray<juce::TextButton> categoryTabs;
     juce::TextEditor nameEditor;

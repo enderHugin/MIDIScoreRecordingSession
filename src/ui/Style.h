@@ -33,17 +33,19 @@ struct Shape
         ancho de la línea (0 = igual de fuerte en todo su grosor; 1 = fuerte en el borde, nada por dentro). */
     float bevelWidth = 1.5f, bevelOpacity = 0.55f, bevelFade = 0.0f;
     /** Textura de la superficie de las piezas: 0 ninguna, 1 grano, 2 metal cepillado, 3 tela, 4 madera, 5 papel. */
-    int texture = 0;
+    int texture = 0;          // 0 ninguna, 1..5 las del programa, 6 la propia (una imagen, ver setCustomTexture)
     float textureAmount = 0.5f;
+    bool textureInvert = false; // lo claro oscurece y lo oscuro aclara
     bool operator== (const Shape& o) const noexcept
     {
         return roundness == o.roundness && gloss == o.gloss && hardness == o.hardness && shadow == o.shadow && depth == o.depth
             && volumeStyle == o.volumeStyle && glossStyle == o.glossStyle
             && spotSize == o.spotSize && spotAnchor == o.spotAnchor && spotX == o.spotX && spotY == o.spotY
             && bevelWidth == o.bevelWidth && bevelOpacity == o.bevelOpacity && bevelFade == o.bevelFade
-            && texture == o.texture && textureAmount == o.textureAmount;
+            && texture == o.texture && textureAmount == o.textureAmount && textureInvert == o.textureInvert;
     }
-    static constexpr int numTextures = 6;
+    static constexpr int numTextures = 7;
+    static constexpr int customTexture = 6;
 };
 const Shape& shape();
 void setShape (const Shape&);
@@ -156,8 +158,11 @@ float windowRadius();
     en Windows, la principal es su "dueña"; en Linux y macOS, "siempre encima" (como antes). */
 /** Un fondo (de ventana, de paleta...) de un color, con la textura del tema encima si la hay. */
 void fillSurface (juce::Graphics& g, juce::Colour colour);
-/** Textura n.º kind (1..5; 0 = ninguna): 128 x 128, se repite sin costura. */
-const juce::Image& textureImage (int kind);
+/** Textura n.º kind (1..5 las del programa, 6 la propia; 0 = ninguna), que se repite sin costura;
+    invert: con lo claro y lo oscuro cambiados. */
+const juce::Image& textureImage (int kind, bool invert = false);
+/** La textura propia (n.º 6): de una imagen cualquiera, por su luz (lo claro aclara, lo oscuro oscurece). */
+void setCustomTexture (const juce::Image& source);
 void setMainWindow (juce::Component* window);
 void floatAbove (juce::Component& window);
 /** Pasa por todas las ventanas abiertas y las deja con la principal como dueña (Windows). */

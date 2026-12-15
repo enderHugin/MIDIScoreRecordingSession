@@ -2,6 +2,8 @@
 #include "SampleEditor.h"
 #include "Style.h"
 #include "../model/Song.h"
+#include "../audio/AudioInput.h"
+#include <atomic>
 
 namespace ss
 {
@@ -370,6 +372,111 @@ private:
 };
 
 //==============================================================================
+/** Lo que entra por la entrada de audio, a un búfer reservado de antemano (el hilo del audio no
+    reserva memoria). Como mucho, maxSeconds. */
+struct SampleEditor::Recorder : public audioinput::Sink
+{
+    static constexpr int maxSeconds = 180;
+    juce::AudioBuffer<float> buffer;
+    std::atomic<int> written { 0 };
+    std::atomic<float> peak { 0.0f };
+    std::atomic<int> channelsSeen { 1 };
+    double rate = 44100.0;
+
+    explicit Recorder (double sampleRate) : rate (sampleRate)
+    {
+        buffer.setSize (2, (int) (sampleRate * maxSeconds));
+    }
+    ~Recorder() override { audioinput::setSink (nullptr); }
+
+    void audioIn (const float* const* in, int numChannels, int numSamples) override
+    {
+        const int at = written.load();
+        const int n = juce::jmin (numSamples, buffer.getNumSamples() - at);
+        if (n <= 0) return;
+        int seen = 0;
+        float p = peak.load();
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            const float* src = in[juce::jmin (ch, numChannels - 1)];
+            if (src == nullptr) { buffer.clear (ch, at, n); continue; }
+            if (ch < numChannels) ++seen;
+            buffer.copyFrom (ch, at, src, n);
+            p = juce::jmax (p, juce::FloatVectorOperations::findMaximum (src, n), -juce::FloatVectorOperations::findMinimum (src, n));
+        }
+        peak = p;
+        channelsSeen = juce::jmax (1, seen);
+        written = at + n;
+    }
+};
+
+void SampleEditor::toggleRecording()
+{
+    if (recorder != nullptr)
+    {
+        finishRecording();
+        return;
+    }
+    double rate = 44100.0;
+    const auto error = audioinput::enable() ? audioinput::enable() (rate) : juce::String (txt ("No hay entrada de audio."));
+    if (error.isNotEmpty())
+    {
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, txt ("Grabar audio"), error);
+        return;
+    }
+    recorder = std::make_unique<Recorder> (rate);
+    audioinput::setSink (recorder.get());
+    recordButton.setButtonText (juce::String::fromUTF8 ("\xe2\x96\xa0 ") + txt ("Parar"));
+}
+
+void SampleEditor::finishRecording()
+{
+    if (recorder == nullptr) return;
+    audioinput::setSink (nullptr); // ya no entra nada: el búfer se puede leer
+    auto rec = std::move (recorder);
+    recordButton.setButtonText (juce::String::fromUTF8 ("\xe2\x97\x8f ") + txt ("Grabar audio"));
+    const int n = rec->written.load();
+    // Sin el silencio del principio y del final (lo que no pasa de -50 dB)
+    const float floorLevel = juce::Decibels::decibelsToGain (-50.0f);
+    auto loud = [&] (int i) { return std::abs (rec->buffer.getSample (0, i)) > floorLevel || std::abs (rec->buffer.getSample (1, i)) > floorLevel; };
+    int from = 0, to = n;
+    while (from < to && ! loud (from)) ++from;
+    while (to > from && ! loud (to - 1)) --to;
+    from = juce::jmax (0, from - (int) (rec->rate * 0.01)); // un poco antes del ataque
+    if (to - from < (int) (rec->rate * 0.05))
+    {
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Grabar audio"),
+                                                txt ("No ha llegado sonido. Mira que la entrada (micrófono, línea...) sea la buena en Configuración › Dispositivos de audio y MIDI."));
+        return;
+    }
+    SampleInstrument::Sample smp;
+    smp.name = txt ("Grabación ") + juce::Time::getCurrentTime().formatted ("%H:%M:%S");
+    const int channels = rec->channelsSeen.load() > 1 ? 2 : 1;
+    smp.data.setSize (channels, to - from);
+    for (int ch = 0; ch < channels; ++ch)
+        smp.data.copyFrom (ch, 0, rec->buffer, ch, from, to - from);
+    smp.rate = rec->rate;
+    smp.rootNote = 60;
+    changed (true);
+    if (inst.samples.empty())
+    {
+        inst.samples.push_back (std::move (smp));
+        inst.setKeys (0, 0, 127);
+    }
+    else
+    {
+        int highest = -1;
+        for (int k = 0; k < 128; ++k)
+            if (inst.keyMap[(size_t) k] >= 0) highest = k;
+        inst.samples.push_back (std::move (smp));
+        if (highest < 127)
+            inst.setKeys ((int) inst.samples.size() - 1, highest + 1, 127);
+    }
+    changed();
+    selectSample ((int) inst.samples.size() - 1);
+}
+
+//==============================================================================
 SampleEditor::SampleEditor (Sampler& s) : juce::AudioProcessorEditor (s), sampler (s), inst (*s.getInstrument())
 {
     auto button = [this] (juce::TextButton& b, const juce::String& text, std::function<void()> fn, const juce::String& tip)
@@ -393,6 +500,8 @@ SampleEditor::SampleEditor (Sampler& s) : juce::AudioProcessorEditor (s), sample
         selectSample (juce::jmax (0, selected - 1));
         changed();
     }, txt ("Quitar la muestra elegida"));
+    button (recordButton, juce::String::fromUTF8 ("\xe2\x97\x8f ") + txt ("Grabar audio"), [this] { toggleRecording(); },
+            txt ("Grabar por el micrófono o la entrada de línea (la de Configuración › Dispositivos de audio y MIDI) una muestra nueva, hasta 3 minutos"));
     button (exportButton, txt ("Exportar WAV..."), [this] { exportWav(); }, txt ("Guardar la muestra elegida como WAV (con su bucle y su nota)"));
     button (testButton, txt ("Probar"), [this]
     {
@@ -599,6 +708,7 @@ SampleEditor::SampleEditor (Sampler& s) : juce::AudioProcessorEditor (s), sample
 
 SampleEditor::~SampleEditor()
 {
+    recorder.reset(); // deja de recibir la entrada
     if (pending)
         sampler.setInstrument (inst);
 }
@@ -650,6 +760,17 @@ void SampleEditor::timerCallback()
         if (auto& f = Sampler::onEdited()) f (sampler);
     }
     undoButton.setEnabled (! undoStack.empty());
+    if (recorder != nullptr)
+    {
+        // Grabando: el tiempo y el nivel en el botón; al llegar al máximo, se para
+        const int secs = (int) (recorder->written.load() / recorder->rate);
+        const float level = recorder->peak.exchange (0.0f);
+        const int bars = juce::jlimit (0, 8, (int) std::ceil ((juce::Decibels::gainToDecibels (level, -60.0f) + 60.0f) / 7.5f));
+        recordButton.setButtonText (juce::String::fromUTF8 ("\xe2\x96\xa0 ") + txt ("Parar") + " " + juce::String (secs / 60) + ":"
+                                    + juce::String (secs % 60).paddedLeft ('0', 2) + "  " + juce::String::repeatedString (juce::String::fromUTF8 ("\xe2\x96\xae"), bars));
+        if (recorder->written.load() >= recorder->buffer.getNumSamples())
+            finishRecording();
+    }
     // Por dónde va lo que suena
     const bool playing = ! sampler.playingPositions().empty();
     if (playing || wasPlaying)
@@ -844,9 +965,9 @@ void SampleEditor::resized()
 {
     auto r = getLocalBounds().reduced (10);
     auto top = r.removeFromTop (28);
-    for (auto* b : { &openButton, &addButton, &removeButton })
+    for (auto* b : { &openButton, &addButton, &recordButton, &removeButton })
     {
-        b->setBounds (top.removeFromLeft (b->getBestWidthForHeight (28) + 16));
+        b->setBounds (top.removeFromLeft (juce::jmax (b->getBestWidthForHeight (28) + 16, b == &recordButton ? 190 : 0)));
         top.removeFromLeft (6);
     }
     top.removeFromLeft (6);

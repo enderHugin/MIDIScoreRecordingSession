@@ -167,8 +167,8 @@ juce::ColourGradient sheenGradient (juce::Rectangle<float> r, float alpha)
     negro donde oscurece, con más o menos opacidad. */
 const juce::Image& textureImageCached (int kind)
 {
-    static std::array<juce::Image, Shape::numTextures> cache;
-    kind = juce::jlimit (0, Shape::numTextures - 1, kind);
+    static std::array<juce::Image, Shape::customTexture> cache;
+    kind = juce::jlimit (0, Shape::customTexture - 1, kind);
     auto& img = cache[(size_t) kind];
     if (img.isValid())
         return img;
@@ -322,7 +322,7 @@ void rubberShape (juce::Graphics& g, const juce::Path& shape, juce::Rectangle<fl
     // Textura de la superficie (encima del color, debajo del brillo)
     if (currentShape.texture > 0 && currentShape.textureAmount > 0.01f)
     {
-        g.setTiledImageFill (textureImageCached (currentShape.texture), 0, 0, juce::jlimit (0.0f, 1.0f, currentShape.textureAmount));
+        g.setTiledImageFill (textureImage (currentShape.texture, currentShape.textureInvert), 0, 0, juce::jlimit (0.0f, 1.0f, currentShape.textureAmount));
         g.fillPath (shape);
     }
 
@@ -687,7 +687,70 @@ juce::Colour windowBackground()
 
 float windowRadius() { return rounded (6.0f); }
 
-const juce::Image& textureImage (int kind) { return textureImageCached (kind); }
+namespace
+{
+juce::Image customTexture, customTextureInverted;
+
+juce::Image invertedTexture (const juce::Image& src)
+{
+    // El blanco (aclara) pasa a negro (oscurece) y al revés, con la misma opacidad
+    juce::Image out (juce::Image::ARGB, src.getWidth(), src.getHeight(), true);
+    for (int y = 0; y < src.getHeight(); ++y)
+        for (int x = 0; x < src.getWidth(); ++x)
+        {
+            const auto c = src.getPixelAt (x, y);
+            out.setPixelAt (x, y, (c.getBrightness() > 0.5f ? juce::Colours::black : juce::Colours::white).withAlpha (c.getAlpha()));
+        }
+    return out;
+}
+} // namespace
+
+void setCustomTexture (const juce::Image& source)
+{
+    customTexture = {};
+    customTextureInverted = {};
+    if (! source.isValid())
+        return;
+    // A lo sumo 256 de lado (se repite como mosaico); por su luz: lo más claro que la media aclara
+    auto img = source;
+    const int longest = juce::jmax (img.getWidth(), img.getHeight());
+    if (longest > 256)
+        img = img.rescaled (juce::jmax (1, img.getWidth() * 256 / longest), juce::jmax (1, img.getHeight() * 256 / longest),
+                            juce::Graphics::highResamplingQuality);
+    double sum = 0.0;
+    for (int y = 0; y < img.getHeight(); ++y)
+        for (int x = 0; x < img.getWidth(); ++x)
+            sum += img.getPixelAt (x, y).getPerceivedBrightness();
+    const float mean = (float) (sum / juce::jmax (1, img.getWidth() * img.getHeight()));
+    juce::Image out (juce::Image::ARGB, img.getWidth(), img.getHeight(), true);
+    for (int y = 0; y < img.getHeight(); ++y)
+        for (int x = 0; x < img.getWidth(); ++x)
+        {
+            const float d = img.getPixelAt (x, y).getPerceivedBrightness() - mean;
+            out.setPixelAt (x, y, (d > 0.0f ? juce::Colours::white : juce::Colours::black).withAlpha (juce::jlimit (0.0f, 1.0f, std::abs (d) * 1.6f)));
+        }
+    customTexture = out;
+}
+
+const juce::Image& textureImage (int kind, bool invert)
+{
+    if (kind == Shape::customTexture)
+    {
+        if (! invert || ! customTexture.isValid())
+            return customTexture;
+        if (! customTextureInverted.isValid())
+            customTextureInverted = invertedTexture (customTexture);
+        return customTextureInverted;
+    }
+    kind = juce::jlimit (0, Shape::customTexture - 1, kind);
+    if (! invert)
+        return textureImageCached (kind);
+    static std::array<juce::Image, Shape::customTexture> inverted;
+    auto& img = inverted[(size_t) kind];
+    if (! img.isValid())
+        img = invertedTexture (textureImageCached (kind));
+    return img;
+}
 
 void fillSurface (juce::Graphics& g, juce::Colour colour)
 {
@@ -695,7 +758,7 @@ void fillSurface (juce::Graphics& g, juce::Colour colour)
     // La textura, también en los fondos (no solo en las piezas), con algo menos de fuerza
     if (relief() && currentShape.texture > 0 && currentShape.textureAmount > 0.01f)
     {
-        g.setTiledImageFill (textureImageCached (currentShape.texture), 0, 0, juce::jlimit (0.0f, 1.0f, currentShape.textureAmount * 0.8f));
+        g.setTiledImageFill (textureImage (currentShape.texture, currentShape.textureInvert), 0, 0, juce::jlimit (0.0f, 1.0f, currentShape.textureAmount * 0.8f));
         g.fillAll();
     }
 }
@@ -844,7 +907,7 @@ void panel (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour base, bool
     }
     if (textured && currentShape.texture > 0 && currentShape.textureAmount > 0.01f)
     {
-        g.setTiledImageFill (textureImageCached (currentShape.texture), 0, 0, juce::jlimit (0.0f, 1.0f, currentShape.textureAmount));
+        g.setTiledImageFill (textureImage (currentShape.texture, currentShape.textureInvert), 0, 0, juce::jlimit (0.0f, 1.0f, currentShape.textureAmount));
         g.fillRect (r);
     }
 }

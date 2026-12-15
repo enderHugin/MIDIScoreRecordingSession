@@ -314,8 +314,9 @@ private:
     int backgroundMode = 0;
     int paperTexture = 0;
     float paperTextureAmount = 0.0f;
+    bool paperTextureInvert = false;
 public:
-    void setPaperTexture (int kind, float amount) { paperTexture = kind; paperTextureAmount = amount; repaint(); }
+    void setPaperTexture (int kind, float amount, bool invert) { paperTexture = kind; paperTextureAmount = amount; paperTextureInvert = invert; repaint(); }
 private:
     juce::Colour rowColour() const;
 public:

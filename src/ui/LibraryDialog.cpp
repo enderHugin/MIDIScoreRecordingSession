@@ -147,6 +147,7 @@ public:
                                             && library::categoryOfFile (e->path) != library::Category::Instruments)
             owner.nameEditor.setText (e->name().upToLastOccurrenceOf (".", false, false), false);
         owner.updateButtons();
+        owner.selectionChangedForPreview();
     }
     void listBoxItemDoubleClicked (int, const juce::MouseEvent&) override { activate(); }
     void returnKeyPressed (int) override { activate(); }
@@ -196,7 +197,7 @@ LibraryDialog::LibraryDialog (Mode m, Host h) : mode (m), host (std::move (h))
         l.setFont (juce::FontOptions (size, bold ? juce::Font::bold : juce::Font::plain));
         addAndMakeVisible (l);
     };
-    label (title, mode == Mode::Open ? txt ("Abrir de la biblioteca compartida") : txt ("Guardar en la biblioteca compartida"), true, 16.0f);
+    label (title, mode == Mode::Open ? txt ("Abrir del escaparate") : txt ("Guardar en el escaparate"), true, 16.0f);
     // Música, temas e instrumentos, por separado
     for (auto c : { library::Category::Music, library::Category::Themes, library::Category::Instruments })
     {
@@ -208,7 +209,7 @@ LibraryDialog::LibraryDialog (Mode m, Host h) : mode (m), host (std::move (h))
                        : c == library::Category::Themes ? txt ("Temas: colores, forma y fondo del programa")
                                                         : txt ("Instrumentos de muestras y sonidos del sintetizador FM"));
         b->onClick = [this, c] { showCategory (c); };
-        addAndMakeVisible (b);
+        addChildComponent (b); // no se ven: cada sitio abre solo lo suyo (música, temas o instrumentos)
     }
     label (account, {});
     account.setJustificationType (juce::Justification::centredRight);
@@ -239,15 +240,18 @@ LibraryDialog::LibraryDialog (Mode m, Host h) : mode (m), host (std::move (h))
         addAndMakeVisible (b);
     };
     button (connect, txt ("Conectar..."), [this] { connectDialog(); },
-            txt ("Tu cuenta de GitHub: para guardar en tu biblioteca, crear carpetas y valorar las de otros"));
+            txt ("Tu cuenta de GitHub: para guardar en tu escaparate, crear carpetas y valorar las de otros"));
     button (refresh, txt ("Actualizar"), [this] { loadUsers(); });
-    button (newFolder, txt ("Nueva carpeta..."), [this] { doNewFolder(); }, txt ("Una carpeta nueva en tu biblioteca (dentro de la elegida)"));
+    button (newFolder, txt ("Nueva carpeta..."), [this] { doNewFolder(); }, txt ("Una carpeta nueva en tu escaparate (dentro de la elegida)"));
     button (renameButton, txt ("Renombrar..."), [this] { doRename(); },
             txt ("Cambiar el nombre del archivo elegido o, si no hay ninguno elegido, de la carpeta"));
     button (removeButton, txt ("Eliminar"), [this] { doRemove(); },
-            txt ("Quitar el archivo elegido de tu biblioteca o, si no hay ninguno elegido, la carpeta (si está vacía)"));
+            txt ("Quitar el archivo elegido de tu escaparate o, si no hay ninguno elegido, la carpeta (si está vacía)"));
     button (action, mode == Mode::Open ? txt ("Abrir") : txt ("Guardar aquí"), [this] { mode == Mode::Open ? doOpen() : doSave(); });
     button (cancel, txt ("Cerrar"), [this] { if (host.close) host.close(); });
+    button (playButton, juce::String::fromUTF8 ("\xe2\x96\xb6 ") + txt ("Escuchar"), [this] { togglePlay(); },
+            txt ("Escuchar la obra o el instrumento elegido sin abrirlo (una sesión suena con su tema)"));
+    playButton.setVisible (mode == Mode::Open);
 
     nameEditor.onReturnKey = [this] { doSave(); };
     format.setTooltip (txt ("MIDI: lo abre cualquier programa. Sesión: con todo (letra, marcas, instrumentos, efectos...). "
@@ -273,6 +277,7 @@ LibraryDialog::LibraryDialog (Mode m, Host h) : mode (m), host (std::move (h))
 
 LibraryDialog::~LibraryDialog()
 {
+    stopTimer();
     usersList.setModel (nullptr);
     foldersList.setModel (nullptr);
     filesList.setModel (nullptr);
@@ -311,22 +316,18 @@ void LibraryDialog::resized()
     auto top = r.removeFromTop (28);
     connect.setBounds (top.removeFromRight (120).reduced (0, 1));
     top.removeFromRight (8);
-    title.setBounds (top.removeFromLeft (360));
+    title.setBounds (top.removeFromLeft (420));
     account.setBounds (top);
-    r.removeFromTop (8);
-    auto tabs = r.removeFromTop (30);
-    for (auto* b : categoryTabs)
-    {
-        b->setBounds (tabs.removeFromLeft (130));
-        tabs.removeFromLeft (4);
-    }
-    r.removeFromTop (8);
+    r.removeFromTop (10);
 
     auto bottom = r.removeFromBottom (30);
     cancel.setBounds (bottom.removeFromRight (100));
     bottom.removeFromRight (8);
     action.setBounds (bottom.removeFromRight (120));
-    bottom.removeFromRight (16);
+    bottom.removeFromRight (8);
+    if (mode == Mode::Open)
+        playButton.setBounds (bottom.removeFromRight (120));
+    bottom.removeFromRight (8);
     if (mode == Mode::Save)
     {
         nameLabel.setBounds (bottom.removeFromLeft (64));
@@ -392,9 +393,11 @@ void LibraryDialog::updateButtons()
     renameButton.setEnabled (mine() && busy == 0 && (e != nullptr || folder.isNotEmpty()));
     removeButton.setEnabled (mine() && busy == 0 && (e != nullptr || (folder.isNotEmpty() && folderIsEmpty (folder))));
     action.setEnabled (busy == 0 && (mode == Mode::Open ? e != nullptr : mine()));
+    playButton.setVisible (mode == Mode::Open && category != library::Category::Themes);
+    playButton.setEnabled (playing || (e != nullptr && busy == 0));
     const auto what = category == library::Category::Music ? txt ("Música") : category == library::Category::Themes ? txt ("Temas") : txt ("Instrumentos");
     filesHead.setText (user.isEmpty() ? what
-                       : user == lib.me ? what + txt (" de tu biblioteca")
+                       : user == lib.me ? what + txt (" de tu escaparate")
                                         : what + txt (" de ") + user + txt (" (de otro: solo abrir y valorar)"), juce::dontSendNotification);
     const bool canRate = lib.canWrite() && e != nullptr && e->owner != lib.me && busy == 0;
     stars->setEnabled (canRate);
@@ -404,14 +407,14 @@ void LibraryDialog::updateButtons()
     if (mode == Mode::Save && mine() && status.getText().startsWith (txt ("Para guardar")))
         setStatus ({});
     if (mode == Mode::Save && ! mine() && busy == 0 && status.getText().isEmpty())
-        setStatus (lib.canWrite() ? txt ("Para guardar, elige tu biblioteca (arriba a la izquierda).")
+        setStatus (lib.canWrite() ? txt ("Para guardar, elige tu escaparate (arriba a la izquierda).")
                                   : txt ("Para guardar, conecta tu cuenta de GitHub (Conectar...)."));
 }
 
 void LibraryDialog::loadUsers()
 {
     ++busy;
-    setStatus (txt ("Buscando bibliotecas..."));
+    setStatus (txt ("Buscando escaparates..."));
     updateButtons();
     juce::Component::SafePointer<LibraryDialog> safe (this);
     lib.listUsers ([safe] (juce::StringArray found, juce::String error)
@@ -422,7 +425,7 @@ void LibraryDialog::loadUsers()
         safe->usersList.updateContent();
         safe->usersList.repaint();
         if (error.isNotEmpty()) safe->setStatus (error, true);
-        else safe->setStatus (found.isEmpty() ? txt ("Todavía no hay bibliotecas. Conecta tu cuenta y guarda algo para empezar la tuya.")
+        else safe->setStatus (found.isEmpty() ? txt ("Todavía no hay escaparates. Conecta tu cuenta y guarda algo para empezar el tuyo.")
                                               : juce::String());
         int row = safe->users.indexOf (safe->user);
         if (row < 0) row = 0;
@@ -441,7 +444,7 @@ void LibraryDialog::loadFiles()
     folders.clear();
     showCategory (category); // vacío mientras llega lo del usuario elegido
     ++busy;
-    setStatus (txt ("Leyendo la biblioteca de ") + user + "...");
+    setStatus (txt ("Leyendo el escaparate de ") + user + "...");
     updateButtons();
     juce::Component::SafePointer<LibraryDialog> safe (this);
     const auto who = user;
@@ -494,6 +497,14 @@ void LibraryDialog::loadRatings()
 
 void LibraryDialog::showCategory (library::Category c)
 {
+    // El título dice qué se abre o se guarda (solo eso: desde Temas, temas; desde un instrumento, instrumentos)
+    const bool open = mode == Mode::Open;
+    title.setText (c == library::Category::Themes ? (open ? txt ("Abrir un tema del escaparate") : txt ("Publicar el tema en el escaparate"))
+                 : c == library::Category::Instruments ? (open ? txt ("Abrir un instrumento del escaparate") : txt ("Publicar el instrumento en el escaparate"))
+                                                       : (open ? txt ("Abrir música del escaparate") : txt ("Guardar música en el escaparate")),
+                   juce::dontSendNotification);
+    if (c != category)
+        stopPreview(); // al cambiar de clase, todo como estaba (tema y sonido)
     category = c;
     for (int i = 0; i < categoryTabs.size(); ++i)
         categoryTabs[i]->setToggleState (i == (int) c, juce::dontSendNotification);
@@ -611,12 +622,12 @@ juce::String LibraryDialog::currentFolderForSave() const { return folder; }
 void LibraryDialog::connectDialog()
 {
     auto* w = new juce::AlertWindow (txt ("Cuenta de GitHub"),
-        txt ("Para guardar en tu biblioteca y valorar las de otros, hace falta un token de GitHub "
+        txt ("Para guardar en tu escaparate y valorar las de otros, hace falta un token de GitHub "
              "(una clave que tú creas y puedes borrar cuando quieras).\n\n"
              "1. Pulsa «Crear token en GitHub» (se abre la página, ya con el permiso public_repo marcado).\n"
              "2. Abajo del todo, «Generate token», y copia el código (empieza por ghp_).\n"
              "3. Pégalo aquí y pulsa «Conectar».\n\n"
-             "Se guarda solo en este equipo (en la web, en este navegador). Tu biblioteca será el repositorio público "
+             "Se guarda solo en este equipo (en la web, en este navegador). Tu escaparate será el repositorio público "
              "«msrs-biblioteca» de tu cuenta; se crea la primera vez que guardes."),
         juce::MessageBoxIconType::NoIcon);
     w->addTextEditor ("token", lib.token, "Token:", true);
@@ -719,6 +730,7 @@ void LibraryDialog::doOpen()
         safe->updateButtons();
         if (! ok) { safe->setStatus (txt ("No se pudo descargar. ") + error, true); return; }
         auto open = safe->host.open;
+        safe->stopPreview(); // lo que se abre sustituye a la prueba (y el tema de antes vuelve un momento)
         if (safe->host.close) safe->host.close();
         if (open) open (dest);
     });
@@ -764,13 +776,13 @@ void LibraryDialog::doSave()
                 if (safe == nullptr) return;
                 --safe->busy;
                 if (! done) { safe->setStatus (txt ("No se pudo guardar. ") + err, true); safe->updateButtons(); return; }
-                safe->setStatus (txt ("Guardado en tu biblioteca: ") + path);
+                safe->setStatus (txt ("Guardado en tu escaparate: ") + path);
                 safe->loadFiles();
             });
         });
     };
     if (sha.isEmpty()) { go(); return; }
-    auto* w = new juce::AlertWindow (txt ("Ya existe"), txt ("Ya hay un «") + name + txt ("» en esa carpeta de tu biblioteca. ¿Reemplazarlo?"),
+    auto* w = new juce::AlertWindow (txt ("Ya existe"), txt ("Ya hay un «") + name + txt ("» en esa carpeta de tu escaparate. ¿Reemplazarlo?"),
                                      juce::MessageBoxIconType::QuestionIcon);
     w->addButton (txt ("Reemplazar"), 1);
     w->addButton (txt ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
@@ -801,7 +813,7 @@ void LibraryDialog::doNewFolder()
             if (safe == nullptr) return;
             if (! ok) { --safe->busy; safe->setStatus (error, true); safe->updateButtons(); return; }
             // Git no guarda carpetas vacías: se crea con una marca dentro
-            const juce::String note = "Carpeta de la biblioteca de MIDI Score Recording Session\n";
+            const juce::String note = "Carpeta del escaparate de MIDI Score Recording Session\n";
             safe->lib.upload (path + "/" + library::Client::folderMarker, juce::MemoryBlock (note.toRawUTF8(), note.getNumBytesAsUTF8()),
                               {}, "Carpeta: " + path, [safe, path] (bool done, juce::String, juce::String err)
             {
@@ -851,7 +863,7 @@ void LibraryDialog::doRemove()
         return;
     }
     const auto path = e->path, sha = e->sha;
-    auto* w = new juce::AlertWindow (txt ("Eliminar"), txt ("¿Quitar «") + path + txt ("» de tu biblioteca?"), juce::MessageBoxIconType::WarningIcon);
+    auto* w = new juce::AlertWindow (txt ("Eliminar"), txt ("¿Quitar «") + path + txt ("» de tu escaparate?"), juce::MessageBoxIconType::WarningIcon);
     w->addButton (txt ("Eliminar"), 1);
     w->addButton (txt ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
     juce::Component::SafePointer<LibraryDialog> safe (this);
@@ -978,5 +990,109 @@ void LibraryDialog::rate (int n)
             safe->updateButtons();
         });
     });
+}
+//==============================================================================
+void LibraryDialog::fetch (const library::Entry& e, std::function<void (bool, juce::File, juce::String)> done)
+{
+    const auto dest = host.tempFolder.getChildFile (e.owner).getChildFile (e.name());
+    const auto key = dest.getFullPathName();
+    if (dest.existsAsFile() && e.sha.isNotEmpty() && downloadedSha[key] == e.sha)
+    {
+        done (true, dest, {});
+        return;
+    }
+    juce::Component::SafePointer<LibraryDialog> safe (this);
+    const auto sha = e.sha;
+    lib.download (e, dest, [safe, dest, key, sha, done] (bool ok, juce::String error)
+    {
+        if (safe == nullptr) return;
+        if (ok) safe->downloadedSha[key] = sha;
+        done (ok, dest, error);
+    });
+}
+
+void LibraryDialog::selectionChangedForPreview()
+{
+    if (mode != Mode::Open)
+        return;
+    // Otra cosa elegida: deja de sonar lo que sonaba
+    if (playing)
+    {
+        playing = false;
+        if (host.endPreview) host.endPreview();
+        playButton.setButtonText (juce::String::fromUTF8 ("\xe2\x96\xb6 ") + txt ("Escuchar"));
+        updateButtons();
+    }
+    // Un tema: se pone al momento (con un poco de espera, para que recorrer la lista con las
+    // flechas no descargue cada uno de los que se pasan)
+    const auto* e = selectedFile();
+    if (e == nullptr || library::categoryOfFile (e->path) != library::Category::Themes || ! host.previewTheme)
+        return;
+    const int token = ++previewToken;
+    const auto entry = *e;
+    juce::Component::SafePointer<LibraryDialog> safe (this);
+    juce::Timer::callAfterDelay (220, [safe, token, entry]
+    {
+        if (safe == nullptr || token != safe->previewToken) return;
+        safe->fetch (entry, [safe, token] (bool ok, juce::File f, juce::String error)
+        {
+            if (safe == nullptr || token != safe->previewToken) return;
+            if (! ok) { safe->setStatus (txt ("No se pudo descargar. ") + error, true); return; }
+            safe->setStatus (txt ("Probando el tema (se queda solo si pulsas Abrir)"));
+            safe->host.previewTheme (f);
+        });
+    });
+}
+
+void LibraryDialog::togglePlay()
+{
+    if (playing)
+    {
+        stopPreview();
+        return;
+    }
+    const auto* e = selectedFile();
+    if (e == nullptr || ! host.previewPlay) return;
+    const int token = ++previewToken;
+    ++busy;
+    updateButtons();
+    setStatus (txt ("Descargando ") + e->name() + "...");
+    juce::Component::SafePointer<LibraryDialog> safe (this);
+    fetch (*e, [safe, token] (bool ok, juce::File f, juce::String error)
+    {
+        if (safe == nullptr) return;
+        --safe->busy;
+        safe->updateButtons();
+        if (token != safe->previewToken) return;
+        if (! ok) { safe->setStatus (txt ("No se pudo descargar. ") + error, true); return; }
+        juce::String why;
+        if (! safe->host.previewPlay (f, why))
+        {
+            safe->setStatus (why.isNotEmpty() ? why : txt ("No se puede escuchar."), true);
+            return;
+        }
+        safe->playing = true;
+        safe->playButton.setButtonText (juce::String::fromUTF8 ("\xe2\x96\xa0 ") + txt ("Parar"));
+        safe->setStatus (txt ("Sonando (sin abrirlo)"));
+        safe->updateButtons();
+        safe->startTimer (400);
+    });
+}
+
+void LibraryDialog::stopPreview()
+{
+    ++previewToken; // lo que se estuviera descargando para probar, ya no
+    stopTimer();
+    playing = false;
+    if (host.endPreview) host.endPreview();
+    playButton.setButtonText (juce::String::fromUTF8 ("\xe2\x96\xb6 ") + txt ("Escuchar"));
+    updateButtons();
+}
+
+void LibraryDialog::timerCallback()
+{
+    // Terminó de sonar sola: el botón vuelve a «Escuchar» (y el tema de una sesión, al de antes)
+    if (playing && host.previewSounding && ! host.previewSounding())
+        stopPreview();
 }
 } // namespace ss

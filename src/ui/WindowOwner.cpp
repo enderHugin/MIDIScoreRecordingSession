@@ -66,7 +66,14 @@ void ownAllWindows()
     auto& desktop = juce::Desktop::getInstance();
     for (int i = desktop.getNumComponents(); --i >= 0;)
         if (auto* c = desktop.getComponent (i); c != nullptr && ! c->isAlwaysOnTop()) // menús y avisos de JUCE: como son
+        {
+            // Las sombras de las ventanas (y otras temporales de JUCE) se quedan como están: tienen
+            // su propio sitio respecto a su ventana, y al hacerlas de la principal se descolocaban
+            if (auto* peer = c->getPeer(); peer != nullptr
+                && (peer->getStyleFlags() & (juce::ComponentPeer::windowIsTemporary | juce::ComponentPeer::windowIgnoresMouseClicks)) != 0)
+                continue;
             own (*c);
+        }
    #endif
 }
 } // namespace ss::style

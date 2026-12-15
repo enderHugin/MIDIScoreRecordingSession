@@ -614,7 +614,7 @@ void ScoreCanvas::paintBackdrop (juce::Graphics& g, juce::Rectangle<int> area, b
     }    if (paperTexture > 0 && paperTextureAmount > 0.01f)
     {
         // Textura propia del papel, encima de todo el fondo (también de la franja de la pista)
-        g.setTiledImageFill (style::textureImage (paperTexture), 0, 0, juce::jlimit (0.0f, 1.0f, paperTextureAmount));
+        g.setTiledImageFill (style::textureImage (paperTexture, paperTextureInvert), 0, 0, juce::jlimit (0.0f, 1.0f, paperTextureAmount));
         g.fillRect (area);
     }
 }
@@ -653,7 +653,7 @@ void ScoreCanvas::paint (juce::Graphics& g)
             g.fillRect (row);
             if (paperTexture > 0 && paperTextureAmount > 0.01f) // la textura del papel, también en la franja
             {
-                g.setTiledImageFill (style::textureImage (paperTexture), 0, 0, juce::jlimit (0.0f, 1.0f, paperTextureAmount));
+                g.setTiledImageFill (style::textureImage (paperTexture, paperTextureInvert), 0, 0, juce::jlimit (0.0f, 1.0f, paperTextureAmount));
                 g.fillRect (row);
             }
         }

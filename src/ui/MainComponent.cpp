@@ -6,6 +6,7 @@
 #include "Omr.h"
 #include "../audio/BasicSynth.h"
 #include "../audio/Sampler.h"
+#include "../audio/AudioInput.h"
 #include "../audio/AudioExport.h"
 #include "ScorePrint.h"
 #include "FileAssociations.h"
@@ -414,6 +415,7 @@ MainComponent::MainComponent()
     auto* props = settings.getUserSettings();
     auto audioState = props->getXmlValue ("audioState");
     engine.initialise (audioState.get());
+    audioinput::enable() = [this] (double& rate) { return engine.enableAudioInput (rate); }; // grabar muestras
 
     auto& o = project.options;
     if (props->containsKey ("playFrom"))
@@ -1558,13 +1560,14 @@ MainComponent::~MainComponent()
     liveWindow.reset();
     live.setSharing (false);
     juce::Desktop::getInstance().removeGlobalMouseListener (comboWheel.get());
+    audioinput::enable() = nullptr;
     stopTimer();
     transcribe::shutdown();
     if (auto* window = findParentComponentOfClass<juce::DocumentWindow>())
         if (auto* bar = window->getMenuBarComponent())
             bar->setLookAndFeel (nullptr); // la barra es de la ventana, que vive más que zoneLooks
     if (themeSaveDue != 0)
-        (themeEditor != nullptr ? themeEditor->chosenTheme() : theme).saveTo (stateFile ("tema.json"), false, themeImagesFolder());
+        (themeEditor != nullptr ? themeEditor->chosenTheme() : themeToKeep()).saveTo (stateFile ("tema.json"), false, themeImagesFolder());
     themeEditor = nullptr;
     themeWindow.reset();
     reviewWindow.reset();
@@ -1691,6 +1694,13 @@ void MainComponent::requestApplyTheme()
 
 void MainComponent::applyTheme()
 {
+    // La textura propia: su imagen (se vuelve a leer solo si cambia)
+    if (theme.textureFile != loadedTextureName)
+    {
+        loadedTextureName = theme.textureFile;
+        style::setCustomTexture (theme.textureFile.isNotEmpty() ? juce::ImageFileFormat::loadFrom (themeImagesFolder().getChildFile (theme.textureFile))
+                                                                : juce::Image());
+    }
     style::setShape (theme.shape);
     style::setRelief (theme.relief);
     style::setIcons (theme.icons);
@@ -1747,7 +1757,7 @@ void MainComponent::applyTheme()
                                                    : juce::Image();
     }
     canvas.setBackground (theme.paper, loadedImage, theme.imageOpacity, theme.imageMode);
-    canvas.setPaperTexture (theme.paperTexture, theme.paperTextureAmount);
+    canvas.setPaperTexture (theme.paperTexture, theme.paperTextureAmount, theme.paperTextureInvert);
     canvas.setScoreColours (theme.staff, theme.notes, theme.text);
     canvas.setSelectionColour (theme.selection);
     repaint();
@@ -1789,7 +1799,7 @@ namespace
 class LibraryWindow : public style::RoundedWindow<juce::DocumentWindow>
 {
 public:
-    LibraryWindow() : RoundedWindow (txt ("Biblioteca compartida"), style::windowBackground(), juce::DocumentWindow::closeButton) {}
+    LibraryWindow() : RoundedWindow (txt ("Escaparate (compartido)"), style::windowBackground(), juce::DocumentWindow::closeButton) {}
     std::function<void()> onClose;
     void closeButtonPressed() override { if (onClose) onClose(); }
     bool keyPressed (const juce::KeyPress& k) override
@@ -1837,6 +1847,7 @@ void MainComponent::showLibrary (bool save)
         {
             if (safe == nullptr)
                 return;
+            safe->endPreview();
             if (f.hasFileExtension (".tema"))
                 safe->importThemeFile (f); // un tema: a la lista de temas, y se pone
             else if (library::categoryOfFile (f.getFileName()) == library::Category::Instruments)
@@ -1911,7 +1922,11 @@ void MainComponent::showLibrary (bool save)
         return juce::String (txt ("Sin título"));
     };
     host.tempFolder = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("msrs-biblioteca");
-    host.close = [this] { juce::MessageManager::callAsync ([this] { libraryWindow.reset(); }); };
+    host.close = [this] { endPreview(); juce::MessageManager::callAsync ([this] { libraryWindow.reset(); }); };
+    host.previewTheme = [this] (const juce::File& f) { previewThemeFile (f); };
+    host.previewPlay = [this] (const juce::File& f, juce::String& why) { return previewPlayFile (f, why); };
+    host.previewSounding = [this] { return previewSounding && guestPlaying && engine.isPlaying() && engine.positionTicks() < previewEndTick; };
+    host.endPreview = [this] { endPreview(); };
 
     auto* dialog = new LibraryDialog (save ? LibraryDialog::Mode::Save : LibraryDialog::Mode::Open, std::move (host));
     if (const auto server = libraryTestServer(); server.isNotEmpty())
@@ -1923,7 +1938,7 @@ void MainComponent::showLibrary (bool save)
     const auto area = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea;
     dialog->setSize (juce::jmin (960, area.getWidth() - 40), juce::jmin (560, area.getHeight() - 60));
     auto window = std::make_unique<LibraryWindow>();
-    window->onClose = [this] { juce::MessageManager::callAsync ([this] { libraryWindow.reset(); }); };
+    window->onClose = [this] { endPreview(); juce::MessageManager::callAsync ([this] { libraryWindow.reset(); }); };
     window->setUsingNativeTitleBar (false); // barra propia, con el tema
     window->setContentOwned (dialog, true);
     window->setResizable (true, false);
@@ -2508,6 +2523,119 @@ void MainComponent::openInstrumentFile (const juce::File& f)
         return;
     }
     useSamplesFile (ti, f); // de muestras (.muestras, o un sonido: WAV, XI, ITI...)
+}
+
+//==============================================================================
+// Previsualizar lo de la biblioteca sin abrirlo
+
+void MainComponent::previewThemeFile (const juce::File& f)
+{
+    Theme t;
+    if (! Theme::loadFrom (f, themeImagesFolder(), t))
+        return;
+    if (previewSavedTheme == nullptr)
+        previewSavedTheme = std::make_unique<Theme> (theme);
+    theme = t;
+    applyTheme(); // se ve, pero no se guarda
+}
+
+bool MainComponent::previewPlayFile (const juce::File& f, juce::String& why)
+{
+    if ((engine.isPlaying() && ! guestPlaying) || recording)
+    {
+        why = txt ("Ahora suena (o se graba) tu obra: párala primero.");
+        return false;
+    }
+    if (previewSounding)
+        endPreview();
+    Song song;
+    if (library::categoryOfFile (f.getFileName()) == library::Category::Instruments)
+    {
+        // Un instrumento: una frase corta en una pista con él
+        auto& t = song.addTrack (txt ("Prueba"), Clef::Treble);
+        if (f.hasFileExtension (".sonidofm"))
+            t.synthPatch = f.loadFileAsString();
+        else
+        {
+            SampleInstrument inst;
+            if (! SampleInstrument::load (f, inst, why))
+                return false;
+            if (auto xml = Sampler::description().createXml())
+                t.pluginXml = xml->toString();
+            t.pluginState = inst.toMemory();
+        }
+        const int notes[] = { 60, 64, 67, 72, 67, 64 };
+        int at = 0;
+        for (int p : notes)
+        {
+            Note n;
+            n.id = song.nextId++;
+            n.start = at;
+            n.length = kPPQ / 2;
+            n.pitch = p;
+            t.notes.push_back (n);
+            at += kPPQ / 2;
+        }
+        for (int p : { 48, 60, 64, 67 }) // y un acorde
+        {
+            Note n;
+            n.id = song.nextId++;
+            n.start = at;
+            n.length = kPPQ * 3;
+            n.pitch = p;
+            t.notes.push_back (n);
+        }
+    }
+    else
+    {
+        const bool isMidi = f.hasFileExtension ("mid;midi;kar;rmi");
+        const bool ok = isMidi ? io::importMidi (f, song, why)
+                      : io::isMusicXmlFile (f) ? io::importMusicXml (f, song, why)
+                                               : io::loadProject (f, song, why);
+        if (! ok)
+            return false;
+        // Una sesión suena con su tema, mientras suena
+        if (song.themeJson.isNotEmpty())
+        {
+            const auto v = juce::JSON::parse (song.themeJson);
+            if (v.isObject())
+            {
+                if (previewSavedTheme == nullptr)
+                    previewSavedTheme = std::make_unique<Theme> (theme);
+                theme = Theme::fromVar (v, themeImagesFolder());
+                applyTheme();
+            }
+        }
+    }
+    previewEndTick = 0.0;
+    for (auto& t : song.tracks)
+        for (auto& n : t.notes)
+            previewEndTick = juce::jmax (previewEndTick, (double) (n.start + n.length));
+    previewEndTick += kPPQ / 2;
+    if (! startGuestPlayback (song, 0.0))
+    {
+        why = txt ("No se puede escuchar ahora.");
+        return false;
+    }
+    previewSounding = true;
+    transport.refresh (transportState());
+    return true;
+}
+
+void MainComponent::endPreview()
+{
+    if (previewSounding)
+    {
+        previewSounding = false;
+        stopGuestPlayback();
+        transport.refresh (transportState());
+    }
+    if (previewSavedTheme != nullptr)
+    {
+        theme = *previewSavedTheme;
+        previewSavedTheme.reset();
+        applyTheme();
+    }
 }
 
 void MainComponent::importThemeFile (const juce::File& f)
@@ -3124,7 +3252,7 @@ void MainComponent::timerCallback()
     if (themeSaveDue != 0 && juce::Time::getMillisecondCounter() >= themeSaveDue)
     {
         themeSaveDue = 0;
-        (themeEditor != nullptr ? themeEditor->chosenTheme() : theme).saveTo (stateFile ("tema.json"), false, themeImagesFolder());
+        (themeEditor != nullptr ? themeEditor->chosenTheme() : themeToKeep()).saveTo (stateFile ("tema.json"), false, themeImagesFolder());
     }
     if (statusNotice.isNotEmpty() && juce::Time::getMillisecondCounter() >= statusNoticeUntil)
         updateStatus();
@@ -3943,8 +4071,8 @@ void MainComponent::showInstrumentChooser (int trackIndex)
         switch (k)
         {
             case Kind::SoundFont: return juce::StringArray { txt ("Ajustes de la pista (banco, canal)...") };
-            case Kind::Fm:        return juce::StringArray { txt ("Editar el sonido...") };
-            case Kind::Samples:   return juce::StringArray { txt ("Abrir archivo..."), txt ("Editar: bucles, teclas, envolvente..."), txt ("Biblioteca compartida...") };
+            case Kind::Fm:        return juce::StringArray { txt ("Editar el sonido..."), txt ("Escaparate..."), txt ("Publicar este sonido...") };
+            case Kind::Samples:   return juce::StringArray { txt ("Abrir archivo..."), txt ("Editar: bucles, teclas, envolvente..."), txt ("Escaparate..."), txt ("Publicar este instrumento...") };
             case Kind::Plugin:    return juce::StringArray { txt ("Buscar plugins VST3..."), txt ("Abrir su ventana") };
             case Kind::MidiPort:  return juce::StringArray { txt ("Ajustes de la pista (programa, banco)...") };
         }
@@ -3964,17 +4092,26 @@ void MainComponent::showInstrumentChooser (int trackIndex)
                 case Kind::SoundFont:
                 case Kind::MidiPort: showTrackSettings (i); break;
                 case Kind::Fm:
+                    if (action == 1 || action == 2)
+                    {
+                        // Del escaparate (de otros o tuyos), o publicar el sonido de esta pista
+                        project.currentTrack = i;
+                        libraryFormat = 3;
+                        showLibrary (action == 2);
+                        libraryFormat = 0;
+                        break;
+                    }
                     if (dynamic_cast<BasicSynth*> (engine.getProcessor (trackId)) == nullptr || project.song.tracks[(size_t) i].usesMidiOutput())
                         applyInstrumentChoice (trackId, 300); // el primer sonido FM, para tener qué editar
                     openEditor (i);
                     break;
                 case Kind::Samples:
-                    if (action == 2)
+                    if (action == 2 || action == 3)
                     {
-                        // Instrumentos de otros (o los tuyos), para esta pista
+                        // Instrumentos de otros (o los tuyos), para esta pista; o publicar el suyo
                         project.currentTrack = i;
                         libraryFormat = 3;
-                        showLibrary (false);
+                        showLibrary (action == 3);
                         libraryFormat = 0;
                     }
                     else
@@ -6240,7 +6377,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdSave, "Guardar", "Ctrl+S");
             item (cmdSaveAs, "Guardar como...");
             m.addSeparator();
-            submenu ("Biblioteca compartida (música, temas, instrumentos)", [&]
+            submenu ("Escaparate (música compartida)", [&]
             {
                 item (cmdLibraryOpen, "Abrir...");
                 item (cmdLibrarySave, "Guardar...");

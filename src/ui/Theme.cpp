@@ -96,9 +96,10 @@ juce::var Theme::toVar (bool embedImage, const juce::File& imagesDir) const
     form->setProperty ("bordeOpacidad", juce::roundToInt (shape.bevelOpacity * 100.0f));
     form->setProperty ("bordeDegradado", juce::roundToInt (shape.bevelFade * 100.0f));
     {
-        static const char* textures[] = { "ninguna", "grano", "metal", "tela", "madera", "papel" };
+        static const char* textures[] = { "ninguna", "grano", "metal", "tela", "madera", "papel", "propia" };
         form->setProperty ("textura", textures[juce::jlimit (0, style::Shape::numTextures - 1, shape.texture)]);
         form->setProperty ("texturaCantidad", juce::roundToInt (shape.textureAmount * 100.0f));
+        form->setProperty ("texturaInvertida", shape.textureInvert);
     }
     root->setProperty ("forma", juce::var (form));
     auto* ic = new juce::DynamicObject();
@@ -126,9 +127,10 @@ juce::var Theme::toVar (bool embedImage, const juce::File& imagesDir) const
     root->setProperty ("fondoVentana", "#" + window.toDisplayString (false));
     root->setProperty ("papel", "#" + paper.toDisplayString (false));
     {
-        static const char* names[] = { "ninguna", "grano", "metal", "tela", "madera", "papel" };
+        static const char* names[] = { "ninguna", "grano", "metal", "tela", "madera", "papel", "propia" };
         root->setProperty ("texturaPapel", names[juce::jlimit (0, style::Shape::numTextures - 1, paperTexture)]);
         root->setProperty ("texturaPapelCantidad", juce::roundToInt (paperTextureAmount * 100.0f));
+        root->setProperty ("texturaPapelInvertida", paperTextureInvert);
     }
     {
         auto* acc = new juce::DynamicObject();
@@ -142,6 +144,19 @@ juce::var Theme::toVar (bool embedImage, const juce::File& imagesDir) const
         score->setProperty ("notas", "#" + notes.toDisplayString (false));
         score->setProperty ("texto", "#" + text.toDisplayString (false));
         root->setProperty ("partitura", juce::var (score));
+    }
+    if (textureFile.isNotEmpty())
+    {
+        // La imagen de la textura propia (en el tema exportado, dentro)
+        auto* tex = new juce::DynamicObject();
+        tex->setProperty ("archivo", textureFile);
+        if (embedImage)
+        {
+            juce::MemoryBlock data;
+            if (imagesDir.getChildFile (textureFile).loadFileAsData (data))
+                tex->setProperty ("datos", data.toBase64Encoding());
+        }
+        root->setProperty ("texturaImagen", juce::var (tex));
     }
     if (imageFile.isNotEmpty())
     {
@@ -213,12 +228,13 @@ Theme Theme::fromVar (const juce::var& v, const juce::File& imagesDir)
         t.shape.bevelWidth = pct ("bordeGrosor", juce::jlimit (1.0f, 3.0f, 1.5f * t.shape.depth), 0.5f, 6.0f);
         t.shape.bevelOpacity = pct ("bordeOpacidad", juce::jlimit (0.0f, 1.0f, 0.55f * t.shape.depth), 0.0f, 1.0f);
         t.shape.bevelFade = pct ("bordeDegradado", 0.0f, 0.0f, 1.0f);
-        static const char* textures[] = { "ninguna", "grano", "metal", "tela", "madera", "papel" };
+        static const char* textures[] = { "ninguna", "grano", "metal", "tela", "madera", "papel", "propia" };
         const auto tex = form.getProperty ("textura", "ninguna").toString();
         t.shape.texture = 0;
         for (int i = 0; i < style::Shape::numTextures; ++i)
             if (tex == textures[i]) t.shape.texture = i;
         t.shape.textureAmount = pct ("texturaCantidad", 0.5f, 0.0f, 1.0f);
+        t.shape.textureInvert = (bool) form.getProperty ("texturaInvertida", false);
     }
     if (const auto tracks = v["pistasConColor"]; tracks.isObject())
     {
@@ -248,12 +264,13 @@ Theme Theme::fromVar (const juce::var& v, const juce::File& imagesDir)
     t.window = colour ("fondoVentana", t.window);
     t.paper = colour ("papel", t.paper);
     {
-        static const char* names[] = { "ninguna", "grano", "metal", "tela", "madera", "papel" };
+        static const char* names[] = { "ninguna", "grano", "metal", "tela", "madera", "papel", "propia" };
         const auto tex = v.getProperty ("texturaPapel", "ninguna").toString();
         t.paperTexture = 0;
-        for (int i = 0; i < style::Shape::numTextures && i < 6; ++i)
+        for (int i = 0; i < style::Shape::numTextures; ++i)
             if (tex == names[i]) t.paperTexture = i;
         t.paperTextureAmount = juce::jlimit (0.0f, 1.0f, (float) (double) v.getProperty ("texturaPapelCantidad", 30) / 100.0f);
+        t.paperTextureInvert = (bool) v.getProperty ("texturaPapelInvertida", false);
     }
     if (const auto acc = v["acentos"]; acc.isObject())
     {
@@ -275,6 +292,23 @@ Theme Theme::fromVar (const juce::var& v, const juce::File& imagesDir)
         t.staff = sc ("pentagrama", t.staff);
         t.notes = sc ("notas", t.notes);
         t.text = sc ("texto", t.text);
+    }
+    if (const auto tex = v["texturaImagen"]; tex.isObject())
+    {
+        t.textureFile = juce::File::createLegalFileName (tex.getProperty ("archivo", {}).toString());
+        const auto data = tex.getProperty ("datos", {}).toString();
+        juce::MemoryBlock block;
+        if (data.isNotEmpty() && t.textureFile.isNotEmpty() && block.fromBase64Encoding (data))
+        {
+            imagesDir.createDirectory();
+            auto target = imagesDir.getChildFile (t.textureFile);
+            juce::MemoryBlock existing;
+            if (target.existsAsFile() && (! target.loadFileAsData (existing) || existing != block))
+                target = target.getNonexistentSibling (false);
+            if (! target.existsAsFile())
+                target.replaceWithData (block.getData(), block.getSize());
+            t.textureFile = target.getFileName();
+        }
     }
     if (const auto img = v["imagen"]; img.isObject())
     {

@@ -211,6 +211,7 @@ private:
     // Temas (colores de las zonas, fondo e imagen tras la partitura)
     Theme theme;
     juce::String loadedImageName;
+    juce::String loadedTextureName;
     juce::Image loadedImage;
     juce::File themesFolder() const { return stateFile ("temas"); }
     juce::File themeImagesFolder() const { return themesFolder().getChildFile ("imagenes"); }
@@ -230,6 +231,14 @@ private:
     void applyMixerTint();
     std::unique_ptr<juce::DocumentWindow> themeWindow;
     std::unique_ptr<juce::DocumentWindow> libraryWindow;
+    // Previsualizar desde la biblioteca: el tema que había (para volver a él) y si suena una prueba
+    std::unique_ptr<Theme> previewSavedTheme;
+    bool previewSounding = false;
+    double previewEndTick = 0.0;  // donde acaba lo que suena de prueba (la última nota)
+    void previewThemeFile (const juce::File&);
+    bool previewPlayFile (const juce::File&, juce::String& error);
+    void endPreview();
+    const Theme& themeToKeep() const { return previewSavedTheme != nullptr ? *previewSavedTheme : theme; }
     // En directo: quién comparte lo que compone (servidor público de mensajes)
     net::Live live;
     Toast toast;

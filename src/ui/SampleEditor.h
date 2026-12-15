@@ -40,6 +40,12 @@ private:
     bool pending = false, updating = false, wasPlaying = false;
     std::vector<SampleInstrument> undoStack;
 
+    // Grabar audio (micrófono, línea...) como una muestra nueva
+    struct Recorder;
+    std::unique_ptr<Recorder> recorder;
+    juce::TextButton recordButton;
+    void toggleRecording();
+    void finishRecording();
     juce::TextButton openButton, addButton, removeButton, exportButton, testButton, undoButton;
     juce::TextButton reverseButton, normaliseButton, trimButton, fadeInButton, fadeOutButton, zoomFitButton, dropEnvButton;
     juce::ComboBox sampleList;

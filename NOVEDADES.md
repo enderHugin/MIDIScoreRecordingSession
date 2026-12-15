@@ -1,6 +1,26 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.53.0 — 2026-12-15
+- **La biblioteca compartida se llama ahora «Escaparate».** Cada sitio abre solo lo suyo, sin pestañas que mezclen:
+  - Archivo › Escaparate: música.
+  - Temas › Escaparate: temas.
+  - La ventana del instrumento (Muestras o Sintetizador FM): instrumentos. Desde ahí también se publica el de la pista («Publicar este instrumento...» / «Publicar este sonido...»).
+- **Probar sin abrir, al explorar el Escaparate:**
+  - Temas: con un clic o con las flechas, el tema se pone al momento. Si cierras sin pulsar Abrir, vuelve el que tenías.
+  - Música e instrumentos: botón «▶ Escuchar» (y «■ Parar»). Una sesión suena con su tema mientras suena. Un instrumento toca una frase corta y un acorde. Tu obra no se toca.
+- **Ventana de Temas, más clara:**
+  - «Aceptar» (antes «Usar»), abajo a la derecha.
+  - Debajo de la lista, por grupos:
+    - Tu lista: Guardar como, Eliminar.
+    - Archivo: Abrir, Guardar. Ahora como .tema; siguen abriéndose los .json.
+    - Escaparate: Explorar, Publicar.
+- **Texturas:**
+  - «Propia (una imagen tuya)...»: cualquier imagen sirve de textura. Cuenta su luz: lo claro aclara y lo oscuro oscurece, y se repite como un mosaico. Se guarda dentro del tema al exportarlo o publicarlo.
+  - «Invertida»: cambia lo que aclara por lo que oscurece. Va aparte para botones y para el papel de la partitura.
+- **Editor de muestras: «● Grabar audio».** Graba por el micrófono o la entrada de línea, hasta 3 minutos, con el tiempo y el nivel en el botón. Se quita el silencio del principio y del final, y queda como una muestra nueva. La entrada se elige en Configuración › Dispositivos de audio y MIDI. Por ahora, solo en el programa de escritorio.
+- **Windows:** las sombras de las ventanas ya no se hacen «de la ventana principal», porque podían quedar descolocadas.
+
 ## 0.52.1 — 2026-12-15
 - **Arreglado: en la web, la biblioteca abierta desde Temas no respondía** (no se podía elegir ni abrir nada). La ventana de temas se quedaba, sin verse, delante de la de la biblioteca y se llevaba los clics.
 - **Pestañas con relieve:** siguen el tema (volumen, brillo, textura y bisel); la elegida, más clara.

@@ -1,5 +1,6 @@
 // AudioEngine.cpp
 #include "AudioEngine.h"
+#include "AudioInput.h"
 #include "../model/GeneralMidi.h"
 #include "../model/SongIO.h"
 #include "BasicSynth.h"
@@ -29,6 +30,40 @@ AudioEngine::AudioEngine (PluginManager& p) : plugins (p)
 AudioEngine::~AudioEngine()
 {
     shutdown();
+}
+
+juce::String AudioEngine::enableAudioInput (double& sampleRate)
+{
+   #if JUCE_WASM
+    juce::ignoreUnused (sampleRate);
+    return txt ("En el navegador aún no se puede grabar audio: hazlo en el programa de escritorio.");
+   #else
+    auto setup = deviceManager.getAudioDeviceSetup();
+    auto* type = deviceManager.getCurrentDeviceTypeObject();
+    auto* device = deviceManager.getCurrentAudioDevice();
+    const bool hasInput = device != nullptr && device->getActiveInputChannels().countNumberOfSetBits() > 0;
+    if (! hasInput)
+    {
+        if (setup.inputDeviceName.isEmpty() && type != nullptr)
+        {
+            type->scanForDevices();
+            const auto names = type->getDeviceNames (true);
+            const int def = type->getDefaultDeviceIndex (true);
+            if (! names.isEmpty())
+                setup.inputDeviceName = names[juce::jlimit (0, names.size() - 1, def)];
+        }
+        setup.useDefaultInputChannels = false;
+        setup.inputChannels.clear();
+        setup.inputChannels.setRange (0, 2, true);
+        const auto error = deviceManager.setAudioDeviceSetup (setup, true);
+        device = deviceManager.getCurrentAudioDevice();
+        if (device == nullptr || device->getActiveInputChannels().countNumberOfSetBits() == 0)
+            return error.isNotEmpty() ? error
+                                      : juce::String (txt ("No hay ninguna entrada de audio. Elige una en Configuración › Dispositivos de audio y MIDI."));
+    }
+    sampleRate = device->getCurrentSampleRate();
+    return {};
+   #endif
 }
 
 void AudioEngine::initialise (const juce::XmlElement* savedState)
@@ -772,10 +807,11 @@ void AudioEngine::renderMetronome (float* const* outputs, int numOutputs, int nu
     }
 }
 
-void AudioEngine::audioDeviceIOCallbackWithContext (const float* const*, int,
+void AudioEngine::audioDeviceIOCallbackWithContext (const float* const* inputs, int numInputs,
                                                     float* const* outputs, int numOutputs, int numSamples,
                                                     const juce::AudioIODeviceCallbackContext&)
 {
+    audioinput::feed (inputs, numInputs, numSamples); // para grabar (micrófono, línea...), si alguien graba
     for (int ch = 0; ch < numOutputs; ++ch)
         if (outputs[ch] != nullptr)
             juce::FloatVectorOperations::clear (outputs[ch], numSamples);

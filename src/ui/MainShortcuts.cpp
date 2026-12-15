@@ -48,8 +48,8 @@ void MainComponent::registerShortcuts()
     cmd (file, "archivo.abrir", cmdOpen, "Abrir...", { key ('O', ctrl) });
     cmd (file, "archivo.guardar", cmdSave, "Guardar", { key ('S', ctrl) });
     cmd (file, "archivo.guardar_como", cmdSaveAs, "Guardar como...", { key ('S', ctrlShift) });
-    cmd (file, "archivo.biblioteca_abrir", cmdLibraryOpen, "Abrir de la biblioteca compartida...");
-    cmd (file, "archivo.biblioteca_guardar", cmdLibrarySave, "Guardar en la biblioteca compartida...");
+    cmd (file, "archivo.biblioteca_abrir", cmdLibraryOpen, "Abrir del escaparate...");
+    cmd (file, "archivo.biblioteca_guardar", cmdLibrarySave, "Guardar en el escaparate...");
     cmd (file, "archivo.importar_midi", cmdImportMidi, "Importar MIDI...");
     cmd (file, "archivo.transcribir_piano", cmdTranscribePiano, "Transcribir grabación de piano (audio a partitura)...");
     cmd (file, "archivo.exportar_midi", cmdExportMidi, "Exportar MIDI...");

@@ -182,8 +182,8 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
     plain (hint, txt ("Tono: qué color. Saturación: cuánto color toman los grises (0 = ninguno). "
                       "Brillo: más claro o más oscuro. Contraste: luces, sombras y bordes más (o menos) marcados. "
                       "Solo cambian los fondos: textos e iconos se quedan como son (en claro sobre fondo oscuro). "
-                      "Un clic en un tema lo prueba; doble clic (o Usar) se queda con él. "
-                      "Los cambios se ven al momento; con Usar o al cerrar se guardan como tema nuevo (o se descartan)."));
+                      "Un clic en un tema lo prueba; doble clic (o Aceptar) se queda con él. "
+                      "Los cambios se ven al momento; con Aceptar o al cerrar se guardan como tema nuevo (o se descartan)."));
     hint.setFont (juce::FontOptions (13.0f));
     hint.setColour (juce::Label::textColourId, juce::Colour (0xff505050));
     hint.setJustificationType (juce::Justification::topLeft);
@@ -202,15 +202,21 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
         if (tip.isNotEmpty()) b.setTooltip (tip);
         addAndMakeVisible (b);
     };
-    button (use, "Usar", [this] { useSelected(); }, txt ("Quedarse con el tema elegido (también con doble clic; un clic solo lo prueba)"));
-    button (saveAsButton, txt ("Guardar como..."), [this] { saveAs(); }, txt ("Guardar el tema actual con un nombre"));
-    button (remove, "Eliminar", [this] { deleteSelected(); });
-    button (import, txt ("Importar..."), [this] { importTheme(); }, txt ("Añadir un tema desde un archivo .json"));
-    button (exportButton, txt ("Exportar..."), [this] { exportTheme(); }, txt ("Guardar el tema actual en un archivo .json (con la imagen dentro)"));
-    button (shareButton, txt ("Compartir..."), [this] { if (onLibrary) onLibrary (true); },
-            txt ("Guardar el tema actual en la biblioteca compartida, para que otros lo usen"));
-    button (fromLibraryButton, txt ("De la biblioteca..."), [this] { if (onLibrary) onLibrary (false); },
-            txt ("Abrir un tema de la biblioteca compartida (los tuyos o los de otros)"));
+    button (use, txt ("Aceptar"), [this] { useSelected(); },
+            txt ("Quedarse con el tema (el elegido, o el que has cambiado: entonces se guarda con un nombre) y cerrar"));
+    // Tus temas (la lista)
+    button (saveAsButton, txt ("Guardar como..."), [this] { saveAs(); }, txt ("Guardar el tema actual en tu lista, con un nombre"));
+    button (remove, "Eliminar", [this] { deleteSelected(); }, txt ("Quitar de tu lista el tema elegido (los de fábrica no se pueden quitar)"));
+    // Archivos .tema (para llevarlos a otro equipo, mandarlos...)
+    button (import, txt ("Abrir..."), [this] { importTheme(); }, txt ("Añadir a tu lista un tema desde un archivo"));
+    button (exportButton, txt ("Guardar..."), [this] { exportTheme(); }, txt ("Guardar el tema actual en un archivo (con sus imágenes dentro)"));
+    // El escaparate (lo compartido)
+    button (fromLibraryButton, txt ("Explorar..."), [this] { if (onLibrary) onLibrary (false); },
+            txt ("Ver los temas del escaparate (los tuyos y los de otros): al elegir uno, se prueba"));
+    button (shareButton, txt ("Publicar..."), [this] { if (onLibrary) onLibrary (true); },
+            txt ("Poner el tema actual en el escaparate, para que otros lo usen"));
+    plain (fileLabel, txt ("Archivo"));
+    plain (showcaseLabel, txt ("Escaparate"));
     button (chooseImageButton, txt ("Elegir..."), [this] { chooseImage(); });
     button (clearImage, "Quitar", [this] { theme.imageFile = {}; changed(); });
     button (classic, txt ("Volver al Clásico"), [this] { theme = Theme(); changed (false); });
@@ -472,14 +478,39 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
         addChildComponent (*sl);
     for (auto* l : { &bevelWidthLabel, &bevelOpacityLabel, &bevelFadeLabel })
         addChildComponent (*l);
-    textureBox.addItemList ({ txt ("Ninguna"), txt ("Grano"), txt ("Metal cepillado"), txt ("Tela"), txt ("Madera"), txt ("Papel") }, 1);
+    textureBox.addItemList ({ txt ("Ninguna"), txt ("Grano"), txt ("Metal cepillado"), txt ("Tela"), txt ("Madera"), txt ("Papel"), txt ("Propia (una imagen tuya)...") }, 1);
     textureBox.setTooltip (txt ("Una textura sobre la superficie de botones, mandos y paneles"));
     textureBox.onChange = [this]
     {
         if (updating) return;
-        theme.shape.texture = juce::jmax (0, textureBox.getSelectedItemIndex());
+        const int kind = juce::jmax (0, textureBox.getSelectedItemIndex());
+        if (kind == style::Shape::customTexture && theme.textureFile.isEmpty())
+        {
+            // La propia, sin imagen todavía: se elige (si no, se queda la de antes)
+            chooseTextureImage ([this] (bool chosen)
+            {
+                if (chosen) theme.shape.texture = style::Shape::customTexture;
+                changed();
+            });
+            return;
+        }
+        theme.shape.texture = kind;
         changed();
     };
+    textureInvert.setButtonText (txt ("Invertida"));
+    textureInvert.setTooltip (txt ("Lo que aclaraba, oscurece; y lo que oscurecía, aclara"));
+    textureInvert.onClick = [this] { if (! updating) { theme.shape.textureInvert = textureInvert.getToggleState(); changed(); } };
+    textureImageButton.setButtonText (txt ("Imagen..."));
+    textureImageButton.setTooltip (txt ("La imagen de la textura propia (cuenta su luz: lo claro aclara, lo oscuro oscurece; se repite como un mosaico)"));
+    textureImageButton.onClick = [this] { chooseTextureImage ([this] (bool chosen) { if (chosen) { theme.shape.texture = style::Shape::customTexture; } changed(); }); };
+    paperTextureInvert.setButtonText (txt ("Invertida"));
+    paperTextureInvert.setTooltip (txt ("Lo que aclaraba, oscurece; y lo que oscurecía, aclara"));
+    paperTextureInvert.onClick = [this] { if (! updating) { theme.paperTextureInvert = paperTextureInvert.getToggleState(); changed(); } };
+    paperTextureImageButton.setButtonText (txt ("Imagen..."));
+    paperTextureImageButton.setTooltip (txt ("La imagen de la textura propia (la misma para botones y papel)"));
+    paperTextureImageButton.onClick = [this] { chooseTextureImage ([this] (bool chosen) { if (chosen) { theme.paperTexture = style::Shape::customTexture; } changed(); }); };
+    for (auto* c : std::initializer_list<juce::Component*> { &textureInvert, &textureImageButton, &paperTextureInvert, &paperTextureImageButton })
+        addAndMakeVisible (*c);
     addAndMakeVisible (textureBox);
     addAndMakeVisible (textureAmount);
     addAndMakeVisible (textureLabel);
@@ -510,9 +541,24 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
     // Textura propia del papel de la partitura
     plain (paperTextureLabel, txt ("Textura del papel"));
     plain (paperTextureAmountLabel, txt ("Cantidad"));
-    paperTextureBox.addItemList ({ txt ("Ninguna"), txt ("Grano"), txt ("Metal cepillado"), txt ("Tela"), txt ("Madera"), txt ("Papel") }, 1);
+    paperTextureBox.addItemList ({ txt ("Ninguna"), txt ("Grano"), txt ("Metal cepillado"), txt ("Tela"), txt ("Madera"), txt ("Papel"), txt ("Propia (una imagen tuya)...") }, 1);
     paperTextureBox.setTooltip (txt ("Una textura sobre el fondo de la partitura (aparte de la de botones y paneles)"));
-    paperTextureBox.onChange = [this] { if (! updating) { theme.paperTexture = juce::jmax (0, paperTextureBox.getSelectedItemIndex()); changed(); } };
+    paperTextureBox.onChange = [this]
+    {
+        if (updating) return;
+        const int kind = juce::jmax (0, paperTextureBox.getSelectedItemIndex());
+        if (kind == style::Shape::customTexture && theme.textureFile.isEmpty())
+        {
+            chooseTextureImage ([this] (bool chosen)
+            {
+                if (chosen) theme.paperTexture = style::Shape::customTexture;
+                changed();
+            });
+            return;
+        }
+        theme.paperTexture = kind;
+        changed();
+    };
     paperTextureAmount.setSliderStyle (juce::Slider::LinearHorizontal);
     paperTextureAmount.setTextBoxStyle (juce::Slider::TextBoxRight, false, 46, 20);
     paperTextureAmount.setRange (0.0, 100.0, 1.0);
@@ -564,12 +610,12 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
         auto& p1 = pages[1];
         for (auto* c : std::initializer_list<juce::Component*> { &reliefToggle, &shapeTitle, &volumeStyleLabel, &volumeStyleBox,
                                                                  &glossStyleLabel, &glossStyleBox, &textureLabel, &textureBox,
-                                                                 &textureAmountLabel, &textureAmount })
+                                                                 &textureAmountLabel, &textureAmount, &textureInvert, &textureImageButton })
             p1.push_back (c);
         for (size_t i = 0; i < shapeSliders.size(); ++i) { p1.push_back (&shapeLabels[i]); p1.push_back (&shapeSliders[i]); }
         auto& p2 = pages[2];
         for (auto* c : std::initializer_list<juce::Component*> { &backTitle, &windowLabel, windowSwatch.get(), &paperLabel, paperSwatch.get(),
-                                                                 &paperTextureLabel, &paperTextureBox, &paperTextureAmountLabel, &paperTextureAmount,
+                                                                 &paperTextureLabel, &paperTextureBox, &paperTextureAmountLabel, &paperTextureAmount, &paperTextureInvert, &paperTextureImageButton,
                                                                  &scoreLabel, &staffLabel, staffSwatch.get(), &notesLabel, notesSwatch.get(),
                                                                  &textLabel, textSwatch.get(), &accentLabel, &selectionLabel, selectionSwatch.get(),
                                                                  &activeLabel, activeSwatch.get(), &imageLabel, &chooseImageButton, &clearImage,
@@ -608,8 +654,8 @@ void ThemeEditor::showPage (int p)
         "Una pista con color propio (menú de la pista, o Alt + rueda en su franja del mezclador) usa su tono; aquí se decide "
         "la saturación (100% = la del color), el brillo y el contraste. En el mezclador, el contraste son las luces y "
         "sombras de la franja; en la partitura, cuánto se marca el velo de la pista en edición." };
-    hint.setText (txt (hints[page]) + "\n" + txt ("Un clic en un tema lo prueba; doble clic (o Usar) se queda con él. "
-                  "Los cambios se ven al momento; con Usar o al cerrar se guardan como tema nuevo (o se descartan)."),
+    hint.setText (txt (hints[page]) + "\n" + txt ("Un clic en un tema lo prueba; doble clic (o Aceptar) se queda con él. "
+                  "Los cambios se ven al momento; con Aceptar o al cerrar se guardan como tema nuevo (o se descartan)."),
                   juce::dontSendNotification);
     repaint();
 }
@@ -762,31 +808,30 @@ void ThemeEditor::resized()
     r.removeFromLeft (16);
 
     listTitle.setBounds (left.removeFromTop (24));
-    auto buttons = left.removeFromBottom (124);
+    auto buttons = left.removeFromBottom (28 + 8 + 20 + 28 + 8 + 20 + 28);
     list.setBounds (left.withTrimmedBottom (6));
-    auto line1 = buttons.removeFromTop (28);
-    use.setBounds (line1.removeFromLeft (70));
-    line1.removeFromLeft (4);
-    saveAsButton.setBounds (line1);
-    buttons.removeFromTop (4);
-    auto line2 = buttons.removeFromTop (28);
-    remove.setBounds (line2.removeFromLeft (80));
-    line2.removeFromLeft (4);
-    import.setBounds (line2);
-    buttons.removeFromTop (4);
-    exportButton.setBounds (buttons.removeFromTop (28));
-    buttons.removeFromTop (4);
-    auto line4 = buttons.removeFromTop (28);
-    shareButton.setBounds (line4.removeFromLeft ((line4.getWidth() - 4) / 2));
-    line4.removeFromLeft (4);
-    fromLibraryButton.setBounds (line4);
+    auto pair = [] (juce::Rectangle<int> line, juce::Component& a, juce::Component& b)
+    {
+        a.setBounds (line.removeFromLeft ((line.getWidth() - 4) / 2));
+        line.removeFromLeft (4);
+        b.setBounds (line);
+    };
+    pair (buttons.removeFromTop (28), saveAsButton, remove);      // tu lista
+    buttons.removeFromTop (8);
+    fileLabel.setBounds (buttons.removeFromTop (20));
+    pair (buttons.removeFromTop (28), import, exportButton);      // archivos
+    buttons.removeFromTop (8);
+    showcaseLabel.setBounds (buttons.removeFromTop (20));
+    pair (buttons.removeFromTop (28), fromLibraryButton, shareButton); // el escaparate
 
     // Pestañas arriba; abajo, la explicación de la pestaña y «Volver al Clásico»
     if (tabs != nullptr)
         tabs->setBounds (r.removeFromTop (30));
     r.removeFromTop (10);
     auto bottom = r.removeFromBottom (30);
-    classic.setBounds (bottom.removeFromRight (150));
+    use.setBounds (bottom.removeFromRight (130));
+    bottom.removeFromRight (8);
+    classic.setBounds (bottom.removeFromLeft (150));
     r.removeFromBottom (6);
     hint.setBounds (r.removeFromBottom (72));
     r.removeFromBottom (6);
@@ -883,6 +928,10 @@ void ThemeEditor::resized()
         textureBox.setBounds (half.reduced (4, 3).withTrimmedRight (14));
         textureAmountLabel.setBounds (line.removeFromLeft (130));
         textureAmount.setBounds (line.reduced (4, 4));
+        line = p.removeFromTop (30);
+        line.removeFromLeft (134);
+        textureInvert.setBounds (line.removeFromLeft (110));
+        textureImageButton.setBounds (line.removeFromLeft (100).reduced (0, 3));
     }
 
     // 2: partitura y fondo
@@ -900,7 +949,10 @@ void ThemeEditor::resized()
         paperTextureBox.setBounds (paperLine.removeFromLeft (180).reduced (0, 3));
         paperLine.removeFromLeft (30);
         paperTextureAmountLabel.setBounds (paperLine.removeFromLeft (80));
-        paperTextureAmount.setBounds (paperLine.removeFromLeft (220).reduced (0, 5));
+        paperTextureAmount.setBounds (paperLine.removeFromLeft (200).reduced (0, 5));
+        paperLine.removeFromLeft (10);
+        paperTextureInvert.setBounds (paperLine.removeFromLeft (96));
+        paperTextureImageButton.setBounds (paperLine.removeFromLeft (90).reduced (0, 3));
         auto scoreLine = p.removeFromTop (32);
         scoreLabel.setBounds (scoreLine.removeFromLeft (90));
         staffLabel.setBounds (scoreLine.removeFromLeft (90));
@@ -1055,6 +1107,8 @@ void ThemeEditor::refreshControls()
     bevelFade.setValue (theme.shape.bevelFade * 100.0, juce::dontSendNotification);
     textureBox.setSelectedItemIndex (juce::jlimit (0, style::Shape::numTextures - 1, theme.shape.texture), juce::dontSendNotification);
     textureAmount.setValue (theme.shape.textureAmount * 100.0, juce::dontSendNotification);
+    textureInvert.setToggleState (theme.shape.textureInvert, juce::dontSendNotification);
+    paperTextureInvert.setToggleState (theme.paperTextureInvert, juce::dontSendNotification);
     showSpotControls();
     iconSet.setSelectedItemIndex (theme.icons.set, juce::dontSendNotification);
     iconLabels.setToggleState (theme.icons.labels, juce::dontSendNotification);
@@ -1363,7 +1417,7 @@ void ThemeEditor::deleteSelected()
 
 void ThemeEditor::importTheme()
 {
-    chooser = std::make_unique<juce::FileChooser> (txt ("Importar tema"), juce::File(), "*.json");
+    chooser = std::make_unique<juce::FileChooser> (txt ("Abrir un tema"), juce::File(), "*.tema;*.json");
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
                           [this] (const juce::FileChooser& fc)
     {
@@ -1394,15 +1448,15 @@ void ThemeEditor::importTheme()
 void ThemeEditor::exportTheme()
 {
     const auto name = juce::File::createLegalFileName (theme.name.isNotEmpty() ? theme.name : "tema");
-    chooser = std::make_unique<juce::FileChooser> (txt ("Exportar tema"),
-                                                   juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile (name + ".json"),
-                                                   "*.json");
+    chooser = std::make_unique<juce::FileChooser> (txt ("Guardar el tema en un archivo"),
+                                                   juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile (name + ".tema"),
+                                                   "*.tema");
     chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting,
                           [this] (const juce::FileChooser& fc)
     {
         const auto f = fc.getResult();
         if (f != juce::File())
-            theme.saveTo (f.withFileExtension (".json"), true, images);
+            theme.saveTo (f.withFileExtension (".tema"), true, images);
     });
 }
 
@@ -1432,6 +1486,36 @@ void ThemeEditor::chooseImage()
         changed();
     });
 }
+void ThemeEditor::chooseTextureImage (std::function<void (bool)> done)
+{
+    chooser = std::make_unique<juce::FileChooser> (txt ("Imagen para la textura"), juce::File::getSpecialLocation (juce::File::userPicturesDirectory),
+                                                   "*.png;*.jpg;*.jpeg;*.gif;*.bmp");
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                          [this, done] (const juce::FileChooser& fc)
+    {
+        const auto f = fc.getResult();
+        bool chosen = false;
+        if (f.existsAsFile())
+        {
+            if (! juce::ImageFileFormat::loadFrom (f).isValid())
+                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, txt ("Textura"), txt ("No se pudo abrir esa imagen."));
+            else
+            {
+                // Una copia junto a los temas (como la imagen de fondo)
+                images.createDirectory();
+                auto target = images.getChildFile (juce::File::createLegalFileName (f.getFileName()));
+                if (target.existsAsFile() && target.getSize() != f.getSize())
+                    target = target.getNonexistentSibling (false);
+                if (! target.existsAsFile())
+                    f.copyFileTo (target);
+                theme.textureFile = target.getFileName();
+                chosen = true;
+            }
+        }
+        done (chosen);
+    });
+}
+
 void ThemeEditor::showSpotControls()
 {
     // Solo con el brillo "Punto de luz"; las filas se quedan reservadas para que nada salte de sitio

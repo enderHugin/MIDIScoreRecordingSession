@@ -69,6 +69,8 @@ private:
     void importTheme();
     void exportTheme();
     void chooseImage();
+    /** La imagen de la textura propia; done: si se eligió una. */
+    void chooseTextureImage (std::function<void (bool chosen)> done);
     void refreshControls();
     /** edit = true: se ha tocado un parámetro (queda modificado); false: se ha cargado un tema entero. */
     void changed (bool edit = true);
@@ -97,6 +99,9 @@ private:
     juce::Point<int> dragPos;
     juce::Label paperTextureLabel, paperTextureAmountLabel;
     juce::ComboBox paperTextureBox;
+    juce::ToggleButton textureInvert, paperTextureInvert;
+    juce::TextButton textureImageButton, paperTextureImageButton;
+    juce::Label fileLabel, showcaseLabel;
     juce::Slider paperTextureAmount;
     std::unique_ptr<Swatch> windowSwatch, paperSwatch, iconSwatch, staffSwatch, notesSwatch, textSwatch, selectionSwatch, activeSwatch;
     juce::Label accentLabel, selectionLabel, activeLabel;
