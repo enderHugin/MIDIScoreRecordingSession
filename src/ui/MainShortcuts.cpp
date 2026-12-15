@@ -134,7 +134,7 @@ void MainComponent::registerShortcuts()
     cmd (view, "opciones.seguir_notas", cmdFollowNotes, "Seguir las notas en la partitura");
     cmd (view, "opciones.vumetros", cmdShowMeters, "Mostrar v\xc3\xbametros");
     cmd (view, "opciones.paleta_flotante", cmdFloatingPalette, "Paleta flotante");
-    cmd (view, "ver.directo", cmdLiveUsers, "Usuarios en directo...");
+    cmd (view, "ver.directo", cmdLiveUsers, "Social (tu nombre y tu cuenta, obras de otros, en directo)...");
     cmd (view, "ver.compartir_directo", cmdLiveShare, "Compartir lo que compongo, en directo");
     cmd (view, "ver.pantalla_completa", cmdFullScreen, "Pantalla completa", { key (KP::F11Key) });
     cmd (view, "ver.barra_encogida", cmdCompactToolbar, "Barra de botones encogida");

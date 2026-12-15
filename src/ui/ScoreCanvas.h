@@ -52,6 +52,8 @@ public:
 
     // Conexiones con el resto de la aplicación
     std::function<void (int pitch)> onPreview;
+    std::function<void (int pitch, int velocity)> onPreviewVelocity; // oír la nota con su fuerza
+    std::function<void (const juce::String&)> onNotice;               // una frase en la barra de estado
     std::function<double()> getPlayhead;      // devuelve < 0 si no se está reproduciendo
 
     // --- En directo: el puntero de quien compone, para quien mira ---

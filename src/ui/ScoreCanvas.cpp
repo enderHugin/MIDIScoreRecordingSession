@@ -3080,6 +3080,17 @@ void ScoreCanvas::doWheel (WheelAction a, const WheelHit& hit, int dir, const ju
             else if (auto* n = t.findNote (hit.note.noteId))
                 apply (*n);
             project.notifyChanged();
+            // Que se note: el valor en la barra de estado (y la fuerza, además, se oye)
+            if (const auto* n = project.song.tracks[(size_t) hit.note.track].findNote (hit.note.noteId))
+            {
+                if (a == WheelAction::NoteVelocity)
+                {
+                    if (onNotice) onNotice (txt ("Fuerza (velocidad): ") + juce::String (n->velocity) + (all ? txt (" (y las elegidas)") : juce::String()));
+                    if (onPreviewVelocity) onPreviewVelocity (n->pitch, n->velocity);
+                }
+                else if (a == WheelAction::NoteFill && onNotice)
+                    onNotice (txt ("Cuánto suena: ") + juce::String (n->fill) + " %" + (all ? txt (" (y las elegidas)") : juce::String()));
+            }
             return;
         }
         case WheelAction::NoteAlter:

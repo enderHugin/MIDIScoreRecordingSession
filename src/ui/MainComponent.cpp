@@ -236,7 +236,8 @@ void MainComponent::ClassicLook::drawTabButton (juce::TabBarButton& button, juce
     const style::TintScope scope (tint);
     const auto area = button.getActiveArea().toFloat();
     const bool front = button.isFrontTab();
-    auto base = style::bg (front ? style::face.brighter (0.05f) : style::face.darker (0.18f)); // la de delante, bien distinta
+    // La de delante, del color de la ventana (se une a su página); las demás, un poco más oscuras
+    auto base = front ? style::windowFace() : style::windowFace().darker (0.22f);
     if (isMouseOver && ! front)
         base = base.brighter (0.06f);
     if (isMouseDown)
@@ -592,6 +593,13 @@ MainComponent::MainComponent()
     canvas.onPreview = [this] (int pitch) { engine.previewNote (pitch, project.stepEntry.velocityOn); };
     canvas.getPlayhead = [this] { return engine.isPlaying() ? engine.positionTicks() : -1.0; };
     canvas.onTogglePlay = [this] { togglePlay(); };
+    canvas.onPreviewVelocity = [this] (int pitch, int velocity) { engine.previewNote (pitch, velocity); };
+    canvas.onNotice = [this] (const juce::String& s)
+    {
+        statusNotice = s;
+        statusNoticeUntil = juce::Time::getMillisecondCounter() + 2500;
+        updateStatus();
+    };
     canvas.onPaste = [this] { pasteChecked(); };
     canvas.onViewChanged = [this] { updateScrollBar(); ruler.repaint(); };
     canvas.onDragGridChanged = [this] { ruler.repaint(); };
@@ -1791,7 +1799,7 @@ void MainComponent::applyTheme()
     style::setPaletteUsesIcons (theme.linkedTogether (ThemeZone::Toolbar, ThemeZone::Palettes));
     style::setAccents (theme.selection, theme.active);
     // Ventanas y diálogos (temas, atajos, avisos...): con el color de las paletas, como las ventanas flotantes
-    style::setWindowTint (theme.zone (ThemeZone::Palettes));
+    style::setWindowTint (theme.zone (ThemeZone::Windows)); // las ventanas, con su propio color
     look.applyTint (theme.zone (ThemeZone::Palettes));
     auto* mainWindow = findParentComponentOfClass<juce::DocumentWindow>();
     for (int i = juce::Desktop::getInstance().getNumComponents(); --i >= 0;)
@@ -2366,13 +2374,30 @@ void MainComponent::showLiveWindow()
     host.setNotify = [this] (bool on) { settings.getUserSettings()->setValue ("directoAvisos", on); };
     host.setSharing = [this] (bool on) { setLiveSharing (on); };
     host.watch = [this] (const juce::String& id) { watchUser (id); };
+    host.account = [this] { return settingsSync != nullptr ? settingsSync->account() : juce::String(); };
+    host.openAccount = [this]
+    {
+        showLibrary (false);
+        // un poco después: la ventana de cuenta encima de la de Social ya abierta
+        juce::Timer::callAfterDelay (250, [safe = juce::Component::SafePointer<MainComponent> (this)]
+        {
+            if (safe != nullptr && safe->libraryWindow != nullptr)
+                if (auto* d = dynamic_cast<LibraryDialog*> (safe->libraryWindow->getContentComponent()))
+                    d->connectDialog();
+        });
+    };
+    host.openMusic = [this] { showLibrary (false); };
+    host.publishMusic = [this] { showLibrary (true); };
+    host.syncSettings = [this] { if (settingsSync != nullptr) SettingsSync::showWindow (*settingsSync, this); };
+    if (host.name().isEmpty() && host.account().isNotEmpty())
+        host.setName (host.account()); // tu nombre de GitHub, para empezar
     if (host.name().isEmpty())
         host.setName (live.myId().isNotEmpty() ? txt ("Usuario ") + live.myId().substring (0, 4).toUpperCase() : juce::String());
     live.setListening (true);
     auto* dialog = new LiveDialog (live, std::move (host));
     liveDialog = dialog;
-    dialog->setSize (560, 520);
-    auto window = std::make_unique<PlainWindow> (txt ("Usuarios en directo"));
+    dialog->setSize (600, 640);
+    auto window = std::make_unique<PlainWindow> (txt ("Social"));
     window->onClose = [this]
     {
         liveDialog = nullptr;
@@ -3567,7 +3592,8 @@ void MainComponent::timerCallback()
         live.setAccount (settingsSync->account(), SettingsSync::deviceName());
    #if JUCE_WINDOWS
     // Las ventanas que se abren (paleta, diálogos, avisos...): por encima de la principal, pero no de otras aplicaciones
-    style::keepAboveMainWindow(); // 30 veces por segundo: unas pocas llamadas a Windows
+    if (renderCheckTicks % 6 == 0)
+        style::keepAboveMainWindow(); // 5 veces por segundo: unas pocas llamadas a Windows
     // Las ventanas que se abren (paleta, diálogos...), con el mismo dibujo que la principal
     if (++renderCheckTicks % 30 == 0 && ! settings.getUserSettings()->getBoolValue ("dibujoTarjeta", true))
         applyRenderingEngine();
@@ -6760,16 +6786,12 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdSaveAs, "Guardar como...");
             m.addSeparator();
             {
-                // Social: todo lo que es con los demás (obras de otros, publicar, en directo), con su signo
-                juce::PopupMenu social;
-                target = &social;
-                item (cmdLibraryOpen, "Abrir música de otros (o tuya)...");
-                item (cmdLibrarySave, "Publicar esta obra...");
-                target->addSeparator();
-                item (cmdLiveShare, "En directo: compartir lo que compongo", "", true, live.isSharing());
-                item (cmdLiveUsers, "En directo: ver cómo compone otro...");
-                target = &m;
-                m.addSubMenu (txt ("Social"), social, true, std::make_unique<juce::DrawableImage> (style::socialIconImage (32)));
+                // Social: una ventana con todo lo que es con los demás (tu nombre y tu cuenta, obras de
+                // otros, publicar, en directo, tus ajustes en tus aparatos), con su signo
+                juce::PopupMenu::Item social (txt ("Social..."));
+                social.itemID = cmdLiveUsers;
+                social.image = std::make_unique<juce::DrawableImage> (style::socialIconImage (32));
+                m.addItem (std::move (social));
             }
             m.addSeparator();
             submenu ("Importar", [&]

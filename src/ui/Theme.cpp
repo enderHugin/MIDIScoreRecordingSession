@@ -30,6 +30,7 @@ const char* Theme::zoneName (ThemeZone z)
         case ThemeZone::Menu:     return "Men\xc3\xba";
         case ThemeZone::Toolbar:  return "Botones superiores";
         case ThemeZone::Ruler:    return "Regla";
+        case ThemeZone::Windows:  return "Ventanas";
         case ThemeZone::count:    break;
     }
     return "";
@@ -44,6 +45,7 @@ const char* Theme::zoneId (ThemeZone z)
         case ThemeZone::Menu:     return "menu";
         case ThemeZone::Toolbar:  return "barra";
         case ThemeZone::Ruler:    return "regla";
+        case ThemeZone::Windows:  return "ventanas";
         case ThemeZone::count:    break;
     }
     return "";
@@ -217,6 +219,12 @@ Theme Theme::fromVar (const juce::var& v, const juce::File& imagesDir)
     else if (auto* links = v["enlazadas"].getArray())
         for (int i = 0; i < kNumThemeZones; ++i)
             t.link[(size_t) i] = links->contains (juce::var (zoneId ((ThemeZone) i))) ? 1 : 0;
+    // Los temas de antes no tenían «Ventanas»: eran del color de las paletas (y con ellas, enlazadas)
+    if (auto* zonesObj = v["zonas"].getDynamicObject(); zonesObj == nullptr || ! zonesObj->hasProperty (zoneId (ThemeZone::Windows)))
+    {
+        t.zones[(size_t) ThemeZone::Windows] = t.zones[(size_t) ThemeZone::Palettes];
+        t.link[(size_t) ThemeZone::Windows] = t.link[(size_t) ThemeZone::Palettes];
+    }
     auto colour = [&v] (const char* key, juce::Colour fallback)
     {
         const auto s = v.getProperty (key, {}).toString().trimCharactersAtStart ("#");

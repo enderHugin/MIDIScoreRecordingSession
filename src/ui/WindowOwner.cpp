@@ -68,6 +68,11 @@ void keepAboveMainWindow()
     //  - cuando la principal está delante (activa), las del programa van encima de ella;
     //  - si se minimiza la principal, se esconden; al restaurarla, vuelven.
     if (mainWindow == nullptr) return;
+    // Nunca con un botón del ratón pulsado (arrastrando una ventana, una nota...): mover ventanas
+    // entonces puede hacer que se pierda el soltar, y la ventana se queda pegada al ratón
+    if (juce::ModifierKeys::currentModifiers.isAnyMouseButtonDown()
+        || (GetAsyncKeyState (VK_LBUTTON) & 0x8000) != 0 || (GetAsyncKeyState (VK_RBUTTON) & 0x8000) != 0)
+        return;
     HWND main = handleOf (*mainWindow);
     if (main == nullptr) return;
     auto& desktop = juce::Desktop::getInstance();

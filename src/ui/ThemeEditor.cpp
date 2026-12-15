@@ -247,6 +247,9 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
         theme.shape.texture = 0;
         changed (false);
     }, txt ("Volver a un tema plano, como el MIDISOFT Recording Session clásico"));
+    // Que no se confunda con los demás: letra roja oscura, en cursiva no (JUCE no deja), con borde propio
+    classic.setColour (juce::TextButton::textColourOffId, juce::Colour (0xffb02a2a));
+    classic.setColour (juce::TextButton::buttonColourId, juce::Colour (0xfff3e6e6));
 
     for (int i = 0; i < kNumThemeZones; ++i)
     {
@@ -997,10 +1000,12 @@ void ThemeEditor::resized()
         paperTextureBox.setBounds (paperLine.removeFromLeft (180).reduced (0, 3));
         paperLine.removeFromLeft (30);
         paperTextureAmountLabel.setBounds (paperLine.removeFromLeft (80));
-        paperTextureAmount.setBounds (paperLine.removeFromLeft (200).reduced (0, 5));
-        paperLine.removeFromLeft (10);
-        paperTextureInvert.setBounds (paperLine.removeFromLeft (96));
-        paperTextureImageButton.setBounds (paperLine.removeFromLeft (90).reduced (0, 3));
+        paperTextureAmount.setBounds (paperLine.removeFromLeft (juce::jmin (240, paperLine.getWidth())).reduced (0, 5));
+        // Debajo, como en «Relieve y forma»: invertida e imagen propia
+        auto paperLine2 = p.removeFromTop (30);
+        paperLine2.removeFromLeft (150);
+        paperTextureInvert.setBounds (paperLine2.removeFromLeft (110));
+        paperTextureImageButton.setBounds (paperLine2.removeFromLeft (100).reduced (0, 3));
         auto scoreLine = p.removeFromTop (32);
         scoreLabel.setBounds (scoreLine.removeFromLeft (90));
         staffLabel.setBounds (scoreLine.removeFromLeft (90));
@@ -1113,6 +1118,7 @@ void ThemeEditor::paintTrackPreview (juce::Graphics& g)
 
 void ThemeEditor::showKeepState()
 {
+    updateButton.setEnabled (savedIndexOf (list.getSelectedRow()) >= 0 && modified); // «Actualizar», solo con cambios
     trackRows[0].bri.setEnabled (! theme.trackMixer.keepBri);
     trackRows[0].con.setEnabled (! theme.trackMixer.keepCon);
 }
@@ -1182,6 +1188,7 @@ void ThemeEditor::changed (bool edit)
 {
     repaint();
     modified = edit;
+    updateButton.setEnabled (savedIndexOf (list.getSelectedRow()) >= 0 && modified);
     committed.reset(); // al tocar algo, el tema que se probaba pasa a ser el elegido
     refreshControls();
     if (onChange)
@@ -1297,6 +1304,8 @@ void ThemeEditor::paintListBoxItem (int row, juce::Graphics& g, int width, int h
         name = Theme::builtIns()[(size_t) builtInIndexOf (row)].name;
     else if (savedIndexOf (row) >= 0 && savedIndexOf (row) < saved.size())
         name = saved[savedIndexOf (row)].getFileNameWithoutExtension();
+    if (renamer != nullptr && savedIndexOf (row) >= 0 && saved[savedIndexOf (row)].getFullPathName() == renamer->getComponentID())
+        name = {}; // se está escribiendo su nombre encima
     g.setColour (selected ? juce::Colours::white : juce::Colours::black);
     // Los tuyos en negrita; los de otros en cursiva; los de fábrica, normales
     g.setFont (juce::FontOptions (14.0f, isBuiltIn (row) ? juce::Font::plain
@@ -1385,8 +1394,9 @@ void ThemeEditor::selectedRowsChanged (int row)
         list.selectRow (next);
         return;
     }
+    selectionChangedAt = juce::Time::getMillisecondCounter();
     remove.setEnabled (savedIndexOf (row) >= 0);
-    updateButton.setEnabled (savedIndexOf (row) >= 0);
+    updateButton.setEnabled (savedIndexOf (row) >= 0 && modified); // solo con cambios que guardar
     // Con las flechas (o cualquier cambio de la fila elegida): igual que un clic, se prueba
     if (! quietSelection && row >= 0 && row != previewedRow)
         previewRow (row);
@@ -1420,7 +1430,9 @@ void ThemeEditor::listBoxItemClicked (int row, const juce::MouseEvent& e)
         }
         else if (e.x >= list.getVisibleRowWidth() - 32) { toggleShared (row); return; } // la casilla de compartir
         // Clic en el tema que ya estaba elegido (y no es un doble clic): escribir su nombre
-        if (row == previewedRow && row == list.getSelectedRow() && e.getNumberOfClicks() == 1 && ! asking)
+        // (el clic que acaba de elegirlo no cuenta: primero se elige, luego otro clic)
+        if (row == previewedRow && row == list.getSelectedRow() && e.getNumberOfClicks() == 1 && ! asking
+            && juce::Time::getMillisecondCounter() - selectionChangedAt > 350)
         {
             const int token = ++renameToken;
             juce::Component::SafePointer<ThemeEditor> safe (this);
@@ -1514,7 +1526,7 @@ void ThemeEditor::tryUpdate (int row)
                 safe->theme = fresh;
                 safe->entryTheme = fresh;
                 safe->updates.erase (name);
-                safe->modified = false;
+                safe->modified = false; safe->updateButton.setEnabled (false);
                 if (safe->onChange) safe->onChange(); // se queda puesto
             }
             else
@@ -1693,7 +1705,7 @@ void ThemeEditor::previewRow (int row)
             auto go = [safe, row, target]
             {
                 if (safe == nullptr) return;
-                safe->modified = false;
+                safe->modified = false; safe->updateButton.setEnabled (false);
                 // La fila puede haber cambiado al guardar (un tema nuevo en la lista): se busca por nombre
                 int at = row;
                 for (int i = 0; i < safe->getNumRows(); ++i)
@@ -1782,6 +1794,7 @@ void ThemeEditor::updateSelected()
     entryTheme = theme;
     changed (false);
     modified = false;
+    updateButton.setEnabled (false);
     showKeepState();
     publishVersion (file.getFileNameWithoutExtension());
 }
@@ -1871,6 +1884,7 @@ void ThemeEditor::requestClose (std::function<void()> close)
         {
             theme = entryTheme;
             modified = false;
+            updateButton.setEnabled (false);
             refreshControls();
             if (onChange) onChange();
             close();

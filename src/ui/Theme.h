@@ -11,7 +11,7 @@ namespace ss
     los textos e iconos no se tiñen y, sobre un fondo oscuro, pasan a claro. */
 using ZoneTint = style::Tint;
 
-enum class ThemeZone { Palettes, Mixer, Menu, Toolbar, Ruler, count };
+enum class ThemeZone { Palettes, Mixer, Menu, Toolbar, Ruler, Windows, count };
 constexpr int kNumThemeZones = (int) ThemeZone::count;
 constexpr int kNumLinkGroups = 3;
 

@@ -27,8 +27,22 @@ LiveDialog::LiveDialog (net::Live& l, Host h) : live (l), host (std::move (h))
         addAndMakeVisible (lb);
     };
     label (nameLabel, txt ("Tu nombre para los demás:"));
+    label (accountLabel, {});
+    label (worksHead, txt ("Obras, temas e instrumentos de los demás (y los tuyos)"), true);
+    auto button = [this] (juce::TextButton& b, const juce::String& text, std::function<void()> f, const juce::String& tip)
+    {
+        b.setButtonText (text);
+        b.setTooltip (tip);
+        b.onClick = [f] { if (f) f(); };
+        addAndMakeVisible (b);
+    };
+    button (accountButton, {}, host.openAccount, txt ("Conectar tu cuenta de GitHub (para publicar, valorar y llevar tus cosas a tus otros aparatos)"));
+    button (openMusicButton, txt ("Abrir música..."), host.openMusic, txt ("Abrir una obra de otro usuario (o tuya)"));
+    button (publishButton, txt ("Publicar esta obra..."), host.publishMusic, txt ("Poner la obra que tienes abierta para que otros la abran"));
+    button (syncButton, txt ("Tus ajustes en tus aparatos..."), host.syncSettings, txt ("Temas, instrumentos y lo que elijas, iguales en el programa, la web y el móvil"));
     label (status, {});
     label (listHead, txt ("Compartiendo ahora"), true);
+    label (liveHead, txt ("En directo"), true);
     label (note, txt ("Lo que compartes es público: cualquiera con el programa puede verlo mientras esté activado. "
                       "Mirar y recibir avisos no publica nada tuyo."));
     note.setFont (juce::FontOptions (12.5f));
@@ -81,6 +95,9 @@ void LiveDialog::peopleChanged()
 
 void LiveDialog::timerCallback()
 {
+    const auto acc = host.account ? host.account() : juce::String();
+    accountLabel.setText (acc.isNotEmpty() ? txt ("Tu cuenta: ") + acc : txt ("Sin cuenta: puedes mirar y abrir, no publicar"), juce::dontSendNotification);
+    accountButton.setButtonText (acc.isNotEmpty() ? txt ("Cuenta...") : txt ("Conectar..."));
     status.setText (live.isConnected() ? txt ("Conectado. ") + juce::String ((int) rows.size()) + txt (" compartiendo.")
                                        : txt ("Conectando con el servidor de mensajes..."), juce::dontSendNotification);
     list.repaint();
@@ -94,7 +111,21 @@ void LiveDialog::resized()
     auto line = r.removeFromTop (28);
     nameLabel.setBounds (line.removeFromLeft (190));
     name.setBounds (line.reduced (0, 2));
-    r.removeFromTop (6);
+    r.removeFromTop (4);
+    auto acc = r.removeFromTop (28);
+    accountButton.setBounds (acc.removeFromRight (120).reduced (0, 1));
+    accountLabel.setBounds (acc);
+    r.removeFromTop (8);
+    worksHead.setBounds (r.removeFromTop (22));
+    auto works = r.removeFromTop (30);
+    const int w3 = (works.getWidth() - 12) / 3;
+    openMusicButton.setBounds (works.removeFromLeft (w3));
+    works.removeFromLeft (6);
+    publishButton.setBounds (works.removeFromLeft (w3));
+    works.removeFromLeft (6);
+    syncButton.setBounds (works);
+    r.removeFromTop (12);
+    liveHead.setBounds (r.removeFromTop (22));
     share.setBounds (r.removeFromTop (26));
     notify.setBounds (r.removeFromTop (26));
     note.setBounds (r.removeFromTop (36));

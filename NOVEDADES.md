@@ -1,6 +1,13 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.57.4 — 2026-12-15
+- **Ventana Social.** Archivo › Social... abre una sola ventana con todo lo que es con los demás: tu nombre (editable), tu cuenta (Conectar / Cuenta...), abrir música de otros, publicar la obra, tus ajustes en tus aparatos y el directo (compartir, avisos y quién está compartiendo).
+- **Mayús + rueda sobre una nota** dice en la barra de estado la fuerza (velocidad) o cuánto suena, y la nota suena para oír el cambio.
+- **Temas: nuevo color para las ventanas** («Ventanas»), aparte del de la paleta. Los temas antiguos empiezan con el de la paleta.
+- **Editor de temas:** «Actualizar» solo se activa si hay cambios; renombrar pide primero seleccionar y luego hacer clic (no al seleccionar); «Resetear» se distingue de los demás botones; las pestañas que no son la actual, algo más oscuras; la textura de la partitura tiene también «Invertida» e «Imagen...», como las zonas.
+- **Windows:** las ventanas del programa ya no se recolocan mientras arrastras o tienes un botón del ratón pulsado (el «ratón pegado»).
+
 ## 0.57.3 — 2026-12-15
 - **En directo, quien mira oye la obra entera.** Antes se paraba al llegar al final de la obra propia de quien miraba, aunque la de quien compone fuera más larga o se repitiera una zona larga. Ahora lo para solo quien compone, al parar.
 - **Si quien compone repite una zona, quien mira la repite igual.** Se le manda dónde empieza y dónde acaba.

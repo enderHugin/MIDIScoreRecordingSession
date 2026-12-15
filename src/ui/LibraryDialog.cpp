@@ -773,6 +773,7 @@ void LibraryDialog::connectDialog()
             safe->loadUsers();
         });
     }), true);
+    w->toFront (true);
     if (auto* ed = w->getTextEditor ("token")) ed->grabKeyboardFocus();
 }
 

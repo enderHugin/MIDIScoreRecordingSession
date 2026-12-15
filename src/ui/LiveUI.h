@@ -19,6 +19,9 @@ public:
         std::function<void (bool)> setNotify;
         std::function<void (bool)> setSharing;
         std::function<void (const juce::String& id)> watch;
+        // Social: tu cuenta, tus obras y tus ajustes (todo lo que es con los demás, en un sitio)
+        std::function<juce::String()> account;          // la cuenta conectada (vacía: ninguna)
+        std::function<void()> openAccount, openMusic, publishMusic, syncSettings;
     };
     LiveDialog (net::Live&, Host);
     ~LiveDialog() override;
@@ -34,6 +37,8 @@ private:
     juce::TextEditor name;
     juce::ToggleButton share, notify;
     juce::ListBox list;
+    juce::Label accountLabel, worksHead, liveHead;
+    juce::TextButton accountButton, openMusicButton, publishButton, syncButton;
     juce::TextButton watchButton;
 
     int getNumRows() override { return (int) rows.size(); }

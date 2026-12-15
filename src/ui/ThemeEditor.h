@@ -157,6 +157,7 @@ private:
     // Renombrar: clic en el tema ya elegido (sin doble clic) abre el nombre para escribir
     std::unique_ptr<juce::TextEditor> renamer;
     int renameToken = 0;
+    juce::uint32 selectionChangedAt = 0;
     void startRename (int row);
     void finishRename (bool commit);
     juce::Slider paperTextureAmount;

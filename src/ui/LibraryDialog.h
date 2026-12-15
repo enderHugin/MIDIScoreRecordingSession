@@ -11,6 +11,7 @@ namespace ss
 class LibraryDialog : public juce::Component, private juce::Timer
 {
 public:
+    void connectDialog();   // la cuenta (conectar, ver el token, QR...)
     enum class Mode { Open, Save };
 
     struct Host
@@ -103,7 +104,6 @@ private:
     void loadRatings();
     void filter();
     void updateButtons();
-    void connectDialog();
     void doOpen();
     void doSave();
     void doNewFolder();
