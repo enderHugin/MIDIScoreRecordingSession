@@ -38,6 +38,8 @@ public:
     void start();                                  // al arrancar: trae lo de otro dispositivo, si es más nuevo
     void syncNow (std::function<void (juce::String status)> done = {});
     juce::String status() const { return lastStatus; }
+    juce::String account() const { return client.me; }   // la cuenta (cuando se ha comprobado)
+    static juce::String deviceName();                     // este aparato, para los demás
     bool groupOn (const Group& g) const;
     void setGroupOn (const Group& g, bool on);
     static void showWindow (SettingsSync&, juce::Component* centreAround);

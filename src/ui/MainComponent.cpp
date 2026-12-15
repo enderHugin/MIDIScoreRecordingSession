@@ -2099,6 +2099,8 @@ void MainComponent::setupLive()
     };
     live.onArrived = [this] (const net::Live::Person& p)
     {
+        if (p.account.isNotEmpty() && p.account == live.myAccount)
+            return; // eres tú en otro aparato: sin aviso
         if (! settings.getUserSettings()->getBoolValue ("directoAvisos", false)) return;
         const auto id = p.id;
         toast.show (p.name + txt (" ha empezado a compartir") + (p.title.isNotEmpty() ? txt (" «") + p.title + txt ("»") : juce::String()),
@@ -3552,6 +3554,9 @@ void MainComponent::timerCallback()
     if (liveScoreDue && juce::Time::getMillisecondCounter() - lastChangeTime > 600)
         sendLiveScore();
     autosaveIfNeeded();
+    // En directo: con qué cuenta de Social y desde qué aparato (para verte a ti mismo como tú en los demás)
+    if (settingsSync != nullptr && ++accountTicks % 150 == 0)
+        live.setAccount (settingsSync->account(), SettingsSync::deviceName());
    #if JUCE_WINDOWS
     // Las ventanas que se abren (paleta, diálogos, avisos...): por encima de la principal, pero no de otras aplicaciones
     style::keepAboveMainWindow(); // 30 veces por segundo: unas pocas llamadas a Windows

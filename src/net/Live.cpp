@@ -189,6 +189,8 @@ void Live::publishPresence()
     o->setProperty ("obra", myTitle);
     o->setProperty ("desde", sharingSince);
     o->setProperty ("hora", juce::Time::currentTimeMillis());
+    if (myAccount.isNotEmpty()) o->setProperty ("cuenta", myAccount);
+    if (myDevice.isNotEmpty()) o->setProperty ("dispositivo", myDevice);
     const auto json = juce::JSON::toString (juce::var (o), true);
     mqtt.publish (prefix + juce::String ("conectados/") + me, juce::MemoryBlock (json.toRawUTF8(), json.getNumBytesAsUTF8()), true);
     lastPresence = juce::Time::getMillisecondCounter();
@@ -258,6 +260,8 @@ void Live::message (const juce::String& topic, const juce::MemoryBlock& payload)
         p.id = id;
         p.name = v.getProperty ("nombre", {}).toString().substring (0, 60);
         p.title = v.getProperty ("obra", {}).toString().substring (0, 120);
+        p.account = v.getProperty ("cuenta", {}).toString().substring (0, 60);
+        p.device = v.getProperty ("dispositivo", {}).toString().substring (0, 60);
         p.since = (juce::int64) v.getProperty ("desde", 0);
         const auto hora = (juce::int64) v.getProperty ("hora", 0);
         p.seen = hora > 0 ? juce::jmin (hora, juce::Time::currentTimeMillis()) : juce::Time::currentTimeMillis();

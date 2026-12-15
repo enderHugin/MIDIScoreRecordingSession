@@ -1,6 +1,12 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.57.2 — 2026-12-15
+- **En directo, tú en otro aparato se ve como tú.** Cada aparato que comparte sale en la lista: el programa, la web en una pestaña, el móvil... Con la misma cuenta de Social, ahora cada uno se reconoce:
+  - «(tú, aquí)» para este;
+  - «(tú, en la web)» o «(tú, en <nombre del ordenador> (Windows))» para los demás.
+- Ya no avisa de que «alguien empieza a compartir» cuando eres tú en otro aparato.
+
 ## 0.57.1 — 2026-12-15
 - **La lista de Temas, por grupos plegables:** primero «Tuyos» (en negrita), luego «De otros» (en cursiva, con la foto y el nombre de su autor) y al final «De fábrica».
   - Cada grupo tiene su cabecera con ▾/▸ y cuántos temas hay. Un clic lo pliega o lo despliega, y se recuerda para la próxima vez.

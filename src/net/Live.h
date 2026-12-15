@@ -20,6 +20,7 @@ public:
     struct Person
     {
         juce::String id, name, title;
+        juce::String account, device;      // su cuenta de Social (GitHub) y en qué aparato está
         juce::int64 since = 0, seen = 0;   // ms
         bool sharing = false;
     };
@@ -67,6 +68,16 @@ private:
     Mqtt mqtt;
     Mqtt::Options options;
     juce::String me, myName, myTitle;
+public:
+    juce::String myAccount, myDevice;     // la cuenta de Social de quien usa el programa, y este aparato
+    void setAccount (const juce::String& account, const juce::String& device)
+    {
+        if (account == myAccount && device == myDevice) return;
+        myAccount = account;
+        myDevice = device;
+        if (sharing && mqtt.isConnected()) publishPresence();
+    }
+private:
     bool sharing = false, listening = false;
     std::map<juce::String, Person> everyone;
     juce::StringArray watching;

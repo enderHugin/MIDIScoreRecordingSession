@@ -242,6 +242,7 @@ private:
     void loadOptionsFromSettings();
     void applySyncedSettings();
     std::unique_ptr<SettingsSync> settingsSync;
+    int accountTicks = 0;
     library::Client themeShareClient; // la casilla «Compartir» de la ventana de temas
     library::Entry pendingOrigin;      // el tema que se está abriendo del Escaparate (de quién es)
     void cleanLimbo (const juce::String& me, const std::vector<library::Entry>& limbo);

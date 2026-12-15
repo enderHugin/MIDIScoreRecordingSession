@@ -112,13 +112,17 @@ void LiveDialog::paintListBoxItem (int row, juce::Graphics& g, int w, int h, boo
     if (row < 0 || row >= (int) rows.size()) return;
     const auto& p = rows[(size_t) row];
     const bool me = p.id == live.myId();
+    // La misma cuenta en otro aparato (la web, el móvil...): también eres tú
+    const bool meElsewhere = ! me && p.account.isNotEmpty() && p.account == live.myAccount;
     if (selected) g.fillAll (style::selectionColour());
     // Un punto verde: en directo
     g.setColour (juce::Colour (0xff2fb34a));
     g.fillEllipse (10.0f, (float) h * 0.5f - 5.0f, 10.0f, 10.0f);
     g.setColour (selected ? juce::Colours::white : juce::Colours::black);
     g.setFont (juce::FontOptions (15.0f, juce::Font::bold));
-    g.drawText ((p.name.isNotEmpty() ? p.name : txt ("(sin nombre)")) + (me ? txt (" (tú)") : juce::String()), 30, 2, w - 140, h / 2,
+    g.drawText ((p.name.isNotEmpty() ? p.name : txt ("(sin nombre)")) + (me ? txt (" (tú, aquí)")
+                                                                                    : meElsewhere ? txt (" (tú, en ") + (p.device.isNotEmpty() ? p.device : txt ("otro dispositivo")) + ")"
+                                                                                                  : juce::String()), 30, 2, w - 140, h / 2,
                 juce::Justification::bottomLeft, true);
     g.setFont (juce::FontOptions (13.0f));
     g.setColour (selected ? juce::Colours::white.withAlpha (0.8f) : juce::Colour (0xff505050));

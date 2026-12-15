@@ -50,9 +50,7 @@ juce::String SettingsSync::deviceId()
     return id;
 }
 
-namespace
-{
-juce::String deviceName()
+juce::String SettingsSync::deviceName()
 {
    #if JUCE_WASM
     return txt ("la web");
@@ -63,6 +61,8 @@ juce::String deviceName()
    #endif
 }
 
+namespace
+{
 struct Cached { juce::int64 size = -1, time = 0; juce::String digest; };
 std::map<juce::String, Cached>& digestCache() { static std::map<juce::String, Cached> c; return c; }
 
