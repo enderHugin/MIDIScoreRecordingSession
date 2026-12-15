@@ -236,9 +236,9 @@ void MainComponent::ClassicLook::drawTabButton (juce::TabBarButton& button, juce
     const style::TintScope scope (tint);
     const auto area = button.getActiveArea().toFloat();
     const bool front = button.isFrontTab();
-    // La de delante, del color normal de un botón (se ve cuál es); las demás, algo más oscuras
-    const auto buttonFace = style::bg (style::face);
-    auto base = front ? buttonFace : buttonFace.darker (0.22f);
+    // Todas del color normal de un botón; la elegida se une a su página (sin raya debajo) y las
+    // demás llevan la raya que las separa del contenido
+    auto base = style::bg (style::face);
     if (isMouseOver && ! front)
         base = base.brighter (0.06f);
     if (isMouseDown)
@@ -4153,7 +4153,14 @@ void MainComponent::openEditor (int trackIndex)
         window->enterModalState (true, nullptr, false);
     }
     else
+    {
         window->onKey = [this] (const juce::KeyPress& k) { return keyPressed (k); };
+        // Si la abre otra ventana que bloquea (los ajustes de la pista, el elegidor de instrumentos...),
+        // JUCE devuelve siempre delante a la que bloquea y el plugin se queda detrás, sin poder usarse.
+        // Bloqueando ella también, queda encima de la que la abrió (que espera a que se cierre).
+        if (juce::Component::getCurrentlyModalComponent() != nullptr)
+            window->enterModalState (true, nullptr, false);
+    }
     editorWindows[id] = std::move (window);
 }
 
@@ -4761,6 +4768,9 @@ void MainComponent::openInsertEditor (uint32_t trackId, int slot)
         return;
     auto window = std::make_unique<PluginWindow> (*fx, t->name + " - FX " + juce::String (slot + 1) + " - " + fx->getName());
     window->onClose = [this, key] { juce::MessageManager::callAsync ([this, key] { insertWindows.erase (key); }); };
+    window->onKey = [this] (const juce::KeyPress& k) { return keyPressed (k); };
+    if (juce::Component::getCurrentlyModalComponent() != nullptr) // abierta desde otra que bloquea: encima de ella
+        window->enterModalState (true, nullptr, false);
     insertWindows[key] = std::move (window);
 }
 

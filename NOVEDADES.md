@@ -1,6 +1,10 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.57.10 — 2026-12-16
+- **Las ventanas de los plugins (HALion, todos los VST) ya no se quedan detrás de la ventana que las abre.** Abiertas desde los ajustes de la pista o el elegidor de instrumentos, quedan encima y se pueden usar; esa ventana espera a que cierres la del plugin. Y si el plugin tarda en preparar su ventana, se vuelve a traer delante cuando está lista.
+- **Pestañas:** todas del mismo color (sin oscurecer); la elegida se une a su contenido y las demás llevan la raya que las separa.
+
 ## 0.57.9 — 2026-12-15
 - **La web arranca al momento después de la primera vez.** Se guarda una copia de la aplicación en el navegador: al abrir ya no se descarga de nuevo. Las versiones nuevas se bajan en segundo plano mientras trabajas y avisan arriba («Versión X lista: se usará la próxima vez que abras» · «Usar ahora»).
 - **La primera descarga dice cuánto lleva** (MB de los que hay) y la barra avanza; «Está tardando mucho» solo sale si de verdad se para.

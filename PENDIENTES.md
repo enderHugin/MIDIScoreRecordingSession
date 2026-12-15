@@ -20,6 +20,9 @@ Estados: **hecho** (y en qué versión) · **a medias** (y qué falta) · **sin 
 
 ## Hecho
 
+- Ventanas de plugins (HALion, VST) encima de la ventana que las abre (0.57.10). **Sin comprobar** en Windows. Puede que fuera también la causa de la «congelación» con HALion (una ventana que bloquea, escondida detrás): si vuelve a pasar, dímelo.
+- Pestañas sin oscurecer: la elegida unida a su contenido, las demás con raya (0.57.10).
+
 - Web: carga desde la copia guardada (al momento tras la primera vez), versión nueva en segundo plano con aviso, barra de la primera descarga con MB (0.57.9). Lo que no se puede: abrir una parte antes que el resto (la aplicación es una sola pieza).
 
 - Los temas eliminados ya no vuelven: lo borrado se sincroniza entre aparatos (0.57.8). (Los .session solo guardan el tema en uso, no todos.)

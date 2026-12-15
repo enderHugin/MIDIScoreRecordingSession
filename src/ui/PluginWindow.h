@@ -23,6 +23,13 @@ public:
         // Delante de la ventana principal (como la paleta): al hacer clic en la partitura no se esconde detrás
         setVisible (true);
         style::floatAbove (*this);
+        // Algunos plugins (HALion...) tardan en preparar su ventana y Windows deja delante la
+        // anterior: un segundo intento cuando ya está lista
+        juce::Timer::callAfterDelay (600, [safe = juce::Component::SafePointer<juce::Component> (this)]
+        {
+            if (safe != nullptr && safe->isShowing())
+                safe->toFront (true);
+        });
     }
 
     /** Las teclas que la ventana no usa van a la principal (Espacio = reproducir / parar, etc.). */
