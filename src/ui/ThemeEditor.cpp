@@ -1493,6 +1493,28 @@ void ThemeEditor::refreshShared()
         safe->sharingConnected = connected;
         safe->sharedThemes = std::move (shared);
         safe->list.repaint();
+        // Los tuyos compartidos que aquí no están (los compartiste desde otro aparato): se traen y
+        // salen en «Tuyos» como los demás
+        if (! safe->fetchShared) return;
+        auto pending = std::make_shared<int> (0);
+        for (auto& [name, shaAndPath] : safe->sharedThemes)
+        {
+            const auto dest = safe->folder.getChildFile (juce::File::createLegalFileName (name) + ".json");
+            if (dest.existsAsFile()) continue;
+            ++*pending;
+            safe->fetchShared (shaAndPath, dest, [safe, pending] (bool)
+            {
+                if (--*pending > 0 || safe == nullptr) return;
+                // La lista de nuevo, con lo elegido y lo que se probaba en su sitio
+                const int sel = safe->savedIndexOf (safe->list.getSelectedRow()), prev = safe->savedIndexOf (safe->previewedRow);
+                const int selB = safe->builtInIndexOf (safe->list.getSelectedRow()), prevB = safe->builtInIndexOf (safe->previewedRow);
+                const auto selFile = sel >= 0 ? safe->saved[sel] : juce::File(), prevFile = prev >= 0 ? safe->saved[prev] : juce::File();
+                safe->fillList();
+                const int s2 = safe->saved.indexOf (selFile), p2 = safe->saved.indexOf (prevFile);
+                safe->previewedRow = p2 >= 0 ? safe->rowOfSaved (p2) : (prevB >= 0 ? safe->rowOfBuiltIn (prevB) : -1);
+                safe->selectQuietly (s2 >= 0 ? safe->rowOfSaved (s2) : (selB >= 0 ? safe->rowOfBuiltIn (selB) : -1));
+            });
+        }
     });
     if (checkOrigins && ! origins.empty())
     {

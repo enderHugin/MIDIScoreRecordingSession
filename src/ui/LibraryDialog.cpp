@@ -1,5 +1,6 @@
 // LibraryDialog.cpp
 #include "LibraryDialog.h"
+#include "WebRequest.h"
 #include "QrCode.h"
 #include "Style.h"
 
@@ -693,18 +694,41 @@ void LibraryDialog::connectDialog()
     {
         juce::ToggleButton show { txt ("Ver el token") };
         juce::TextButton copy { txt ("Copiar") };
+        juce::TextButton paste { txt ("Pegar") };
         juce::TextButton qr { txt ("A otro dispositivo (QR)...") };
         juce::TextEditor* editor = nullptr;
         explicit TokenTools (juce::TextEditor* e) : editor (e)
         {
             addAndMakeVisible (show);
             addAndMakeVisible (copy);
+            addAndMakeVisible (paste);
             addAndMakeVisible (qr);
+            paste.setTooltip (txt ("Pega el token que hayas copiado (en el iPad o el móvil, el navegador pregunta: pulsa «Pegar»)"));
+            paste.onClick = [safe = juce::Component::SafePointer<TokenTools> (this)]
+            {
+                web::readClipboard ([safe] (juce::String text)
+                {
+                    if (safe == nullptr || safe->editor == nullptr) return;
+                    text = text.trim();
+                    if (text.isEmpty())
+                    {
+                        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Pegar"),
+                            txt ("No hay nada copiado (o el navegador no ha dejado leerlo). Copia el token y vuelve a pulsar «Pegar»."));
+                        return;
+                    }
+                    safe->editor->setText (text, true);
+                });
+            };
             qr.setTooltip (txt ("Un código QR: el móvil lo lee con la cámara y abre la web ya conectada a esta cuenta"));
             qr.onClick = [this]
             {
                 if (editor != nullptr && editor->getText().trim().isNotEmpty())
                     showAccountQr (editor->getText().trim(), getTopLevelComponent());
+                else
+                    juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("A otro dispositivo (QR)"),
+                        txt ("Aquí todavía no hay cuenta. El QR se abre en el aparato donde ya estás conectado "
+                             "(Social › Cuenta... › «A otro dispositivo (QR)»), y con la cámara de este se lee: "
+                             "la web se abre ya conectada.\n\nO pega aquí el token con «Pegar»."));
             };
             show.onClick = [this]
             {
@@ -721,15 +745,17 @@ void LibraryDialog::connectDialog()
                     copy.setButtonText (txt ("Copiado"));
                 }
             };
-            setSize (520, 28);
+            setSize (530, 28);
         }
         void resized() override
         {
             auto r = getLocalBounds();
-            show.setBounds (r.removeFromLeft (160));
-            copy.setBounds (r.removeFromLeft (100).reduced (0, 2));
-            r.removeFromLeft (8);
-            qr.setBounds (r.removeFromLeft (220).reduced (0, 2));
+            show.setBounds (r.removeFromLeft (130));
+            copy.setBounds (r.removeFromLeft (80).reduced (0, 2));
+            r.removeFromLeft (6);
+            paste.setBounds (r.removeFromLeft (80).reduced (0, 2));
+            r.removeFromLeft (6);
+            qr.setBounds (r.removeFromLeft (210).reduced (0, 2));
         }
     };
     auto* tools = new TokenTools (w->getTextEditor ("token"));

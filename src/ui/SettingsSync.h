@@ -57,6 +57,12 @@ private:
     void apply (const juce::var& v);
     void withClient (std::function<void (bool ok)> then);
     void fetch (std::function<void (juce::var remote, juce::String sha, juce::String error)> done);
-    void push (const juce::String& sha, std::function<void (bool, juce::String)> done);
+    void push (const juce::String& sha, const juce::var& remoteDeleted, std::function<void (bool, juce::String)> done);
+    // Lo borrado también se sincroniza: los archivos que había en la última sincronización y ya
+    // no están se anotan como borrados (con su hora), y en los demás aparatos se borran
+    juce::StringArray currentFiles();
+    juce::StringArray lastSyncedFiles() const;
+    void rememberSyncedFiles();
+    void applyDeletions (const juce::var& deleted);
 };
 } // namespace ss

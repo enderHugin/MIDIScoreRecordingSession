@@ -30,6 +30,8 @@ public:
     /** Compartir en el Escaparate (la casilla de cada tema tuyo): cuáles están (nombre -> sha), y
         ponerlo o quitarlo. connected = falso si no hay cuenta. */
     std::function<void (std::function<void (bool connected, std::map<juce::String, juce::String> shared)>)> loadShared;
+    /** Trae a este aparato un tema tuyo compartido (desde otro aparato) que aquí no está: "sha|ruta" -> dest. */
+    std::function<void (const juce::String& shaAndPath, const juce::File& dest, std::function<void (bool ok)>)> fetchShared;
     std::function<void (const juce::File& themeFile, bool share, const juce::String& sha,
                         std::function<void (bool ok, juce::String newSha, juce::String error)>)> setShared;
     void refreshShared();

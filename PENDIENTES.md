@@ -16,13 +16,19 @@ Estados: **hecho** (y en qué versión) · **a medias** (y qué falta) · **sin 
 - **Botón Social con el mismo aspecto en todo lo que es con los demás** (obras, instrumentos, temas y directo). **A medias**: lo tienen Temas › Explorar, el elegidor de instrumentos y Archivo › Social; falta en el directo (el aviso «EN DIRECTO» y el botón «Mirar»).
 - **Frecuencia de muestreo de entrada y salida.** Hecho que no dé error (0.53.4: la entrada para grabar va aparte, a su propia frecuencia). La de salida se cambia en Configuración › Dispositivos de audio y MIDI..., en «Sample rate», si el aparato lo permite. Con «Windows Audio» la fija Windows (Configuración de sonido › el dispositivo › Formato); en «Exclusive Mode» o con ASIO se elige ahí mismo. Lo explica una nota en esa ventana.
 
+- **En el iPad, «A otro dispositivo (QR)» no abría nada y el token no se podía pegar** (16:54). **Sin comprobar** (0.57.8): hay botón «Pegar»; y el QR, si en ese aparato no hay cuenta, explica que se abre en el aparato ya conectado. No lo puedo probar en un iPad.
+
 ## Hecho
+
+- Los temas eliminados ya no vuelven: lo borrado se sincroniza entre aparatos (0.57.8). (Los .session solo guardan el tema en uso, no todos.)
+- Tus temas compartidos aparecen en «Tuyos» en todos tus aparatos (0.57.8).
+- Pestañas: la actual, del color de un botón; las demás, más oscuras (0.57.8; en la 0.57.4 lo había entendido al revés).
 
 - Notas largas: se cogen por cualquier parte de lo que duran; franja y cabeza encima bajo el ratón (0.57.5, 0.57.6).
 - Escuchar en Social ya no suena a la vez con tu obra (0.57.6).
 - Contador LED: tono e invertido, en el tema (0.57.7).
 - Ventana Social con tu nombre editable, cuenta, obras, ajustes y directo (0.57.4).
-- Editor de temas: «Actualizar» solo con cambios; renombrar = seleccionar y luego clic; «Resetear» distinto; pestañas no actuales más oscuras; textura de partitura con «Invertida» e «Imagen...» (0.57.4).
+- Editor de temas: «Actualizar» solo con cambios; renombrar = seleccionar y luego clic; «Resetear» distinto; textura de partitura con «Invertida» e «Imagen...» (0.57.4).
 - Color propio para las ventanas en el tema («Ventanas») (0.57.4).
 - En directo: se reconecta solo si quien compone se desconecta; oyes la obra entera y la zona que se repite (0.57.3).
 - Tus otros aparatos en la lista de directo, sin duplicados (0.57.2).

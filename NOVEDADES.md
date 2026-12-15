@@ -1,6 +1,12 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.57.8 — 2026-12-15
+- **Los temas que eliminas ya no vuelven.** Al sincronizar tus aparatos, lo borrado también se sincroniza: se anota y se borra en los demás, en vez de volver desde el que aún lo tenía.
+- **Tus temas compartidos, en todos tus aparatos.** Con tu cuenta, los que compartiste desde otro aparato aparecen en «Tuyos» y se eligen como los demás.
+- **Pestañas:** la actual, del color normal de un botón; las demás, algo más oscuras.
+- **Cuenta en el iPad o el móvil:** botón «Pegar» junto al token (el navegador pregunta; pulsa «Pegar»). «A otro dispositivo (QR)» sin cuenta en ese aparato explica dónde se abre el QR (en el aparato ya conectado) en vez de no hacer nada.
+
 ## 0.57.7 — 2026-12-15
 - **Contador de la barra a tu gusto.** En Temas › Relieve y forma, «Contador (LEDs)»: el tono de las cifras y «Invertido» (fondo encendido de ese color con las cifras oscuras). Se guarda con el tema.
 

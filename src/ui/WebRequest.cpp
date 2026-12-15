@@ -1,6 +1,7 @@
 // WebRequest.cpp
 #include "WebRequest.h"
 #include <juce_events/juce_events.h>
+#include <juce_gui_basics/juce_gui_basics.h>
 #include <map>
 #if JUCE_WASM
  #include <emscripten.h>
@@ -57,7 +58,41 @@ void request (const juce::String& method, const juce::String& url, const juce::S
             bodyFile.getFullPathName().toRawUTF8(),
             exchangeDir().getChildFile (juce::String (id) + ".resp").getFullPathName().toRawUTF8());
 }
+namespace
+{
+std::function<void (juce::String)>& clipboardWaiting()
+{
+    static std::function<void (juce::String)> w;
+    return w;
+}
+} // namespace
+
+extern "C" EMSCRIPTEN_KEEPALIVE void scoresession_clipboardText (const char* text)
+{
+    auto done = std::move (clipboardWaiting());
+    clipboardWaiting() = nullptr;
+    if (done)
+        done (juce::String::fromUTF8 (text));
+}
+
+void readClipboard (std::function<void (juce::String)> done)
+{
+    clipboardWaiting() = std::move (done);
+    EM_ASM ({
+        const back = (t) => Module.ccall ('scoresession_clipboardText', null, ['string'], [t || '']);
+        try {
+            if (navigator.clipboard && navigator.clipboard.readText) navigator.clipboard.readText().then (back, () => back (''));
+            else back ('');
+        } catch (e) { back (''); }
+    });
+}
 #else
+void readClipboard (std::function<void (juce::String)> done)
+{
+    if (done)
+        done (juce::SystemClipboard::getTextFromClipboard());
+}
+
 namespace
 {
 class RequestThread final : public juce::Thread

@@ -236,8 +236,9 @@ void MainComponent::ClassicLook::drawTabButton (juce::TabBarButton& button, juce
     const style::TintScope scope (tint);
     const auto area = button.getActiveArea().toFloat();
     const bool front = button.isFrontTab();
-    // La de delante, del color de la ventana (se une a su página); las demás, un poco más oscuras
-    auto base = front ? style::windowFace() : style::windowFace().darker (0.22f);
+    // La de delante, del color normal de un botón (se ve cuál es); las demás, algo más oscuras
+    const auto buttonFace = style::bg (style::face);
+    auto base = front ? buttonFace : buttonFace.darker (0.22f);
     if (isMouseOver && ! front)
         base = base.brighter (0.06f);
     if (isMouseDown)
@@ -2879,6 +2880,21 @@ void MainComponent::showThemeEditor()
                 done (true, shared);
                 cleanLimbo (login, limbo);
             });
+        });
+    };
+    editor->fetchShared = [this] (const juce::String& shaAndPath, const juce::File& dest, std::function<void (bool)> done)
+    {
+        library::Entry e { themeShareClient.me, shaAndPath.fromFirstOccurrenceOf ("|", false, false), shaAndPath.upToFirstOccurrenceOf ("|", false, false) };
+        if (e.owner.isEmpty() || e.path.isEmpty()) { done (false); return; }
+        const auto temp = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("tema-traido-" + juce::String (juce::Random::getSystemRandom().nextInt()) + ".tema");
+        themeShareClient.download (e, temp, [this, temp, dest, done] (bool ok, juce::String)
+        {
+            Theme t;
+            ok = ok && Theme::loadFrom (temp, themeImagesFolder(), t); // las imágenes que lleve dentro, a su carpeta
+            temp.deleteFile();
+            if (ok && ! dest.existsAsFile())
+                ok = t.saveTo (dest, false, themeImagesFolder());
+            done (ok);
         });
     };
     editor->setShared = [this] (const juce::File& file, bool share, const juce::String& shaAndPath,

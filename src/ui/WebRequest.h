@@ -19,4 +19,8 @@ struct Response
     el hilo de mensajes. En la web, con fetch del navegador; en el escritorio, en un hilo aparte. */
 void request (const juce::String& method, const juce::String& url, const juce::StringPairArray& headers,
               const juce::MemoryBlock& body, std::function<void (Response)> done);
+
+/** El texto del portapapeles. En la web (iPad, móvil) lo pide al navegador, que puede preguntar
+    («Pegar»); hay que llamarlo desde un clic. 'done' llega en el hilo de mensajes. */
+void readClipboard (std::function<void (juce::String)> done);
 } // namespace ss::web

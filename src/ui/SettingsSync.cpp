@@ -124,8 +124,55 @@ juce::var SettingsSync::collect (juce::String& hash, bool withContent)
     return juce::var (root);
 }
 
+juce::StringArray SettingsSync::currentFiles()
+{
+    juce::StringArray out;
+    std::function<void (const juce::File&)> walk = [&] (const juce::File& f)
+    {
+        if (f.isDirectory())
+        {
+            for (auto& c : f.findChildFiles (juce::File::findFilesAndDirectories, false))
+                walk (c);
+            return;
+        }
+        if (f.existsAsFile() && f.getSize() <= 8 * 1024 * 1024)
+            out.add (f.getRelativePathFrom (host.stateDir).replaceCharacter ('\\', '/'));
+    };
+    for (auto& g : groups())
+        if (groupOn (g))
+            for (auto* f : g.files)
+                walk (host.stateDir.getChildFile (f));
+    return out;
+}
+
+juce::StringArray SettingsSync::lastSyncedFiles() const
+{
+    return juce::StringArray::fromLines (host.props->getValue ("sincronizadoArchivos"));
+}
+
+void SettingsSync::rememberSyncedFiles()
+{
+    host.props->setValue ("sincronizadoArchivos", currentFiles().joinIntoString ("\n"));
+    host.props->saveIfNeeded();
+}
+
+void SettingsSync::applyDeletions (const juce::var& deleted)
+{
+    // Lo que se borró en otro aparato se borra aquí (salvo que aquí se haya cambiado después)
+    if (auto* obj = deleted.getDynamicObject())
+        for (auto& p : obj->getProperties())
+        {
+            const auto rel = p.name.toString();
+            if (rel.contains ("..")) continue;
+            const auto f = host.stateDir.getChildFile (rel);
+            if (f.existsAsFile() && f.getLastModificationTime().toMilliseconds() < (juce::int64) (double) p.value)
+                f.deleteFile();
+        }
+}
+
 void SettingsSync::apply (const juce::var& v)
 {
+    applyDeletions (v.getProperty ("borrados", {}));
     // Solo lo de los grupos que este dispositivo también sincroniza
     const auto remoteGroups = juce::StringArray::fromTokens (v.getProperty ("grupos", {}).toString(), ",", {});
     const auto opts = v.getProperty ("ajustes", {});
@@ -210,13 +257,26 @@ void SettingsSync::fetch (std::function<void (juce::var, juce::String, juce::Str
     });
 }
 
-void SettingsSync::push (const juce::String& sha, std::function<void (bool, juce::String)> done)
+void SettingsSync::push (const juce::String& sha, const juce::var& remoteDeleted, std::function<void (bool, juce::String)> done)
 {
+    // Lo borrado en otro aparato, también aquí, antes de subir (si no, se volvería a subir)
+    applyDeletions (remoteDeleted);
     juce::String hash;
     auto v = collect (hash, true);
     const auto now = juce::Time::currentTimeMillis();
+    // Los borrados: los de antes (hasta 90 días) y lo que había en la última sincronización y ya no está
+    auto* deleted = new juce::DynamicObject();
+    const auto present = currentFiles();
+    if (auto* obj = remoteDeleted.getDynamicObject())
+        for (auto& p : obj->getProperties())
+            if (! present.contains (p.name.toString()) && now - (juce::int64) (double) p.value < (juce::int64) 90 * 24 * 3600 * 1000)
+                deleted->setProperty (p.name, p.value);
+    for (auto& rel : lastSyncedFiles())
+        if (rel.isNotEmpty() && ! present.contains (rel))
+            deleted->setProperty (rel, (double) now);
     if (auto* o = v.getDynamicObject())
     {
+        o->setProperty ("borrados", juce::var (deleted));
         o->setProperty ("cuando", now);
         o->setProperty ("dispositivo", deviceId());
         o->setProperty ("nombreDispositivo", deviceName());
@@ -231,6 +291,7 @@ void SettingsSync::push (const juce::String& sha, std::function<void (bool, juce
         {
             if (ok2)
             {
+                rememberSyncedFiles();
                 lastPushedHash = hash;
                 host.props->setValue ("sincronizadoHuella", hash);
                 host.props->setValue ("sincronizadoEn", (double) now);
@@ -262,6 +323,7 @@ void SettingsSync::syncNow (std::function<void (juce::String)> done)
             {
                 // Lo de otro dispositivo es más nuevo (y aquí no se ha cambiado nada desde entonces): se trae
                 apply (remote);
+                rememberSyncedFiles();
                 collect (lastPushedHash); // lo que hay ahora es lo de allí
                 host.props->setValue ("sincronizadoHuella", lastPushedHash);
                 host.props->setValue ("sincronizadoEn", theirs);
@@ -275,7 +337,7 @@ void SettingsSync::syncNow (std::function<void (juce::String)> done)
                 finish (txt ("Al día"));
                 return;
             }
-            push (sha, [finish] (bool ok2, juce::String error2)
+            push (sha, remote.getProperty ("borrados", {}), [finish] (bool ok2, juce::String error2)
             {
                 finish (ok2 ? txt ("Al día: subido ahora (") + juce::Time::getCurrentTime().formatted ("%H:%M") + ")"
                             : txt ("No se pudo subir: ") + error2);
@@ -289,6 +351,8 @@ void SettingsSync::start()
     // Al arrancar se trae (si hay algo más nuevo) o se sube; luego, cada 20 s se mira si algo cambió
     // aquí (se sube) y cada 5 minutos si cambió allí (se trae)
     lastPushedHash = host.props->getValue ("sincronizadoHuella");
+    if (! host.props->containsKey ("sincronizadoArchivos"))
+        rememberSyncedFiles(); // desde aquí, lo que se borre se anota para borrarlo en los demás
     syncNow();
     startTimer (20000);
 }
