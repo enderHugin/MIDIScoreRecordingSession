@@ -53,6 +53,9 @@ public:
     /** La obra comprimida que llega; vacía = ha dejado de compartir. */
     void scoreArrived (const juce::MemoryBlock& gz);
     void setWho (const juce::String& who, const juce::String& title);
+    /** Si quien miras está conectado: si se va, la vista espera; cuando vuelve, sigue sola. */
+    void setPresent (bool present);
+    bool present = true;
     std::function<void (const Song&)> onOpenCopy;
     /** El puntero de quien compone (o vacío: no se ve). */
     void gestureArrived (const juce::var&);
@@ -62,6 +65,7 @@ public:
         lo tuyo), pararla, dónde va (< 0 si no está sonando por aquí) y la obra nueva si cambia sonando. */
     std::function<bool (const Song&, double tick)> onPlay;
     std::function<void()> onStop;
+    std::function<void (int start, int end)> onLoop;   // la zona que repite quien compone (0, 0: ninguna)
     std::function<double()> soundPosition;
     std::function<void (const Song&)> onSongWhilePlaying;
     void resized() override;

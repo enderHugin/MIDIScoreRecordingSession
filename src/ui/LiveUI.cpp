@@ -178,9 +178,19 @@ WatchView::~WatchView()
     hScroll.removeListener (this);
 }
 
+void WatchView::setPresent (bool now)
+{
+    if (now == present || (! now && ! any)) return; // antes de ver nada, aún no cuenta
+    present = now;
+    info.setText (now ? txt ("En directo: ") + who + txt (" (ha vuelto: se sigue viendo)")
+                      : who + txt (" se ha desconectado. Lo último que se vio sigue aquí, y en cuanto vuelva se sigue viendo solo."),
+                  juce::dontSendNotification);
+}
+
 void WatchView::setWho (const juce::String& w, const juce::String& title)
 {
     who = w;
+    if (! present) return;
     if (any)
         info.setText (txt ("En directo: ") + who + (title.isNotEmpty() ? txt (" — «") + title + txt ("»") : juce::String()),
                       juce::dontSendNotification);
@@ -190,9 +200,11 @@ void WatchView::scoreArrived (const juce::MemoryBlock& gz)
 {
     if (gz.isEmpty())
     {
-        info.setText (who + txt (" ha dejado de compartir. Lo último que se vio sigue aquí."), juce::dontSendNotification);
+        info.setText (who + txt (" ha dejado de compartir. Lo último que se vio sigue aquí, y si vuelve a compartir se sigue viendo solo."),
+                      juce::dontSendNotification);
         return;
     }
+    present = true;
     juce::MemoryInputStream raw (gz, false);
     juce::GZIPDecompressorInputStream unzip (raw);
     juce::MemoryBlock data;
@@ -247,6 +259,7 @@ void WatchView::playbackArrived (const juce::var& v)
         // Lo oigo: empezar, o volver a ponerse a la par si se ha ido más de medio pulso
         if (hear.getToggleState() && (! sounding || ! wasPlaying || std::abs (expected - tick) > kPPQ / 2))
             startSound();
+        if (onLoop) onLoop ((int) v.getProperty ("a", 0), (int) v.getProperty ("b", 0));
         startTimerHz (30);
     }
     else

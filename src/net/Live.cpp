@@ -132,6 +132,7 @@ void Live::watch (const juce::String& id)
     mqtt.subscribe (prefix + juce::String ("obra/") + id);
     mqtt.subscribe (prefix + juce::String ("gesto/") + id);
     mqtt.subscribe (prefix + juce::String ("reproduccion/") + id);
+    mqtt.subscribe (prefix + juce::String ("conectados/") + id); // si se va y vuelve (para seguir viéndolo solo)
     lastHeartbeat = 0; // decirlo en seguida
 }
 
@@ -141,6 +142,7 @@ void Live::unwatch (const juce::String& id)
     mqtt.unsubscribe (prefix + juce::String ("obra/") + id);
     mqtt.unsubscribe (prefix + juce::String ("gesto/") + id);
     mqtt.unsubscribe (prefix + juce::String ("reproduccion/") + id);
+    mqtt.unsubscribe (prefix + juce::String ("conectados/") + id);
     if (mqtt.isConnected())
         mqtt.publish (prefix + juce::String ("mirando/") + id + "/" + me, {}, false); // ya no miro
     connectIfNeeded();

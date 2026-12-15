@@ -2094,8 +2094,12 @@ void MainComponent::setupLive()
     {
         if (liveDialog != nullptr) liveDialog->peopleChanged();
         for (auto& [who, view] : watchViews)
-            if (auto it = live.people().find (who); it != live.people().end())
+        {
+            const auto it = live.people().find (who);
+            view->setPresent (it != live.people().end()); // se fue: espera; volvió: sigue solo
+            if (it != live.people().end())
                 view->setWho (it->second.name, it->second.title);
+        }
     };
     live.onArrived = [this] (const net::Live::Person& p)
     {
@@ -2230,7 +2234,10 @@ void MainComponent::sendLiveGestureAndPlayback()
         if (playing)
         {
             const double tpm = project.song.tempo * engine.getTempoScale() * kPPQ / 60000.0;
-            json = "{\"on\":1,\"k\":" + juce::String (engine.positionTicks(), 1) + ",\"tpm\":" + juce::String (tpm, 5) + "}";
+            json = "{\"on\":1,\"k\":" + juce::String (engine.positionTicks(), 1) + ",\"tpm\":" + juce::String (tpm, 5);
+            if (engine.isLooping()) // la zona que se repite, para que quien mira la repita igual
+                json << ",\"a\":" << engine.loopStart() << ",\"b\":" << engine.loopEnd();
+            json << "}";
         }
         live.updatePlayback (json);
         livePlayingSent = playing;
@@ -2413,6 +2420,7 @@ void MainComponent::watchUser (const juce::String& id)
     };
     view->onPlay = [this] (const Song& s, double tick) { return startGuestPlayback (s, tick); };
     view->onStop = [this] { stopGuestPlayback(); };
+    view->onLoop = [this] (int a, int b) { if (guestPlaying) engine.setLoop (a, b); };
     view->soundPosition = [this] { return guestPlaying && engine.isPlaying() ? engine.positionTicks() : -1.0; };
     view->onSongWhilePlaying = [this] (const Song& s) { updateGuestSequence (s); };
     // Grande: casi como la ventana del programa (se puede achicar)
@@ -3593,7 +3601,8 @@ void MainComponent::timerCallback()
         ruler.repaint();
 
         // Fin de la canción (al grabar se sigue hasta que se pulse Parar)
-        if (! recording && ! loopPlaying && pos > project.song.endTick() + project.song.ticksPerMeasure())
+        // (lo de otro, en directo o de Social, lo para quien lo hace sonar: no el final de mi obra)
+        if (! recording && ! loopPlaying && ! guestPlaying && pos > project.song.endTick() + project.song.ticksPerMeasure())
             stopPlayback();
     }
 

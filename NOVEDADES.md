@@ -1,6 +1,11 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.57.3 — 2026-12-15
+- **En directo, quien mira oye la obra entera.** Antes se paraba al llegar al final de la obra propia de quien miraba, aunque la de quien compone fuera más larga o se repitiera una zona larga. Ahora lo para solo quien compone, al parar.
+- **Si quien compone repite una zona, quien mira la repite igual.** Se le manda dónde empieza y dónde acaba.
+- **Si quien miras se desconecta,** la ventana lo dice y deja lo último que se vio. **Cuando vuelve, se sigue viendo solo**, sin tener que abrirla otra vez (también si deja de compartir y vuelve a empezar). Si eres tú quien pierde la conexión, el programa se reconecta solo cada 5 segundos y sigue mirando.
+
 ## 0.57.2 — 2026-12-15
 - **En directo, tú en otro aparato se ve como tú.** Cada aparato que comparte sale en la lista: el programa, la web en una pestaña, el móvil... Con la misma cuenta de Social, ahora cada uno se reconoce:
   - «(tú, aquí)» para este;

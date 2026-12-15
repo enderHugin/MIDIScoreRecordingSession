@@ -83,6 +83,8 @@ public:
         Va aparte de las repeticiones de la partitura. */
     void setLoop (int scoreStart, int scoreEnd);
     bool isLooping() const noexcept { return loopEndPerf.load() > loopStartPerf.load(); }
+    int loopStart() const noexcept { return loopScoreStart; }
+    int loopEnd() const noexcept { return loopScoreEnd; }
     void stop();
     /** "MIDI Reset" (Ctrl+F1): apaga todas las notas y reenvía la configuración de cada pista. */
     void midiReset();
