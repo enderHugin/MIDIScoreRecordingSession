@@ -5,6 +5,8 @@
   #define NOMINMAX
  #endif
  #include <windows.h>
+ #include <vector>
+ #include <algorithm>
 #endif
 
 namespace ss::style
@@ -20,18 +22,17 @@ HWND handleOf (juce::Component& c)
     return peer != nullptr ? (HWND) peer->getNativeHandle() : nullptr;
 }
 
-/** En Windows, una ventana "propiedad" de otra va siempre por encima de ella (y se minimiza con ella),
-    pero no por encima de las demás aplicaciones, que es lo que hacía "siempre encima". */
-void own (juce::Component& c)
+/** Las ventanas del programa que van por encima de la principal: las de escritorio que no son la
+    principal, ni "siempre encima" (menús y avisos de JUCE), ni sombras u otras temporales. */
+bool isAppWindow (juce::Component& c)
 {
-    if (mainWindow == nullptr || &c == mainWindow.getComponent())
-        return;
-    HWND owner = handleOf (*mainWindow), w = handleOf (c);
-    if (owner == nullptr || w == nullptr || w == owner)
-        return;
-    if ((HWND) GetWindowLongPtr (w, GWLP_HWNDPARENT) != owner && (GetWindowLongPtr (w, GWL_STYLE) & WS_CHILD) == 0)
-        SetWindowLongPtr (w, GWLP_HWNDPARENT, (LONG_PTR) owner);
+    if (&c == mainWindow.getComponent() || c.isAlwaysOnTop())
+        return false;
+    auto* peer = c.getPeer();
+    return peer != nullptr
+        && (peer->getStyleFlags() & (juce::ComponentPeer::windowIsTemporary | juce::ComponentPeer::windowIgnoresMouseClicks)) == 0;
 }
+std::vector<HWND> hiddenWithMain; // escondidas al minimizar la principal (vuelven al restaurarla)
 #endif
 } // namespace
 
@@ -51,8 +52,7 @@ void floatAbove (juce::Component& window)
             safe->toFront (true);
     });
    #if JUCE_WINDOWS
-    window.setAlwaysOnTop (false);
-    own (window);
+    window.setAlwaysOnTop (false); // ni "siempre encima" (tapaba otras aplicaciones) ni "propiedad de" (JUCE la descolocaba): keepAbove
    #elif JUCE_WASM
     juce::ignoreUnused (window); // en la web, las ventanas ya van encima de la principal
    #else
@@ -60,20 +60,50 @@ void floatAbove (juce::Component& window)
    #endif
 }
 
-void ownAllWindows()
+void keepAboveMainWindow()
 {
    #if JUCE_WINDOWS
+    // Lo que haría Windows con ventanas "propiedad" de la principal, a mano (porque con propietario
+    // JUCE calcula mal su posición: salían descentradas y con la sombra lejos):
+    //  - cuando la principal está delante (activa), las del programa van encima de ella;
+    //  - si se minimiza la principal, se esconden; al restaurarla, vuelven.
+    if (mainWindow == nullptr) return;
+    HWND main = handleOf (*mainWindow);
+    if (main == nullptr) return;
     auto& desktop = juce::Desktop::getInstance();
-    for (int i = desktop.getNumComponents(); --i >= 0;)
-        if (auto* c = desktop.getComponent (i); c != nullptr && ! c->isAlwaysOnTop()) // menús y avisos de JUCE: como son
-        {
-            // Las sombras de las ventanas (y otras temporales de JUCE) se quedan como están: tienen
-            // su propio sitio respecto a su ventana, y al hacerlas de la principal se descolocaban
-            if (auto* peer = c->getPeer(); peer != nullptr
-                && (peer->getStyleFlags() & (juce::ComponentPeer::windowIsTemporary | juce::ComponentPeer::windowIgnoresMouseClicks)) != 0)
-                continue;
-            own (*c);
-        }
+    if (IsIconic (main))
+    {
+        for (int i = 0; i < desktop.getNumComponents(); ++i)
+            if (auto* c = desktop.getComponent (i); c != nullptr && isAppWindow (*c))
+                if (HWND w = handleOf (*c); w != nullptr && IsWindowVisible (w))
+                {
+                    ShowWindow (w, SW_HIDE);
+                    hiddenWithMain.push_back (w);
+                }
+        return;
+    }
+    if (! hiddenWithMain.empty())
+    {
+        for (auto w : hiddenWithMain)
+            if (IsWindow (w)) ShowWindow (w, SW_SHOWNA);
+        hiddenWithMain.clear();
+    }
+    if (GetForegroundWindow() != main)
+        return; // otra aplicación (o una ventana del programa) está delante: nada que hacer
+    // ¿Alguna del programa ha quedado por debajo de la principal? Las de encima, de la principal hacia arriba
+    std::vector<HWND> above;
+    for (HWND w = GetWindow (main, GW_HWNDPREV); w != nullptr; w = GetWindow (w, GW_HWNDPREV))
+        above.push_back (w);
+    for (int i = 0; i < desktop.getNumComponents(); ++i) // de atrás adelante: el orden entre ellas se mantiene
+        if (auto* c = desktop.getComponent (i); c != nullptr && isAppWindow (*c) && c->isVisible())
+            if (HWND w = handleOf (*c); w != nullptr && std::find (above.begin(), above.end(), w) == above.end())
+            {
+                for (int j = i; j < desktop.getNumComponents(); ++j)
+                    if (auto* d = desktop.getComponent (j); d != nullptr && isAppWindow (*d) && d->isVisible())
+                        if (HWND h = handleOf (*d))
+                            SetWindowPos (h, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+                break;
+            }
    #endif
 }
 } // namespace ss::style

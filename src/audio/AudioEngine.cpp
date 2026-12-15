@@ -33,6 +33,7 @@ AudioEngine::AudioEngine (PluginManager& p) : plugins (p)
 
 AudioEngine::~AudioEngine()
 {
+    disableAudioInput();
     shutdown();
 }
 
@@ -48,30 +49,55 @@ juce::String AudioEngine::enableAudioInput (double& sampleRate)
         return txt ("Este navegador no deja grabar audio.");
     return {};
    #else
-    auto setup = deviceManager.getAudioDeviceSetup();
-    auto* type = deviceManager.getCurrentDeviceTypeObject();
-    auto* device = deviceManager.getCurrentAudioDevice();
-    const bool hasInput = device != nullptr && device->getActiveInputChannels().countNumberOfSetBits() > 0;
-    if (! hasInput)
+    // La entrada se abre aparte, en su propio aparato y a su propia frecuencia: la salida no se toca y
+    // no hay que igualar frecuencias (en Windows, el micrófono suele ir a 48000 y la salida a 44100, y
+    // juntos daban el error de que no comparten frecuencia). La muestra se guarda con la frecuencia
+    // del micrófono y se toca a la de la salida. Con ASIO (un solo aparato a la vez), sus entradas.
+    if (recordDevice != nullptr)
     {
-        if (setup.inputDeviceName.isEmpty() && type != nullptr)
-        {
-            type->scanForDevices();
-            const auto names = type->getDeviceNames (true);
-            const int def = type->getDefaultDeviceIndex (true);
-            if (! names.isEmpty())
-                setup.inputDeviceName = names[juce::jlimit (0, names.size() - 1, def)];
-        }
-        setup.useDefaultInputChannels = false;
-        setup.inputChannels.clear();
-        setup.inputChannels.setRange (0, 2, true);
-        const auto error = deviceManager.setAudioDeviceSetup (setup, true);
-        device = deviceManager.getCurrentAudioDevice();
-        if (device == nullptr || device->getActiveInputChannels().countNumberOfSetBits() == 0)
-            return error.isNotEmpty() ? error
-                                      : juce::String (txt ("No hay ninguna entrada de audio. Elige una en Configuración › Dispositivos de audio y MIDI."));
+        sampleRate = recordDevice->getCurrentSampleRate();
+        return {};
     }
-    sampleRate = device->getCurrentSampleRate();
+    auto* type = deviceManager.getCurrentDeviceTypeObject();
+    if (type == nullptr)
+        return txt ("No hay aparato de audio.");
+    if (type->getTypeName() == "ASIO")
+    {
+        auto setup = deviceManager.getAudioDeviceSetup();
+        auto* device = deviceManager.getCurrentAudioDevice();
+        if (device == nullptr || device->getActiveInputChannels().countNumberOfSetBits() == 0)
+        {
+            setup.useDefaultInputChannels = false;
+            setup.inputChannels.clear();
+            setup.inputChannels.setRange (0, 2, true);
+            const auto error = deviceManager.setAudioDeviceSetup (setup, true);
+            device = deviceManager.getCurrentAudioDevice();
+            if (device == nullptr || device->getActiveInputChannels().countNumberOfSetBits() == 0)
+                return error.isNotEmpty() ? error : juce::String (txt ("Este aparato ASIO no tiene entradas."));
+        }
+        sampleRate = device->getCurrentSampleRate();
+        return {};
+    }
+    type->scanForDevices();
+    const auto names = type->getDeviceNames (true);
+    if (names.isEmpty())
+        return txt ("No hay ninguna entrada de audio (micrófono, línea...).");
+    auto name = recordInputName;
+    if (! names.contains (name))
+        name = names[juce::jlimit (0, names.size() - 1, type->getDefaultDeviceIndex (true))];
+    recordDevice.reset (type->createDevice ({}, name));
+    if (recordDevice == nullptr)
+        return txt ("No se pudo abrir la entrada «") + name + "».";
+    juce::BigInteger chans;
+    chans.setRange (0, juce::jlimit (1, 2, recordDevice->getInputChannelNames().size()), true);
+    const auto error = recordDevice->open (chans, {}, 0.0, 0); // a su frecuencia de siempre
+    if (error.isNotEmpty())
+    {
+        recordDevice.reset();
+        return txt ("No se pudo abrir la entrada «") + name + "»: " + error;
+    }
+    recordDevice->start (&recordCallback);
+    sampleRate = recordDevice->getCurrentSampleRate();
     return {};
    #endif
 }
@@ -80,12 +106,34 @@ void AudioEngine::disableAudioInput()
 {
    #if JUCE_WASM
     MAIN_THREAD_EM_ASM ({ if (Module.juceMicStop) Module.juceMicStop(); });
+   #else
+    if (recordDevice != nullptr)
+    {
+        recordDevice->stop();
+        recordDevice->close(); // se suelta el micrófono
+        recordDevice.reset();
+    }
    #endif
 }
 
 void AudioEngine::initialise (const juce::XmlElement* savedState)
 {
     deviceManager.initialise (0, 2, savedState, true);
+   #if ! JUCE_WASM
+    // La 0.53 abría la entrada junto con la salida (y en Windows, con frecuencias distintas, salía un
+    // error al arrancar). La entrada ya va aparte: la salida, sola (salvo con ASIO, que es uno solo)
+    if (auto* type = deviceManager.getCurrentDeviceTypeObject(); type != nullptr && type->getTypeName() != "ASIO")
+    {
+        auto setup = deviceManager.getAudioDeviceSetup();
+        if (setup.inputDeviceName.isNotEmpty() || ! setup.inputChannels.isZero())
+        {
+            setup.inputDeviceName = {};
+            setup.inputChannels.clear();
+            setup.useDefaultInputChannels = false;
+            deviceManager.setAudioDeviceSetup (setup, true);
+        }
+    }
+   #endif
 
     // La primera vez, activa todos los teclados MIDI conectados. En la web, siempre: el permiso del
     // navegador llega tarde o se da después, y con lo guardado de antes el teclado se quedaba apagado.

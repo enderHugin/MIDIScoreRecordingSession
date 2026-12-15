@@ -165,8 +165,9 @@ const juce::Image& textureImage (int kind, bool invert = false);
 void setCustomTexture (const juce::Image& source);
 void setMainWindow (juce::Component* window);
 void floatAbove (juce::Component& window);
-/** Pasa por todas las ventanas abiertas y las deja con la principal como dueña (Windows). */
-void ownAllWindows();
+/** Windows: con la principal delante, las demás ventanas del programa encima de ella; si se
+    minimiza, se esconden con ella (como harían con dueño, sin descolocarse). */
+void keepAboveMainWindow();
 bool roundedWindow (const juce::Component& window);
 
 /** Ventana con esquinas redondeadas cuando el tema tiene relieve: un poco más de borde para

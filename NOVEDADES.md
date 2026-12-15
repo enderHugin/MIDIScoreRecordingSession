@@ -1,6 +1,13 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.53.4 — 2026-12-15
+- **Windows: las ventanas ya no salen descentradas ni con la sombra lejos.** Ese era el fallo de fondo: desde la 0.52, las ventanas se hacían «propiedad» de la principal para que no taparan a otras aplicaciones, y entonces JUCE calculaba mal su sitio (corrido tanto como la posición de la ventana principal). Ahora no tienen dueño ni van «siempre encima». Cuando la ventana principal está delante, las demás del programa se ponen encima de ella; si se minimiza, se esconden con ella y vuelven al restaurarla.
+- **Grabar audio sin el error de frecuencias:** la entrada (micrófono, línea...) se abre aparte, a su propia frecuencia, y la salida no se toca. En Windows el micrófono suele ir a 48000 y la salida a 44100, y juntos daban «no comparten frecuencia». La muestra se guarda con la frecuencia de la entrada y suena bien a la de la salida. Con ASIO, que solo deja un aparato, se usan sus entradas.
+  - Si la 0.53 dejó guardada una entrada junto a la salida (y salía el error al arrancar), se quita sola.
+  - En Configuración › Dispositivos de audio y MIDI: **«Entrada para grabar muestras»** y una nota sobre dónde se elige la frecuencia de la salida.
+  - Con «Windows Audio» la frecuencia de la salida la fija Windows, en Configuración de sonido › el dispositivo › Formato. En «Exclusive Mode» o con ASIO se elige en esa ventana.
+
 ## 0.53.3 — 2026-12-15
 - **Grabar audio también en la web:** «● Grabar audio» del editor de muestras graba ahora desde el navegador, por el micrófono (o la entrada que elija el navegador). La primera vez, el navegador pide permiso. Si no se da, sale un aviso. Al parar, el micrófono se cierra.
 - **Ventana del instrumento:** los botones de abajo («Publicar este instrumento...» incluido) se reparten el sitio cuando no caben, en vez de quedarse alguno fuera.

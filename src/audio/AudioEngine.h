@@ -1,5 +1,6 @@
 // AudioEngine.h
 #pragma once
+#include "AudioInput.h"
 #include <set>
 #include "../model/Song.h"
 #include "PluginManager.h"
@@ -26,6 +27,23 @@ public:
     /** Abre la entrada de audio (micrófono, línea...) para grabar; devuelve el error o vacío. */
     juce::String enableAudioInput (double& sampleRate);
     void disableAudioInput();
+    juce::String recordInputName;                  // la entrada elegida para grabar (vacío: la de Windows)
+private:
+    /** La entrada para grabar, aparte de la salida (cada una a su frecuencia). */
+    struct RecordCallback : juce::AudioIODeviceCallback
+    {
+        void audioDeviceIOCallbackWithContext (const float* const* in, int numIn, float* const* out, int numOut, int n,
+                                               const juce::AudioIODeviceCallbackContext&) override
+        {
+            audioinput::feed (in, numIn, n);
+            for (int ch = 0; ch < numOut; ++ch)
+                if (out[ch] != nullptr) juce::FloatVectorOperations::clear (out[ch], n);
+        }
+        void audioDeviceAboutToStart (juce::AudioIODevice*) override {}
+        void audioDeviceStopped() override {}
+    } recordCallback;
+    std::unique_ptr<juce::AudioIODevice> recordDevice;
+public:
 
     void initialise (const juce::XmlElement* savedState);
     void shutdown();

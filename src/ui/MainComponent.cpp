@@ -417,6 +417,7 @@ MainComponent::MainComponent()
     engine.initialise (audioState.get());
     audioinput::enable() = [this] (double& rate) { return engine.enableAudioInput (rate); }; // grabar muestras
     audioinput::disable() = [this] { engine.disableAudioInput(); };
+    engine.recordInputName = settings.getUserSettings()->getValue ("entradaGrabar");
 
     auto& o = project.options;
     if (props->containsKey ("playFrom"))
@@ -3241,10 +3242,8 @@ void MainComponent::timerCallback()
         sendLiveScore();
     autosaveIfNeeded();
    #if JUCE_WINDOWS
-    // Las ventanas que se abren (paleta, diálogos, avisos...), con la principal como dueña:
-    // por encima de ella, pero no de otras aplicaciones
-    if (renderCheckTicks % 10 == 0)
-        style::ownAllWindows();
+    // Las ventanas que se abren (paleta, diálogos, avisos...): por encima de la principal, pero no de otras aplicaciones
+    style::keepAboveMainWindow(); // 30 veces por segundo: unas pocas llamadas a Windows
     // Las ventanas que se abren (paleta, diálogos...), con el mismo dibujo que la principal
     if (++renderCheckTicks % 30 == 0 && ! settings.getUserSettings()->getBoolValue ("dibujoTarjeta", true))
         applyRenderingEngine();
@@ -6295,8 +6294,64 @@ void MainComponent::printDialog (bool toPrinter)
 
 void MainComponent::showAudioSettings()
 {
-    auto* selector = new juce::AudioDeviceSelectorComponent (engine.deviceManager, 0, 0, 2, 2, true, true, true, false);
-    selector->setSize (560, 520);
+    // La salida (y MIDI) con el selector de JUCE; debajo, la entrada para grabar muestras (va aparte,
+    // a su propia frecuencia: no tiene que coincidir con la de la salida)
+    struct AudioPanel : juce::Component
+    {
+        juce::AudioDeviceSelectorComponent selector;
+        juce::Label recordLabel, note;
+        juce::ComboBox recordBox;
+        AudioEngine& engine;
+        juce::PropertiesFile& props;
+        AudioPanel (AudioEngine& e, juce::PropertiesFile& p)
+            : selector (e.deviceManager, 0, 0, 2, 2, true, true, true, false), engine (e), props (p)
+        {
+            addAndMakeVisible (selector);
+            recordLabel.setText (txt ("Entrada para grabar muestras:"), juce::dontSendNotification);
+            addAndMakeVisible (recordLabel);
+            addAndMakeVisible (recordBox);
+            note.setFont (juce::FontOptions (13.0f));
+            note.setJustificationType (juce::Justification::topLeft);
+           #if JUCE_WINDOWS
+            note.setText (txt ("La entrada graba a su propia frecuencia (no hace falta que sea la de la salida). "
+                               "La frecuencia de la salida se elige arriba si el aparato deja; con «Windows Audio» la fija Windows "
+                               "(Configuración de sonido › el dispositivo › Formato), y en «Exclusive Mode» o con ASIO se elige aquí."),
+                          juce::dontSendNotification);
+           #elif JUCE_WASM
+            note.setText (txt ("En el navegador se graba por el micrófono que elija el navegador (lo pregunta la primera vez)."), juce::dontSendNotification);
+           #else
+            note.setText (txt ("La entrada graba a su propia frecuencia (no hace falta que sea la de la salida)."), juce::dontSendNotification);
+           #endif
+            addAndMakeVisible (note);
+            recordBox.addItem (txt ("La predeterminada del sistema"), 1);
+            if (auto* type = e.deviceManager.getCurrentDeviceTypeObject())
+            {
+                type->scanForDevices();
+                const auto names = type->getDeviceNames (true);
+                for (int i = 0; i < names.size(); ++i)
+                    recordBox.addItem (names[i], i + 2);
+                const int at = names.indexOf (e.recordInputName);
+                recordBox.setSelectedId (at >= 0 ? at + 2 : 1, juce::dontSendNotification);
+            }
+            recordBox.onChange = [this]
+            {
+                engine.recordInputName = recordBox.getSelectedId() > 1 ? recordBox.getText() : juce::String();
+                props.setValue ("entradaGrabar", engine.recordInputName);
+            };
+            setSize (560, 620);
+        }
+        void resized() override
+        {
+            auto r = getLocalBounds().reduced (8);
+            note.setBounds (r.removeFromBottom (50));
+            auto line = r.removeFromBottom (30);
+            recordLabel.setBounds (line.removeFromLeft (220));
+            recordBox.setBounds (line.reduced (0, 3));
+            r.removeFromBottom (6);
+            selector.setBounds (r);
+        }
+    };
+    auto* selector = new AudioPanel (engine, *settings.getUserSettings());
 
     juce::DialogWindow::LaunchOptions options;
     options.content.setOwned (selector);
