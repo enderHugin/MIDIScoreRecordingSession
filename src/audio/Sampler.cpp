@@ -91,6 +91,12 @@ void Sampler::auditionNote (int pitch, double seconds)
         pendingOffs.push_back ({ pitch, (int) (seconds * rate) });
 }
 
+void Sampler::auditionSample (int sampleIndex, int pitch, double seconds)
+{
+    forcedSample = sampleIndex;
+    auditionNote (pitch, seconds);
+}
+
 void Sampler::auditionOff (int pitch)
 {
     const juce::SpinLock::ScopedLockType sl (auditionLock);
@@ -112,7 +118,8 @@ void Sampler::startNote (int note, float velocity)
         inst = instrument;
     }
     const int key = juce::jlimit (0, 127, note);
-    const int si = inst->keyMap[(size_t) key];
+    const int forced = forcedSample.exchange (-1);
+    const int si = forced >= 0 ? forced : inst->keyMap[(size_t) key];
     if (si < 0 || si >= (int) inst->samples.size() || inst->samples[(size_t) si].length() < 2)
         return;
     // Una voz libre, o la más antigua
@@ -129,7 +136,7 @@ void Sampler::startNote (int note, float velocity)
     *v = Voice();
     v->active = true;
     v->note = note;
-    v->key = inst->keyNote[(size_t) key];
+    v->key = forced >= 0 ? key : inst->keyNote[(size_t) key];
     v->sampleIndex = si;
     v->inst = inst;
     v->velocity = velocity;
@@ -238,9 +245,13 @@ void Sampler::render (Voice& v, float* l, float* r, int n)
             // Qué bucle cuenta ahora: el de sostenido mientras se mantiene la tecla, si no el normal
             if (v.inSustainLoop && (! v.held && ! v.pedalHeld))
                 v.inSustainLoop = false;
-            const auto mode = v.inSustainLoop ? s.sustainLoop : s.loop;
-            const int ls = v.inSustainLoop ? s.sustainStart : s.loopStart;
-            const int le = v.inSustainLoop ? s.sustainEnd : s.loopEnd;
+            // Un bucle cuenta hasta donde suena la muestra (Fin): si empieza después, no cuenta; y si
+            // el de sostenido no vale, mientras se mantiene la tecla cuenta el normal
+            auto usable = [stop] (SampleInstrument::Loop m, int a, int b) { return m != SampleInstrument::Loop::Off && juce::jmin (b, stop) - a >= 2; };
+            const bool sus = v.inSustainLoop && usable (s.sustainLoop, s.sustainStart, s.sustainEnd);
+            const auto mode = sus ? s.sustainLoop : s.loop;
+            const int ls = sus ? s.sustainStart : s.loopStart;
+            const int le = juce::jmin (sus ? s.sustainEnd : s.loopEnd, stop);
             if (mode != SampleInstrument::Loop::Off && le - ls >= 2)
             {
                 const double span = le - ls;

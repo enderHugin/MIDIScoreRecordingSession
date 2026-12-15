@@ -1,5 +1,6 @@
 // Sampler.h
 #pragma once
+#include <atomic>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "SampleInstrument.h"
 
@@ -39,7 +40,10 @@ public:
     void setInstrument (SampleInstrument);
     /** Nota de prueba (del editor). length en segundos; 0 = hasta stopAudition. */
     void auditionNote (int pitch, double seconds = 1.2);
+    /** Probar una muestra concreta (aunque no tenga teclas, o las tenga otra): la nota pitch con ella. */
+    void auditionSample (int sampleIndex, int pitch, double seconds = 1.5);
     void auditionOff (int pitch);
+    std::atomic<int> forcedSample { -1 }; // la próxima nota que se pruebe, con esta muestra
     /** Dónde va cada voz que suena (muestra y posición), para dibujarlo en el editor. */
     std::vector<std::pair<int, double>> playingPositions() const;
 

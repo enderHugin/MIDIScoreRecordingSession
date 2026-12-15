@@ -1140,6 +1140,37 @@ int main (int argc, char** argv)
                 all &= same && sounds;
                 std::cout << "muestras " << line << std::endl;
             }
+            // Como en la captura: bucle normal dentro, el de sostenido pasado el Fin (no vale): con la tecla
+            // pulsada tiene que seguir sonando (cuenta el normal); y probar una muestra sin teclas suena
+            {
+                ss::SampleInstrument inst;
+                ss::SampleInstrument::Sample smp;
+                smp.data.setSize (1, 97186);
+                for (int i = 0; i < smp.data.getNumSamples(); ++i)
+                    smp.data.setSample (0, i, 0.5f * std::sin ((float) i * 0.05f));
+                smp.rate = 44100.0;
+                smp.start = 11529; smp.end = 30013;
+                smp.loop = ss::SampleInstrument::Loop::Forward; smp.loopStart = 15721; smp.loopEnd = 22200;
+                smp.sustainLoop = ss::SampleInstrument::Loop::PingPong; smp.sustainStart = 26869; smp.sustainEnd = 39922;
+                inst.samples.push_back (smp);
+                inst.samples.push_back (smp);
+                inst.setKeys (0, 0, 127); // la segunda, sin teclas
+                ss::Sampler sampler;
+                sampler.setInstrument (inst);
+                sampler.prepareToPlay (44100.0, 512);
+                juce::AudioBuffer<float> buf (2, 512);
+                float lastRms = 0;
+                sampler.auditionSample (1, 60, 0); // la que no tiene teclas
+                for (int b = 0; b < 200; ++b)
+                {
+                    juce::MidiBuffer midi;
+                    sampler.processBlock (buf, midi);
+                    if (b == 190) lastRms = buf.getRMSLevel (0, 0, 512);
+                }
+                const bool ok = lastRms > 0.05f;
+                std::cout << "muestras bucle pasado el Fin y muestra sin teclas: " << (ok ? "ok" : "FALLO") << " (" << lastRms << ")" << std::endl;
+                all &= ok;
+            }
             std::cout << "muestras: " << (all ? "ok" : "FALLO") << std::endl;
             // La ventana del instrumento, con el XI de prueba (en /tmp/smp_editor.png)
             ss::SampleInstrument inst;

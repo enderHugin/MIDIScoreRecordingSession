@@ -1,6 +1,18 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.53.2 — 2026-12-15
+- **Editor de muestras, arreglado y más claro:**
+  - **«Probar» toca la muestra elegida**, aunque no tenga teclas o las tenga otra. Antes sonaba la muestra de la tecla, y por eso parecía que Invertir o el bucle no hacían nada.
+  - **Una muestra nueva (añadida o grabada) sin teclas libres** toma las de la muestra elegida. Antes se quedaba sin ninguna.
+  - **El bucle suena aunque el bucle «al mantener» acabe después del Fin.** Ahora cada bucle cuenta solo hasta el Fin. Si el de «al mantener» no vale, mientras se mantiene la tecla cuenta el normal. Lo de un bucle que queda pasado el Fin se ve rayado.
+  - **Las marcas se iluminan:** al pasar el ratón por un mando (Inicio, Fin, Bucle, Al mantener) o al arrastrar una marca, la suya se ve más gruesa y con halo, y su zona más marcada.
+  - **Todo en castellano:**
+    - Las marcas: I (Inicio), F (Fin), B (Bucle) y M (bucle al mantener la tecla).
+    - Los mandos: Nota base, Afinación, Volumen, Panorama, Tecla más grave y más aguda, Ataque, Caída, Sostenido, Al soltar, Ganancia.
+    - Los tipos de bucle: no, hacia delante, ida y vuelta, hacia atrás.
+    - Los botones: «Recortar (de Inicio a Fin)».
+
 ## 0.53.1 — 2026-12-15
 - **Arreglado: la paleta flotante cambiaba de ancho sin parar** (sobre todo en Windows, con la pantalla escalada). Ahora solo se ajusta una vez, cuando cambia el borde de la ventana con el redondeo del tema, y no por un píxel de diferencia.
 

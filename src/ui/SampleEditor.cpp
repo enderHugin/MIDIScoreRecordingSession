@@ -4,6 +4,7 @@
 #include "../model/Song.h"
 #include "../audio/AudioInput.h"
 #include <atomic>
+#include <map>
 
 namespace ss
 {
@@ -23,8 +24,8 @@ juce::Colour sampleColour (int i)
 
 juce::String loopNames (int i)
 {
-    static const char* n[] = { "Off", "Forward", "Ping-Pong", "Backward" };
-    return n[juce::jlimit (0, 3, i)];
+    static const char* n[] = { "no", "hacia delante", "ida y vuelta", "hacia atr\xc3\xa1s" };
+    return juce::String::fromUTF8 (n[juce::jlimit (0, 3, i)]);
 }
 } // namespace
 
@@ -39,6 +40,7 @@ public:
     std::function<std::vector<double>()> playing;
     double viewStart = 0, viewEnd = 0;
     juce::uint32 version = 0;                 // cambia con cada edición del sonido (para rehacer el dibujo)
+    juce::String highlight;                   // la marca que se está cambiando (nombre del mando), iluminada
 
     void fit()
     {
@@ -79,10 +81,27 @@ public:
         };
         shade (0, s->start, juce::Colours::black.withAlpha (0.35f));
         shade (s->playEnd(), s->length(), juce::Colours::black.withAlpha (0.35f));
+        const bool loopLit = highlight.startsWith ("Loop"), susLit = highlight.startsWith ("Sus");
         if (s->loop != SampleInstrument::Loop::Off)
-            shade (s->loopStart, s->loopEnd, loopColour.withAlpha (0.13f));
+            shade (s->loopStart, juce::jmin (s->loopEnd, s->playEnd()), loopColour.withAlpha (loopLit ? 0.32f : 0.13f));
         if (s->sustainLoop != SampleInstrument::Loop::Off)
-            shade (s->sustainStart, s->sustainEnd, susColour.withAlpha (0.13f));
+            shade (s->sustainStart, juce::jmin (s->sustainEnd, s->playEnd()), susColour.withAlpha (susLit ? 0.32f : 0.13f));
+        // Lo de un bucle que queda después del Fin no suena: rayado
+        auto beyond = [&] (int a, int b, juce::Colour c)
+        {
+            const int from = juce::jmax (a, s->playEnd());
+            if (b <= from) return;
+            const float x0 = xFor (from), x1 = xFor (b);
+            g.setColour (c.withAlpha (0.5f));
+            for (float x = x0 - r.getHeight(); x < x1; x += 8.0f)
+            {
+                juce::Graphics::ScopedSaveState save (g);
+                g.reduceClipRegion (juce::Rectangle<float> (x0, r.getY(), x1 - x0, r.getHeight()).toNearestInt());
+                g.drawLine (x, r.getBottom(), x + r.getHeight(), r.getY(), 1.0f);
+            }
+        };
+        if (s->loop != SampleInstrument::Loop::Off) beyond (s->loopStart, s->loopEnd, loopColour);
+        if (s->sustainLoop != SampleInstrument::Loop::Off) beyond (s->sustainStart, s->sustainEnd, susColour);
 
         // La onda (mínimo y máximo de cada columna), guardada mientras no cambie
         const juce::String key = juce::String ((juce::pointer_sized_int) s) + "|" + juce::String (version) + "|" + juce::String (viewStart) + "|"
@@ -129,12 +148,19 @@ public:
         g.fillPath (cache);
 
         // Marcas
-        auto mark = [&] (int at, juce::Colour c, const juce::String& label, bool top)
+        auto mark = [&] (int at, juce::Colour c, const juce::String& label, bool top, bool lit)
         {
             const float x = xFor (at);
             if (x < -2 || x > r.getRight() + 2) return;
+            if (lit)
+            {
+                // La que se está cambiando (o sobre cuyo mando está el ratón): más gruesa, con halo
+                g.setColour (c.withAlpha (0.35f));
+                g.fillRect (x - 5.0f, r.getY(), 10.0f, r.getHeight());
+                c = c.brighter (0.5f);
+            }
             g.setColour (c);
-            g.fillRect (x - 0.5f, r.getY(), 1.5f, r.getHeight());
+            g.fillRect (x - (lit ? 1.5f : 0.5f), r.getY(), lit ? 3.0f : 1.5f, r.getHeight());
             // La banderita, dentro de la vista (la del final, a la izquierda de su línea)
             const float fx = x + 20.0f > r.getRight() ? x - 19.0f : x - 1.0f;
             const juce::Rectangle<float> flag (fx, top ? r.getY() : r.getBottom() - 14.0f, 20.0f, 14.0f);
@@ -143,17 +169,17 @@ public:
             g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
             g.drawText (label, flag, juce::Justification::centred);
         };
-        mark (s->start, startColour, "S", true);
-        mark (s->playEnd(), endColour, "E", true);
+        mark (s->start, startColour, "I", true, highlight == "Start");
+        mark (s->playEnd(), endColour, "F", true, highlight == "End");
         if (s->loop != SampleInstrument::Loop::Off)
         {
-            mark (s->loopStart, loopColour, "L", false);
-            mark (s->loopEnd, loopColour, "L", false);
+            mark (s->loopStart, loopColour, "B", false, highlight == "Loop Start" || highlight == "Loop");
+            mark (s->loopEnd, loopColour, "B", false, highlight == "Loop End" || highlight == "Loop");
         }
         if (s->sustainLoop != SampleInstrument::Loop::Off)
         {
-            mark (s->sustainStart, susColour, "s", false);
-            mark (s->sustainEnd, susColour, "s", false);
+            mark (s->sustainStart, susColour, "M", false, highlight == "Sus Start" || highlight == "Sus");
+            mark (s->sustainEnd, susColour, "M", false, highlight == "Sus End" || highlight == "Sus");
         }
         // Lo que suena ahora
         if (playing)
@@ -186,6 +212,10 @@ public:
         consider (s->sustainEnd, s->sustainLoop != SampleInstrument::Loop::Off);
         dragging = best;
         panFrom = viewStart;
+        // La marca que se arrastra, iluminada
+        highlight = best == &s->start ? "Start" : best == &s->end ? "End" : best == &s->loopStart ? "Loop Start" : best == &s->loopEnd ? "Loop End"
+                  : best == &s->sustainStart ? "Sus Start" : best == &s->sustainEnd ? "Sus End" : "";
+        repaint();
     }
 
     void mouseDrag (const juce::MouseEvent& e) override
@@ -213,7 +243,7 @@ public:
         if (onEdit) onEdit();
     }
 
-    void mouseUp (const juce::MouseEvent&) override { dragging = nullptr; }
+    void mouseUp (const juce::MouseEvent&) override { dragging = nullptr; highlight.clear(); repaint(); }
 
     void mouseMove (const juce::MouseEvent& e) override
     {
@@ -468,9 +498,15 @@ void SampleEditor::finishRecording()
         int highest = -1;
         for (int k = 0; k < 128; ++k)
             if (inst.keyMap[(size_t) k] >= 0) highest = k;
+        const auto taken = inst.keysOf (selected);
         inst.samples.push_back (std::move (smp));
+        const int added = (int) inst.samples.size() - 1;
         if (highest < 127)
-            inst.setKeys ((int) inst.samples.size() - 1, highest + 1, 127);
+            inst.setKeys (added, highest + 1, 127);
+        else if (! taken.isEmpty()) // no quedan teclas: toma las de la muestra elegida (que se queda, sin teclas)
+            inst.setKeys (added, taken.getStart(), taken.getEnd() - 1);
+        else
+            inst.setKeys (added, 0, 127);
     }
     changed();
     selectSample ((int) inst.samples.size() - 1);
@@ -506,7 +542,7 @@ SampleEditor::SampleEditor (Sampler& s) : juce::AudioProcessorEditor (s), sample
     button (testButton, txt ("Probar"), [this]
     {
         if (auto* smp = current())
-            sampler.auditionNote (smp->rootNote, 1.5);
+            sampler.auditionSample (selected, smp->rootNote, 1.5); // la elegida, tenga o no teclas
     }, txt ("Toca la nota base de la muestra elegida"));
     button (undoButton, txt ("Deshacer"), [this] { undo(); }, txt ("Deshacer la última edición del sonido (invertir, recortar...)"));
     button (reverseButton, txt ("Invertir"), [this]
@@ -517,18 +553,18 @@ SampleEditor::SampleEditor (Sampler& s) : juce::AudioProcessorEditor (s), sample
     {
         if (auto* smp = current()) { changed (true); SampleInstrument::normalise (*smp); changed(); }
     }, txt ("Subir el volumen hasta el máximo sin saturar"));
-    button (trimButton, txt ("Recortar (S–E)"), [this]
+    button (trimButton, txt ("Recortar (de Inicio a Fin)"), [this]
     {
         if (auto* smp = current()) { changed (true); SampleInstrument::trim (*smp); changed(); wave->fit(); }
-    }, txt ("Quitar lo que hay antes de S y después de E"));
+    }, txt ("Quitar lo que hay antes del Inicio y después del Fin"));
     button (fadeInButton, txt ("Fundido de entrada"), [this]
     {
         if (auto* smp = current()) { changed (true); SampleInstrument::fade (*smp, true); changed(); }
-    }, txt ("De silencio a volumen entero, entre S y E"));
+    }, txt ("De silencio a volumen entero, entre Inicio y Fin"));
     button (fadeOutButton, txt ("Fundido de salida"), [this]
     {
         if (auto* smp = current()) { changed (true); SampleInstrument::fade (*smp, false); changed(); }
-    }, txt ("De volumen entero a silencio, entre S y E"));
+    }, txt ("De volumen entero a silencio, entre Inicio y Fin"));
     button (zoomFitButton, txt ("Ver todo"), [this] { wave->fit(); }, txt ("Ver la muestra entera (o doble clic en la onda)"));
     button (dropEnvButton, txt ("Quitar la envolvente del archivo"), [this]
     {
@@ -577,9 +613,10 @@ SampleEditor::SampleEditor (Sampler& s) : juce::AudioProcessorEditor (s), sample
         c.setTooltip (tip);
         addAndMakeVisible (c);
     };
-    combo (loopMode, "Loop: ", txt ("Bucle: Off = suena una vez; Forward = vuelve al principio del bucle; Ping-Pong = adelante y atrás; "
-                          "Backward = al llegar al final, el bucle suena hacia atrás una y otra vez"));
-    combo (susMode, "Sus Loop: ", txt ("Bucle de sostenido: suena mientras se mantiene la tecla; al soltarla, sigue con el bucle normal"));
+    combo (loopMode, txt ("Bucle: "), txt ("Bucle (marcas B, naranjas): no = suena una vez; hacia delante = al llegar al final del bucle vuelve a su principio; "
+                          "ida y vuelta = adelante y atrás; hacia atrás = el bucle suena al revés una y otra vez. Solo cuenta hasta el Fin"));
+    combo (susMode, txt ("Al mantener: "), txt ("Bucle al mantener la tecla (marcas M, azules): suena mientras se mantiene; al soltarla, sigue con el bucle normal. "
+                          "Si no hay, al mantener también cuenta el normal"));
     loopMode.onChange = [this]
     {
         if (updating || current() == nullptr) return;
@@ -609,12 +646,12 @@ SampleEditor::SampleEditor (Sampler& s) : juce::AudioProcessorEditor (s), sample
 
     struct Def { const char* name; const char* tip; double lo, hi, step; bool position; };
     const Def defs[] = {
-        { "Loop Start", "Dónde empieza el bucle (en muestras)", 0, 1, 1, true },
-        { "Loop End", "Dónde acaba el bucle (en muestras)", 0, 1, 1, true },
-        { "Sus Start", "Dónde empieza el bucle de sostenido", 0, 1, 1, true },
-        { "Sus End", "Dónde acaba el bucle de sostenido", 0, 1, 1, true },
-        { "Start", "Desde dónde suena (marca S)", 0, 1, 1, true },
-        { "End", "Hasta dónde suena (marca E)", 0, 1, 1, true },
+        { "Loop Start", "Dónde empieza el bucle (marca B, naranja; en muestras)", 0, 1, 1, true },
+        { "Loop End", "Dónde acaba el bucle (marca B, naranja; en muestras)", 0, 1, 1, true },
+        { "Sus Start", "Dónde empieza el bucle al mantener la tecla (marca M, azul)", 0, 1, 1, true },
+        { "Sus End", "Dónde acaba el bucle al mantener la tecla (marca M, azul)", 0, 1, 1, true },
+        { "Start", "Desde dónde suena (marca I, verde)", 0, 1, 1, true },
+        { "End", "Hasta dónde suena (marca F, roja): lo que haya después no suena, ni los bucles", 0, 1, 1, true },
         { "Root Note", "La nota que suena a la altura natural de la muestra", 0, 127, 1, false },
         { "Fine Tune", "Afinación fina, en cents (100 = un semitono)", -100, 100, 1, false },
         { "Volume", "Volumen de esta muestra (%)", 0, 200, 1, false },
@@ -622,7 +659,7 @@ SampleEditor::SampleEditor (Sampler& s) : juce::AudioProcessorEditor (s), sample
         { "Key Low", "La tecla más grave que toca esta muestra", 0, 127, 1, false },
         { "Key High", "La tecla más aguda que toca esta muestra", 0, 127, 1, false },
         { "Attack", "Tiempo hasta el volumen entero (s)", 0, 3, 0.001, false },
-        { "Decay", "Tiempo que tarda en bajar hasta Sustain (s; 0 = no baja)", 0, 8, 0.01, false },
+        { "Decay", "Tiempo que tarda en bajar hasta el nivel sostenido (s; 0 = no baja)", 0, 8, 0.01, false },
         { "Sustain", "Nivel mientras se mantiene la tecla", 0, 1, 0.01, false },
         { "Release", "Lo que tarda en apagarse al soltar (s)", 0.005, 6, 0.005, false },
         { "Gain", "Volumen de todo el instrumento (%)", 0, 200, 1, false },
@@ -630,7 +667,26 @@ SampleEditor::SampleEditor (Sampler& s) : juce::AudioProcessorEditor (s), sample
     for (auto& d : defs)
     {
         auto* f = fields.add (new Field());
-        f->label.setText (d.name, juce::dontSendNotification);
+        static const std::map<juce::String, const char*> shown {
+            { "Loop Start", "Bucle: inicio" },
+            { "Loop End", "Bucle: fin" },
+            { "Sus Start", "Mantener: inicio" },
+            { "Sus End", "Mantener: fin" },
+            { "Start", "Inicio" },
+            { "End", "Fin" },
+            { "Root Note", "Nota base" },
+            { "Fine Tune", "Afinación" },
+            { "Volume", "Volumen" },
+            { "Pan", "Panorama" },
+            { "Key Low", "Tecla más grave" },
+            { "Key High", "Tecla más aguda" },
+            { "Attack", "Ataque" },
+            { "Decay", "Caída" },
+            { "Sustain", "Sostenido" },
+            { "Release", "Al soltar" },
+            { "Gain", "Ganancia" },
+        };
+        f->label.setText (shown.count (d.name) ? txt (shown.at (d.name)) : juce::String (d.name), juce::dontSendNotification);
         f->label.setFont (juce::FontOptions (13.0f, juce::Font::bold));
         f->label.setColour (juce::Label::textColourId, juce::Colours::black);
         f->slider.setName (d.name);
@@ -686,6 +742,33 @@ SampleEditor::SampleEditor (Sampler& s) : juce::AudioProcessorEditor (s), sample
         addAndMakeVisible (f->slider);
     }
 
+    // Al pasar el ratón por un mando (o cambiarlo), su marca se ilumina en la onda
+    struct Light : juce::MouseListener
+    {
+        SampleEditor& owner;
+        juce::String name;
+        Light (SampleEditor& o, juce::String n) : owner (o), name (std::move (n)) {}
+        void mouseEnter (const juce::MouseEvent&) override { owner.lightUp (name); }
+        void mouseExit (const juce::MouseEvent& e) override { if (! e.mods.isAnyMouseButtonDown()) owner.lightUp ({}); }
+        void mouseUp (const juce::MouseEvent&) override { owner.lightUp ({}); }
+    };
+    auto light = [this] (juce::Component& c, const juce::String& name)
+    {
+        auto* l = lights.add (new Light (*this, name));
+        c.addMouseListener (l, true);
+    };
+    for (auto* f : fields)
+    {
+        const auto name = f->slider.getName();
+        if (name.startsWith ("Loop") || name.startsWith ("Sus") || name == "Start" || name == "End")
+        {
+            light (f->slider, name);
+            light (f->label, name);
+        }
+    }
+    light (loopMode, "Loop");
+    light (susMode, "Sus");
+
     // Arrastrar un archivo a la ventana
     selectSample (0);
     setResizable (true, true);
@@ -708,9 +791,22 @@ SampleEditor::SampleEditor (Sampler& s) : juce::AudioProcessorEditor (s), sample
 
 SampleEditor::~SampleEditor()
 {
+    for (auto* l : lights)
+    {
+        for (auto* f : fields) { f->slider.removeMouseListener (l); f->label.removeMouseListener (l); }
+        loopMode.removeMouseListener (l);
+        susMode.removeMouseListener (l);
+    }
     recorder.reset(); // deja de recibir la entrada
     if (pending)
         sampler.setInstrument (inst);
+}
+
+void SampleEditor::lightUp (const juce::String& name)
+{
+    if (wave->highlight == name) return;
+    wave->highlight = name;
+    wave->repaint();
 }
 
 SampleEditor::Field* SampleEditor::field (const juce::String& name)
@@ -898,10 +994,15 @@ void SampleEditor::loadFile (const juce::File& file, bool add)
         int highest = -1;
         for (int k = 0; k < 128; ++k)
             if (inst.keyMap[(size_t) k] >= 0) highest = k;
+        const auto taken = inst.keysOf (selected);
         inst.samples.push_back (std::move (smp));
         const int index = (int) inst.samples.size() - 1;
         if (highest < 127)
             inst.setKeys (index, highest + 1, 127);
+        else if (! taken.isEmpty()) // no quedan teclas: toma las de la muestra elegida
+            inst.setKeys (index, taken.getStart(), taken.getEnd() - 1);
+        else
+            inst.setKeys (index, 0, 127);
         changed();
         selectSample (index);
         return;
@@ -917,7 +1018,8 @@ void SampleEditor::loadFile (const juce::File& file, bool add)
     inst = std::move (loaded);
     changed();
     selectSample (0);
-    sampler.auditionNote (inst.samples.empty() ? 60 : inst.samples.front().rootNote, 1.2);
+    if (! inst.samples.empty())
+        sampler.auditionSample (0, inst.samples.front().rootNote, 1.2);
 }
 
 void SampleEditor::exportWav()
@@ -944,7 +1046,7 @@ void SampleEditor::paint (juce::Graphics& g)
 {
     style::fillSurface (g, style::windowFace());
     g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
-    const char* titles[] = { "Sample", "Pitch & Keys", "Envelope" };
+    const juce::String titles[] = { txt ("Muestra: dónde suena y sus bucles"), txt ("Altura y teclas"), txt ("Envolvente (volumen en el tiempo)") };
     const juce::Rectangle<int> boxes[] = { sampleBox, editBox, envBox };
     for (int i = 0; i < 3; ++i)
     {
@@ -1004,7 +1106,7 @@ void SampleEditor::resized()
     bottom.removeFromLeft (8);
     envBox = bottom;
 
-    auto row = [this] (juce::Rectangle<int>& box, const char* name, int labelW = 82)
+    auto row = [this] (juce::Rectangle<int>& box, const char* name, int labelW = 116)
     {
         auto line = box.removeFromTop (26);
         if (auto* f = field (name))
@@ -1030,6 +1132,6 @@ void SampleEditor::resized()
         row (eb, n);
     auto vb = inner (envBox);
     for (auto* n : { "Attack", "Decay", "Sustain", "Release", "Gain" })
-        row (vb, n, 70);
+        row (vb, n, 92);
 }
 } // namespace ss

@@ -55,6 +55,8 @@ private:
     juce::ComboBox loopMode, susMode;
     struct Field { juce::Label label; juce::Slider slider; };
     juce::OwnedArray<Field> fields;
+    juce::OwnedArray<juce::MouseListener> lights; // al pasar por un mando, su marca se ilumina en la onda
+    void lightUp (const juce::String& name);
     Field* field (const juce::String& name);
     std::unique_ptr<juce::FileChooser> chooser;
     juce::Rectangle<int> sampleBox, envBox, editBox;
