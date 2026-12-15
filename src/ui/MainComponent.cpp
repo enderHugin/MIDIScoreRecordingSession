@@ -12,6 +12,7 @@
 #include "FileAssociations.h"
 #include "IconSets.h"
 #include "InstrumentChooser.h"
+#include "QrCode.h"
 #include "UnsureReview.h"
 #include "PianoTranscriber.h"
 #include "WebDownload.h"
@@ -418,6 +419,17 @@ MainComponent::MainComponent()
     audioinput::enable() = [this] (double& rate) { return engine.enableAudioInput (rate); }; // grabar muestras
     audioinput::disable() = [this] { engine.disableAudioInput(); };
     engine.recordInputName = settings.getUserSettings()->getValue ("entradaGrabar");
+    // La web abierta desde el QR de otro dispositivo: trae la cuenta del Escaparate
+    if (const auto token = takeAccountFromAddress(); token.isNotEmpty())
+    {
+        settings.getUserSettings()->setValue ("bibliotecaToken", token);
+        settings.saveIfNeeded();
+        juce::MessageManager::callAsync ([]
+        {
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Escaparate"),
+                                                    txt ("Conectado a tu cuenta (desde el código QR de tu otro dispositivo)."));
+        });
+    }
 
     auto& o = project.options;
     if (props->containsKey ("playFrom"))

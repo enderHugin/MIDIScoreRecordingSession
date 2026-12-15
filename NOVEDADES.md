@@ -1,6 +1,14 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.54.0 — 2026-12-15
+- **Llevar la cuenta del Escaparate a otro dispositivo con un QR.** En Escaparate › Cuenta... › «A otro dispositivo (QR)...», sale un código. El móvil (o la tableta) lo lee con la cámara y abre la web ya conectada a tu cuenta, sin copiar ni pegar el token.
+  - Como en cam-ui, empareja quien está delante de la pantalla. Por eso el aviso: quien vea el código puede usar tu cuenta.
+  - El token va en la parte de la dirección que no se manda a ningún servidor (tras «#»), y la web lo quita de la dirección y del historial nada más leerlo.
+  - También sirve desde la web, para pasarla a otro navegador. «Copiar el enlace» lo da para abrirlo en otro equipo.
+- El QR lo hace el generador de Nayuki (MIT), incluido en el programa.
+- El botón «Escuchar» del Escaparate ya no lleva un símbolo que en la web salía como un cuadrado.
+
 ## 0.53.4 — 2026-12-15
 - **Windows: las ventanas ya no salen descentradas ni con la sombra lejos.** Ese era el fallo de fondo: desde la 0.52, las ventanas se hacían «propiedad» de la principal para que no taparan a otras aplicaciones, y entonces JUCE calculaba mal su sitio (corrido tanto como la posición de la ventana principal). Ahora no tienen dueño ni van «siempre encima». Cuando la ventana principal está delante, las demás del programa se ponen encima de ella; si se minimiza, se esconden con ella y vuelven al restaurarla.
 - **Grabar audio sin el error de frecuencias:** la entrada (micrófono, línea...) se abre aparte, a su propia frecuencia, y la salida no se toca. En Windows el micrófono suele ir a 48000 y la salida a 44100, y juntos daban «no comparten frecuencia». La muestra se guarda con la frecuencia de la entrada y suena bien a la de la salida. Con ASIO, que solo deja un aparato, se usan sus entradas.

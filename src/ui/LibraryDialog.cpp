@@ -1,5 +1,6 @@
 // LibraryDialog.cpp
 #include "LibraryDialog.h"
+#include "QrCode.h"
 #include "Style.h"
 
 namespace ss
@@ -249,7 +250,7 @@ LibraryDialog::LibraryDialog (Mode m, Host h) : mode (m), host (std::move (h))
             txt ("Quitar el archivo elegido de tu escaparate o, si no hay ninguno elegido, la carpeta (si está vacía)"));
     button (action, mode == Mode::Open ? txt ("Abrir") : txt ("Guardar aquí"), [this] { mode == Mode::Open ? doOpen() : doSave(); });
     button (cancel, txt ("Cerrar"), [this] { if (host.close) host.close(); });
-    button (playButton, juce::String::fromUTF8 ("\xe2\x96\xb6 ") + txt ("Escuchar"), [this] { togglePlay(); },
+    button (playButton, txt ("Escuchar"), [this] { togglePlay(); },
             txt ("Escuchar la obra o el instrumento elegido sin abrirlo (una sesión suena con su tema)"));
     playButton.setVisible (mode == Mode::Open);
 
@@ -627,7 +628,7 @@ void LibraryDialog::connectDialog()
              "1. Pulsa «Crear token en GitHub» (se abre la página, ya con el permiso public_repo marcado).\n"
              "2. Abajo del todo, «Generate token», y copia el código (empieza por ghp_).\n"
              "3. Pégalo aquí y pulsa «Conectar».\n\n"
-             "Se guarda solo en este equipo (en la web, en este navegador). Tu escaparate será el repositorio público "
+             "Se guarda en este equipo (en la web, en este navegador); para llevarla al móvil u otro equipo, «A otro dispositivo (QR)». Tu escaparate será el repositorio público "
              "«msrs-biblioteca» de tu cuenta; se crea la primera vez que guardes."),
         juce::MessageBoxIconType::NoIcon);
     w->addTextEditor ("token", lib.token, "Token:", true);
@@ -636,11 +637,19 @@ void LibraryDialog::connectDialog()
     {
         juce::ToggleButton show { txt ("Ver el token") };
         juce::TextButton copy { txt ("Copiar") };
+        juce::TextButton qr { txt ("A otro dispositivo (QR)...") };
         juce::TextEditor* editor = nullptr;
         explicit TokenTools (juce::TextEditor* e) : editor (e)
         {
             addAndMakeVisible (show);
             addAndMakeVisible (copy);
+            addAndMakeVisible (qr);
+            qr.setTooltip (txt ("Un código QR: el móvil lo lee con la cámara y abre la web ya conectada a esta cuenta"));
+            qr.onClick = [this]
+            {
+                if (editor != nullptr && editor->getText().trim().isNotEmpty())
+                    showAccountQr (editor->getText().trim(), getTopLevelComponent());
+            };
             show.onClick = [this]
             {
                 if (editor == nullptr) return;
@@ -656,13 +665,15 @@ void LibraryDialog::connectDialog()
                     copy.setButtonText (txt ("Copiado"));
                 }
             };
-            setSize (360, 28);
+            setSize (520, 28);
         }
         void resized() override
         {
             auto r = getLocalBounds();
             show.setBounds (r.removeFromLeft (160));
             copy.setBounds (r.removeFromLeft (100).reduced (0, 2));
+            r.removeFromLeft (8);
+            qr.setBounds (r.removeFromLeft (220).reduced (0, 2));
         }
     };
     auto* tools = new TokenTools (w->getTextEditor ("token"));
@@ -1020,7 +1031,7 @@ void LibraryDialog::selectionChangedForPreview()
     {
         playing = false;
         if (host.endPreview) host.endPreview();
-        playButton.setButtonText (juce::String::fromUTF8 ("\xe2\x96\xb6 ") + txt ("Escuchar"));
+        playButton.setButtonText (txt ("Escuchar"));
         updateButtons();
     }
     // Un tema: se pone al momento (con un poco de espera, para que recorrer la lista con las
@@ -1085,7 +1096,7 @@ void LibraryDialog::stopPreview()
     stopTimer();
     playing = false;
     if (host.endPreview) host.endPreview();
-    playButton.setButtonText (juce::String::fromUTF8 ("\xe2\x96\xb6 ") + txt ("Escuchar"));
+    playButton.setButtonText (txt ("Escuchar"));
     updateButtons();
 }
 
