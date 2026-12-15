@@ -87,11 +87,15 @@ public:
         piden más borde), crece la ventana, no se recorta lo de dentro (los botones de la paleta). */
     void refit()
     {
-        if (! isResizable() && getContentComponent() != nullptr && ! wanted.isEmpty())
-        {
-            const juce::ScopedValueSetter<bool> svs (fitting, true);
-            setContentComponentSize (wanted.getWidth(), wanted.getHeight());
-        }
+        auto* c = getContentComponent();
+        if (isResizable() || c == nullptr || wanted.isEmpty())
+            return;
+        // Solo si de verdad no cabe (un píxel de más o de menos, por la escala de la pantalla, no
+        // cuenta: si no, la ventana cambiaba de ancho una y otra vez)
+        if (std::abs (c->getWidth() - wanted.getWidth()) <= 1 && std::abs (c->getHeight() - wanted.getHeight()) <= 1)
+            return;
+        const juce::ScopedValueSetter<bool> svs (fitting, true);
+        setContentComponentSize (wanted.getWidth(), wanted.getHeight());
     }
     void childBoundsChanged (juce::Component* c) override
     {
@@ -105,8 +109,14 @@ public:
             const juce::ScopedValueSetter<bool> svs (fitting, true);
             RoundedWindow::resized();
         }
-        if (auto* c = getContentComponent(); c != nullptr && ! isResizable() && ! wanted.isEmpty() && c->getLocalBounds() != wanted)
+        // Se vuelve a ajustar solo cuando cambia el borde (el redondeo del tema), una vez: nunca en
+        // cadena (cada ajuste cambia el tamaño y llama aquí otra vez)
+        const auto border = getBorderThickness().getTop() * 1000 + getBorderThickness().getLeft() + getTitleBarHeight() * 100000;
+        if (border != lastBorder && ! isResizable())
+        {
+            lastBorder = border;
             juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<ToolWindow> (this)] { if (safe != nullptr) safe->refit(); });
+        }
     }
 
     ~ToolWindow() override { clearContentComponent(); }
@@ -159,6 +169,7 @@ public:
     }
     juce::Rectangle<int> wanted;
     bool fitting = false;
+    int lastBorder = -1;
     void mouseUp (const juce::MouseEvent& e) override
     {
         juce::DocumentWindow::mouseUp (e);

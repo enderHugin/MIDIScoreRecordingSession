@@ -1,6 +1,9 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.53.1 — 2026-12-15
+- **Arreglado: la paleta flotante cambiaba de ancho sin parar** (sobre todo en Windows, con la pantalla escalada). Ahora solo se ajusta una vez, cuando cambia el borde de la ventana con el redondeo del tema, y no por un píxel de diferencia.
+
 ## 0.53.0 — 2026-12-15
 - **La biblioteca compartida se llama ahora «Escaparate».** Cada sitio abre solo lo suyo, sin pestañas que mezclen:
   - Archivo › Escaparate: música.
