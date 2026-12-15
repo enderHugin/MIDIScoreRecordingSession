@@ -73,6 +73,7 @@ private:
     std::map<juce::String, library::Rating> ratings;     // «dueño/ruta» -> media de todos
     std::map<juce::String, int> myRatings;
     juce::String myRatingsSha;
+    juce::uint32 myRatingsSavedAt = 0;   // GitHub tarda un poco en dar lo recién guardado: mientras, manda lo nuestro
     int busy = 0;
 
     juce::Label title, account, usersHead, foldersHead, filesHead, status, nameLabel, starsLabel;
@@ -117,6 +118,7 @@ private:
     const juce::Image* avatarOf (const juce::String& login);
     void askName (const juce::String& title, const juce::String& message, const juce::String& initial, std::function<void (juce::String)> done);
     void rate (int stars);
+    void saveRatings (std::map<juce::String, int> mine, bool retry);
     juce::String currentFolderForSave() const;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LibraryDialog)

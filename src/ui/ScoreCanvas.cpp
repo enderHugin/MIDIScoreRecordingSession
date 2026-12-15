@@ -1496,6 +1496,11 @@ void ScoreCanvas::paintStaffMusic (juce::Graphics& g, int trackIndex, int staff,
     struct TieStart { float x, y; bool above; };
     std::map<uint32_t, TieStart> openTies;
 
+    // La cabeza de la nota bajo el ratón se vuelve a pintar al final, encima de todo (con un borde
+    // del color del papel), para que se vea aunque otras notas o una clave la tapen
+    struct OnTop { juce::juce_wchar head = 0; float x = 0, y = 0, w = 0; bool dotted = false, onLine = false; };
+    OnTop onTop;
+
     size_t i = 0;
     while (i < pieces.size())
     {
@@ -1595,6 +1600,8 @@ void ScoreCanvas::paintStaffMusic (juce::Graphics& g, int trackIndex, int staff,
             }
 
             music.draw (g, head, hx, h.y, sp);
+            if (n->id == hoverNote && drag == Drag::None && h.piece->first)
+                onTop = { head, hx, h.y, w, hg.dotted, ((h.piece->step - pos.bottomStep) % 2) == 0 };
 
             if (hg.dotted)
             {
@@ -1694,6 +1701,16 @@ void ScoreCanvas::paintStaffMusic (juce::Graphics& g, int trackIndex, int staff,
                 y += below ? sp * 1.1f : -sp * 1.1f;
             }
         }
+    }
+
+    if (onTop.head != 0)
+    {
+        g.setColour (paperColour.withAlpha (0.85f));
+        g.fillEllipse (juce::Rectangle<float> (onTop.w + sp * 0.5f, sp * 1.3f).withCentre ({ onTop.x + onTop.w * 0.5f, onTop.y }));
+        g.setColour (juce::Colour (0xffd81e1e));
+        music.draw (g, onTop.head, onTop.x, onTop.y, sp);
+        if (onTop.dotted)
+            music.draw (g, glyph::dot, onTop.x + onTop.w + sp * 0.35f, onTop.y - (onTop.onLine ? sp * 0.5f : 0.0f), sp);
     }
 }
 

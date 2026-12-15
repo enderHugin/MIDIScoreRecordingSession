@@ -412,6 +412,16 @@ void AudioEngine::updateSequence (const Song& song)
             s->chorusSend = p.chorusSend;
             s->audible = p.audible;
         }
+    // Las pistas del motor que no son de esta obra, calladas: al escuchar la de otro (Social, en
+    // directo) mis pistas siguen en el motor, pero no deben sonar a la vez
+    for (auto& s : slots)
+        if (std::none_of (prepared.begin(), prepared.end(), [&] (const Prepared& p) { return p.id == s->trackId; })
+            && ! s->events.empty())
+        {
+            std::vector<Event> none;
+            s->events.swap (none);
+            s->needsAllNotesOff = true;
+        }
 }
 
 void AudioEngine::replaceProcessor (uint32_t trackId, std::unique_ptr<juce::AudioProcessor> p,

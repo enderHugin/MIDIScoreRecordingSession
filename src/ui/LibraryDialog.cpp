@@ -525,12 +525,17 @@ void LibraryDialog::loadRatings()
         lib.ratingsOf (u, [safe, u, all, pending] (std::map<juce::String, int> given, juce::String sha)
         {
             if (safe == nullptr) return;
-            (*all)[u] = given;
             if (u == safe->lib.me)
             {
-                safe->myRatings = given;
-                safe->myRatingsSha = sha;
+                // Recién guardadas, GitHub aún puede devolver las de antes: las nuestras son las buenas
+                if (juce::Time::getMillisecondCounter() - safe->myRatingsSavedAt > 180000 || safe->myRatingsSavedAt == 0)
+                {
+                    safe->myRatings = given;
+                    if (sha.isNotEmpty()) safe->myRatingsSha = sha;
+                }
+                given = safe->myRatings;
             }
+            (*all)[u] = given;
             if (--*pending > 0) return;
             safe->ratings.clear();
             for (auto& [who, map] : *all)
@@ -1058,6 +1063,13 @@ void LibraryDialog::rate (int n)
     auto mineNow = myRatings;
     if (n > 0) mineNow[key] = n;
     else mineNow.erase (key);
+    stars->value = n; // se ve ya; si no se puede guardar, vuelve a como estaba
+    stars->repaint();
+    saveRatings (mineNow, true);
+}
+
+void LibraryDialog::saveRatings (std::map<juce::String, int> mineNow, bool retry)
+{
     auto* o = new juce::DynamicObject();
     for (auto& [k, v] : mineNow)
         o->setProperty (k, v);
@@ -1066,19 +1078,37 @@ void LibraryDialog::rate (int n)
     updateButtons();
     setStatus (txt ("Guardando tu valoración..."));
     juce::Component::SafePointer<LibraryDialog> safe (this);
-    lib.ensureRepo ([safe, json, mineNow] (bool ok, juce::String error)
+    lib.ensureRepo ([safe, json, mineNow, retry] (bool ok, juce::String error)
     {
         if (safe == nullptr) return;
         if (! ok) { --safe->busy; safe->setStatus (error, true); safe->updateButtons(); return; }
         safe->lib.upload (library::Client::ratingsFile, juce::MemoryBlock (json.toRawUTF8(), json.getNumBytesAsUTF8()),
                           safe->myRatingsSha, juce::String::fromUTF8 ("Valoraciones"),
-                          [safe, mineNow] (bool done, juce::String sha, juce::String err)
+                          [safe, mineNow, retry] (bool done, juce::String sha, juce::String err)
         {
             if (safe == nullptr) return;
             --safe->busy;
-            if (! done) { safe->setStatus (txt ("No se pudo guardar la valoración. ") + err, true); safe->updateButtons(); return; }
+            if (! done && retry)
+            {
+                // Lo más normal: el archivo cambió (otro aparato, o GitHub iba con retraso). Se lee
+                // de nuevo para tener su versión y se vuelve a guardar, una vez.
+                safe->lib.ratingsOf (safe->lib.me, [safe, mineNow] (std::map<juce::String, int>, juce::String freshSha)
+                {
+                    if (safe == nullptr) return;
+                    safe->myRatingsSha = freshSha;
+                    safe->saveRatings (mineNow, false);
+                });
+                return;
+            }
+            if (! done)
+            {
+                safe->setStatus (txt ("No se pudo guardar la valoración. ") + err, true);
+                safe->updateButtons(); // las estrellas vuelven a lo guardado
+                return;
+            }
             safe->myRatings = mineNow;
             safe->myRatingsSha = sha;
+            safe->myRatingsSavedAt = juce::Time::getMillisecondCounter();
             safe->setStatus (txt ("Valoración guardada."));
             safe->loadRatings();
             safe->updateButtons();

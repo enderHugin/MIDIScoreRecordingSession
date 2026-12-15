@@ -1,6 +1,11 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.57.6 — 2026-12-15
+- **Escuchar en Social ya no mezcla tu obra.** Al escuchar una obra de otro (o lo que comparte alguien en directo) solo suena esa; antes sonaba a la vez la que tienes abierta.
+- **Valoraciones más fiables.** Las estrellas cambian en cuanto pulsas; si GitHub aún devuelve la versión anterior (tarda un poco en ponerse al día), se respeta la tuya y no se pierde, y si el guardado choca con otra versión se vuelve a intentar solo.
+- **Nota bajo el ratón, encima de todo:** su primera cabeza se pinta por encima de las demás notas, para verla aunque esté tapada.
+
 ## 0.57.5 — 2026-12-15
 - **Notas largas, fáciles de coger.** Una nota que dura varios compases se selecciona, se arrastra o se borra pinchando en cualquier parte de lo que dura (sus trozos ligados o las ligaduras), no solo en su primera cabeza, que a menudo queda tapada por otras notas o lejos de la vista.
 - **Se ve la nota entera bajo el ratón:** una franja suave marca dónde empieza y hasta dónde llega, aunque su principio esté tapado.
