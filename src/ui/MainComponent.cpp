@@ -32,6 +32,10 @@ namespace ss
 {
 namespace
 {
+juce::String libraryTestServer(); // más abajo
+}
+namespace
+{
 juce::PropertiesFile& initSettings (juce::ApplicationProperties& props)
 {
     juce::PropertiesFile::Options options;
@@ -432,23 +436,29 @@ MainComponent::MainComponent()
     }
 
     auto& o = project.options;
-    if (props->containsKey ("playFrom"))
-        o.playFrom = (PlayFrom) juce::jlimit (0, 2, props->getIntValue ("playFrom"));
-    else if (props->containsKey ("autoRewind")) // ajuste de versiones anteriores
-        o.playFrom = props->getBoolValue ("autoRewind") ? PlayFrom::LastStart : PlayFrom::Resume;
-    o.playFollowsEdit = props->getBoolValue ("playFollowsEdit", o.playFollowsEdit);
-    o.metronome = props->getBoolValue ("metronome", o.metronome);
-    o.splitAtMiddleC = props->getBoolValue ("splitAtMiddleC", o.splitAtMiddleC);
-    o.showStepEntry = props->getBoolValue ("showStepEntry", o.showStepEntry);
-    o.midiThru = props->getBoolValue ("midiThru", o.midiThru);
-    o.leadIn = props->getBoolValue ("leadIn", o.leadIn);
-    o.followNotes = props->getBoolValue ("followNotes", o.followNotes);
-    o.showMeters = props->getBoolValue ("showMeters", o.showMeters);
-    o.modernClipboardKeys = props->getBoolValue ("modernClipboardKeys", o.modernClipboardKeys);
-    o.ownInstrumentOnChannel1 = props->getBoolValue ("ownInstrumentOnChannel1", o.ownInstrumentOnChannel1);
-    toolbarZoom = props->getDoubleValue ("toolbarZoom", 1.0);
-    mixerZoom = props->getDoubleValue ("mixerZoom", 1.0);
-    paletteZoom = props->getDoubleValue ("paletteZoom", 1.0);
+    loadOptionsFromSettings();
+
+    // Ajustes iguales en todos tus dispositivos (por el Escaparate)
+    {
+        SettingsSync::Host sh;
+        sh.props = props;
+        sh.stateDir = stateFile ("tema.json").getParentDirectory();
+        sh.token = [this] { return settings.getUserSettings()->getValue ("bibliotecaToken"); };
+        sh.applied = [this] { applySyncedSettings(); };
+        sh.configure = [] (library::Client& c)
+        {
+            if (const auto server = libraryTestServer(); server.isNotEmpty())
+            {
+                c.api = server + "/api";
+                c.raw = server + "/raw";
+            }
+        };
+        settingsSync = std::make_unique<SettingsSync> (std::move (sh));
+        juce::Timer::callAfterDelay (3000, [safe = juce::Component::SafePointer<MainComponent> (this)]
+        {
+            if (safe != nullptr && safe->settingsSync != nullptr) safe->settingsSync->start();
+        });
+    }
    #if JUCE_WASM
     // En un móvil (pantalla pequeña), la primera vez: todo lo que rodea a la partitura en pequeño,
     // para que se vea el pentagrama (el mezclador, oculto; se saca con Ver > Mezclador)
@@ -1619,6 +1629,58 @@ MainComponent::~MainComponent()
 
     engine.shutdown();
     juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
+}
+
+void MainComponent::loadOptionsFromSettings()
+{
+    auto* props = settings.getUserSettings();
+    auto& o = project.options;
+    if (props->containsKey ("playFrom"))
+        o.playFrom = (PlayFrom) juce::jlimit (0, 2, props->getIntValue ("playFrom"));
+    else if (props->containsKey ("autoRewind")) // ajuste de versiones anteriores
+        o.playFrom = props->getBoolValue ("autoRewind") ? PlayFrom::LastStart : PlayFrom::Resume;
+    o.playFollowsEdit = props->getBoolValue ("playFollowsEdit", o.playFollowsEdit);
+    o.metronome = props->getBoolValue ("metronome", o.metronome);
+    o.splitAtMiddleC = props->getBoolValue ("splitAtMiddleC", o.splitAtMiddleC);
+    o.showStepEntry = props->getBoolValue ("showStepEntry", o.showStepEntry);
+    o.midiThru = props->getBoolValue ("midiThru", o.midiThru);
+    o.leadIn = props->getBoolValue ("leadIn", o.leadIn);
+    o.followNotes = props->getBoolValue ("followNotes", o.followNotes);
+    o.showMeters = props->getBoolValue ("showMeters", o.showMeters);
+    o.modernClipboardKeys = props->getBoolValue ("modernClipboardKeys", o.modernClipboardKeys);
+    o.ownInstrumentOnChannel1 = props->getBoolValue ("ownInstrumentOnChannel1", o.ownInstrumentOnChannel1);
+    toolbarZoom = props->getDoubleValue ("toolbarZoom", 1.0);
+    mixerZoom = props->getDoubleValue ("mixerZoom", 1.0);
+    paletteZoom = props->getDoubleValue ("paletteZoom", 1.0);
+}
+
+void MainComponent::applySyncedSettings()
+{
+    // Traído de otro dispositivo: tema, opciones, tamaños y atajos, como al arrancar
+    auto* props = settings.getUserSettings();
+    loadOptionsFromSettings();
+    toolbarCompact = props->getBoolValue ("toolbarCompact", toolbarCompact);
+    mixerCompact = props->getBoolValue ("mixerCompact", mixerCompact);
+    MixerStrip::compact = mixerCompact;
+    transport.setCompact (toolbarCompact);
+    canvas.setScoreZoom (props->getDoubleValue ("scoreZoom", canvas.scoreZoom));
+    showMixer = props->getBoolValue ("showMixer", showMixer);
+    if (themeEditor == nullptr && previewSavedTheme == nullptr) // con la ventana de temas abierta, se deja para luego
+    {
+        Theme t;
+        if (Theme::loadFrom (stateFile ("tema.json"), themeImagesFolder(), t))
+        {
+            theme = t;
+            applyTheme();
+        }
+    }
+    shortcuts.loadFrom (stateFile ("atajos.json"));
+    applyOptions();
+    fitPaletteWindow();
+    paletteHolder.resized();
+    layoutTracks();
+    resized();
+    menuItemsChanged();
 }
 
 void MainComponent::applyOptions()
@@ -6565,6 +6627,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
            #endif
             m.addSeparator();
             item (cmdShortcuts, "Atajos de teclado y rueda del ratón...");
+            item (cmdSettingsSync, "Ajustes iguales en todos tus dispositivos...");
            #if JUCE_WINDOWS
             m.addSeparator();
             item (cmdGpuDrawing, "Dibujar con la tarjeta gráfica (si va lento, prueba a quitarlo)", "", true,
@@ -6814,6 +6877,7 @@ void MainComponent::invoke (int command)
         case cmdKeyboardMode: project.pianoMode = ! project.pianoMode; project.notifyChanged (false); break;
         case cmdFloatingPalette: setPaletteFloating (paletteWindow == nullptr); break;
         case cmdShortcuts:    showShortcutEditor(); break;
+        case cmdSettingsSync: if (settingsSync != nullptr) SettingsSync::showWindow (*settingsSync, this); break;
         case cmdThemes:       showThemeEditor(); break;
         case cmdMidiImportPort:
             settings.getUserSettings()->setValue ("midiImportOnPort", ! settings.getUserSettings()->getBoolValue ("midiImportOnPort", false));

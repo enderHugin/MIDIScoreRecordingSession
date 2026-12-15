@@ -1,5 +1,6 @@
 // MainComponent.h
 #pragma once
+#include "SettingsSync.h"
 #include <optional>
 #include "../audio/AudioEngine.h"
 #include "../audio/PluginManager.h"
@@ -87,7 +88,7 @@ private:
         cmdAutoRewind, cmdPlayResume, cmdPlaySongStart, cmdPlayFollowsEdit, cmdModernKeys, cmdMetronome, cmdSplitInput, cmdShowStepEntry, cmdMidiThru, cmdLeadIn, cmdMemory,
         cmdFollowNotes, cmdShowMeters, cmdRelief, cmdKeyboardMode, cmdFloatingPalette, cmdShortcuts, cmdOwnChannel1, cmdThemes, cmdSongTheme, cmdMidiImportPort,
         // Configuración
-        cmdAudioSettings, cmdScanPlugins, cmdFileAssociations, cmdGmMap,
+        cmdAudioSettings, cmdScanPlugins, cmdFileAssociations, cmdGmMap, cmdSettingsSync,
         // Ver
         cmdViewScore, cmdViewMixer, cmdViewMidiList,
         // Pista
@@ -238,6 +239,9 @@ private:
     void previewThemeFile (const juce::File&);
     bool previewPlayFile (const juce::File&, juce::String& error);
     void endPreview();
+    void loadOptionsFromSettings();
+    void applySyncedSettings();
+    std::unique_ptr<SettingsSync> settingsSync;
     const Theme& themeToKeep() const { return previewSavedTheme != nullptr ? *previewSavedTheme : theme; }
     // En directo: quién comparte lo que compone (servidor público de mensajes)
     net::Live live;

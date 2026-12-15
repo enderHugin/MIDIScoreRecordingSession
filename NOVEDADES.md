@@ -1,6 +1,17 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.55.0 — 2026-12-15
+- **Ajustes iguales en todos tus dispositivos** (Configuración › «Ajustes iguales en todos tus dispositivos...»). Funciona con la misma cuenta del Escaparate en el programa, la web y el móvil. Para conectar el móvil, el QR de la 0.54.
+  - **Siempre:** tus temas (y el que usas, con sus imágenes) y tus sonidos del sintetizador FM.
+  - **Si los marcas** (cada dispositivo marca los suyos):
+    - Tamaños: zoom de la partitura, los botones, el mezclador y la paleta.
+    - Aspecto: barra y mezclador encogidos, mezclador visible, tema de cada obra.
+    - Reproducción y edición.
+    - Atajos de teclado.
+  - Se sube solo poco después de cambiar algo. Al arrancar (y cada 5 minutos) se trae lo que se cambió en otro dispositivo. Gana lo último que se cambió. La ventana dice cuándo y desde dónde, y tiene «Sincronizar ahora».
+  - Se guarda en tu Escaparate (el repositorio público msrs-biblioteca), en «ajustes-sincronizados.json». Cualquiera podría verlo, y la ventana lo avisa. Lo que pase de 8 MB (una imagen enorme) no se sube.
+
 ## 0.54.0 — 2026-12-15
 - **Llevar la cuenta del Escaparate a otro dispositivo con un QR.** En Escaparate › Cuenta... › «A otro dispositivo (QR)...», sale un código. El móvil (o la tableta) lo lee con la cámara y abre la web ya conectada a tu cuenta, sin copiar ni pegar el token.
   - Como en cam-ui, empareja quien está delante de la pantalla. Por eso el aviso: quien vea el código puede usar tu cuenta.
