@@ -1,6 +1,11 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.60.1 — 2026-12-16
+- **Un ojo en la barra de estado, siempre.** Gris cuando no emites; rojo «EN DIRECTO» cuando sí. Al pulsarlo: emitir (o dejar de emitir) desde este aparato, quién te mira, desde qué otros aparatos tuyos emites, quién más emite ahora (pulsar = mirar) y «Nombre, avisos y más...».
+- **Pestañas:** ya no salen más oscuras que los botones (el color se teñía dos veces). Todas del color de un botón; la elegida, más baja y unida a su página.
+- **Mezclador:** fuera la franja del color del fondo que asomaba arriba y a la derecha de cada pista.
+
 ## 0.60.0 — 2026-12-16
 - **Emitir en directo también desde la web** (también en el iPad): quien mira ve la página del programa con sus ventanas, tu puntero, y oye lo que suena. Antes solo se podía emitir desde el programa de escritorio.
 - Al dejar de mirar ya no se corta la conexión del directo antes de tiempo (podía dejar «Conectando...» sin llegar a verse).

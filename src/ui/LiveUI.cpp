@@ -379,6 +379,14 @@ LiveBadge::LiveBadge()
     startTimer (800);
 }
 
+void LiveBadge::setLive (bool on)
+{
+    live = on;
+    setTooltip (on ? txt ("Estás emitiendo en directo. Pulsa para ver quién te mira o dejar de emitir.")
+                   : txt ("En directo: pulsa para emitir desde aquí, ver dónde más estás conectado o mirar a otros."));
+    repaint();
+}
+
 void LiveBadge::setWatchers (int count)
 {
     if (count != watchers) { watchers = count; repaint(); }
@@ -399,6 +407,12 @@ void LiveBadge::drawEye (juce::Graphics& g, juce::Rectangle<float> r, juce::Colo
 
 void LiveBadge::paint (juce::Graphics& g)
 {
+    if (! live)
+    {
+        // Sin emitir: un ojo gris, donde estará el aviso al emitir
+        drawEye (g, getLocalBounds().toFloat().withSizeKeepingCentre (20.0f, 11.0f), juce::Colour (0xff707070));
+        return;
+    }
     auto r = getLocalBounds().toFloat().reduced (1.0f, 2.0f);
     const auto red = juce::Colour (0xffd81e1e);
     g.setColour (red);

@@ -254,8 +254,11 @@ void MixerStrip::paint (juce::Graphics& g)
     // su borde); sin relieve, un panel con bisel. La pista elegida se ve en el nombre
     if (style::relief())
     {
+        // La pieza ocupa la columna entera (su sitio para la sombra queda fuera): si no, arriba y a
+        // la derecha asomaba una franja del fondo, de otro color que la pista
         style::panel (g, getLocalBounds().toFloat());
-        style::joinedButton (g, getLocalBounds().toFloat(), style::face, false, false);
+        style::joinedButton (g, getLocalBounds().toFloat().withTop (-2.0f).withRight ((float) getWidth() + 4.0f).withBottom ((float) getHeight() + 3.0f),
+                             style::face, false, false);
     }
     else
     {

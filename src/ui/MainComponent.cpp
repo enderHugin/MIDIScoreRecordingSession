@@ -243,10 +243,8 @@ void MainComponent::ClassicLook::drawTabButton (juce::TabBarButton& button, juce
     auto area = button.getActiveArea().toFloat();
     if (! front)
         area = area.withTrimmedBottom (4.0f).withTrimmedTop (1.0f);
+    // El color sin teñir (como los botones): quien pinta le pone el tinte. Teñido dos veces salía mucho más oscuro.
     auto base = button.findColour (juce::TextButton::buttonColourId);
-    base = style::bg (base);
-    if (! front)
-        base = base.interpolatedWith (style::windowFace(), 0.3f);
     if (isMouseOver && ! front)
         base = base.brighter (0.08f);
     if (isMouseDown)
@@ -263,14 +261,14 @@ void MainComponent::ClassicLook::drawTabButton (juce::TabBarButton& button, juce
     }
     else
     {
-        g.setColour (base);
+        g.setColour (style::bg (base));
         g.fillRect (body);
     }
     g.setColour (front ? edge : edge.withAlpha (0.6f));
     g.drawLine (body.getX() + 0.5f, body.getBottom(), body.getX() + 0.5f, body.getY() + 2.0f, front ? 1.2f : 1.0f);
     g.drawLine (body.getX() + 2.0f, body.getY() + 0.5f, body.getRight() - 2.0f, body.getY() + 0.5f, front ? 1.2f : 1.0f);
     g.drawLine (body.getRight() - 0.5f, body.getY() + 2.0f, body.getRight() - 0.5f, body.getBottom(), front ? 1.2f : 1.0f);
-    g.setColour (style::readable (front ? style::ink() : style::ink().withAlpha (0.75f), base));
+    g.setColour (style::readable (front ? style::ink() : style::ink().withAlpha (0.8f), style::bg (base)));
     g.setFont (juce::FontOptions (front ? 14.5f : 13.5f, front ? juce::Font::bold : juce::Font::plain));
     g.drawText (button.getButtonText(), area.reduced (4.0f, 0.0f), juce::Justification::centred, true);
 }
@@ -2187,7 +2185,7 @@ void MainComponent::setupLive()
        #endif
     };
     live.onWatchersChanged = [this] { liveBadge.setWatchers ((int) live.watchers().size()); };
-    addChildComponent (liveBadge);
+    addAndMakeVisible (liveBadge); // siempre: ojo gris sin emitir, aviso rojo emitiendo
     liveBadge.onClick = [this] { showWatchersMenu(); };
     addChildComponent (toast);
     // Con los avisos activados, se escucha desde el principio (no publica nada)
@@ -2236,7 +2234,7 @@ void MainComponent::setLiveSharing (bool on)
     }
     live.setSharing (on);
     settings.getUserSettings()->setValue ("directoCompartiendo", on); // se recuerda al volver a abrir
-    liveBadge.setVisible (on);
+    liveBadge.setLive (on);
     liveBadge.setWatchers ((int) live.watchers().size());
     lastGestureSent.clear();
     livePlayingSent = false;
@@ -2270,16 +2268,55 @@ void MainComponent::sendLiveGestureAndPlayback()
 
 void MainComponent::showWatchersMenu()
 {
-    juce::PopupMenu m;
-    m.addSectionHeader (live.watchers().empty() ? txt ("Nadie te está mirando ahora")
-                                                : txt ("Te están mirando:"));
-    for (auto& [id, p] : live.watchers())
-        m.addItem (juce::PopupMenu::Item (p.name).setEnabled (false));
-    m.addSeparator();
-    m.addItem (1, txt ("Dejar de compartir en directo"));
-    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&liveBadge), [this] (int r)
+    // Para saber quién hay conectado hay que estar a la escucha: se conecta y, un momento después,
+    // sale el menú (al cerrarlo, si no hacía falta para otra cosa, se suelta)
+    const bool wasListening = live.isListening();
+    if (! wasListening && ! live.isSharing())
+        live.setListening (true);
+    juce::Component::SafePointer<MainComponent> safe (this);
+    juce::Timer::callAfterDelay (live.isConnected() ? 0 : 900, [safe, wasListening]
     {
-        if (r == 1) setLiveSharing (false);
+        if (safe == nullptr) return;
+        auto& live = safe->live;
+        juce::PopupMenu m;
+        m.addItem (1, txt ("Emitir en directo desde este aparato"), true, live.isSharing());
+        if (live.isSharing())
+        {
+            m.addSectionHeader (live.watchers().empty() ? txt ("Nadie te está mirando ahora") : txt ("Te están mirando:"));
+            for (auto& [id, p] : live.watchers())
+                m.addItem (juce::PopupMenu::Item (p.name).setEnabled (false));
+        }
+        // Tus otros aparatos (la misma cuenta) y los demás que emiten: pulsar = mirar
+        std::vector<juce::String> ids;
+        juce::PopupMenu mine, others;
+        for (auto& [id, p] : live.people())
+        {
+            if (id == live.myId() || ! p.sharing) continue;
+            const bool me = p.account.isNotEmpty() && p.account == live.myAccount;
+            ids.push_back (id);
+            const auto label = me ? (p.device.isNotEmpty() ? p.device : txt ("otro aparato"))
+                                  : (p.name.isNotEmpty() ? p.name : txt ("(sin nombre)"))
+                                    + (p.title.isNotEmpty() ? juce::String (" - ") + p.title : juce::String());
+            (me ? mine : others).addItem (100 + (int) ids.size() - 1, label);
+        }
+        m.addSectionHeader (mine.getNumItems() > 0 ? txt ("También emites desde (pulsa para mirar):")
+                                                   : txt ("No emites desde ningún otro aparato"));
+        for (juce::PopupMenu::MenuItemIterator it (mine); it.next();) m.addItem (it.getItem());
+        m.addSectionHeader (others.getNumItems() > 0 ? txt ("Otros que emiten ahora (pulsa para mirar):")
+                                                     : txt ("Nadie más emite ahora"));
+        for (juce::PopupMenu::MenuItemIterator it (others); it.next();) m.addItem (it.getItem());
+        m.addSeparator();
+        m.addItem (2, txt ("Nombre, avisos y más..."));
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&safe->liveBadge), [safe, ids, wasListening] (int r)
+        {
+            if (safe == nullptr) return;
+            if (r == 1) safe->setLiveSharing (! safe->live.isSharing());
+            else if (r == 2) safe->showLiveWindow();
+            else if (r >= 100 && r - 100 < (int) ids.size()) safe->watchUser (ids[(size_t) (r - 100)]);
+            else if (! wasListening && safe->liveDialog == nullptr && safe->watchViews.empty()
+                     && ! safe->settings.getUserSettings()->getBoolValue ("directoAvisos", false))
+                safe->live.setListening (false);
+        });
     });
 }
 
@@ -3442,8 +3479,7 @@ void MainComponent::resized()
     placeScaled (transport, r.removeFromTop (juce::roundToInt (transport.currentHeight() * toolbarZoom)), toolbarZoom);
     {
         auto bar = r.removeFromBottom (20);
-        if (liveBadge.isVisible())
-            liveBadge.setBounds (bar.removeFromRight (160));
+        liveBadge.setBounds (bar.removeFromRight (liveBadge.isLive() ? 160 : 34));
         status.setBounds (bar);
     }
 

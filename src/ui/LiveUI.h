@@ -107,6 +107,9 @@ class LiveBadge : public juce::Component, public juce::SettableTooltipClient, pr
 public:
     LiveBadge();
     void setWatchers (int count);
+    /** Emitiendo: rojo, «EN DIRECTO» y cuántos miran. Sin emitir: solo un ojo gris (para volver a emitir). */
+    void setLive (bool on);
+    bool isLive() const noexcept { return live; }
     std::function<void()> onClick;
     void paint (juce::Graphics&) override;
     void mouseUp (const juce::MouseEvent&) override;
@@ -114,7 +117,7 @@ public:
 
 private:
     int watchers = 0;
-    bool blink = true;
+    bool blink = true, live = false;
     void timerCallback() override { blink = ! blink; repaint(); }
 };
 
