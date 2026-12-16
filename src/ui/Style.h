@@ -48,12 +48,14 @@ struct Shape
             && bevelWidth == o.bevelWidth && bevelOpacity == o.bevelOpacity && bevelFade == o.bevelFade
             && texture == o.texture && textureAmount == o.textureAmount && textureInvert == o.textureInvert;
     }
-    static constexpr int numTextures = 15;
-    static constexpr int customTexture = 14; // la última: la propia (en los temas se guarda por nombre)
+    static constexpr int numTextures = 36;
+    static constexpr int customTexture = 35; // la última: la propia (en los temas se guarda por nombre)
 };
 /** Los nombres de las texturas: el que se guarda en los temas, y el que se ve (con «txt»). */
 const char* textureId (int kind);
 const char* textureLabel (int kind);
+/** La familia de cada textura (para agruparlas en la lista): 0 varias, 1 papel, 2 grano, 3 metal, 4 madera. */
+int textureFamily (int kind);
 const Shape& shape();
 void setShape (const Shape&);
 

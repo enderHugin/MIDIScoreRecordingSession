@@ -2363,7 +2363,20 @@ void MainComponent::showLiveWindow()
     host.notify = [this] { return settings.getUserSettings()->getBoolValue ("directoAvisos", false); };
     host.setNotify = [this] (bool on) { settings.getUserSettings()->setValue ("directoAvisos", on); };
     host.setSharing = [this] (bool on) { setLiveSharing (on); };
-    host.watch = [this] (const juce::String& id) { watchUser (id); };
+    host.watch = [this] (const juce::String& id)
+    {
+        // Mirar: esta ventana se cierra (bloquea a las demás) y se abre la de mirar
+        juce::Component::SafePointer<MainComponent> safe (this);
+        juce::MessageManager::callAsync ([safe, id]
+        {
+            if (safe == nullptr) return;
+            safe->liveDialog = nullptr;
+            safe->liveWindow.reset();
+            if (! safe->settings.getUserSettings()->getBoolValue ("directoAvisos", false) && safe->watchViews.empty())
+                safe->live.setListening (false);
+            safe->watchUser (id);
+        });
+    };
     host.account = [this] { return settingsSync != nullptr ? settingsSync->account() : juce::String(); };
     host.openAccount = [this]
     {
@@ -2402,6 +2415,8 @@ void MainComponent::showLiveWindow()
     window->setResizeLimits (420, 360, 1200, 1400);
     window->centreAroundComponent (this, dialog->getWidth(), dialog->getHeight());
     window->setVisible (true);
+    // Como las demás ventanas de diálogo: mientras está abierta, la principal (menús, barra) espera
+    window->enterModalState (true, nullptr, false);
     liveWindow = std::move (window);
 }
 
@@ -3546,6 +3561,7 @@ void MainComponent::updateTitle()
     title << (project.file.existsAsFile() ? project.file.getFileName() : txt ("Sin título"));
     if (cloudWork.path.isNotEmpty())
         title << (cloudWork.owner == cloudWorkMe ? txt (" (en tu nube)") : txt (" (de ") + cloudWork.owner + ")");
+    transport.setCloudWork (cloudWork.path.isNotEmpty() && cloudWork.owner == cloudWorkMe);
     if (project.dirty)
         title << " *";
     if (onTitleChanged)
@@ -6963,16 +6979,23 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         case 0: // Archivo
             item (cmdNew, "Nuevo", "Ctrl+N");
             item (cmdOpen, "Abrir...", "Ctrl+O");
-            item (cmdSave, "Guardar", "Ctrl+S");
-            item (cmdSaveAs, "Guardar como...");
-            m.addSeparator();
             {
-                // Social: una ventana con todo lo que es con los demás (tu nombre y tu cuenta, obras de
-                // otros, publicar, en directo, tus ajustes en tus aparatos), con su signo
-                juce::PopupMenu::Item social (txt ("Nube / Social..."));
-                social.itemID = cmdLiveUsers;
-                social.image = std::make_unique<juce::DrawableImage> (style::socialIconImage (32));
-                m.addItem (std::move (social));
+                // Lo publicado (lo tuyo y lo de los demás), con el signo de Nube / Social
+                auto withIcon = [&] (int id, const juce::String& text)
+                {
+                    juce::PopupMenu::Item it (text);
+                    it.itemID = id;
+                    it.image = std::make_unique<juce::DrawableImage> (style::socialIconImage (32));
+                    m.addItem (std::move (it));
+                };
+                withIcon (cmdLibraryOpen, txt ("Abrir publicación (tuya o de otros)..."));
+                const bool mine = cloudWork.path.isNotEmpty() && cloudWork.owner == cloudWorkMe;
+                item (cmdSave, mine ? "Guardar (también en tu nube)" : "Guardar", "Ctrl+S");
+                item (cmdSaveAs, "Guardar como...");
+                withIcon (cmdLibrarySave, txt ("Publicar..."));
+                m.addSeparator();
+                // La ventana con todo: tu nube (cuenta, ajustes en tus aparatos) y con los demás (directo)
+                withIcon (cmdLiveUsers, txt ("Nube / Social..."));
             }
             m.addSeparator();
             submenu ("Importar", [&]

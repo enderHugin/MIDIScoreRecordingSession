@@ -152,6 +152,29 @@ int main (int argc, char** argv)
     project.selectNotesAt (0, kPPQ * 4, kPPQ * 4 + 1);
 
     // Operaciones de los menús Pista y Música, con deshacer
+    if (juce::SystemStats::getEnvironmentVariable ("MSRS_TEXTURAS", {}).isNotEmpty())
+    {
+        // Hoja con todas las texturas (sobre gris), para verlas: MSRS_TEXTURAS=/ruta.png
+        const int cell = 200, cols = 7, rows = (style::Shape::numTextures + cols - 1) / cols;
+        juce::Image sheet (juce::Image::RGB, cols * cell, rows * (cell + 18), true);
+        juce::Graphics g (sheet);
+        for (int k = 1; k < style::Shape::customTexture; ++k)
+        {
+            const juce::Rectangle<int> r ((k % cols) * cell, (k / cols) * (cell + 18), cell - 4, cell);
+            g.setColour (juce::Colour (0xff9a8f80));
+            g.fillRect (r);
+            g.setTiledImageFill (style::textureImage (k), r.getX(), r.getY(), 1.0f);
+            g.fillRect (r);
+            g.setColour (juce::Colours::white);
+            g.setFont (juce::FontOptions (12.0f));
+            g.drawText (juce::String (k) + " " + style::textureId (k), r.getX(), r.getBottom(), cell, 16, juce::Justification::left);
+        }
+        juce::File f (juce::SystemStats::getEnvironmentVariable ("MSRS_TEXTURAS", {}));
+        f.deleteFile();
+        juce::FileOutputStream os (f);
+        juce::PNGImageFormat().writeImageToStream (sheet, os);
+    }
+
     {
         // Sonido del directo: 440 Hz a 48 kHz → 24 kHz (lo que viaja) → 44,1 kHz (quien mira)
         auto check = [] (bool ok, const char* what) { std::cout << what << ": " << (ok ? "ok" : "FALLO") << std::endl; };

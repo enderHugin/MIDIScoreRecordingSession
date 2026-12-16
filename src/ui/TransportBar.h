@@ -34,6 +34,8 @@ public:
     void setPosition (double ticks);
     void setTempoScale (double scale);
     void resized() override;
+    /** La obra abierta está en tu nube: «Guardar» lo indica (y lo dice su ayuda). */
+    void setCloudWork (bool inCloud);
     void paint (juce::Graphics&) override;
 
     static constexpr int preferredHeight = 50;
@@ -46,6 +48,14 @@ private:
     class Counter;
 
     Project& project;
+    // Sobre «Guardar», una nubecita cuando la obra está en tu nube (guardar la actualiza también allí)
+    struct CloudBadge : public juce::Component
+    {
+        CloudBadge() { setInterceptsMouseClicks (false, false); }
+        void paint (juce::Graphics&) override;
+    };
+    CloudBadge cloudBadge;
+    ToolButton* saveButton = nullptr;
     juce::OwnedArray<ToolButton> buttons;
     ToolButton* stopButton = nullptr;
     ToolButton* pauseButton = nullptr;

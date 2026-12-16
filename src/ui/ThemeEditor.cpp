@@ -512,12 +512,25 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
         addChildComponent (*sl);
     for (auto* l : { &bevelWidthLabel, &bevelOpacityLabel, &bevelFadeLabel })
         addChildComponent (*l);
-    for (int i = 0; i < style::Shape::numTextures; ++i) textureBox.addItem (txt (style::textureLabel (i)), i + 1);
+    {
+            // Por familias (el número de cada una no cambia: es el que guardan los temas)
+            static const char* families[] = { "Varias", "Papel", "Grano", "Metal", "Madera" };
+            textureBox.addItem (txt (style::textureLabel (0)), 1);
+            for (int family : { 1, 4, 3, 2, 0 })
+            {
+                textureBox.addSectionHeading (txt (families[family]));
+                for (int i = 1; i < style::Shape::numTextures; ++i)
+                    if (style::textureFamily (i) == family && i != style::Shape::customTexture)
+                        textureBox.addItem (txt (style::textureLabel (i)), i + 1);
+            }
+            textureBox.addSeparator();
+            textureBox.addItem (txt (style::textureLabel (style::Shape::customTexture)), style::Shape::customTexture + 1);
+        }
     textureBox.setTooltip (txt ("Una textura sobre la superficie de botones, mandos y paneles"));
     textureBox.onChange = [this]
     {
         if (updating) return;
-        const int kind = juce::jmax (0, textureBox.getSelectedItemIndex());
+        const int kind = juce::jmax (0, textureBox.getSelectedId() - 1);
         if (kind == style::Shape::customTexture && theme.textureFile.isEmpty())
         {
             // La propia, sin imagen todavía: se elige (si no, se queda la de antes)
@@ -588,12 +601,25 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
     // Textura propia del papel de la partitura
     plain (paperTextureLabel, txt ("Textura del papel"));
     plain (paperTextureAmountLabel, txt ("Cantidad"));
-    for (int i = 0; i < style::Shape::numTextures; ++i) paperTextureBox.addItem (txt (style::textureLabel (i)), i + 1);
+    {
+            // Por familias (el número de cada una no cambia: es el que guardan los temas)
+            static const char* families[] = { "Varias", "Papel", "Grano", "Metal", "Madera" };
+            paperTextureBox.addItem (txt (style::textureLabel (0)), 1);
+            for (int family : { 1, 4, 3, 2, 0 })
+            {
+                paperTextureBox.addSectionHeading (txt (families[family]));
+                for (int i = 1; i < style::Shape::numTextures; ++i)
+                    if (style::textureFamily (i) == family && i != style::Shape::customTexture)
+                        paperTextureBox.addItem (txt (style::textureLabel (i)), i + 1);
+            }
+            paperTextureBox.addSeparator();
+            paperTextureBox.addItem (txt (style::textureLabel (style::Shape::customTexture)), style::Shape::customTexture + 1);
+        }
     paperTextureBox.setTooltip (txt ("Una textura sobre el fondo de la partitura (aparte de la de botones y paneles)"));
     paperTextureBox.onChange = [this]
     {
         if (updating) return;
-        const int kind = juce::jmax (0, paperTextureBox.getSelectedItemIndex());
+        const int kind = juce::jmax (0, paperTextureBox.getSelectedId() - 1);
         if (kind == style::Shape::customTexture && theme.textureFile.isEmpty())
         {
             chooseTextureImage ([this] (bool chosen)
@@ -1181,7 +1207,7 @@ void ThemeEditor::refreshControls()
     bevelWidth.setValue (theme.shape.bevelWidth, juce::dontSendNotification);
     bevelOpacity.setValue (theme.shape.bevelOpacity * 100.0, juce::dontSendNotification);
     bevelFade.setValue (theme.shape.bevelFade * 100.0, juce::dontSendNotification);
-    textureBox.setSelectedItemIndex (juce::jlimit (0, style::Shape::numTextures - 1, theme.shape.texture), juce::dontSendNotification);
+    textureBox.setSelectedId (juce::jlimit (0, style::Shape::numTextures - 1, theme.shape.texture) + 1, juce::dontSendNotification);
     textureAmount.setValue (theme.shape.textureAmount * 100.0, juce::dontSendNotification);
     textureInvert.setToggleState (theme.shape.textureInvert, juce::dontSendNotification);
     ledHue.setValue (theme.ledHue, juce::dontSendNotification);
@@ -1196,7 +1222,7 @@ void ThemeEditor::refreshControls()
     iconsLabel.setTooltip (withPalette ? txt ("«Botones superiores» está enlazado con «Paletas»: el color de los iconos vale también para los símbolos de la paleta")
                                        : txt ("Solo los botones de arriba. Enlaza «Botones superiores» con «Paletas» para que la paleta use el mismo color"));
     opacity.setValue (theme.imageOpacity * 100.0, juce::dontSendNotification);
-    paperTextureBox.setSelectedItemIndex (theme.paperTexture, juce::dontSendNotification);
+    paperTextureBox.setSelectedId (juce::jlimit (0, style::Shape::numTextures - 1, theme.paperTexture) + 1, juce::dontSendNotification);
     paperTextureAmount.setValue (theme.paperTextureAmount * 100.0, juce::dontSendNotification);
     mode.setSelectedItemIndex (theme.imageMode, juce::dontSendNotification);
     const bool hasImage = theme.imageFile.isNotEmpty();

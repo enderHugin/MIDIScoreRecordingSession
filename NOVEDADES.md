@@ -1,6 +1,12 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.59.3 — 2026-12-16
+- **Publicaciones, en Archivo.** «Abrir publicación (tuya o de otros)...» y «Publicar...» están en el menú Archivo, junto a Abrir y Guardar. En Nube / Social, el botón pasa a llamarse «Abrir publicaciones...».
+- **Se ve cuándo la obra está en tu nube:** una nubecita sobre el botón «Guardar», y en el menú «Guardar (también en tu nube)».
+- **Nube / Social bloquea la ventana principal mientras está abierta** (como las demás ventanas de diálogo): ya no se pueden abrir los menús por detrás. «Mirar» la cierra y abre la ventana de mirar.
+- **21 texturas más, por familias en la lista:** papeles (verjurado, acuarela, pergamino, reciclado, kraft), granos (grueso, suave, arena), metales (cepillado vertical, martillado, rayado, chapa de rombos) y maderas (veta recta, con nudos, roble, pino, tablas, ébano, parqué, nogal, cerezo).
+
 ## 0.59.2 — 2026-12-16
 - **Pestañas:** la elegida baja hasta su página y se une a ella (sin la raya clara de antes); las demás quedan un poco más arriba, separadas por la raya.
 - **Botones y pestañas de las ventanas** (temas, avisos, Nube / Social...) con el color de «Ventanas» del tema: se integran con su fondo. Los de la ventana principal siguen con el de las paletas.

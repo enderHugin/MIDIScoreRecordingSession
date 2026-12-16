@@ -203,11 +203,40 @@ const juce::Image& textureImageCached (int kind)
     auto& img = cache[(size_t) kind];
     if (img.isValid())
         return img;
-    constexpr int n = 128;
+    const int n = kind >= 14 ? 256 : 128; // las nuevas, más grandes: se nota menos que se repiten
     img = juce::Image (juce::Image::ARGB, n, n, true);
     juce::Random rnd (1234 + kind);
     std::vector<float> v ((size_t) (n * n), 0.0f);
-    auto at = [&v] (int x, int y) -> float& { return v[(size_t) (((y % n + n) % n) * n + ((x % n + n) % n))]; };
+    auto at = [&v, n] (int x, int y) -> float& { return v[(size_t) (((y % n + n) % n) * n + ((x % n + n) % n))]; };
+    const float twoPi = juce::MathConstants<float>::twoPi;
+    auto noise = [&rnd] { return rnd.nextFloat() * 2.0f - 1.0f; };
+    // Distancia en una dirección contando con que la textura se repite
+    auto wrapD = [n] (float d) { const float h = (float) n * 0.5f; while (d > h) d -= (float) n; while (d < -h) d += (float) n; return d; };
+    // Suavizar (vecinos) a lo ancho, a lo alto o en los dos sentidos
+    auto blur = [&v, &at, n] (int rx, int ry)
+    {
+        auto copy = v;
+        auto src = [&copy, n] (int x, int y) { return copy[(size_t) (((y % n + n) % n) * n + ((x % n + n) % n))]; };
+        for (int y = 0; y < n; ++y)
+            for (int x = 0; x < n; ++x)
+            {
+                float acc = 0;
+                for (int dy = -ry; dy <= ry; ++dy)
+                    for (int dx = -rx; dx <= rx; ++dx)
+                        acc += src (x + dx, y + dy);
+                at (x, y) = acc / (float) ((2 * rx + 1) * (2 * ry + 1));
+            }
+    };
+    // Poros de la madera: rayitas oscuras a lo largo de la veta
+    auto pores = [&] (int count, int maxLen, float depth, bool vertical)
+    {
+        for (int p = 0; p < count; ++p)
+        {
+            const int x = rnd.nextInt (n), y = rnd.nextInt (n), len = 3 + rnd.nextInt (maxLen);
+            for (int k = 0; k < len; ++k)
+                at (vertical ? x : x + k, vertical ? y + k : y) -= depth;
+        }
+    };
     switch (kind)
     {
         case 1: // grano: ruido fino
@@ -364,6 +393,250 @@ const juce::Image& textureImageCached (int kind)
                     at (x, y) = d < 2.3f ? -1.0f : d < 3.0f ? 0.5f : 0.05f;
                 }
             break;
+        //---- Papeles (sobre todo para la partitura) ----
+        case 14: // verjurado: líneas finas muy juntas y, cada tanto, los «corondeles» que las cruzan
+            for (int y = 0; y < n; ++y)
+                for (int x = 0; x < n; ++x)
+                    at (x, y) = std::sin ((float) y / 4.0f * twoPi) * 0.3f + (x % 32 == 0 ? -0.35f : 0.0f) + noise() * 0.12f;
+            break;
+        case 15: // acuarela: rugoso, con bultos
+        {
+            std::vector<TileNoise> o { TileNoise (32, rnd), TileNoise (64, rnd), TileNoise (128, rnd) };
+            for (int y = 0; y < n; ++y)
+                for (int x = 0; x < n; ++x)
+                    at (x, y) = fbm (o, (float) x, (float) y, n) * 1.5f + noise() * 0.15f;
+            break;
+        }
+        case 16: // pergamino: manchas grandes y suaves, alguna fibra
+        {
+            std::vector<TileNoise> o { TileNoise (3, rnd), TileNoise (6, rnd), TileNoise (12, rnd) };
+            for (int y = 0; y < n; ++y)
+                for (int x = 0; x < n; ++x)
+                    at (x, y) = fbm (o, (float) x, (float) y, n) * 1.1f + noise() * 0.06f;
+            pores (40, 14, 0.25f, rnd.nextBool());
+            break;
+        }
+        case 17: // reciclado: fibras claras y oscuras en todas direcciones, y motas
+            for (auto& x : v) x = noise() * 0.18f;
+            for (int f = 0; f < 260; ++f)
+            {
+                float x = (float) rnd.nextInt (n), y = (float) rnd.nextInt (n);
+                const float a = rnd.nextFloat() * twoPi, value = rnd.nextBool() ? 0.5f : -0.45f;
+                const int len = 5 + rnd.nextInt (14);
+                for (int k = 0; k < len; ++k) { at ((int) x, (int) y) = value; x += std::cos (a); y += std::sin (a); }
+            }
+            for (int p = 0; p < 90; ++p) at (rnd.nextInt (n), rnd.nextInt (n)) = -0.9f;
+            break;
+        case 18: // kraft: fibra a lo ancho sobre manchas
+        {
+            std::vector<TileNoise> o { TileNoise (4, rnd), TileNoise (8, rnd) };
+            for (auto& x : v) x = noise();
+            blur (10, 0);
+            for (int y = 0; y < n; ++y)
+                for (int x = 0; x < n; ++x)
+                    at (x, y) = at (x, y) * 2.4f + fbm (o, (float) x, (float) y, n) * 0.5f;
+            break;
+        }
+        //---- Granos ----
+        case 19: // grueso: granos de 2 x 2
+            for (int y = 0; y < n; y += 2)
+                for (int x = 0; x < n; x += 2)
+                {
+                    const float g = noise();
+                    at (x, y) = at (x + 1, y) = at (x, y + 1) = at (x + 1, y + 1) = g;
+                }
+            break;
+        case 20: // suave: como el de una foto
+            for (auto& x : v) x = noise();
+            blur (1, 1);
+            for (auto& x : v) x *= 2.2f;
+            break;
+        case 21: // arena: motas sueltas
+            for (auto& x : v) x = rnd.nextFloat() < 0.16f ? (rnd.nextBool() ? 0.8f : -0.8f) : noise() * 0.08f;
+            break;
+        //---- Metales ----
+        case 22: // cepillado vertical
+            for (auto& x : v) x = noise();
+            blur (0, 9);
+            for (int x = 0; x < n; ++x)
+            {
+                const float column = noise() * 0.35f;
+                for (int y = 0; y < n; ++y) at (x, y) = at (x, y) * 2.6f + column;
+            }
+            break;
+        case 23: // martillado: golpes redondos, con luz de un lado y sombra del otro
+            for (int p = 0; p < 150; ++p)
+            {
+                const float cx = (float) rnd.nextInt (n), cy = (float) rnd.nextInt (n), r = 9.0f + rnd.nextFloat() * 10.0f;
+                for (int dy = (int) -r; dy <= (int) r; ++dy)
+                    for (int dx = (int) -r; dx <= (int) r; ++dx)
+                    {
+                        const float d = std::sqrt ((float) (dx * dx + dy * dy));
+                        if (d < r) at ((int) cx + dx, (int) cy + dy) = (float) (dx + dy) / r * 0.55f * (1.0f - d / r * 0.3f);
+                    }
+            }
+            break;
+        case 24: // rayado: arañazos finos cruzados
+            for (auto& x : v) x = noise() * 0.1f;
+            for (int f = 0; f < 240; ++f)
+            {
+                int x = rnd.nextInt (n), y = rnd.nextInt (n);
+                const int len = 20 + rnd.nextInt (90), dir = rnd.nextBool() ? 1 : -1;
+                const float value = rnd.nextBool() ? 0.6f : -0.55f;
+                for (int k = 0; k < len; ++k) at (x + k, y + k * dir) = value;
+            }
+            break;
+        case 25: // chapa de rombos: rombos en relieve, alternando su dirección
+            for (int y = 0; y < n; ++y)
+                for (int x = 0; x < n; ++x)
+                {
+                    const int cx = x / 32, cy = y / 32;
+                    const float u = (float) (x % 32) - 15.5f, w = (float) (y % 32) - 15.5f;
+                    const bool flip = (cx + cy) % 2 == 0;
+                    const float a = flip ? u + w : u - w, b = flip ? u - w : u + w; // a lo largo y a lo ancho del rombo
+                    const float d = std::abs (a) / 17.0f + std::abs (b) / 5.5f;
+                    at (x, y) = d < 1.0f ? (b < 0 ? 0.75f : -0.6f) * (0.5f + d * 0.5f) : noise() * 0.06f;
+                }
+            break;
+        //---- Maderas ----
+        case 26: // veta recta: líneas finas a lo largo, con poros
+        {
+            std::vector<float> line ((size_t) n);
+            for (auto& l : line) l = noise();
+            for (int y = 0; y < n; ++y)
+            {
+                const float l = (line[(size_t) y] + line[(size_t) ((y + 1) % n)] + line[(size_t) ((y + n - 1) % n)]) / 3.0f;
+                const float phase = line[(size_t) y] * 3.0f;
+                for (int x = 0; x < n; ++x)
+                    at (x, y) = l * 1.3f + std::sin ((float) x / n * twoPi * 2.0f + phase) * 0.12f + noise() * 0.08f;
+            }
+            pores (500, 16, 0.35f, false);
+            break;
+        }
+        case 27: // con nudos: la veta rodea dos nudos
+        {
+            std::vector<TileNoise> o { TileNoise (4, rnd), TileNoise (8, rnd) };
+            struct Knot { float x, y, r; };
+            const Knot knots[] = { { n * 0.28f, n * 0.30f, 10.0f }, { n * 0.74f, n * 0.72f, 7.0f } };
+            for (int y = 0; y < n; ++y)
+                for (int x = 0; x < n; ++x)
+                {
+                    float coord = (float) y + fbm (o, (float) x, (float) y, n) * 14.0f;
+                    float knotValue = 0.0f;
+                    bool inKnot = false;
+                    for (auto& k : knots)
+                    {
+                        const float dx = wrapD ((float) x - k.x), dy = wrapD ((float) y - k.y);
+                        const float d = std::sqrt (dx * dx * 0.35f + dy * dy);
+                        // La veta se aparta del nudo, por arriba y por abajo
+                        coord += std::tanh (dy / (k.r * 0.9f)) * k.r * 2.6f * std::exp (-(dx * dx) / (k.r * k.r * 30.0f) - (dy * dy) / (k.r * k.r * 9.0f));
+                        if (d < k.r) { inKnot = true; knotValue = std::sin (d * 1.3f) * 0.6f - 0.45f; }
+                    }
+                    at (x, y) = inKnot ? knotValue : std::sin (coord / n * twoPi * 14.0f) * 0.6f + noise() * 0.1f;
+                }
+            break;
+        }
+        case 28: // roble: veta ancha ondulada, muchos poros y espejuelos claros
+        {
+            std::vector<TileNoise> o { TileNoise (3, rnd), TileNoise (6, rnd) };
+            for (int y = 0; y < n; ++y)
+                for (int x = 0; x < n; ++x)
+                {
+                    const float coord = (float) y + fbm (o, (float) x * 0.5f, (float) y, n) * 34.0f;
+                    at (x, y) = std::sin (coord / n * twoPi * 7.0f) * 0.45f + noise() * 0.08f;
+                }
+            pores (900, 12, 0.4f, false);
+            for (int p = 0; p < 160; ++p) // espejuelos
+            {
+                const int x = rnd.nextInt (n), y = rnd.nextInt (n), len = 3 + rnd.nextInt (7);
+                for (int k = 0; k < len; ++k) at (x + k / 3, y + k) += 0.45f;
+            }
+            break;
+        }
+        case 29: // pino: bandas anchas y claras, con la línea oscura del invierno
+        {
+            std::vector<TileNoise> o { TileNoise (3, rnd), TileNoise (6, rnd) };
+            for (int y = 0; y < n; ++y)
+                for (int x = 0; x < n; ++x)
+                {
+                    const float coord = ((float) y + fbm (o, (float) x, (float) y, n) * 22.0f) / n * 6.0f;
+                    const float t = coord - std::floor (coord);
+                    at (x, y) = (t < 0.8f ? t * 0.5f - 0.1f : -0.85f + (t - 0.8f) * 2.0f) + noise() * 0.07f;
+                }
+            break;
+        }
+        case 30: // tablas: cuatro tablas a lo ancho, cada una con su veta, y sus juntas
+        {
+            std::vector<TileNoise> o { TileNoise (4, rnd), TileNoise (8, rnd) };
+            const int plank = n / 4;
+            for (int y = 0; y < n; ++y)
+            {
+                const int board = y / plank;
+                const float offset = (float) (board * 53), tone = (float) ((board * 7) % 5 - 2) * 0.08f;
+                for (int x = 0; x < n; ++x)
+                {
+                    const float coord = (float) y + fbm (o, (float) x + offset, (float) y + offset, n) * 16.0f;
+                    float value = std::sin (coord / n * twoPi * (16.0f + (float) board * 3.0f)) * 0.4f + tone + noise() * 0.08f;
+                    if (y % plank == 0) value = -0.95f;                                    // junta a lo largo
+                    else if (y % plank == 1) value = 0.5f;
+                    if ((x + board * 97) % n == 0) value = -0.9f;                          // testa de la tabla
+                    at (x, y) = value;
+                }
+            }
+            break;
+        }
+        case 31: // ébano: veta muy fina y apretada, con alguna veta más clara
+        {
+            std::vector<TileNoise> o { TileNoise (4, rnd), TileNoise (8, rnd), TileNoise (16, rnd) };
+            for (int y = 0; y < n; ++y)
+                for (int x = 0; x < n; ++x)
+                {
+                    const float f = fbm (o, (float) x * 0.5f, (float) y, n);
+                    const float coord = (float) y + f * 12.0f;
+                    at (x, y) = std::sin (coord / n * twoPi * 42.0f) * 0.28f + juce::jlimit (0.0f, 0.35f, (f - 0.15f) * 1.5f) + noise() * 0.06f;
+                }
+            break;
+        }
+        case 32: // parqué: cuadros de tablillas, unos a lo ancho y otros a lo alto
+        {
+            const int block = n / 4, strip = block / 4;
+            for (int y = 0; y < n; ++y)
+                for (int x = 0; x < n; ++x)
+                {
+                    const bool horizontal = ((x / block) + (y / block)) % 2 == 0;
+                    const int along = horizontal ? x : y, across = (horizontal ? y : x) % block;
+                    const int stripIndex = across / strip + ((x / block) * 3 + (y / block) * 5);
+                    float value = std::sin ((float) across / (float) strip * twoPi * 2.5f + (float) stripIndex * 1.7f
+                                            + std::sin ((float) along / n * twoPi * 3.0f + (float) stripIndex) * 1.2f) * 0.3f
+                                + (float) ((stripIndex * 13) % 5 - 2) * 0.07f + noise() * 0.07f;
+                    if (across % strip == 0 || x % block == 0 || y % block == 0) value = -0.85f; // juntas
+                    at (x, y) = value;
+                }
+            break;
+        }
+        case 33: // nogal: veta revuelta, con aguas
+        {
+            std::vector<TileNoise> o { TileNoise (2, rnd), TileNoise (4, rnd), TileNoise (8, rnd) };
+            for (int y = 0; y < n; ++y)
+                for (int x = 0; x < n; ++x)
+                {
+                    const float f = fbm (o, (float) x, (float) y, n);
+                    at (x, y) = std::sin (((float) y / n + f * 0.55f) * twoPi * 9.0f) * 0.5f + f * 0.3f + noise() * 0.07f;
+                }
+            pores (350, 10, 0.3f, false);
+            break;
+        }
+        case 34: // cerezo: veta fina y suave, apenas ondulada
+        {
+            std::vector<TileNoise> o { TileNoise (3, rnd), TileNoise (6, rnd) };
+            for (int y = 0; y < n; ++y)
+                for (int x = 0; x < n; ++x)
+                {
+                    const float coord = (float) y + std::sin ((float) x / n * twoPi) * 5.0f + fbm (o, (float) x * 0.5f, (float) y, n) * 9.0f;
+                    at (x, y) = std::sin (coord / n * twoPi * 24.0f) * 0.25f + std::sin (coord / n * twoPi * 5.0f) * 0.15f + noise() * 0.05f;
+                }
+            break;
+        }
         default: break;
     }
     for (int y = 0; y < n; ++y)
@@ -1352,15 +1625,33 @@ void dropShadow (juce::Graphics& g, juce::Rectangle<float> r, float radius)
 const char* textureId (int kind)
 {
     static const char* ids[] = { "ninguna", "grano", "metal", "tela", "madera", "papel", "piedra", "cuero", "hormigon",
-                                 "carbono", "corcho", "lino", "ranuras", "rejilla", "propia" };
+                                 "carbono", "corcho", "lino", "ranuras", "rejilla",
+                                 "papel-verjurado", "papel-acuarela", "pergamino", "papel-reciclado", "papel-kraft",
+                                 "grano-grueso", "grano-suave", "arena",
+                                 "metal-vertical", "metal-martillado", "metal-rayado", "chapa-diamante",
+                                 "madera-recta", "madera-nudos", "roble", "pino", "tablas", "ebano", "parque", "nogal", "cerezo",
+                                 "propia" };
     static_assert (std::size (ids) == Shape::numTextures);
     return ids[juce::jlimit (0, Shape::numTextures - 1, kind)];
 }
 
+int textureFamily (int kind)
+{
+    if (kind == 5 || (kind >= 14 && kind <= 18)) return 1;
+    if (kind == 1 || (kind >= 19 && kind <= 21)) return 2;
+    if (kind == 2 || (kind >= 22 && kind <= 25)) return 3;
+    if (kind == 4 || (kind >= 26 && kind <= 34)) return 4;
+    return 0;
+}
+
 const char* textureLabel (int kind)
 {
-    static const char* labels[] = { "Ninguna", "Grano", "Metal cepillado", "Tela", "Madera", "Papel", "Piedra (mármol)", "Cuero",
+    static const char* labels[] = { "Ninguna", "Grano", "Metal cepillado", "Tela", "Madera ondulada", "Papel", "Piedra (mármol)", "Cuero",
                                     "Hormigón", "Fibra de carbono", "Corcho", "Lino", "Ranuras", "Rejilla perforada",
+                                    "Papel verjurado", "Papel de acuarela", "Pergamino", "Papel reciclado", "Papel kraft",
+                                    "Grano grueso", "Grano suave", "Arena",
+                                    "Metal cepillado vertical", "Metal martillado", "Metal rayado", "Chapa de rombos",
+                                    "Madera de veta recta", "Madera con nudos", "Roble", "Pino", "Tablas", "Ébano (veta fina)", "Parqué", "Nogal (veta revuelta)", "Cerezo (veta suave)",
                                     "Propia (una imagen tuya)..." };
     static_assert (std::size (labels) == Shape::numTextures);
     return labels[juce::jlimit (0, Shape::numTextures - 1, kind)];

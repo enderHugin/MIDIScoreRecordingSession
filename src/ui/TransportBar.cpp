@@ -504,7 +504,8 @@ TransportBar::TransportBar (Project& p) : project (p)
 {
     add (iconNew, "Nuevo", "Nuevo (Ctrl+N)", [this] { if (onNew) onNew(); });
     add (iconOpen, "Abrir", "Abrir (Ctrl+O)", [this] { if (onOpen) onOpen(); });
-    add (iconSave, "Guardar", "Guardar (Ctrl+S)", [this] { if (onSave) onSave(); });
+    saveButton = add (iconSave, "Guardar", "Guardar (Ctrl+S)", [this] { if (onSave) onSave(); });
+    addChildComponent (cloudBadge);
     add (iconPrint, "Imprimir", txt ("Imprimir la partitura"), [this] { if (onPrint) onPrint(); });
     separators.push_back (buttons.size());
     stopButton = add (iconStop, "Parar", "Parar (Espacio)", [this] { if (onStop) onStop(); });
@@ -628,6 +629,30 @@ void TransportBar::paint (juce::Graphics& g)
         }
 }
 
+void TransportBar::CloudBadge::paint (juce::Graphics& g)
+{
+    // Una nube pequeña (tres bultos sobre una base), con borde para que se vea sobre cualquier tema
+    auto r = getLocalBounds().toFloat().reduced (1.0f);
+    juce::Path cloud;
+    const float w = r.getWidth(), h = r.getHeight(), x = r.getX(), y = r.getY();
+    cloud.addEllipse (x + w * 0.05f, y + h * 0.45f, w * 0.40f, h * 0.50f);
+    cloud.addEllipse (x + w * 0.25f, y + h * 0.15f, w * 0.45f, h * 0.60f);
+    cloud.addEllipse (x + w * 0.52f, y + h * 0.38f, w * 0.43f, h * 0.57f);
+    cloud.addRectangle (x + w * 0.25f, y + h * 0.62f, w * 0.50f, h * 0.33f);
+    g.setColour (juce::Colours::black.withAlpha (0.55f));
+    g.strokePath (cloud, juce::PathStrokeType (2.0f));
+    g.setColour (juce::Colour (0xff6ec6ff));
+    g.fillPath (cloud);
+}
+
+void TransportBar::setCloudWork (bool inCloud)
+{
+    cloudBadge.setVisible (inCloud);
+    if (saveButton != nullptr)
+        saveButton->setTooltip (inCloud ? txt ("Guardar, también en tu nube (Ctrl+S)") : juce::String ("Guardar (Ctrl+S)"));
+    resized();
+}
+
 void TransportBar::resized()
 {
     // Los dos de la derecha, pegados al borde
@@ -666,5 +691,12 @@ void TransportBar::resized()
         tempoValue.setBounds (x, 33, tw, 14);
     }
     tempoScale.setVisible (right - x > 50);
+    if (saveButton != nullptr)
+    {
+        const auto b = saveButton->getBounds();
+        const int side = compact ? 12 : 16;
+        cloudBadge.setBounds (b.getRight() - side - 2, b.getY() + 2, side, side * 3 / 4);
+        cloudBadge.toFront (false);
+    }
 }
 } // namespace ss

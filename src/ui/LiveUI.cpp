@@ -37,7 +37,7 @@ LiveDialog::LiveDialog (net::Live& l, Host h) : live (l), host (std::move (h))
         addAndMakeVisible (b);
     };
     button (accountButton, {}, host.openAccount, txt ("Conectar tu cuenta de GitHub (para publicar, valorar y llevar tus cosas a tus otros aparatos)"));
-    button (openMusicButton, txt ("Abrir música de otros..."), host.openMusic, txt ("Abrir una obra de otro usuario (o tuya)"));
+    button (openMusicButton, txt ("Abrir publicaciones..."), host.openMusic, txt ("Abrir una obra publicada: tuya o de otro"));
     button (publishButton, txt ("Publicar esta obra..."), host.publishMusic, txt ("Poner la obra que tienes abierta para que otros la abran"));
     button (syncButton, txt ("Tus ajustes en tus aparatos..."), host.syncSettings, txt ("Temas, instrumentos y lo que elijas, iguales en el programa, la web y el móvil"));
     label (status, {});
