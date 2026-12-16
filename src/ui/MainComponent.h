@@ -108,6 +108,13 @@ private:
         ClassicLook();
         /** Colores de los fondos de los controles con el tinte de la zona; textos legibles encima. */
         void applyTint (const style::Tint&);
+        /** En las ventanas del programa (temas, avisos...), botones y pestañas con el color de «Ventanas». */
+        const style::Tint& tintFor (const juce::Component& c) const
+        {
+            if (auto* top = c.getTopLevelComponent(); top != nullptr && top->getProperties()["ventanaConTema"])
+                return style::windowTint();
+            return tint;
+        }
         // Textos que siempre se lean: si su color no contrasta con el fondo (p. ej. gris sobre un tema
         // oscuro), se dibujan en negro o en blanco
         void drawLabel (juce::Graphics&, juce::Label&) override;

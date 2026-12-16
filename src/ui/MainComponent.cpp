@@ -234,59 +234,49 @@ void MainComponent::ClassicLook::drawResizableFrame (juce::Graphics& g, int w, i
 
 void MainComponent::ClassicLook::drawTabButton (juce::TabBarButton& button, juce::Graphics& g, bool isMouseOver, bool isMouseDown)
 {
-    const style::TintScope scope (tint);
+    const style::TintScope scope (tintFor (button));
     const bool front = button.isFrontTab();
-    // La elegida: entera, con el color de los botones de texto de esa ventana (Guardar como,
-    // Eliminar...), letra en negrita, con su borde y sin raya debajo (sigue en su página). Las
-    // demás: algo más bajas, más apagadas, y con la raya que las separa del contenido.
+    // La elegida baja hasta su página y se une a ella (sin raya); las demás quedan un poco más
+    // arriba, separadas de la página por la raya. Colores: los de los botones de la ventana
+    // («Ventanas» en el tema), así se integran con su fondo.
     auto area = button.getActiveArea().toFloat();
     if (! front)
-        area = area.withTrimmedTop (4.0f);
+        area = area.withTrimmedBottom (4.0f).withTrimmedTop (1.0f);
     auto base = button.findColour (juce::TextButton::buttonColourId);
+    base = style::bg (base);
     if (! front)
-        base = base.interpolatedWith (style::windowFace(), 0.35f);
+        base = base.interpolatedWith (style::windowFace(), 0.3f);
     if (isMouseOver && ! front)
         base = base.brighter (0.08f);
     if (isMouseDown)
         base = base.darker (0.05f);
-    const auto edge = style::bg (style::face).darker (0.45f);
+    const auto edge = style::windowFace().darker (0.45f);
+    // La elegida pasa por encima de la raya hasta tocar la página
+    const auto body = front ? area.withBottom (area.getBottom() + 1.0f) : area;
     if (style::relief())
     {
         juce::Graphics::ScopedSaveState save (g);
-        g.reduceClipRegion (area.withTrimmedBottom (front ? -1.0f : 0.0f).getSmallestIntegerContainer());
+        g.reduceClipRegion (body.getSmallestIntegerContainer());
         const float extra = style::rounded (5.0f) + 8.0f;
-        style::rubberBody (g, area.withHeight (area.getHeight() + extra), base, 5.0f, isMouseDown, isMouseOver && ! front);
+        style::rubberBody (g, body.withHeight (body.getHeight() + extra), base, 5.0f, isMouseDown, isMouseOver && ! front);
     }
     else
     {
         g.setColour (base);
-        g.fillRect (area);
+        g.fillRect (body);
     }
-    if (front)
-    {
-        // Sin raya debajo y con su borde: se ve cuál es y que sigue en la página
-        g.setColour (base);
-        g.fillRect (area.getX() + 1.0f, area.getBottom() - 2.0f, area.getWidth() - 2.0f, 3.0f);
-        g.setColour (edge);
-        g.drawLine (area.getX() + 0.5f, area.getBottom() + 1.0f, area.getX() + 0.5f, area.getY() + 2.0f, 1.2f);
-        g.drawLine (area.getX() + 2.0f, area.getY() + 0.5f, area.getRight() - 2.0f, area.getY() + 0.5f, 1.2f);
-        g.drawLine (area.getRight() - 0.5f, area.getY() + 2.0f, area.getRight() - 0.5f, area.getBottom() + 1.0f, 1.2f);
-    }
-    else if (! style::relief())
-    {
-        g.setColour (edge.withAlpha (0.6f));
-        g.drawLine (area.getX() + 0.5f, area.getBottom(), area.getX() + 0.5f, area.getY() + 0.5f);
-        g.drawLine (area.getX(), area.getY() + 0.5f, area.getRight(), area.getY() + 0.5f);
-        g.drawLine (area.getRight() - 0.5f, area.getY(), area.getRight() - 0.5f, area.getBottom());
-    }
-    g.setColour (front ? style::ink() : style::ink().withAlpha (0.72f));
+    g.setColour (front ? edge : edge.withAlpha (0.6f));
+    g.drawLine (body.getX() + 0.5f, body.getBottom(), body.getX() + 0.5f, body.getY() + 2.0f, front ? 1.2f : 1.0f);
+    g.drawLine (body.getX() + 2.0f, body.getY() + 0.5f, body.getRight() - 2.0f, body.getY() + 0.5f, front ? 1.2f : 1.0f);
+    g.drawLine (body.getRight() - 0.5f, body.getY() + 2.0f, body.getRight() - 0.5f, body.getBottom(), front ? 1.2f : 1.0f);
+    g.setColour (style::readable (front ? style::ink() : style::ink().withAlpha (0.75f), base));
     g.setFont (juce::FontOptions (front ? 14.5f : 13.5f, front ? juce::Font::bold : juce::Font::plain));
     g.drawText (button.getButtonText(), area.reduced (4.0f, 0.0f), juce::Justification::centred, true);
 }
 
 void MainComponent::ClassicLook::drawTabAreaBehindFrontButton (juce::TabbedButtonBar& bar, juce::Graphics& g, int w, int h)
 {
-    const style::TintScope scope (tint);
+    const style::TintScope scope (tintFor (bar));
     juce::ignoreUnused (bar);
     g.setColour (style::bg (style::face).darker (0.45f));
     g.drawHorizontalLine (h - 1, 0.0f, (float) w);
@@ -336,7 +326,7 @@ void MainComponent::ClassicLook::drawToggleButton (juce::Graphics& g, juce::Togg
 void MainComponent::ClassicLook::drawButtonText (juce::Graphics& g, juce::TextButton& button, bool highlighted, bool down)
 {
     // El fondo del botón tal como lo pinta drawButtonBackground (con el tinte de la zona)
-    const style::TintScope scope (tint);
+    const style::TintScope scope (tintFor (button));
     const auto face = button.findColour (button.getToggleState() ? juce::TextButton::buttonOnColourId : juce::TextButton::buttonColourId);
     const auto colourId = button.getToggleState() ? juce::TextButton::textColourOnId : juce::TextButton::textColourOffId;
     const auto behind = style::bg (face.getAlpha() > 200 ? face : style::face);
@@ -359,7 +349,7 @@ void MainComponent::ClassicLook::drawButtonText (juce::Graphics& g, juce::TextBu
 void MainComponent::ClassicLook::drawButtonBackground (juce::Graphics& g, juce::Button& b, const juce::Colour& background,
                                                        bool highlighted, bool down)
 {
-    const style::TintScope scope (tint);
+    const style::TintScope scope (tintFor (b));
     if (! style::relief())
     {
         LookAndFeel_V4::drawButtonBackground (g, b, style::bg (background), highlighted, down);

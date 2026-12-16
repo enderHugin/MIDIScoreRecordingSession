@@ -1,6 +1,10 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.59.2 — 2026-12-16
+- **Pestañas:** la elegida baja hasta su página y se une a ella (sin la raya clara de antes); las demás quedan un poco más arriba, separadas por la raya.
+- **Botones y pestañas de las ventanas** (temas, avisos, Nube / Social...) con el color de «Ventanas» del tema: se integran con su fondo. Los de la ventana principal siguen con el de las paletas.
+
 ## 0.59.1 — 2026-12-16
 - **Abrir / Guardar tras «Cambios sin guardar» vuelve a sacar su diálogo.** En Windows, el diálogo de abrir (o el de guardar) se abría desde dentro de la pregunta y se cerraba con ella sin llegar a verse; ahora sale cuando la pregunta ya se ha ido.
 
