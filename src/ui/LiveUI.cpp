@@ -410,7 +410,9 @@ void LiveBadge::paint (juce::Graphics& g)
     if (! live)
     {
         // Sin emitir: un ojo gris, donde estará el aviso al emitir
-        drawEye (g, getLocalBounds().toFloat().withSizeKeepingCentre (20.0f, 11.0f), juce::Colour (0xff707070));
+        // sobre el mismo fondo claro que la barra de estado, en gris oscuro
+        g.fillAll (juce::Colour (ss::style::face));
+        drawEye (g, getLocalBounds().toFloat().withSizeKeepingCentre (20.0f, 11.0f), juce::Colour (0xff505050));
         return;
     }
     auto r = getLocalBounds().toFloat().reduced (1.0f, 2.0f);

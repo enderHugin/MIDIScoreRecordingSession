@@ -1,6 +1,11 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.60.3 — 2026-12-16
+- **Menú del ojo del directo:** apartados con letra normal y apagada, entre separadores (sin la negrita grande); «Ya estás emitiendo desde...» y «Solo estás emitiendo tú».
+- Tus otros aparatos ya no salen como «otros» cuando no dicen su cuenta (la web sin conectar): se reconocen también por tu nombre.
+- El ojo gris se ve: sobre el fondo claro de la barra de estado, en gris oscuro.
+
 ## 0.60.2 — 2026-12-16
 - **Mezclador, pistas elegidas a la vez:** en vez del marco alrededor, el nombre del instrumento toma el color de la selección, y el nombre de la pista y los FX se oscurecen un poco.
 

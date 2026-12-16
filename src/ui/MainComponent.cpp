@@ -2279,32 +2279,48 @@ void MainComponent::showWatchersMenu()
         if (safe == nullptr) return;
         auto& live = safe->live;
         juce::PopupMenu m;
+        // Los títulos de cada apartado: letra normal, apagada (no se pueden pulsar), entre separadores
+        auto heading = [&m] (const juce::String& text)
+        {
+            m.addSeparator();
+            m.addItem (juce::PopupMenu::Item (text).setEnabled (false));
+        };
         m.addItem (1, txt ("Emitir en directo desde este aparato"), true, live.isSharing());
         if (live.isSharing())
         {
-            m.addSectionHeader (live.watchers().empty() ? txt ("Nadie te está mirando ahora") : txt ("Te están mirando:"));
+            heading (live.watchers().empty() ? txt ("Nadie te está mirando ahora") : txt ("Te están mirando:"));
             for (auto& [id, p] : live.watchers())
-                m.addItem (juce::PopupMenu::Item (p.name).setEnabled (false));
+                m.addItem (juce::PopupMenu::Item ("    " + p.name).setEnabled (false));
         }
         // Tus otros aparatos (la misma cuenta) y los demás que emiten: pulsar = mirar
         std::vector<juce::String> ids;
-        juce::PopupMenu mine, others;
+        std::vector<std::pair<int, juce::String>> mine, others;
         for (auto& [id, p] : live.people())
         {
             if (id == live.myId() || ! p.sharing) continue;
-            const bool me = p.account.isNotEmpty() && p.account == live.myAccount;
+            // Tuyo: la misma cuenta; o, si alguno de los dos no la dice (la web sin conectar, una
+            // versión anterior), el mismo nombre que tu cuenta o que tu nombre aquí
+            const auto myName = safe->settings.getUserSettings()->getValue ("directoNombre");
+            const bool me = (p.account.isNotEmpty() && p.account == live.myAccount)
+                         || (p.name.isNotEmpty() && (p.name == live.myAccount || p.name == myName));
             ids.push_back (id);
             const auto label = me ? (p.device.isNotEmpty() ? p.device : txt ("otro aparato"))
                                   : (p.name.isNotEmpty() ? p.name : txt ("(sin nombre)"))
                                     + (p.title.isNotEmpty() ? juce::String (" - ") + p.title : juce::String());
-            (me ? mine : others).addItem (100 + (int) ids.size() - 1, label);
+            (me ? mine : others).push_back ({ 100 + (int) ids.size() - 1, label });
         }
-        m.addSectionHeader (mine.getNumItems() > 0 ? txt ("También emites desde (pulsa para mirar):")
-                                                   : txt ("No emites desde ningún otro aparato"));
-        for (juce::PopupMenu::MenuItemIterator it (mine); it.next();) m.addItem (it.getItem());
-        m.addSectionHeader (others.getNumItems() > 0 ? txt ("Otros que emiten ahora (pulsa para mirar):")
-                                                     : txt ("Nadie más emite ahora"));
-        for (juce::PopupMenu::MenuItemIterator it (others); it.next();) m.addItem (it.getItem());
+        if (! mine.empty())
+        {
+            heading (txt ("Ya estás emitiendo desde (pulsa para mirar):"));
+            for (auto& [id, label] : mine) m.addItem (id, label);
+        }
+        if (! others.empty())
+        {
+            heading (txt ("Otros que emiten ahora (pulsa para mirar):"));
+            for (auto& [id, label] : others) m.addItem (id, label);
+        }
+        else
+            heading (live.isSharing() || ! mine.empty() ? txt ("Solo estás emitiendo tú") : txt ("Nadie emite ahora"));
         m.addSeparator();
         m.addItem (2, txt ("Nombre, avisos y más..."));
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&safe->liveBadge), [safe, ids, wasListening] (int r)
