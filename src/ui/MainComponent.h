@@ -327,6 +327,11 @@ private:
     void showInstrumentChooser (int trackIndex);
     void showInstrumentMenu (int trackIndex, bool selector);
     void showInsertMenu (int trackIndex, bool selector);
+    void showInsertMenuFor (uint32_t id, bool selector);       // una pista o el master (AudioEngine::masterId)
+    bool insertTargetExists (uint32_t id) const;
+    juce::String insertTargetName (uint32_t id) const;
+    juce::String insertSummaryFor (uint32_t id) const;
+    void openAllInsertsFor (uint32_t id);
     void loadInsertAt (uint32_t trackId, int slot, const juce::PluginDescription& desc);
     void openAllInserts (int trackIndex);
     void openInsertEditor (uint32_t trackId, int slot);
@@ -467,6 +472,7 @@ private:
     /** El estado de los plugins del último guardado completo: mientras suena se reutiliza
         (pedírselo a un plugin en plena reproducción podría cortar el sonido). */
     std::map<uint32_t, Track> pluginStateCache;
+    std::vector<Track::InsertEffect> masterInsertCache;
     void songForAutosave (Song& copy, bool full);
     bool sessionMarkerActive = false;
     bool recoveryPending = true; // hasta comprobar al arrancar si hay algo que recuperar

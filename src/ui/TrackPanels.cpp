@@ -556,9 +556,45 @@ void MasterStrip::updateMeter()
     }
 }
 
-juce::Rectangle<float> MasterStrip::meterBounds() const
+juce::Rectangle<int> MasterStrip::content() const
 {
     auto r = getLocalBounds().reduced (6);
+    if (! MixerStrip::compact)
+        r.removeFromBottom (19); // la fila de FX
+    return r;
+}
+
+void MasterStrip::mouseDown (const juce::MouseEvent& e)
+{
+    if (! fxArea.contains (e.getPosition()))
+        return;
+    if (e.mods.isPopupMenu())
+    {
+        stopTimer();
+        if (onFxMenu) onFxMenu (true);
+        return;
+    }
+    if (e.getNumberOfClicks() > 1)
+        return; // lo resuelve mouseDoubleClick
+    startTimer (juce::jlimit (150, 450, juce::MouseEvent::getDoubleClickTimeout()));
+}
+
+void MasterStrip::timerCallback()
+{
+    stopTimer();
+    if (onFxMenu) onFxMenu (false);
+}
+
+void MasterStrip::mouseDoubleClick (const juce::MouseEvent& e)
+{
+    stopTimer();
+    if (fxArea.contains (e.getPosition()) && ! e.mods.isPopupMenu() && onOpenFx)
+        onOpenFx();
+}
+
+juce::Rectangle<float> MasterStrip::meterBounds() const
+{
+    auto r = content();
     if (MixerStrip::compact)
         return r.removeFromBottom (4).toFloat();
     r.removeFromRight (26);
@@ -587,7 +623,18 @@ void MasterStrip::paint (juce::Graphics& g)
         g.fillRect (m.withWidth (m.getWidth() * juce::jmin (1.0f, meter)));
         return;
     }
-    auto r = getLocalBounds().reduced (6);
+    // La fila de FX, abajo, como la de las pistas
+    {
+        const auto summary = fxSummary ? fxSummary() : juce::String();
+        g.setColour (style::bg (juce::Colour (0xffe8e6e0)));
+        g.fillRect (fxArea);
+        bevel (g, fxArea.toFloat(), true);
+        g.setFont (juce::FontOptions (11.0f));
+        g.setColour (style::ink (summary.isEmpty() ? juce::Colour (0xff707070) : juce::Colours::black));
+        g.drawText ("FX: " + (summary.isEmpty() ? juce::String ("-") : summary), fxArea.reduced (3, 0),
+                    juce::Justification::centredLeft, true);
+    }
+    auto r = content();
     auto logo = r.removeFromRight (26);
     g.setColour (style::ink());
     g.setFont (juce::FontOptions (juce::Font::getDefaultSerifFontName(), 15.0f, juce::Font::bold));
@@ -611,6 +658,7 @@ void MasterStrip::resized()
     chorus.setVisible (! MixerStrip::compact);
     if (MixerStrip::compact)
     {
+        fxArea = {};
         auto r = getLocalBounds().reduced (6);
         r.removeFromTop (18);
         r.removeFromBottom (6);
@@ -619,7 +667,8 @@ void MasterStrip::resized()
         return;
     }
     volume.setSliderStyle (juce::Slider::LinearVertical);
-    auto r = getLocalBounds().reduced (6);
+    fxArea = getLocalBounds().reduced (6).removeFromBottom (16);
+    auto r = content();
     r.removeFromRight (26);
     reverb.setBounds (r.getX(), r.getY() + 2, 90, 22);
     chorus.setBounds (r.getX(), r.getY() + 26, 90, 22);

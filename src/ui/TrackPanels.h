@@ -86,16 +86,23 @@ private:
 };
 
 /** Sección general: Reverb y Chorus generales, volumen Master y medidor. */
-class MasterStrip : public juce::Component
+class MasterStrip : public juce::Component, private juce::Timer
 {
 public:
     MasterStrip();
     std::function<void (float)> onVolume;
     std::function<void (float reverb, float chorus)> onEffects;
     std::function<float()> level;
+    // Efectos de inserción del master (como los de las pistas: clic, opciones; clic derecho, añadir;
+    // doble clic, sus ventanas)
+    std::function<juce::String()> fxSummary;
+    std::function<void (bool selector)> onFxMenu;
+    std::function<void()> onOpenFx;
     void updateMeter();
     void paint (juce::Graphics&) override;
     void resized() override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override;
 
     static constexpr int width = 150;
     static constexpr int compactWidth = 110;
@@ -104,6 +111,9 @@ private:
     Knob reverb { "Reverb" }, chorus { "Chorus" };
     juce::Slider volume;
     juce::Rectangle<float> meterBounds() const;
+    juce::Rectangle<int> content() const;   // todo menos la fila de FX
+    juce::Rectangle<int> fxArea;
     float meter = 0.0f;
+    void timerCallback() override;
 };
 } // namespace ss

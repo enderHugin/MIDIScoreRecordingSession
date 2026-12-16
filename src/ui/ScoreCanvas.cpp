@@ -3300,6 +3300,15 @@ void ScoreCanvas::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWh
             }
     }
 
+    // Alt+rueda en lo blanco (sin nada debajo que la use): avanzar o retroceder por la partitura
+    if (! juce::exactlyEqual (d, 0.0f) && ! fromTouch && mods == wheelmods::Alt)
+    {
+        scrollTick = juce::jmax (0.0, scrollTick - d * visibleTicks() * 0.3);
+        if (onViewChanged) onViewChanged();
+        repaint();
+        return;
+    }
+
     auto* viewport = findParentComponentOfClass<juce::Viewport>();
     const bool canScrollVertically = viewport != nullptr && totalHeight() > viewport->getHeight();
 

@@ -143,6 +143,20 @@ bool saveProject (const Song& song, const juce::File& file, juce::String& error)
         }
     }
 
+    if (! song.masterInserts.empty())
+    {
+        auto* xmaster = root.createNewChildElement ("Master");
+        for (auto& fx : song.masterInserts)
+        {
+            auto* xi = xmaster->createNewChildElement ("Insert");
+            xi->setAttribute ("slot", fx.slot);
+            if (fx.bypass) xi->setAttribute ("bypass", true);
+            if (auto desc = juce::parseXML (fx.pluginXml))
+                xi->addChildElement (desc.release());
+            xi->createNewChildElement ("State")->addTextElement (fx.state.toBase64Encoding());
+        }
+    }
+
     for (auto& [measure, ts] : song.meterChanges)
     {
         auto* xm = root.createNewChildElement ("TimeSig");
@@ -312,6 +326,20 @@ bool loadProject (const juce::File& file, Song& song, juce::String& error)
             t.setLyric (juce::roundToInt (xl->getIntAttribute ("t") * scale), xl->getStringAttribute ("text"), s.newId());
         s.tracks.push_back (std::move (t));
     }
+
+    if (auto* xmaster = root->getChildByName ("Master"))
+        for (auto* xi : xmaster->getChildWithTagNameIterator ("Insert"))
+        {
+            Track::InsertEffect fx;
+            fx.slot = juce::jlimit (0, Track::numInserts - 1, xi->getIntAttribute ("slot"));
+            fx.bypass = xi->getBoolAttribute ("bypass");
+            if (auto* desc = xi->getChildByName ("PLUGIN"))
+                fx.pluginXml = desc->toString();
+            if (auto* st = xi->getChildByName ("State"))
+                fx.state.fromBase64Encoding (st->getAllSubText().trim());
+            if (fx.pluginXml.isNotEmpty())
+                s.masterInserts.push_back (std::move (fx));
+        }
 
     for (auto* xm : root->getChildWithTagNameIterator ("TimeSig"))
     {

@@ -173,7 +173,7 @@ struct Track
         juce::MemoryBlock state;
         bool bypass = false;
     };
-    static constexpr int numInserts = 4;
+    static constexpr int numInserts = 8;
     std::vector<InsertEffect> inserts;
 
     void sortNotes();
@@ -247,6 +247,7 @@ struct Song
     int loopStart = -1, loopEnd = -1;
     bool hasLoop() const noexcept { return loopStart >= 0 && loopEnd > loopStart; }
     std::vector<Track> tracks;
+    std::vector<Track::InsertEffect> masterInserts; // efectos de inserción del master (sobre toda la mezcla)
     std::map<int, Barline> barlines; // clave: compás que empieza en esa barra (0 = la primera)
     juce::String themeJson;          // tema con el que se guardó la obra (JSON, con su imagen)
     juce::String layoutJson;         // disposición de la ventana al guardarla (paleta, mezclador, tamaños)
@@ -280,6 +281,7 @@ struct Song
 
     Track* findTrack (uint32_t trackId);
     int indexOfTrack (uint32_t trackId) const;
+    const Track* findTrack (uint32_t trackId) const { for (auto& t : tracks) if (t.id == trackId) return &t; return nullptr; }
     Track& addTrack (const juce::String& name, Clef clef);
     Barline barlineAt (int measure) const noexcept;
     /** Orden en que se toca la partitura, con las repeticiones desarrolladas. */

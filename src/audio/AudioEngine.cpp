@@ -18,6 +18,8 @@ namespace ss
 {
 AudioEngine::AudioEngine (PluginManager& p) : plugins (p)
 {
+    masterSlot = std::make_unique<Slot>();
+    masterSlot->trackId = masterId;
     collector.reset (sampleRate);
     juce::Reverb::Parameters params;
     params.roomSize = 0.7f;
@@ -178,6 +180,9 @@ void AudioEngine::shutdown()
     {
         const juce::ScopedLock sl (lock);
         old.swap (slots);
+        old.push_back (std::move (masterSlot));
+        masterSlot = std::make_unique<Slot>();
+        masterSlot->trackId = masterId;
     }
     old.clear();
 
@@ -208,6 +213,8 @@ void AudioEngine::prepareEffects()
 
 AudioEngine::Slot* AudioEngine::findSlot (uint32_t trackId) const
 {
+    if (trackId == masterId)
+        return masterSlot.get();
     for (auto& s : slots)
         if (s->trackId == trackId)
             return s.get();
@@ -539,6 +546,50 @@ void AudioEngine::loadInsert (uint32_t trackId, int slotIndex, const juce::Plugi
         });
 }
 
+void AudioEngine::clearMasterInserts()
+{
+    std::vector<std::unique_ptr<juce::AudioProcessor>> old;
+    {
+        const juce::ScopedLock sl (lock);
+        for (auto& fx : masterSlot->inserts)
+        {
+            if (fx.processor != nullptr) old.push_back (std::move (fx.processor));
+            fx = {};
+        }
+    }
+    for (auto& p : old)
+        p->releaseResources();
+}
+
+void AudioEngine::processMasterInserts (float* const* outputs, int numOutputs, int numSamples)
+{
+    bool any = false;
+    for (auto& fx : masterSlot->inserts)
+        any = any || (fx.processor != nullptr && ! fx.bypass);
+    if (! any || numOutputs <= 0 || outputs[0] == nullptr || numSamples > scratch.getNumSamples())
+        return;
+    // La mezcla, en estéreo, a los canales de trabajo; los efectos, en orden; y de vuelta a la salida
+    const float* right = numOutputs > 1 && outputs[1] != nullptr ? outputs[1] : outputs[0];
+    scratch.copyFrom (0, 0, outputs[0], numSamples);
+    scratch.copyFrom (1, 0, right, numSamples);
+    for (auto& fx : masterSlot->inserts)
+    {
+        if (fx.processor == nullptr || fx.bypass)
+            continue;
+        auto& p = *fx.processor;
+        const int fxChannels = juce::jlimit (2, scratch.getNumChannels(),
+                                             juce::jmax (p.getTotalNumInputChannels(), p.getTotalNumOutputChannels()));
+        for (int ch = 2; ch < fxChannels; ++ch)
+            scratch.clear (ch, 0, numSamples);
+        juce::AudioBuffer<float> fxBuffer (scratch.getArrayOfWritePointers(), fxChannels, numSamples);
+        fxMidi.clear();
+        p.processBlock (fxBuffer, fxMidi);
+    }
+    juce::FloatVectorOperations::copy (outputs[0], scratch.getReadPointer (0), numSamples);
+    if (numOutputs > 1 && outputs[1] != nullptr)
+        juce::FloatVectorOperations::copy (outputs[1], scratch.getReadPointer (1), numSamples);
+}
+
 void AudioEngine::removeInsert (uint32_t trackId, int slotIndex)
 {
     if (slotIndex < 0 || slotIndex >= Track::numInserts)
@@ -637,6 +688,22 @@ float AudioEngine::trackLevel (uint32_t trackId) const
 
 void AudioEngine::storeInstrumentStates (Song& song)
 {
+    song.masterInserts.clear();
+    {
+        const juce::ScopedLock sl (lock);
+        for (int i = 0; i < Track::numInserts; ++i)
+        {
+            auto& fx = masterSlot->inserts[(size_t) i];
+            if (fx.processor == nullptr)
+                continue;
+            Track::InsertEffect saved;
+            saved.slot = i;
+            saved.pluginXml = fx.descriptionXml;
+            saved.bypass = fx.bypass;
+            fx.processor->getStateInformation (saved.state);
+            song.masterInserts.push_back (std::move (saved));
+        }
+    }
     for (auto& t : song.tracks)
     {
         t.pluginXml.clear();
@@ -828,6 +895,9 @@ void AudioEngine::prepareAll()
             if (fx.processor != nullptr)
                 prepare (*fx.processor);
     }
+    for (auto& fx : masterSlot->inserts)
+        if (fx.processor != nullptr)
+            prepare (*fx.processor);
     fxMidi.ensureSize (256);
 }
 
@@ -842,6 +912,9 @@ void AudioEngine::audioDeviceStopped()
             if (fx.processor != nullptr)
                 fx.processor->releaseResources();
     }
+    for (auto& fx : masterSlot->inserts)
+        if (fx.processor != nullptr)
+            fx.processor->releaseResources();
 }
 
 void AudioEngine::renderMetronome (float* const* outputs, int numOutputs, int numSamples, double startTick, double ticksPerSample)
@@ -1061,6 +1134,9 @@ void AudioEngine::processBlock (float* const* outputs, int numOutputs, int numSa
         }
     }
 
+    // Efectos de inserción del master, sobre toda la mezcla (el metrónomo va después: no les pasa)
+    processMasterInserts (outputs, numOutputs, numSamples);
+
     if (isPlaying && metronome.load() && ! offline)
         renderMetronome (outputs, numOutputs, numSamples, startTick, ticksPerSample);
 
@@ -1114,6 +1190,8 @@ void AudioEngine::beginOfflineRender (double rate, int block)
         for (auto& fx : s->inserts)
             if (fx.processor != nullptr) fx.processor->setNonRealtime (true);
     }
+    for (auto& fx : masterSlot->inserts)
+        if (fx.processor != nullptr) fx.processor->setNonRealtime (true);
     prepareAll();
     liveMidi.clear();
     playTick = perfTickFor (0);
@@ -1180,6 +1258,8 @@ void AudioEngine::endOfflineRender()
             for (auto& fx : s->inserts)
                 if (fx.processor != nullptr) fx.processor->setNonRealtime (false);
         }
+        for (auto& fx : masterSlot->inserts)
+            if (fx.processor != nullptr) fx.processor->setNonRealtime (false);
         sampleRate = offlineSavedRate;
         blockSize = offlineSavedBlock;
         prepareAll();

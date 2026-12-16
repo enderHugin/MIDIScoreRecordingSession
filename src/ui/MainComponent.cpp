@@ -781,6 +781,9 @@ MainComponent::MainComponent()
     addAndMakeVisible (mixerViewport);
 
     master.onVolume = [this] (float v) { engine.setMasterVolume (v); };
+    master.fxSummary = [this] { return insertSummaryFor (AudioEngine::masterId); };
+    master.onFxMenu = [this] (bool selector) { showInsertMenuFor (AudioEngine::masterId, selector); };
+    master.onOpenFx = [this] { openAllInsertsFor (AudioEngine::masterId); };
     master.onEffects = [this] (float r, float c) { engine.setMasterEffects (r, c); };
     master.level = [this] { return engine.masterLevel(); };
     addAndMakeVisible (master);
@@ -866,6 +869,9 @@ void MainComponent::keepSkippedPlugins (Song& song) const
             for (auto& fx : it->second)
                 t.inserts.push_back (fx);
     }
+    if (auto it = skippedInserts.find (AudioEngine::masterId); it != skippedInserts.end())
+        for (auto& fx : it->second)
+            song.masterInserts.push_back (fx);
 }
 
 void MainComponent::storeSongForSaving (Song& song)
@@ -886,6 +892,7 @@ void MainComponent::songForAutosave (Song& copy, bool full)
     if (full)
     {
         storeSongForSaving (copy);
+        masterInsertCache = copy.masterInserts;
         pluginStateCache.clear();
         for (auto& t : copy.tracks)
             if (t.pluginXml.isNotEmpty() || ! t.inserts.empty())
@@ -902,6 +909,7 @@ void MainComponent::songForAutosave (Song& copy, bool full)
             t.synthPatch = it->second.synthPatch;
             t.inserts = it->second.inserts;
         }
+    copy.masterInserts = masterInsertCache;
     engine.storeInternalSynthPatches (copy);
     keepSkippedPlugins (copy);
 }
@@ -4867,11 +4875,22 @@ void MainComponent::showInstrumentMenu (int trackIndex, bool selector)
         [this, trackId] (int result) { applyInstrumentChoice (trackId, result); });
 }
 
-juce::String MainComponent::insertSummary (int trackIndex) const
+bool MainComponent::insertTargetExists (uint32_t id) const
 {
-    if (trackIndex < 0 || trackIndex >= (int) project.song.tracks.size())
-        return {};
-    const auto id = project.song.tracks[(size_t) trackIndex].id;
+    return id == AudioEngine::masterId || project.song.findTrack (id) != nullptr;
+}
+
+juce::String MainComponent::insertTargetName (uint32_t id) const
+{
+    if (id == AudioEngine::masterId)
+        return "Master";
+    if (auto* t = project.song.findTrack (id))
+        return t->name;
+    return {};
+}
+
+juce::String MainComponent::insertSummaryFor (uint32_t id) const
+{
     juce::StringArray names;
     for (int i = 0; i < Track::numInserts; ++i)
     {
@@ -4880,6 +4899,13 @@ juce::String MainComponent::insertSummary (int trackIndex) const
             names.add (engine.insertBypassed (id, i) ? "(" + n + ")" : n);
     }
     return names.joinIntoString (", ");
+}
+
+juce::String MainComponent::insertSummary (int trackIndex) const
+{
+    if (trackIndex < 0 || trackIndex >= (int) project.song.tracks.size())
+        return {};
+    return insertSummaryFor (project.song.tracks[(size_t) trackIndex].id);
 }
 
 void MainComponent::openInsertEditor (uint32_t trackId, int slot)
@@ -4891,10 +4917,9 @@ void MainComponent::openInsertEditor (uint32_t trackId, int slot)
         return;
     }
     auto* fx = engine.getInsert (trackId, slot);
-    auto* t = project.song.findTrack (trackId);
-    if (fx == nullptr || t == nullptr || ! fx->hasEditor())
+    if (fx == nullptr || ! insertTargetExists (trackId) || ! fx->hasEditor())
         return;
-    auto window = std::make_unique<PluginWindow> (*fx, t->name + " - FX " + juce::String (slot + 1) + " - " + fx->getName());
+    auto window = std::make_unique<PluginWindow> (*fx, insertTargetName (trackId) + " - FX " + juce::String (slot + 1) + " - " + fx->getName());
     window->onClose = [this, key] { juce::MessageManager::callAsync ([this, key] { insertWindows.erase (key); }); };
     window->onKey = [this] (const juce::KeyPress& k) { return keyPressed (k); };
     if (juce::Component::getCurrentlyModalComponent() != nullptr) // abierta desde otra que bloquea: encima de ella
@@ -4906,98 +4931,129 @@ void MainComponent::showInsertMenu (int trackIndex, bool selector)
 {
     if (trackIndex < 0 || trackIndex >= (int) project.song.tracks.size())
         return;
-    const auto& track = project.song.tracks[(size_t) trackIndex];
-    const uint32_t trackId = track.id;
+    showInsertMenuFor (project.song.tracks[(size_t) trackIndex].id, selector);
+}
+
+void MainComponent::showInsertMenuFor (uint32_t id, bool selector)
+{
+    if (! insertTargetExists (id))
+        return;
+    const bool isMaster = id == AudioEngine::masterId;
+    const auto* track = project.song.findTrack (id);
     const auto effects = plugins.effects();
-
-    // Clic derecho: añadir un efecto en la primera ranura libre
-    if (selector && ! track.usesMidiOutput())
+    int trackNumber = 0;
+    for (size_t i = 0; i < project.song.tracks.size(); ++i)
+        if (project.song.tracks[i].id == id) trackNumber = (int) i + 1;
+    const auto title = isMaster ? txt ("Efectos del master (toda la mezcla)")
+                                : txt ("Efectos de la pista ") + juce::String (trackNumber) + " (" + track->name + ")";
+    int freeSlot = -1, used = 0;
+    for (int slot = 0; slot < Track::numInserts; ++slot)
     {
-        int freeSlot = -1;
-        for (int slot = 0; slot < Track::numInserts && freeSlot < 0; ++slot)
-            if (engine.insertName (trackId, slot).isEmpty())
-                freeSlot = slot;
-        if (freeSlot >= 0)
-        {
-            juce::PopupMenu add;
-            add.addSectionHeader (txt ("Añadir efecto a la pista ") + juce::String (trackIndex + 1)
-                                  + txt (" (ranura ") + juce::String (freeSlot + 1) + ")");
-            for (int i = 0; i < effects.size(); ++i)
-                add.addItem (100 + i, pluginLabel (effects[i]));
-            if (effects.isEmpty())
-                add.addItem (-1, txt ("(no hay plugins de efecto)"), false);
-            add.addSeparator();
-            add.addItem (999999, txt ("Buscar plugins VST3..."));
-            add.showMenuAsync (juce::PopupMenu::Options().withMousePosition(), [this, trackId, freeSlot, effects] (int r)
-            {
-                if (r == 999999) plugins.showScanner();
-                else if (r >= 100 && r - 100 < effects.size() && project.song.findTrack (trackId) != nullptr)
-                    loadInsertAt (trackId, freeSlot, effects[r - 100]);
-            });
-            return;
-        }
-        // Las ranuras están llenas: el menú de siempre, para elegir cuál cambiar
+        if (engine.insertName (id, slot).isEmpty()) { if (freeSlot < 0) freeSlot = slot; }
+        else ++used;
     }
-
-    juce::PopupMenu m;
-    m.addSectionHeader (txt ("Efectos de inserción de la pista ") + juce::String (trackIndex + 1));
-    if (track.usesMidiOutput())
+    auto effectList = [&effects] (juce::PopupMenu& menu, int base, const juce::String& current)
     {
+        for (int i = 0; i < effects.size(); ++i)
+            menu.addItem (base + i, pluginLabel (effects[i]), true, effects[i].name == current);
+        if (effects.isEmpty())
+            menu.addItem (-1, txt ("(no hay plugins de efecto: Configuración > Plugins VST3)"), false);
+    };
+
+    if (track != nullptr && track->usesMidiOutput())
+    {
+        juce::PopupMenu m;
+        m.addSectionHeader (title);
         m.addItem (-1, txt ("Esta pista suena por un puerto MIDI: los efectos solo se aplican a instrumentos VST3 "
                             "o al sintetizador interno."), false);
+        m.showMenuAsync (juce::PopupMenu::Options().withMousePosition());
+        return;
     }
-    else
+
+    // Clic derecho (o sin efectos todavía): directamente la lista, para añadir uno más
+    if ((selector || used == 0) && freeSlot >= 0)
     {
-        // ids: ranura * 1000 + (1 abrir, 2 desactivar, 3 quitar, 100+n efecto n)
-        for (int slot = 0; slot < Track::numInserts; ++slot)
+        juce::PopupMenu add;
+        add.addSectionHeader (title + txt (": añadir un efecto"));
+        effectList (add, 100, {});
+        add.addSeparator();
+        add.addItem (999999, txt ("Buscar plugins VST3..."));
+        add.showMenuAsync (juce::PopupMenu::Options().withMousePosition(), [this, id, freeSlot, effects] (int r)
         {
-            const auto name = engine.insertName (trackId, slot);
-            const bool bypass = engine.insertBypassed (trackId, slot);
-            juce::PopupMenu sub;
-            if (name.isNotEmpty())
-            {
-                sub.addItem (slot * 1000 + 1, txt ("Abrir la ventana del efecto"));
-                sub.addItem (slot * 1000 + 2, txt ("Desactivado (bypass)"), true, bypass);
-                sub.addItem (slot * 1000 + 3, txt ("Quitar"));
-                sub.addSeparator();
-                sub.addSectionHeader ("Cambiar por:");
-            }
-            for (int i = 0; i < effects.size(); ++i)
-                sub.addItem (slot * 1000 + 100 + i, pluginLabel (effects[i]), true, effects[i].name == name);
-            if (effects.isEmpty())
-                sub.addItem (-1, txt ("(no hay plugins de efecto: Configuración > Plugins VST3)"), false);
-            m.addSubMenu (juce::String (slot + 1) + ": " + (name.isEmpty() ? txt ("(vacío)") : name) + (bypass ? " [off]" : ""), sub);
-        }
+            if (r == 999999) plugins.showScanner();
+            else if (r >= 100 && r - 100 < effects.size() && insertTargetExists (id))
+                loadInsertAt (id, freeSlot, effects[r - 100]);
+        });
+        return;
+    }
+
+    // Los que hay, en orden (cada uno con sus opciones) y, debajo, «Añadir otro efecto»
+    // ids: ranura * 1000 + (1 abrir, 2 desactivar, 3 quitar, 100+n cambiar por el efecto n); 900000+n añadir
+    juce::PopupMenu m;
+    m.addSectionHeader (title);
+    for (int slot = 0; slot < Track::numInserts; ++slot)
+    {
+        const auto name = engine.insertName (id, slot);
+        if (name.isEmpty())
+            continue;
+        const bool bypass = engine.insertBypassed (id, slot);
+        juce::PopupMenu sub;
+        sub.addItem (slot * 1000 + 1, txt ("Abrir la ventana del efecto"));
+        sub.addItem (slot * 1000 + 2, txt ("Desactivado (bypass)"), true, bypass);
+        sub.addItem (slot * 1000 + 3, txt ("Quitar"));
+        sub.addSeparator();
+        juce::PopupMenu change;
+        effectList (change, slot * 1000 + 100, name);
+        sub.addSubMenu (txt ("Cambiar por"), change);
+        m.addSubMenu (juce::String (slot + 1) + ". " + name + (bypass ? txt ("  [desactivado]") : juce::String()), sub);
     }
     m.addSeparator();
+    if (freeSlot >= 0)
+    {
+        juce::PopupMenu add;
+        effectList (add, 900000, {});
+        m.addSubMenu (txt ("Añadir otro efecto"), add);
+    }
+    else
+        m.addItem (-1, txt ("(las ") + juce::String (Track::numInserts) + txt (" ranuras están ocupadas)"), false);
+    m.addItem (999998, txt ("Abrir las ventanas de todos"));
     m.addItem (999999, txt ("Buscar plugins VST3..."));
 
     m.showMenuAsync (juce::PopupMenu::Options().withMousePosition(),
-        [this, trackId, effects] (int result)
+        [this, id, effects, freeSlot] (int result)
         {
-            if (result <= 0 || project.song.findTrack (trackId) == nullptr)
+            if (result <= 0 || ! insertTargetExists (id))
                 return;
             if (result == 999999) { plugins.showScanner(); return; }
+            if (result == 999998) { openAllInsertsFor (id); return; }
+            if (result >= 900000)
+            {
+                if (freeSlot >= 0 && result - 900000 < effects.size())
+                    loadInsertAt (id, freeSlot, effects[result - 900000]);
+                return;
+            }
             const int slot = result / 1000, action = result % 1000;
             if (slot < 0 || slot >= Track::numInserts)
                 return;
-            const auto key = std::make_pair (trackId, slot);
-            if (action == 1) openInsertEditor (trackId, slot);
+            const auto key = std::make_pair (id, slot);
+            if (action == 1) openInsertEditor (id, slot);
             else if (action == 2)
             {
-                engine.setInsertBypass (trackId, slot, ! engine.insertBypassed (trackId, slot));
+                engine.setInsertBypass (id, slot, ! engine.insertBypassed (id, slot));
                 project.dirty = true;
                 project.notifyChanged (false);
+                master.repaint();
             }
             else if (action == 3)
             {
                 insertWindows.erase (key);
-                engine.removeInsert (trackId, slot);
+                engine.removeInsert (id, slot);
                 project.dirty = true;
                 project.notifyChanged (false);
+                master.repaint();
             }
             else if (action >= 100 && action - 100 < effects.size())
-                loadInsertAt (trackId, slot, effects[action - 100]);
+                loadInsertAt (id, slot, effects[action - 100]);
         });
 }
 
@@ -5013,6 +5069,7 @@ void MainComponent::loadInsertAt (uint32_t trackId, int slot, const juce::Plugin
         }
         project.dirty = true;
         project.notifyChanged (false);
+        master.repaint();
         openInsertEditor (trackId, slot);
     });
 }
@@ -5021,7 +5078,11 @@ void MainComponent::openAllInserts (int trackIndex)
 {
     if (trackIndex < 0 || trackIndex >= (int) project.song.tracks.size())
         return;
-    const auto id = project.song.tracks[(size_t) trackIndex].id;
+    openAllInsertsFor (project.song.tracks[(size_t) trackIndex].id);
+}
+
+void MainComponent::openAllInsertsFor (uint32_t id)
+{
     bool any = false;
     for (int slot = 0; slot < Track::numInserts; ++slot)
         if (engine.getInsert (id, slot) != nullptr)
@@ -5030,12 +5091,33 @@ void MainComponent::openAllInserts (int trackIndex)
             any = true;
         }
     if (! any)
-        showInsertMenu (trackIndex, true); // sin efectos: elegir uno
+        showInsertMenuFor (id, true); // sin efectos: elegir uno
 }
 
 void MainComponent::loadInstrumentsFromSong()
 {
     engine.syncTracks (project.song);
+    // Los efectos del master: los de esta obra (fuera los de la anterior)
+    engine.clearMasterInserts();
+    skippedInserts.erase (AudioEngine::masterId);
+    for (auto& fx : project.song.masterInserts)
+    {
+        juce::PluginDescription fxDesc;
+        auto fxXml = juce::parseXML (fx.pluginXml);
+        if (fxXml == nullptr || ! fxDesc.loadFromXml (*fxXml))
+            continue;
+        if (skipPluginNames.contains (fxDesc.name))
+        {
+            skippedInserts[AudioEngine::masterId].push_back (fx);
+            continue;
+        }
+        engine.loadInsert (AudioEngine::masterId, fx.slot, fxDesc, fx.state, fx.bypass, [this, name = fxDesc.name] (const juce::String& error)
+        {
+            if (error.isNotEmpty())
+                showError ("Faltan plugins", txt ("No se pudo cargar el efecto del master: ") + name + ".");
+            master.repaint();
+        });
+    }
     // Sonidos del sintetizador interno guardados con la obra
     for (auto& t : project.song.tracks)
         if (t.pluginXml.isEmpty() && t.synthPatch.isNotEmpty())
@@ -5638,6 +5720,9 @@ void MainComponent::newProject()
         insertWindows.clear();
         project.newSong();
         engine.syncTracks (project.song);
+        engine.clearMasterInserts();
+        skippedInserts.erase (AudioEngine::masterId);
+        master.repaint();
         applyPlaybackScale();
         canvas.scrollTick = 0;
         focusScore();

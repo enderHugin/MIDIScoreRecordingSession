@@ -1,6 +1,11 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.61.0 — 2026-12-17
+- **Efectos en el master.** El master del mezclador tiene su fila «FX», como las pistas: clic para ver y cambiar los efectos, clic derecho para añadir uno, doble clic para abrir sus ventanas. Se aplican a toda la mezcla (el metrónomo no pasa por ellos) y se guardan con la obra.
+- **Varios efectos por pista, más fácil:** hasta 8 por pista (y en el master). El menú de FX enseña los que hay, en orden, cada uno con sus opciones (abrir, desactivar, quitar, cambiar por), y debajo «Añadir otro efecto».
+- **Alt + rueda en lo blanco de la partitura:** avanza o retrocede por la partitura (además de Mayús + rueda).
+
 ## 0.60.3 — 2026-12-16
 - **Menú del ojo del directo:** apartados con letra normal y apagada, entre separadores (sin la negrita grande); «Ya estás emitiendo desde...» y «Solo estás emitiendo tú».
 - Tus otros aparatos ya no salen como «otros» cuando no dicen su cuenta (la web sin conectar): se reconocen también por tu nombre.

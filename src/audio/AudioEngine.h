@@ -61,6 +61,10 @@ public:
     /** Aviso al empezar (true) y al terminar (false) la carga de un plugin, para saber cuál fue si el programa se cierra. */
     std::function<void (const juce::String& pluginName, bool starting)> onPluginLoad;
 
+    /** El «id de pista» del master, para sus efectos de inserción (loadInsert, removeInsert...). */
+    static constexpr uint32_t masterId = 0xfffffff0u;
+    /** Quita todos los efectos del master (al abrir otra obra). */
+    void clearMasterInserts();
     void loadInsert (uint32_t trackId, int slot, const juce::PluginDescription& desc, const juce::MemoryBlock& state,
                      bool bypass, std::function<void (const juce::String& error)> done);
     void removeInsert (uint32_t trackId, int slot);
@@ -198,6 +202,8 @@ private:
     PluginManager& plugins;
     juce::CriticalSection lock;
     std::vector<std::unique_ptr<Slot>> slots;
+    std::unique_ptr<Slot> masterSlot; // solo sus efectos de inserción (sobre toda la mezcla)
+    void processMasterInserts (float* const* outputs, int numOutputs, int numSamples);
     std::map<juce::String, std::unique_ptr<juce::MidiOutput>> openOutputs;
 
     double sampleRate = 44100.0;
