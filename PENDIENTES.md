@@ -21,6 +21,14 @@ Estados: **hecho** (y en qué versión) · **a medias** (y qué falta) · **sin 
 
 ## Hecho
 
+- Abrir/Guardar tras «Cambios sin guardar» sin diálogo (Windows) (0.59.1). **Sin comprobar** en Windows (en Linux salía bien; la causa probable: el diálogo se abría desde dentro de la pregunta y se cerraba con ella).
+- Nube / Social; Guardar actualiza tu obra en la nube; copia tuya si es de otro (0.59.0). **Sin comprobar** con GitHub de verdad.
+- Mezclador estilo Nuendo: Ctrl/Alt+clic en Mute/Solo/Rec, varias pistas elegidas (Ctrl/Mayús+clic), mandos conjuntos, Alt+Mayús = Q-Link a todas, Ctrl+A de las elegidas, doble clic en el fondo = verla en la partitura (0.59.0). **Sin comprobar** con varias pistas.
+- Doble clic en espacio vacío de una pista = todos sus eventos (0.59.0).
+- Elegidor de instrumentos: flechas y búsqueda tecleando nombre o número (0.59.0).
+- Ocho texturas más (0.59.0). Pestaña abierta destacada (entera, negrita, borde, sin raya) (0.59.0).
+- Registro (registro.log) y vigilante de bloqueos (0.58.2). Aviso sin salida de audio (0.58.2).
+
 - Ventanas de plugins (HALion, VST) encima de la ventana que las abre (0.57.10). **Sin comprobar** en Windows. Puede que fuera también la causa de la «congelación» con HALion (una ventana que bloquea, escondida detrás): si vuelve a pasar, dímelo.
 - Pestañas sin oscurecer: la elegida unida a su contenido, las demás con raya (0.57.10).
 
