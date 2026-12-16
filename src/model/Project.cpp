@@ -541,9 +541,22 @@ void Project::flipEnharmonicSelection()
 void Project::selectAllInTrack()
 {
     selection.clear();
-    if (auto* t = track())
-        for (auto& n : t->notes)
+    // Varias pistas elegidas en el mezclador (y la actual entre ellas): las de todas
+    auto addTrack = [this] (const Track& t)
+    {
+        for (auto& n : t.notes)
             selection.insert (n.id);
+        for (auto& m : t.marks)
+            selection.insert (m.id); // todos sus eventos: también las marcas (matices, pedal...)
+    };
+    auto* current = track();
+    if (current != nullptr && selectedTracks.size() > 1 && selectedTracks.count (current->id) > 0)
+    {
+        for (auto& t : song.tracks)
+            if (selectedTracks.count (t.id) > 0) addTrack (t);
+    }
+    else if (current != nullptr)
+        addTrack (*current);
     notifyChanged (false);
 }
 

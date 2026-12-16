@@ -1,6 +1,20 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.59.0 — 2026-12-16
+- **Nube / Social.** Archivo › «Nube / Social...»: arriba «Tu nube» (tu cuenta, publicar tus obras, tus ajustes en todos tus aparatos) y debajo «Con los demás» (tu nombre, obras de otros, el directo).
+- **Guardar una obra de tu nube la actualiza allí.** Al abrir una obra tuya desde la nube, «Guardar» la guarda también en tu nube (si no hay conexión, se sube sola en cuanto se pueda). Si es de otro, la suya no se toca: te ofrece guardar una copia tuya en tu nube o en este equipo. El título dice «(en tu nube)» o «(de quien sea)».
+- **Mezclador como en Nuendo:**
+  - Ctrl+clic en Mute, Solo o Rec: a todas las pistas. Alt+clic: solo en esa (las demás, quitado).
+  - Varias pistas a la vez: Ctrl+clic en el fondo de una columna la añade o la quita; Mayús+clic, de la actual a esa. Las elegidas llevan un marco.
+  - Mover un mando (volumen, panorama, chorus, reverb) o pulsar Mute/Solo/Rec en una de las elegidas lo cambia en todas a la vez (sumando lo mismo). Alt+Mayús mientras se mueve: en todas las pistas (Q-Link).
+  - Ctrl+A con varias pistas elegidas: todos sus eventos.
+  - Doble clic en el fondo de una columna: esa pista, elegida y en el centro de la partitura (en el nombre: sus ajustes, como antes).
+- **Doble clic en el espacio vacío de una pista** (partitura): se eligen todos sus eventos (notas y marcas).
+- **Elegir instrumento con el teclado:** flechas arriba/abajo recorren la lista y suena cada uno; izquierda/derecha cambian de tipo (General MIDI, FM...); tecleando el nombre o el número se salta a él.
+- **Ocho texturas más:** piedra (mármol), cuero, hormigón, fibra de carbono, corcho, lino, ranuras y rejilla perforada.
+- **Pestañas:** la abierta, entera, en negrita, con su borde y sin raya debajo; las demás, más bajas y apagadas.
+
 ## 0.58.2 — 2026-12-16
 - **Registro para encontrar fallos.** Ayuda › «Registro (para encontrar fallos)...» abre la carpeta con registro.log: qué se hacía, el aparato de audio, los plugins que se cargan, las conexiones del directo y los errores. Si la ventana deja de responder más de 5 s, queda escrito desde cuándo, qué se estaba haciendo y (en Windows) en qué parte del programa o de qué plugin está parada. Si el programa se cierra de golpe, también.
 - **Reproducir sin salida de audio** ya no se queda en nada: lo dice y abre la ventana para elegirla.

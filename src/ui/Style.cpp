@@ -165,6 +165,37 @@ juce::ColourGradient sheenGradient (juce::Rectangle<float> r, float alpha)
     siguiendo el tipo de volumen y de brillo del tema. body: el rectángulo que la contiene. */
 /** Texturas hechas aquí (sin archivos): 128 x 128, que se repiten sin costura. Blanco donde aclara,
     negro donde oscurece, con más o menos opacidad. */
+namespace
+{
+/** Ruido suave que se repite sin costura cada n píxeles (rejilla de 'cells' celdas por lado). */
+struct TileNoise
+{
+    int cells;
+    std::vector<float> lattice;
+    TileNoise (int c, juce::Random& rnd) : cells (c), lattice ((size_t) (c * c))
+    {
+        for (auto& v : lattice) v = rnd.nextFloat() * 2.0f - 1.0f;
+    }
+    float at (float x, float y, int n) const
+    {
+        const float fx = x / (float) n * (float) cells, fy = y / (float) n * (float) cells;
+        const int x0 = (int) std::floor (fx), y0 = (int) std::floor (fy);
+        float tx = fx - (float) x0, ty = fy - (float) y0;
+        tx = tx * tx * (3.0f - 2.0f * tx); ty = ty * ty * (3.0f - 2.0f * ty);
+        auto L = [this] (int i, int j) { return lattice[(size_t) (((j % cells + cells) % cells) * cells + ((i % cells + cells) % cells))]; };
+        const float a = L (x0, y0), b = L (x0 + 1, y0), c = L (x0, y0 + 1), d = L (x0 + 1, y0 + 1);
+        return a + (b - a) * tx + ((c + (d - c) * tx) - (a + (b - a) * tx)) * ty;
+    }
+};
+
+float fbm (const std::vector<TileNoise>& octaves, float x, float y, int n)
+{
+    float acc = 0, amp = 1, total = 0;
+    for (auto& o : octaves) { acc += o.at (x, y, n) * amp; total += amp; amp *= 0.5f; }
+    return acc / total;
+}
+} // namespace
+
 const juce::Image& textureImageCached (int kind)
 {
     static std::array<juce::Image, Shape::customTexture> cache;
@@ -244,6 +275,95 @@ const juce::Image& textureImageCached (int kind)
             }
             break;
         }
+        case 6: // piedra (mármol): vetas finas retorcidas sobre manchas suaves
+        {
+            std::vector<TileNoise> o { TileNoise (4, rnd), TileNoise (8, rnd), TileNoise (16, rnd), TileNoise (32, rnd) };
+            for (int y = 0; y < n; ++y)
+                for (int x = 0; x < n; ++x)
+                {
+                    const float f = fbm (o, (float) x, (float) y, n);
+                    const float vein = std::abs (std::sin (((float) x + (float) y) / n * juce::MathConstants<float>::twoPi * 2.0f + f * 6.0f));
+                    at (x, y) = f * 0.6f - std::pow (1.0f - vein, 8.0f) * 1.2f;
+                }
+            break;
+        }
+        case 7: // cuero: arrugas finas (crestas de ruido) y poro
+        {
+            std::vector<TileNoise> o { TileNoise (16, rnd), TileNoise (32, rnd) };
+            for (int y = 0; y < n; ++y)
+                for (int x = 0; x < n; ++x)
+                {
+                    const float ridge = 1.0f - 2.0f * std::abs (fbm (o, (float) x, (float) y, n));
+                    at (x, y) = (ridge > 0.7f ? -(ridge - 0.7f) * 3.0f : ridge * 0.25f) + (rnd.nextFloat() - 0.5f) * 0.3f;
+                }
+            break;
+        }
+        case 8: // hormigón: grano, manchas grandes y poros oscuros
+        {
+            std::vector<TileNoise> o { TileNoise (4, rnd), TileNoise (8, rnd) };
+            for (int y = 0; y < n; ++y)
+                for (int x = 0; x < n; ++x)
+                    at (x, y) = fbm (o, (float) x, (float) y, n) * 0.5f + (rnd.nextFloat() - 0.5f) * 0.6f;
+            for (int p = 0; p < 70; ++p)
+            {
+                const int cx = rnd.nextInt (n), cy = rnd.nextInt (n), r = 1 + rnd.nextInt (2);
+                for (int dy = -r; dy <= r; ++dy)
+                    for (int dx = -r; dx <= r; ++dx)
+                        if (dx * dx + dy * dy <= r * r) at (cx + dx, cy + dy) = -0.9f;
+            }
+            break;
+        }
+        case 9: // fibra de carbono: sarga de bloques en diagonal
+            for (int y = 0; y < n; ++y)
+                for (int x = 0; x < n; ++x)
+                {
+                    const int cell = ((x / 4) + (y / 4)) % 4;
+                    const bool horizontal = cell < 2;
+                    const float u = horizontal ? (float) (y % 4) : (float) (x % 4);
+                    at (x, y) = std::sin ((u + 0.5f) / 4.0f * juce::MathConstants<float>::pi) * (horizontal ? 0.8f : 0.35f) - 0.4f;
+                }
+            break;
+        case 10: // corcho: grumos claros y oscuros
+            for (auto& x : v) x = (rnd.nextFloat() - 0.5f) * 0.4f;
+            for (int p = 0; p < 420; ++p)
+            {
+                const int cx = rnd.nextInt (n), cy = rnd.nextInt (n), r = 1 + rnd.nextInt (3);
+                const float value = rnd.nextBool() ? 0.6f : -0.7f;
+                for (int dy = -r; dy <= r; ++dy)
+                    for (int dx = -r; dx <= r; ++dx)
+                        if (dx * dx + dy * dy <= r * r) at (cx + dx, cy + dy) = value * (1.0f - (float) (dx * dx + dy * dy) / (float) (r * r + 1));
+            }
+            break;
+        case 11: // lino: hilos irregulares, más marcados a lo ancho
+        {
+            std::vector<float> rowW ((size_t) n), colW ((size_t) n);
+            for (auto& w : rowW) w = 0.5f + rnd.nextFloat() * 0.6f;
+            for (auto& w : colW) w = 0.3f + rnd.nextFloat() * 0.4f;
+            for (int y = 0; y < n; ++y)
+                for (int x = 0; x < n; ++x)
+                    at (x, y) = std::sin ((float) y * 1.5708f) * rowW[(size_t) (y / 2 % n)] * 0.6f
+                              + std::sin ((float) x * 1.5708f) * colW[(size_t) (x / 2 % n)] * 0.4f
+                              + (rnd.nextFloat() - 0.5f) * 0.25f;
+            break;
+        }
+        case 12: // ranuras: acanaladuras verticales (luz a un lado, sombra al otro)
+            for (int y = 0; y < n; ++y)
+                for (int x = 0; x < n; ++x)
+                {
+                    const int u = x % 8;
+                    at (x, y) = (u == 0 ? 0.8f : u == 1 ? -0.9f : u == 2 ? -0.4f : 0.0f) + (rnd.nextFloat() - 0.5f) * 0.1f;
+                }
+            break;
+        case 13: // rejilla perforada: agujeros redondos al tresbolillo
+            for (int y = 0; y < n; ++y)
+                for (int x = 0; x < n; ++x)
+                {
+                    const int row = y / 8;
+                    const float cx = (float) ((x + (row % 2) * 4) % 8) - 3.5f, cy = (float) (y % 8) - 3.5f;
+                    const float d = std::sqrt (cx * cx + cy * cy);
+                    at (x, y) = d < 2.3f ? -1.0f : d < 3.0f ? 0.5f : 0.05f;
+                }
+            break;
         default: break;
     }
     for (int y = 0; y < n; ++y)
@@ -1229,4 +1349,21 @@ void dropShadow (juce::Graphics& g, juce::Rectangle<float> r, float radius)
         g.fillRoundedRectangle (r.translated (0.0f, (float) i).expanded ((float) i * 0.5f), radius);
     }
 }
+const char* textureId (int kind)
+{
+    static const char* ids[] = { "ninguna", "grano", "metal", "tela", "madera", "papel", "piedra", "cuero", "hormigon",
+                                 "carbono", "corcho", "lino", "ranuras", "rejilla", "propia" };
+    static_assert (std::size (ids) == Shape::numTextures);
+    return ids[juce::jlimit (0, Shape::numTextures - 1, kind)];
+}
+
+const char* textureLabel (int kind)
+{
+    static const char* labels[] = { "Ninguna", "Grano", "Metal cepillado", "Tela", "Madera", "Papel", "Piedra (mármol)", "Cuero",
+                                    "Hormigón", "Fibra de carbono", "Corcho", "Lino", "Ranuras", "Rejilla perforada",
+                                    "Propia (una imagen tuya)..." };
+    static_assert (std::size (labels) == Shape::numTextures);
+    return labels[juce::jlimit (0, Shape::numTextures - 1, kind)];
+}
+
 } // namespace ss::style

@@ -512,7 +512,7 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
         addChildComponent (*sl);
     for (auto* l : { &bevelWidthLabel, &bevelOpacityLabel, &bevelFadeLabel })
         addChildComponent (*l);
-    textureBox.addItemList ({ txt ("Ninguna"), txt ("Grano"), txt ("Metal cepillado"), txt ("Tela"), txt ("Madera"), txt ("Papel"), txt ("Propia (una imagen tuya)...") }, 1);
+    for (int i = 0; i < style::Shape::numTextures; ++i) textureBox.addItem (txt (style::textureLabel (i)), i + 1);
     textureBox.setTooltip (txt ("Una textura sobre la superficie de botones, mandos y paneles"));
     textureBox.onChange = [this]
     {
@@ -588,7 +588,7 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
     // Textura propia del papel de la partitura
     plain (paperTextureLabel, txt ("Textura del papel"));
     plain (paperTextureAmountLabel, txt ("Cantidad"));
-    paperTextureBox.addItemList ({ txt ("Ninguna"), txt ("Grano"), txt ("Metal cepillado"), txt ("Tela"), txt ("Madera"), txt ("Papel"), txt ("Propia (una imagen tuya)...") }, 1);
+    for (int i = 0; i < style::Shape::numTextures; ++i) paperTextureBox.addItem (txt (style::textureLabel (i)), i + 1);
     paperTextureBox.setTooltip (txt ("Una textura sobre el fondo de la partitura (aparte de la de botones y paneles)"));
     paperTextureBox.onChange = [this]
     {

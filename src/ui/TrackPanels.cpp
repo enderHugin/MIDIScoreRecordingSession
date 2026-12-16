@@ -100,6 +100,58 @@ MixerStrip::MixerStrip (Project& p, TrackActions& a, int i) : project (p), actio
             }
         };
     };
+    // Las pistas a las que va un cambio: Alt+Mayús (Q-Link) = todas; si esta está entre varias
+    // elegidas, todas las elegidas; si no, solo esta
+    auto targets = [this] (bool includeSelf)
+    {
+        std::vector<Track*> out;
+        auto* me = track();
+        if (me == nullptr) return out;
+        const auto mods = juce::ModifierKeys::currentModifiers;
+        const bool qlink = mods.isAltDown() && mods.isShiftDown();
+        const bool gang = project.selectedTracks.size() > 1 && project.selectedTracks.count (me->id) > 0;
+        for (auto& t : project.song.tracks)
+            if ((&t != me || includeSelf) && (&t == me || qlink || (gang && project.selectedTracks.count (t.id) > 0)))
+                out.push_back (&t);
+        return out;
+    };
+    // Mandos continuos: lo que se mueve en esta, lo mismo (sumado) en las demás
+    auto onLevel = [this, targets] (std::function<float& (Track&)> field, float lo, float hi, juce::Slider& slider)
+    {
+        return [this, targets, field, lo, hi, &slider]
+        {
+            auto* me = track();
+            if (me == nullptr) return;
+            const float now = (float) slider.getValue();
+            const float delta = now - field (*me);
+            field (*me) = now;
+            for (auto* t : targets (false))
+                field (*t) = juce::jlimit (lo, hi, field (*t) + delta);
+            project.notifyChanged();
+        };
+    };
+    // Mute / Solo / Rec: Ctrl+clic = a todas las pistas; Alt+clic = solo en esta (las demás, quitado);
+    // entre varias elegidas, a todas ellas
+    auto onSwitch = [this, targets] (std::function<bool& (Track&)> field, juce::Button& button)
+    {
+        return [this, targets, field, &button]
+        {
+            auto* me = track();
+            if (me == nullptr) return;
+            const bool on = button.getToggleState();
+            const auto mods = juce::ModifierKeys::currentModifiers;
+            if (mods.isCommandDown() || mods.isCtrlDown())
+                for (auto& t : project.song.tracks) field (t) = on;
+            else if (mods.isAltDown() && ! mods.isShiftDown())
+                for (auto& t : project.song.tracks) field (t) = (&t == me) ? on : false;
+            else
+            {
+                field (*me) = on;
+                for (auto* t : targets (false)) field (*t) = on;
+            }
+            project.notifyChanged();
+        };
+    };
 
     chorus.setRange (0, 127, 1);
     reverb.setRange (0, 127, 1);
@@ -108,12 +160,29 @@ MixerStrip::MixerStrip (Project& p, TrackActions& a, int i) : project (p), actio
     chorus.setTooltip ("Chorus (efecto de coro)");
     reverb.setTooltip ("Reverb (efecto de sala)");
     pan.setTooltip ("Panorama: izquierda / derecha (doble clic = centro)");
-    chorus.onValueChange = onTrack ([this] (Track& t) { t.chorus = (int) chorus.getValue(); });
-    reverb.onValueChange = onTrack ([this] (Track& t) { t.reverb = (int) reverb.getValue(); });
-    pan.onValueChange = onTrack ([this] (Track& t) { t.pan = (float) pan.getValue(); });
-    mute->onClick = onTrack ([this] (Track& t) { t.mute = mute->getToggleState(); });
-    solo->onClick = onTrack ([this] (Track& t) { t.solo = solo->getToggleState(); });
-    rec->onClick = onTrack ([this] (Track& t) { t.record = rec->getToggleState(); });
+    // (chorus y reverb son enteros: se llevan como enteros, con el mismo salto en todas)
+    chorus.onValueChange = [this, targets]
+    {
+        auto* me = track();
+        if (me == nullptr) return;
+        const int now = (int) chorus.getValue(), delta = now - me->chorus;
+        me->chorus = now;
+        for (auto* t : targets (false)) t->chorus = juce::jlimit (0, 127, t->chorus + delta);
+        project.notifyChanged();
+    };
+    reverb.onValueChange = [this, targets]
+    {
+        auto* me = track();
+        if (me == nullptr) return;
+        const int now = (int) reverb.getValue(), delta = now - me->reverb;
+        me->reverb = now;
+        for (auto* t : targets (false)) t->reverb = juce::jlimit (0, 127, t->reverb + delta);
+        project.notifyChanged();
+    };
+    pan.onValueChange = onLevel ([] (Track& t) -> float& { return t.pan; }, -1.0f, 1.0f, pan);
+    mute->onClick = onSwitch ([] (Track& t) -> bool& { return t.mute; }, *mute);
+    solo->onClick = onSwitch ([] (Track& t) -> bool& { return t.solo; }, *solo);
+    rec->onClick = onSwitch ([] (Track& t) -> bool& { return t.record; }, *rec);
 
     volume.setSliderStyle (juce::Slider::LinearVertical);
     volume.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
@@ -121,7 +190,8 @@ MixerStrip::MixerStrip (Project& p, TrackActions& a, int i) : project (p), actio
     volume.setDoubleClickReturnValue (true, 0.8);
     volume.setTooltip ("Volumen");
     volume.setWantsKeyboardFocus (false);
-    volume.onValueChange = onTrack ([this] (Track& t) { t.volume = (float) volume.getValue(); });
+    volume.onValueChange = onLevel ([] (Track& t) -> float& { return t.volume; }, 0.0f, 1.2f, volume);
+    juce::ignoreUnused (onTrack);
 
     for (auto* c : std::initializer_list<juce::Component*> { &chorus, &reverb, &pan, mute.get(), solo.get(), rec.get(), &volume })
         addAndMakeVisible (c);
@@ -212,6 +282,12 @@ void MixerStrip::paint (juce::Graphics& g)
     auto* t = track();
     if (t == nullptr)
         return;
+    // Elegida entre varias: un marco del color de la selección
+    if (project.selectedTracks.size() > 1 && project.selectedTracks.count (t->id) > 0)
+    {
+        g.setColour (style::selectionColour().withAlpha (0.9f));
+        g.drawRect (getLocalBounds(), 3);
+    }
 
     if (compact)
     {
@@ -344,7 +420,28 @@ void MixerStrip::resized()
 
 void MixerStrip::mouseDown (const juce::MouseEvent& e)
 {
+    // Elegir varias pistas: Ctrl+clic añade o quita esta; Mayús+clic, de la actual a esta
+    if (auto* me = track(); me != nullptr && ! e.mods.isPopupMenu())
+    {
+        auto& sel = project.selectedTracks;
+        if (e.mods.isCommandDown() || e.mods.isCtrlDown())
+        {
+            if (sel.empty() && project.track() != nullptr) sel.insert (project.track()->id);
+            if (sel.count (me->id) > 0 && sel.size() > 1) sel.erase (me->id);
+            else sel.insert (me->id);
+        }
+        else if (e.mods.isShiftDown())
+        {
+            const int from = juce::jmin (project.currentTrack, index), to = juce::jmax (project.currentTrack, index);
+            sel.clear();
+            for (int i = from; i <= to && i < (int) project.song.tracks.size(); ++i)
+                sel.insert (project.song.tracks[(size_t) i].id);
+        }
+        else if (sel.count (me->id) == 0)
+            sel.clear(); // un clic normal fuera de las elegidas: vuelve a ser solo una
+    }
     if (actions.select) actions.select (index);
+    if (auto* p = getParentComponent()) p->repaint();
     const bool onInstrument = instrumentArea.contains (e.getPosition()), onFx = fxArea.contains (e.getPosition());
     if (! onInstrument && ! onFx)
     {
@@ -408,8 +505,14 @@ void MixerStrip::mouseDoubleClick (const juce::MouseEvent& e)
         if (actions.openInserts) actions.openInserts (index);
         return;
     }
-    if (actions.trackSettings)
-        actions.trackSettings (index);
+    // En el nombre: los ajustes de la pista; en el fondo de la columna: verla en la partitura
+    if (nameArea.contains (e.getPosition()) || ! actions.showInScore)
+    {
+        if (actions.trackSettings)
+            actions.trackSettings (index);
+        return;
+    }
+    actions.showInScore (index);
 }
 
 //==============================================================================

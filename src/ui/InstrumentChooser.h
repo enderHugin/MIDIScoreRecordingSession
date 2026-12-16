@@ -9,7 +9,8 @@ namespace ss
     SoundFont, sintetizador FM, muestras, plugins y aparatos MIDI), con sus marcas de color; a la derecha,
     lo que hay de ese tipo. Un clic lo pone (y suena); doble clic lo pone y cierra. */
 class InstrumentChooser : public juce::Component,
-                          private juce::ListBoxModel
+                          private juce::ListBoxModel,
+                          private juce::Timer
 {
 public:
     using Kind = TrackActions::InstrumentKind;
@@ -27,6 +28,8 @@ public:
     explicit InstrumentChooser (Source);
     void paint (juce::Graphics&) override;
     void resized() override;
+    bool keyPressed (const juce::KeyPress&) override;
+    void visibilityChanged() override;
     /** Volver a leerlo todo (después de elegir). */
     void refresh();
     static constexpr Kind order[] = { Kind::SoundFont, Kind::Fm, Kind::Samples, Kind::Plugin, Kind::MidiPort };
@@ -39,6 +42,9 @@ private:
     void listBoxItemClicked (int row, const juce::MouseEvent&) override;
     void listBoxItemDoubleClicked (int row, const juce::MouseEvent&) override;
     void returnKeyPressed (int row) override;
+    void selectedRowsChanged (int lastRowSelected) override;
+    void timerCallback() override;
+    void search();
     void showKind (Kind);
 
     Source source;
@@ -48,5 +54,12 @@ private:
     juce::Label heading, help, emptyNote;
     juce::StringArray rows;
     int playingRow = -1;
+    // Con las flechas se recorre y suena cada uno (un poco después, si se pasa rápido); tecleando
+    // el nombre o el número se salta a él
+    bool quietSelection = false;
+    int pendingRow = -1;
+    juce::String typed;
+    juce::uint32 typedAt = 0;
+    juce::Label typedLabel;
 };
 } // namespace ss

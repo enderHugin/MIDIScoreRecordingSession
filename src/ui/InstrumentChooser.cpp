@@ -52,7 +52,14 @@ InstrumentChooser::InstrumentChooser (Source s) : source (std::move (s))
     addAndMakeVisible (help);
     list.setModel (this);
     list.setRowHeight (24);
+    list.setWantsKeyboardFocus (true);
     addAndMakeVisible (list);
+    typedLabel.setFont (juce::FontOptions (14.0f, juce::Font::bold));
+    typedLabel.setColour (juce::Label::backgroundColourId, juce::Colour (0xfffff6c0));
+    typedLabel.setColour (juce::Label::textColourId, juce::Colours::black);
+    typedLabel.setColour (juce::Label::outlineColourId, juce::Colour (0xffb9a64a));
+    typedLabel.setInterceptsMouseClicks (false, false);
+    addChildComponent (typedLabel);
     addChildComponent (emptyNote);
     shown = source.currentKind ? source.currentKind() : Kind::SoundFont;
     setSize (760, 520);
@@ -81,6 +88,7 @@ void InstrumentChooser::showKind (Kind k)
 
 void InstrumentChooser::refresh()
 {
+    const juce::ScopedValueSetter<bool> quiet (quietSelection, true);
     rows = source.items ? source.items (shown) : juce::StringArray();
     playingRow = source.currentKind && source.currentKind() == shown && source.currentRow ? source.currentRow (shown) : -1;
     heading.setText (source.heading ? source.heading() : juce::String(), juce::dontSendNotification);
@@ -130,6 +138,115 @@ void InstrumentChooser::listBoxItemDoubleClicked (int row, const juce::MouseEven
     if (source.close) source.close();
 }
 
+void InstrumentChooser::visibilityChanged()
+{
+    // Al abrirse, las flechas y las letras ya van a la lista
+    if (isShowing())
+        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<InstrumentChooser> (this)]
+        {
+            if (safe != nullptr && safe->isShowing()) safe->list.grabKeyboardFocus();
+        });
+}
+
+void InstrumentChooser::selectedRowsChanged (int row)
+{
+    if (quietSelection || row < 0 || row >= rows.size() || row == playingRow)
+        return;
+    // Con las flechas (o al buscar): se pone ese, un poco después (si se pasa por varios rápido, solo el último)
+    pendingRow = row;
+    startTimer (250);
+}
+
+void InstrumentChooser::timerCallback()
+{
+    if (pendingRow >= 0)
+    {
+        stopTimer();
+        const int row = pendingRow;
+        pendingRow = -1;
+        if (source.choose && row < rows.size() && list.getSelectedRow() == row)
+        {
+            source.choose (shown, row);
+            refresh();
+        }
+        if (typed.isNotEmpty()) startTimer (200);
+        return;
+    }
+    // La búsqueda tecleada se olvida pasado un momento sin teclear
+    if (juce::Time::getMillisecondCounter() - typedAt > 1300)
+    {
+        stopTimer();
+        typed.clear();
+        typedLabel.setVisible (false);
+    }
+}
+
+bool InstrumentChooser::keyPressed (const juce::KeyPress& key)
+{
+    // Izquierda / derecha: el tipo de antes o el de después (General MIDI, FM, muestras...)
+    if (key == juce::KeyPress::leftKey || key == juce::KeyPress::rightKey)
+    {
+        int i = 0;
+        while (i < (int) std::size (order) && order[i] != shown) ++i;
+        i = juce::jlimit (0, (int) std::size (order) - 1, i + (key == juce::KeyPress::rightKey ? 1 : -1));
+        showKind (order[i]);
+        list.grabKeyboardFocus();
+        return true;
+    }
+    if (key == juce::KeyPress::backspaceKey && typed.isNotEmpty())
+    {
+        typed = typed.dropLastCharacters (1);
+        search();
+        return true;
+    }
+    const auto c = key.getTextCharacter();
+    if (c >= ' ' && ! key.getModifiers().isCommandDown() && ! key.getModifiers().isCtrlDown())
+    {
+        if (juce::Time::getMillisecondCounter() - typedAt > 1300) typed.clear();
+        typed << juce::String::charToString (c);
+        search();
+        return true;
+    }
+    return false;
+}
+
+void InstrumentChooser::search()
+{
+    typedAt = juce::Time::getMillisecondCounter();
+    typedLabel.setText (txt ("Buscar: ") + typed, juce::dontSendNotification);
+    typedLabel.setVisible (typed.isNotEmpty());
+    startTimer (200);
+    if (typed.isEmpty()) return;
+    // Un número: el instrumento con ese número (la fila empieza por él); si no, por el nombre
+    // (primero los que empiezan así, luego los que lo llevan dentro)
+    const auto t = typed.trim();
+    int found = -1;
+    if (t.containsOnly ("0123456789"))
+    {
+        for (int i = 0; i < rows.size() && found < 0; ++i)
+            if (rows[i].trimStart().upToFirstOccurrenceOf (" ", false, false) == t) found = i;
+        for (int i = 0; i < rows.size() && found < 0; ++i)
+            if (rows[i].trimStart().startsWith (t)) found = i;
+    }
+    if (found < 0)
+    {
+        auto nameOf = [] (const juce::String& row)
+        {
+            auto s = row.trimStart();
+            return s.upToFirstOccurrenceOf (" ", false, false).containsOnly ("0123456789") ? s.fromFirstOccurrenceOf (" ", false, false).trim() : s;
+        };
+        for (int i = 0; i < rows.size() && found < 0; ++i)
+            if (nameOf (rows[i]).startsWithIgnoreCase (t)) found = i;
+        for (int i = 0; i < rows.size() && found < 0; ++i)
+            if (rows[i].containsIgnoreCase (t)) found = i;
+    }
+    if (found >= 0)
+    {
+        list.selectRow (found);
+        list.scrollToEnsureRowIsOnscreen (found);
+    }
+}
+
 void InstrumentChooser::returnKeyPressed (int row)
 {
     if (source.choose && row >= 0 && row < rows.size())
@@ -169,6 +286,7 @@ void InstrumentChooser::resized()
     r.removeFromBottom (8);
     list.setBounds (r);
     emptyNote.setBounds (r);
+    typedLabel.setBounds (r.getRight() - 230, r.getY() + 6, 210, 26);
     // Cada botón a su ancho; si no caben todos, se reparten el sitio (sin que se quede ninguno fuera)
     int total = 0;
     for (auto* b : actionButtons)

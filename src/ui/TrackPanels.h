@@ -11,6 +11,7 @@ struct TrackActions
 {
     std::function<void (int trackIndex)> select;
     std::function<void (int trackIndex)> trackSettings;
+    std::function<void (int trackIndex)> showInScore;   // doble clic en el fondo de su columna del mezclador
     std::function<void (int trackIndex)> openEditor;
     /** Clic derecho en la franja: menú de la pista (duplicar, color, ajustes). */
     std::function<void (int trackIndex)> trackMenu;

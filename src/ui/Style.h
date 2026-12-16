@@ -36,8 +36,8 @@ struct Shape
     /** Las líneas del bisel (tipo de volumen 3): grosor en píxeles, opacidad (0..1) y degradado a lo
         ancho de la línea (0 = igual de fuerte en todo su grosor; 1 = fuerte en el borde, nada por dentro). */
     float bevelWidth = 1.5f, bevelOpacity = 0.55f, bevelFade = 0.0f;
-    /** Textura de la superficie de las piezas: 0 ninguna, 1 grano, 2 metal cepillado, 3 tela, 4 madera, 5 papel. */
-    int texture = 0;          // 0 ninguna, 1..5 las del programa, 6 la propia (una imagen, ver setCustomTexture)
+    /** Textura de la superficie de las piezas: 0 ninguna, 1.. las del programa (ver textureId), la última la propia. */
+    int texture = 0;
     float textureAmount = 0.5f;
     bool textureInvert = false; // lo claro oscurece y lo oscuro aclara
     bool operator== (const Shape& o) const noexcept
@@ -48,9 +48,12 @@ struct Shape
             && bevelWidth == o.bevelWidth && bevelOpacity == o.bevelOpacity && bevelFade == o.bevelFade
             && texture == o.texture && textureAmount == o.textureAmount && textureInvert == o.textureInvert;
     }
-    static constexpr int numTextures = 7;
-    static constexpr int customTexture = 6;
+    static constexpr int numTextures = 15;
+    static constexpr int customTexture = 14; // la última: la propia (en los temas se guarda por nombre)
 };
+/** Los nombres de las texturas: el que se guarda en los temas, y el que se ve (con «txt»). */
+const char* textureId (int kind);
+const char* textureLabel (int kind);
 const Shape& shape();
 void setShape (const Shape&);
 

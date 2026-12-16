@@ -1825,6 +1825,11 @@ void ScoreCanvas::mouseDoubleClick (const juce::MouseEvent& e)
         if (onBarlineMenu) onBarlineMenu (m);
         return;
     }
+    // ...en el espacio vacío de una pista: se seleccionan todos sus eventos (notas y marcas)
+    if (project.currentTrack != ti)
+        project.setCurrentTrack (ti);
+    project.selectAllInTrack();
+    repaint();
 }
 
 void ScoreCanvas::mouseDown (const juce::MouseEvent& e)

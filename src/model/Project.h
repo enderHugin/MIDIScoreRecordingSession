@@ -70,6 +70,7 @@ public:
 
     // --- Estado de edición ---
     std::set<uint32_t> selection;
+    std::set<uint32_t> selectedTracks;   // pistas elegidas a la vez en el mezclador (por su id; vacío = solo la actual)
     std::set<uint32_t> inputSelection; // notas recién escritas con el teclado
     /** true si la selección es la nota que se acaba de escribir: en ese caso, elegir otra
         figura afecta a la próxima nota y no a la ya escrita. */

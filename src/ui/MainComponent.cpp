@@ -235,21 +235,23 @@ void MainComponent::ClassicLook::drawResizableFrame (juce::Graphics& g, int w, i
 void MainComponent::ClassicLook::drawTabButton (juce::TabBarButton& button, juce::Graphics& g, bool isMouseOver, bool isMouseDown)
 {
     const style::TintScope scope (tint);
-    const auto area = button.getActiveArea().toFloat();
     const bool front = button.isFrontTab();
-    // Todas del color normal de un botón; la elegida se une a su página (sin raya debajo) y las
-    // demás llevan la raya que las separa del contenido
-    // El mismo color que los botones de texto de esa ventana (Guardar como, Eliminar...)
+    // La elegida: entera, con el color de los botones de texto de esa ventana (Guardar como,
+    // Eliminar...), letra en negrita, con su borde y sin raya debajo (sigue en su página). Las
+    // demás: algo más bajas, más apagadas, y con la raya que las separa del contenido.
+    auto area = button.getActiveArea().toFloat();
+    if (! front)
+        area = area.withTrimmedTop (4.0f);
     auto base = button.findColour (juce::TextButton::buttonColourId);
+    if (! front)
+        base = base.interpolatedWith (style::windowFace(), 0.35f);
     if (isMouseOver && ! front)
-        base = base.brighter (0.06f);
+        base = base.brighter (0.08f);
     if (isMouseDown)
         base = base.darker (0.05f);
     const auto edge = style::bg (style::face).darker (0.45f);
     if (style::relief())
     {
-        // Una pieza del tema (volumen, brillo, textura, bisel), redondeada por arriba; por abajo
-        // se recorta y se une a la página
         juce::Graphics::ScopedSaveState save (g);
         g.reduceClipRegion (area.withTrimmedBottom (front ? -1.0f : 0.0f).getSmallestIntegerContainer());
         const float extra = style::rounded (5.0f) + 8.0f;
@@ -259,19 +261,26 @@ void MainComponent::ClassicLook::drawTabButton (juce::TabBarButton& button, juce
     {
         g.setColour (base);
         g.fillRect (area);
+    }
+    if (front)
+    {
+        // Sin raya debajo y con su borde: se ve cuál es y que sigue en la página
+        g.setColour (base);
+        g.fillRect (area.getX() + 1.0f, area.getBottom() - 2.0f, area.getWidth() - 2.0f, 3.0f);
         g.setColour (edge);
+        g.drawLine (area.getX() + 0.5f, area.getBottom() + 1.0f, area.getX() + 0.5f, area.getY() + 2.0f, 1.2f);
+        g.drawLine (area.getX() + 2.0f, area.getY() + 0.5f, area.getRight() - 2.0f, area.getY() + 0.5f, 1.2f);
+        g.drawLine (area.getRight() - 0.5f, area.getY() + 2.0f, area.getRight() - 0.5f, area.getBottom() + 1.0f, 1.2f);
+    }
+    else if (! style::relief())
+    {
+        g.setColour (edge.withAlpha (0.6f));
         g.drawLine (area.getX() + 0.5f, area.getBottom(), area.getX() + 0.5f, area.getY() + 0.5f);
         g.drawLine (area.getX(), area.getY() + 0.5f, area.getRight(), area.getY() + 0.5f);
         g.drawLine (area.getRight() - 0.5f, area.getY(), area.getRight() - 0.5f, area.getBottom());
     }
-    if (front)
-    {
-        // Sin raya debajo: la pestaña elegida sigue en la página
-        g.setColour (base.darker (0.0f));
-        g.fillRect (area.getX() + 1.0f, area.getBottom() - 1.0f, area.getWidth() - 2.0f, 2.0f);
-    }
-    g.setColour (style::ink());
-    g.setFont (juce::FontOptions (14.0f));
+    g.setColour (front ? style::ink() : style::ink().withAlpha (0.72f));
+    g.setFont (juce::FontOptions (front ? 14.5f : 13.5f, front ? juce::Font::bold : juce::Font::plain));
     g.drawText (button.getButtonText(), area.reduced (4.0f, 0.0f), juce::Justification::centred, true);
 }
 
@@ -493,6 +502,18 @@ MainComponent::MainComponent()
 
     actions.select = [this] (int i) { project.setCurrentTrack (i); focusScore(); };
     actions.trackSettings = [this] (int i) { showTrackSettings (i); };
+    actions.showInScore = [this] (int i)
+    {
+        // Esa pista, elegida y en el centro de la partitura (si cabe)
+        if (i < 0 || i >= (int) project.song.tracks.size()) return;
+        project.setCurrentTrack (i);
+        const int top = canvas.rowTop (i);
+        const int bottom = i + 1 < (int) project.song.tracks.size() ? canvas.rowTop (i + 1) : canvas.getHeight();
+        const int centre = (top + bottom) / 2;
+        viewport.setViewPosition (viewport.getViewPositionX(),
+                                  juce::jlimit (0, juce::jmax (0, canvas.getHeight() - viewport.getViewHeight()), centre - viewport.getViewHeight() / 2));
+        canvas.repaint();
+    };
     actions.openEditor = [this] (int i) { openEditor (i); };
     actions.trackMenu = [this] (int i) { showTrackMenu (i); };
     actions.isHueWheel = [this] (const juce::ModifierKeys& m) { return Shortcuts::modsOf (m) == shortcuts.wheelMods (WheelAction::TrackHue); };
@@ -1897,7 +1918,7 @@ namespace
 class LibraryWindow : public style::RoundedWindow<juce::DocumentWindow>
 {
 public:
-    LibraryWindow() : RoundedWindow (txt ("Social"), style::windowBackground(), juce::DocumentWindow::closeButton) {}
+    LibraryWindow() : RoundedWindow (txt ("Nube / Social"), style::windowBackground(), juce::DocumentWindow::closeButton) {}
     std::function<void()> onClose;
     void closeButtonPressed() override { if (onClose) onClose(); }
     bool keyPressed (const juce::KeyPress& k) override
@@ -1951,7 +1972,21 @@ void MainComponent::showLibrary (bool save)
             else if (library::categoryOfFile (f.getFileName()) == library::Category::Instruments)
                 safe->openInstrumentFile (f); // un instrumento: para la pista elegida
             else
-                safe->maybeSave ([safe, f] { if (safe != nullptr) safe->openFile (f); });
+                safe->maybeSave ([safe, f]
+                {
+                    if (safe == nullptr) return;
+                    const auto origin = safe->pendingOrigin;
+                    const auto me = safe->pendingOriginMe;
+                    safe->pendingOrigin = {};
+                    safe->openFile (f);
+                    if (origin.path.isNotEmpty() && safe->project.file == f)
+                    {
+                        // Abierta de la nube: Guardar la actualiza allí (si es tuya)
+                        safe->cloudWork = origin;
+                        safe->cloudWorkMe = me;
+                        safe->updateTitle();
+                    }
+                });
         });
     };
     host.initialCategory = libraryFormat == 2 ? library::Category::Themes : libraryFormat == 3 ? library::Category::Instruments : library::Category::Music;
@@ -2362,7 +2397,7 @@ void MainComponent::showLiveWindow()
     auto* dialog = new LiveDialog (live, std::move (host));
     liveDialog = dialog;
     dialog->setSize (600, 640);
-    auto window = std::make_unique<PlainWindow> (txt ("Social"));
+    auto window = std::make_unique<PlainWindow> (txt ("Nube / Social"));
     window->onClose = [this]
     {
         liveDialog = nullptr;
@@ -3519,6 +3554,8 @@ void MainComponent::updateTitle()
 {
     juce::String title ("MIDI Score Recording Session - ");
     title << (project.file.existsAsFile() ? project.file.getFileName() : txt ("Sin título"));
+    if (cloudWork.path.isNotEmpty())
+        title << (cloudWork.owner == cloudWorkMe ? txt (" (en tu nube)") : txt (" (de ") + cloudWork.owner + ")");
     if (project.dirty)
         title << " *";
     if (onTitleChanged)
@@ -3572,6 +3609,16 @@ TransportBar::State MainComponent::transportState() const
 void MainComponent::timerCallback()
 {
     applog::alive(); // para el vigilante del registro: la ventana responde
+    // La obra de tu nube que no se pudo subir al guardar: se reintenta cada minuto
+    {
+        static juce::uint32 lastCloudTry = 0;
+        const auto now = juce::Time::getMillisecondCounter();
+        if (cloudPending && ! cloudUploading && now - lastCloudTry > 60000)
+        {
+            lastCloudTry = now;
+            uploadCloudWork();
+        }
+    }
     // En directo: la obra se manda un poco después de dejar de cambiarla
     if (liveScoreDue && juce::Time::getMillisecondCounter() - lastChangeTime > 600)
         sendLiveScore();
@@ -5476,6 +5523,8 @@ void MainComponent::applyPlaybackScale()
 
 void MainComponent::newProject()
 {
+    cloudWork = {};
+    cloudPending = false;
     maybeSave ([this]
     {
         stopPlayback();
@@ -5491,6 +5540,8 @@ void MainComponent::newProject()
 
 void MainComponent::openFile (const juce::File& file)
 {
+    cloudWork = {}; // otra obra: ya no es la de la nube (si lo es, se vuelve a poner después)
+    cloudPending = false;
     reviewWindow.reset(); // era de la obra anterior
     Song song;
     juce::String error;
@@ -6119,6 +6170,47 @@ void MainComponent::openDialog()
 
 void MainComponent::save (std::function<void (bool)> done)
 {
+    // Una obra de otro, abierta de la nube: la suya no se toca; se guarda una copia tuya
+    if (cloudWork.path.isNotEmpty() && cloudWork.owner != cloudWorkMe)
+    {
+        juce::Component::SafePointer<MainComponent> safe (this);
+        auto options = juce::MessageBoxOptions()
+                           .withIconType (juce::MessageBoxIconType::QuestionIcon)
+                           .withTitle (txt ("Guardar"))
+                           .withMessage (txt ("Esta obra es de ") + cloudWork.owner + txt (": la suya no cambia. ¿Dónde guardas tu copia?"))
+                           .withButton (txt ("En tu nube"))
+                           .withButton (txt ("En este equipo..."))
+                           .withButton (txt ("Cancelar"))
+                           .withAssociatedComponent (this);
+        juce::AlertWindow::showAsync (options, [safe, done] (int choice)
+        {
+            if (safe == nullptr) return;
+            if (choice == 1)
+            {
+                safe->configureShareClient();
+                if (safe->themeShareClient.token.isEmpty())
+                {
+                    safe->showError ("Sin cuenta", "Para guardar en tu nube, conecta tu cuenta en Archivo › Nube / Social. De momento, guárdala en este equipo.");
+                    safe->cloudWork = {};
+                    safe->saveAs (done);
+                    return;
+                }
+                // Tu copia: en tu nube, con el mismo nombre (a partir de aquí, Guardar la actualiza)
+                library::Entry mine;
+                mine.owner = safe->cloudWorkMe;
+                mine.path = safe->project.file.getFileName();
+                safe->cloudWork = mine;
+                safe->save (done);
+            }
+            else if (choice == 2)
+            {
+                safe->cloudWork = {};
+                safe->saveAs (done);
+            }
+            else if (done) done (false);
+        });
+        return;
+    }
     // Obras de antes (.sesion): se guardan al lado con la extensión nueva (.session); la vieja no se toca
     if (project.file.getFullPathName().endsWith (oldProjectExtension))
         project.file = project.file.withFileExtension (projectExtension);
@@ -6143,11 +6235,88 @@ void MainComponent::save (std::function<void (bool)> done)
         clearAutosaves();
         autosavedChangeCount = changeCount;
         writeSessionMarker();
+        if (cloudWork.path.isNotEmpty())
+            uploadCloudWork(); // tuya, de la nube: también allí
+        updateTitle();
     }
     else
         showError ("No se pudo guardar", error);
 
     if (done) done (ok);
+}
+
+void MainComponent::configureShareClient()
+{
+    themeShareClient.token = settings.getUserSettings()->getValue ("bibliotecaToken");
+    if (const auto server = libraryTestServer(); server.isNotEmpty())
+    {
+        themeShareClient.api = server + "/api";
+        themeShareClient.raw = server + "/raw";
+    }
+}
+
+void MainComponent::uploadCloudWork (bool retried)
+{
+    if (cloudWork.path.isEmpty() || cloudUploading) return;
+    configureShareClient();
+    auto notice = [this] (const juce::String& text)
+    {
+        statusNotice = text;
+        statusNoticeUntil = juce::Time::getMillisecondCounter() + 6000;
+        updateStatus();
+    };
+    if (themeShareClient.token.isEmpty())
+    {
+        notice (txt ("Guardado en este equipo (sin cuenta conectada, tu nube no se actualiza)"));
+        return;
+    }
+    juce::MemoryBlock data;
+    if (! project.file.loadFileAsData (data)) return;
+    cloudUploading = true;
+    applog::write ("Nube: guardando " + cloudWork.path);
+    juce::Component::SafePointer<MainComponent> safe (this);
+    const auto path = cloudWork.path, sha = cloudWork.sha;
+    themeShareClient.ensureRepo ([safe, path, sha, data, retried, notice] (bool ok, juce::String error)
+    {
+        if (safe == nullptr) return;
+        if (! ok)
+        {
+            safe->cloudUploading = false;
+            safe->cloudPending = true;
+            applog::write ("Nube: no se pudo (" + error + ")");
+            notice (txt ("Guardado en este equipo; tu nube se actualizará en cuanto se pueda"));
+            return;
+        }
+        safe->themeShareClient.upload (path, data, sha, "Guardado: " + path,
+                                       [safe, path, retried, notice] (bool done, juce::String newSha, juce::String err)
+        {
+            if (safe == nullptr) return;
+            safe->cloudUploading = false;
+            if (done)
+            {
+                if (safe->cloudWork.path == path) safe->cloudWork.sha = newSha;
+                safe->cloudPending = false;
+                applog::write ("Nube: guardado " + path);
+                notice (txt ("Guardado también en tu nube"));
+                return;
+            }
+            if (! retried)
+            {
+                // Probablemente cambió allí (otro aparato): se lee su versión y gana lo de ahora
+                safe->themeShareClient.listFiles (safe->cloudWorkMe, [safe, path] (std::vector<library::Entry> files, juce::StringArray, juce::String)
+                {
+                    if (safe == nullptr || safe->cloudWork.path != path) return;
+                    for (auto& e : files)
+                        if (e.path == path) safe->cloudWork.sha = e.sha;
+                    safe->uploadCloudWork (true);
+                });
+                return;
+            }
+            safe->cloudPending = true;
+            applog::write ("Nube: no se pudo guardar " + path + " (" + err + ")");
+            notice (txt ("Guardado en este equipo; tu nube se actualizará en cuanto se pueda"));
+        });
+    });
 }
 
 void MainComponent::saveAs (std::function<void (bool)> done)
@@ -6798,7 +6967,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             {
                 // Social: una ventana con todo lo que es con los demás (tu nombre y tu cuenta, obras de
                 // otros, publicar, en directo, tus ajustes en tus aparatos), con su signo
-                juce::PopupMenu::Item social (txt ("Social..."));
+                juce::PopupMenu::Item social (txt ("Nube / Social..."));
                 social.itemID = cmdLiveUsers;
                 social.image = std::make_unique<juce::DrawableImage> (style::socialIconImage (32));
                 m.addItem (std::move (social));

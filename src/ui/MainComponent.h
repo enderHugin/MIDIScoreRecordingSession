@@ -245,6 +245,12 @@ private:
     std::unique_ptr<SettingsSync> settingsSync;
     int accountTicks = 0;
     library::Client themeShareClient; // la casilla «Compartir» de la ventana de temas
+    // La obra abierta de la nube: de quién es y dónde está (Guardar la actualiza allí si es tuya)
+    library::Entry cloudWork;
+    juce::String cloudWorkMe;
+    bool cloudUploading = false, cloudPending = false;
+    void uploadCloudWork (bool retried = false);
+    void configureShareClient();
     library::Entry pendingOrigin;      // el tema que se está abriendo del Escaparate (de quién es)
     void cleanLimbo (const juce::String& me, const std::vector<library::Entry>& limbo);
     void showZoomNotice (const juce::String& zone, double zoom);
