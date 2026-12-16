@@ -48,8 +48,8 @@ struct Shape
             && bevelWidth == o.bevelWidth && bevelOpacity == o.bevelOpacity && bevelFade == o.bevelFade
             && texture == o.texture && textureAmount == o.textureAmount && textureInvert == o.textureInvert;
     }
-    static constexpr int numTextures = 36;
-    static constexpr int customTexture = 35; // la última: la propia (en los temas se guarda por nombre)
+    static constexpr int numTextures = 39;
+    static constexpr int customTexture = 38; // la última: la propia (en los temas se guarda por nombre)
 };
 /** Los nombres de las texturas: el que se guarda en los temas, y el que se ve (con «txt»). */
 const char* textureId (int kind);

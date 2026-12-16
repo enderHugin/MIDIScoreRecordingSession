@@ -48,8 +48,8 @@ void MainComponent::registerShortcuts()
     cmd (file, "archivo.abrir", cmdOpen, "Abrir...", { key ('O', ctrl) });
     cmd (file, "archivo.guardar", cmdSave, "Guardar", { key ('S', ctrl) });
     cmd (file, "archivo.guardar_como", cmdSaveAs, "Guardar como...", { key ('S', ctrlShift) });
-    cmd (file, "archivo.biblioteca_abrir", cmdLibraryOpen, "Social: abrir música de otros (o tuya)...");
-    cmd (file, "archivo.biblioteca_guardar", cmdLibrarySave, "Social: publicar esta obra...");
+    cmd (file, "archivo.biblioteca_abrir", cmdLibraryOpen, "Nube / Social: explorar obras de otros...");
+    cmd (file, "archivo.biblioteca_guardar", cmdLibrarySave, "Nube / Social: publicar esta obra...");
     cmd (file, "archivo.importar_midi", cmdImportMidi, "Importar MIDI...");
     cmd (file, "archivo.transcribir_piano", cmdTranscribePiano, "Transcribir grabación de piano (audio a partitura)...");
     cmd (file, "archivo.exportar_midi", cmdExportMidi, "Exportar MIDI...");
@@ -134,7 +134,7 @@ void MainComponent::registerShortcuts()
     cmd (view, "opciones.seguir_notas", cmdFollowNotes, "Seguir las notas en la partitura");
     cmd (view, "opciones.vumetros", cmdShowMeters, "Mostrar v\xc3\xbametros");
     cmd (view, "opciones.paleta_flotante", cmdFloatingPalette, "Paleta flotante");
-    cmd (view, "ver.directo", cmdLiveUsers, "Nube / Social (tu cuenta, tus obras y ajustes, obras de otros, en directo)...");
+    cmd (view, "ver.directo", cmdLiveUsers, "Nube / Social: ver en directo a otros...");
     cmd (view, "ver.compartir_directo", cmdLiveShare, "Compartir lo que compongo, en directo");
     cmd (view, "ver.pantalla_completa", cmdFullScreen, "Pantalla completa", { key (KP::F11Key) });
     cmd (view, "ver.barra_encogida", cmdCompactToolbar, "Barra de botones encogida");

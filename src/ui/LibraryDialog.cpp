@@ -450,7 +450,16 @@ void LibraryDialog::loadUsers()
         else safe->setStatus (found.isEmpty() ? txt ("Todavía no hay espacios en Social. Conecta tu cuenta y guarda algo para empezar el tuyo.")
                                               : juce::String());
         int row = safe->users.indexOf (safe->user);
-        if (row < 0) row = 0;
+        if (row < 0)
+        {
+            // La primera vez: en lo tuyo o en lo de otros, según por dónde se haya entrado
+            row = 0;
+            if (safe->host.startAt == 1 && safe->users.indexOf (safe->lib.me) >= 0)
+                row = safe->users.indexOf (safe->lib.me);
+            else if (safe->host.startAt == 2)
+                for (int i = 0; i < safe->users.size(); ++i)
+                    if (safe->users[i] != safe->lib.me) { row = i; break; }
+        }
         safe->user = {};
         safe->usersList.deselectAllRows();
         if (! safe->users.isEmpty())

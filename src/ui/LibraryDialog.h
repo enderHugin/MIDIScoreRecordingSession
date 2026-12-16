@@ -24,6 +24,7 @@ public:
             3 = el instrumento de la pista actual (ext dice cuál: .muestras o .sonidofm). error: por qué no. */
         std::function<bool (int kind, juce::MemoryBlock& out, juce::String& ext, juce::String& error)> exportCurrent;
         library::Category initialCategory = library::Category::Music;
+        int startAt = 0;   // al abrir: 0 como venga, 1 en lo tuyo, 2 en lo de otros
         /** El nombre que se propone al guardar, según lo que se guarda (música, tema o instrumento). */
         std::function<juce::String (library::Category)> suggestedName;
         std::function<void()> close;

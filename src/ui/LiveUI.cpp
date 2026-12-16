@@ -41,7 +41,7 @@ LiveDialog::LiveDialog (net::Live& l, Host h) : live (l), host (std::move (h))
     button (publishButton, txt ("Publicar esta obra..."), host.publishMusic, txt ("Poner la obra que tienes abierta para que otros la abran"));
     button (syncButton, txt ("Tus ajustes en tus aparatos..."), host.syncSettings, txt ("Temas, instrumentos y lo que elijas, iguales en el programa, la web y el móvil"));
     label (status, {});
-    label (listHead, txt ("Compartiendo ahora"), true);
+    label (listHead, txt ("Emitiendo ahora"), true);
     label (liveHead, txt ("Con los demás"), true);
     label (note, txt ("Lo que compartes es público: cualquiera con el programa puede verlo mientras esté activado. "
                       "Mirar y recibir avisos no publica nada tuyo."));
@@ -54,7 +54,7 @@ LiveDialog::LiveDialog (net::Live& l, Host h) : live (l), host (std::move (h))
     name.onTextChange = [this] { if (host.setName) host.setName (name.getText().trim().substring (0, 40)); };
     addAndMakeVisible (name);
 
-    share.setButtonText (txt ("Compartir lo que compongo, en directo"));
+    share.setButtonText (txt ("Emitir en directo (quien mire ve y oye el programa)"));
     share.setToggleState (live.isSharing(), juce::dontSendNotification);
     share.onClick = [this] { if (host.setSharing) host.setSharing (share.getToggleState()); timerCallback(); };
     addAndMakeVisible (share);
@@ -107,26 +107,14 @@ void LiveDialog::paint (juce::Graphics& g) { style::fillSurface (g, style::windo
 
 void LiveDialog::resized()
 {
-    // Tu nube (tu cuenta, tus obras, tus ajustes en tus aparatos) y, debajo, con los demás (tu
-    // nombre, obras de otros, el directo)
+    // Solo el directo: tu nombre, emitir, avisos y quién está emitiendo (la cuenta, las obras y los
+    // ajustes tienen su entrada en Archivo › Nube / Social)
+    for (auto* c : std::initializer_list<juce::Component*> { &worksHead, &accountLabel, &accountButton, &publishButton, &syncButton, &openMusicButton, &liveHead })
+        c->setVisible (false);
     auto r = getLocalBounds().reduced (12);
-    worksHead.setBounds (r.removeFromTop (22));
-    auto acc = r.removeFromTop (28);
-    accountButton.setBounds (acc.removeFromRight (120).reduced (0, 1));
-    accountLabel.setBounds (acc);
-    r.removeFromTop (4);
-    auto mine = r.removeFromTop (30);
-    const int w2 = (mine.getWidth() - 6) / 2;
-    publishButton.setBounds (mine.removeFromLeft (w2));
-    mine.removeFromLeft (6);
-    syncButton.setBounds (mine);
-    r.removeFromTop (14);
-    liveHead.setBounds (r.removeFromTop (22));
     auto line = r.removeFromTop (28);
     nameLabel.setBounds (line.removeFromLeft (190));
     name.setBounds (line.reduced (0, 2));
-    r.removeFromTop (4);
-    openMusicButton.setBounds (r.removeFromTop (30).removeFromLeft (w2));
     r.removeFromTop (6);
     share.setBounds (r.removeFromTop (26));
     notify.setBounds (r.removeFromTop (26));

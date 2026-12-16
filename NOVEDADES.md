@@ -1,6 +1,11 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.59.4 — 2026-12-16
+- **Nube / Social, como submenú de Archivo, con cada cosa en su entrada:** «Abrir una de mis obras publicadas...», «Explorar obras de otros...», «Publicar esta obra...», «Emitir en directo», «Ver en directo a otros...», «Mi cuenta...» y «Mis ajustes, iguales en todos mis aparatos...». La ventana grande que lo mezclaba todo desaparece: queda solo la del directo (tu nombre, emitir, avisos y quién emite).
+- **Maderas de instrumento** (en vez de las de suelo): abeto (tapa de violín o de piano), arce atigrado (fondo de violín), caoba, palisandro, raíz (lupa, de mueble de piano), además de ébano, nogal, cerezo, roble y veta recta. Se van «Tablas», «Parqué», «Pino» y «con nudos».
+- **Papeles para escribir música:** papel antiguo (de partitura vieja) y lienzo fino, y el de acuarela más fino.
+
 ## 0.59.3 — 2026-12-16
 - **Publicaciones, en Archivo.** «Abrir publicación (tuya o de otros)...» y «Publicar...» están en el menú Archivo, junto a Abrir y Guardar. En Nube / Social, el botón pasa a llamarse «Abrir publicaciones...».
 - **Se ve cuándo la obra está en tu nube:** una nubecita sobre el botón «Guardar», y en el menú «Guardar (también en tu nube)».

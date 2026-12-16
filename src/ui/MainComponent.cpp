@@ -1935,7 +1935,19 @@ juce::String libraryTestServer()
 }
 } // namespace
 
-void MainComponent::showLibrary (bool save)
+void MainComponent::showCloudAccount()
+{
+    showLibrary (false, 1);
+    // un poco después: la ventana de la cuenta, encima
+    juce::Timer::callAfterDelay (250, [safe = juce::Component::SafePointer<MainComponent> (this)]
+    {
+        if (safe != nullptr && safe->libraryWindow != nullptr)
+            if (auto* d = dynamic_cast<LibraryDialog*> (safe->libraryWindow->getContentComponent()))
+                d->connectDialog();
+    });
+}
+
+void MainComponent::showLibrary (bool save, int start)
 {
     if (libraryWindow != nullptr)
     {
@@ -1943,6 +1955,7 @@ void MainComponent::showLibrary (bool save)
         return;
     }
     LibraryDialog::Host host;
+    host.startAt = start;
     host.loadToken = [this] { return settings.getUserSettings()->getValue ("bibliotecaToken"); };
     host.saveToken = [this] (const juce::String& t)
     {
@@ -2399,8 +2412,8 @@ void MainComponent::showLiveWindow()
     live.setListening (true);
     auto* dialog = new LiveDialog (live, std::move (host));
     liveDialog = dialog;
-    dialog->setSize (600, 640);
-    auto window = std::make_unique<PlainWindow> (txt ("Nube / Social"));
+    dialog->setSize (560, 520);
+    auto window = std::make_unique<PlainWindow> (txt ("En directo"));
     window->onClose = [this]
     {
         liveDialog = nullptr;
@@ -6980,22 +6993,26 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdNew, "Nuevo", "Ctrl+N");
             item (cmdOpen, "Abrir...", "Ctrl+O");
             {
-                // Lo publicado (lo tuyo y lo de los demás), con el signo de Nube / Social
-                auto withIcon = [&] (int id, const juce::String& text)
-                {
-                    juce::PopupMenu::Item it (text);
-                    it.itemID = id;
-                    it.image = std::make_unique<juce::DrawableImage> (style::socialIconImage (32));
-                    m.addItem (std::move (it));
-                };
-                withIcon (cmdLibraryOpen, txt ("Abrir publicación (tuya o de otros)..."));
                 const bool mine = cloudWork.path.isNotEmpty() && cloudWork.owner == cloudWorkMe;
                 item (cmdSave, mine ? "Guardar (también en tu nube)" : "Guardar", "Ctrl+S");
                 item (cmdSaveAs, "Guardar como...");
-                withIcon (cmdLibrarySave, txt ("Publicar..."));
                 m.addSeparator();
-                // La ventana con todo: tu nube (cuenta, ajustes en tus aparatos) y con los demás (directo)
-                withIcon (cmdLiveUsers, txt ("Nube / Social..."));
+                // Nube / Social: lo tuyo en la nube y lo que es con los demás, cada cosa con su entrada
+                juce::PopupMenu cloud;
+                target = &cloud;
+                item (cmdLibraryMine, "Abrir una de mis obras publicadas...");
+                item (cmdLibraryOpen, "Explorar obras de otros...");
+                item (cmdLibrarySave, "Publicar esta obra...");
+                target->addSeparator();
+                item (cmdLiveShare, "Emitir en directo (quien mire ve y oye el programa)", "", true, live.isSharing());
+                item (cmdLiveUsers, "Ver en directo a otros...");
+                target->addSeparator();
+                item (cmdCloudAccount, "Mi cuenta...");
+               #if ! JUCE_WASM
+                item (cmdSettingsSync, "Mis ajustes, iguales en todos mis aparatos...");
+               #endif
+                target = &m;
+                m.addSubMenu (txt ("Nube / Social"), cloud, true, std::make_unique<juce::DrawableImage> (style::socialIconImage (32)));
             }
             m.addSeparator();
             submenu ("Importar", [&]
@@ -7264,7 +7281,9 @@ void MainComponent::invoke (int command)
         case cmdImportMidi:   openDialog(); break;
         case cmdSave:         save(); break;
         case cmdSaveAs:       saveAs(); break;
-        case cmdLibraryOpen:  showLibrary (false); break;
+        case cmdLibraryOpen:  showLibrary (false, 2); break;
+        case cmdLibraryMine:  showLibrary (false, 1); break;
+        case cmdCloudAccount: showCloudAccount(); break;
         case cmdLibrarySave:  showLibrary (true); break;
         case cmdLiveUsers:    showLiveWindow(); break;
         case cmdLiveShare:    setLiveSharing (! live.isSharing()); break;

@@ -100,7 +100,7 @@ private:
         cmdScaleVelocity, cmdTranspose, cmdQuantize, cmdLyrics, cmdFullLyrics, cmdLyricFont, cmdArticulation, cmdSlur, cmdGliss,
         // Ayuda
         cmdHelp, cmdReference, cmdUpdates, cmdKofi, cmdAbout, cmdShowLog,
-        cmdLoopPlay, cmdLoopClear, cmdTranscribePiano, cmdAutoOctaveClefs, cmdLibraryOpen, cmdLibrarySave, cmdLiveUsers, cmdLiveShare, cmdTouchAid, cmdImportScoreImage, cmdSoundOnAim, cmdGpuDrawing, cmdInstrumentChooser
+        cmdLoopPlay, cmdLoopClear, cmdTranscribePiano, cmdAutoOctaveClefs, cmdLibraryOpen, cmdLibrarySave, cmdLibraryMine, cmdCloudAccount, cmdLiveUsers, cmdLiveShare, cmdTouchAid, cmdImportScoreImage, cmdSoundOnAim, cmdGpuDrawing, cmdInstrumentChooser
     };
 
     struct ClassicLook : public juce::LookAndFeel_V4, public style::TintedLook
@@ -300,7 +300,8 @@ private:
     void sendLiveScore();
     juce::String liveTitle() const;
     /** Biblioteca compartida (GitHub): abrir (save = false) o guardar lo actual. */
-    void showLibrary (bool save);
+    void showLibrary (bool save, int start = 0);   // start: 1 = en lo mío, 2 = en lo de otros
+    void showCloudAccount();
     void showTouchAid();
     /** Disposición de la ventana (para temas y obras): paleta anclada o flotante, mezclador y barra
         encogidos o no, mezclador visible y, solo si se guardó en el mismo tipo de aparato, los tamaños. */
