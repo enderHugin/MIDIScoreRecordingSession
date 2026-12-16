@@ -83,7 +83,11 @@ FetchContent_Declare(libdatachannel
     GIT_TAG v0.23.2
     GIT_SHALLOW TRUE
     GIT_SUBMODULES deps/plog deps/usrsctp deps/libjuice deps/json)
+# Su biblioteca compartida (que no se usa: se enlaza la estática) solo existe para que sus reglas
+# de instalación no fallen en Visual Studio; no se compila
+set(BUILD_SHARED_LIBS ON)
 FetchContent_MakeAvailable(libdatachannel)
+unset(BUILD_SHARED_LIBS)
 set_target_properties(datachannel PROPERTIES EXCLUDE_FROM_ALL ON)
 
 juce_add_binary_data(MIDIScoreRecordingSessionData SOURCES resources/fonts/Bravura.otf)
