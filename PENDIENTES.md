@@ -10,16 +10,21 @@ Estados: **hecho** (y en qué versión) · **a medias** (y qué falta) · **sin 
 - **El programa entero se congela con HALion Sonic abierto** («No responde», 15/12 16:28). **Pendiente.** No sé todavía qué lo dispara: me falta saber qué hacías justo antes (abrir el instrumento, tocar, reproducir, escuchar algo en Social...) y si se recupera solo esperando.
 - **La ventana se queda pegada al ratón** al moverla en Windows (vídeo de las 13:46). **Sin comprobar** (0.57.4): ya no se recolocan las ventanas mientras hay un botón pulsado. Dime si te vuelve a pasar.
 - **Mayús + rueda no cambiaba la fuerza (velocidad)** en Windows. **Sin comprobar** (0.57.4): aquí cambia, y ahora además lo dice en la barra de estado y suena la nota. Si en Windows sigue sin cambiar, el problema es otro.
-- **Directo como pantalla compartida (WebRTC)** (16/12). **Paso 1 hecho** (0.58.0): el programa emite su ventana, su ratón y su sonido; se mira desde el programa o la web. Probado aquí entre dos programas y entre programa y navegador (Linux). **Sin comprobar en Windows** (la captura de la ventana es propia de Windows) ni el sonido de verdad (aquí no hay tarjeta de sonido; la cadena de sonido sí está probada). Falta: **emitir desde la web** (paso 2) y Linux/Mac con la captura completa (las ventanas flotantes, como la paleta, aún no salen en Linux/Mac).
+- **Directo como pantalla compartida (WebRTC)** (16/12). **Hecho** emitir y mirar desde el programa y desde la web (0.58.0, 0.60.0). Probado aquí: programa→programa, programa→web y web→web (Linux). **Sin comprobar**: el sonido de verdad (aquí no hay tarjeta de sonido), emitir desde el iPad, y la captura por ventanas en Windows (0.58.1). Falta: en Linux/Mac las ventanas flotantes (paleta) no salen al emitir desde el programa.
 - **La valoración no funciona** (15:48). **Sin comprobar** (0.57.6): aquí sí funciona; he arreglado lo que podía fallar con GitHub de verdad. Si sigue fallando, dime qué hace: si las estrellas no se encienden (grises), si se encienden y vuelven, o qué mensaje sale abajo.
 - **«Se nos quedan cosas en el tintero»** (15:44). **Pendiente**: no sé a qué te referías.
-- **Botón Social con el mismo aspecto en todo lo que es con los demás** (obras, instrumentos, temas y directo). **A medias**: lo tienen Temas › Explorar, el elegidor de instrumentos y Archivo › Social; falta en el directo (el aviso «EN DIRECTO» y el botón «Mirar»).
+- **Signo de Nube / Social en todo lo que es con los demás.** Hecho en Temas › Explorar, el elegidor de instrumentos, el submenú de Archivo y «Mirar» (0.60.0). El aviso «EN DIRECTO» se queda rojo a propósito (es un aviso de «en el aire»); dime si lo quieres también con el signo.
 - El directo anterior (sincronizar la obra y la reproducción) se abandona (16/12): su fallo de «disco rayado» ya no aplica.
 - **Frecuencia de muestreo de entrada y salida.** Hecho que no dé error (0.53.4: la entrada para grabar va aparte, a su propia frecuencia). La de salida se cambia en Configuración › Dispositivos de audio y MIDI..., en «Sample rate», si el aparato lo permite. Con «Windows Audio» la fija Windows (Configuración de sonido › el dispositivo › Formato); en «Exclusive Mode» o con ASIO se elige ahí mismo. Lo explica una nota en esa ventana.
 
 - **En el iPad, «A otro dispositivo (QR)» no abría nada y el token no se podía pegar** (16:54). **Sin comprobar** (0.57.8): hay botón «Pegar»; y el QR, si en ese aparato no hay cuenta, explica que se abre en el aparato ya conectado. No lo puedo probar en un iPad.
 
 ## Hecho
+
+- Nube / Social como submenú de Archivo con cada cosa en su entrada; la ventana queda solo para el directo y bloquea la principal (0.59.3, 0.59.4). Nubecita en «Guardar» cuando la obra está en tu nube (0.59.3).
+- Pestañas: la elegida baja y se une a su página; botones y pestañas de las ventanas con el color de «Ventanas» (0.59.2).
+- Texturas: maderas de instrumento, papeles de partitura, granos y metales, por familias (0.59.3, 0.59.4).
+- Borrador del correo a Midisoft (16/12): falta que lo revises y encontrar a quién mandarlo.
 
 - Abrir/Guardar tras «Cambios sin guardar» sin diálogo (Windows) (0.59.1). **Sin comprobar** en Windows (en Linux salía bien; la causa probable: el diálogo se abría desde dentro de la pregunta y se cerraba con ella).
 - Nube / Social; Guardar actualiza tu obra en la nube; copia tuya si es de otro (0.59.0). **Sin comprobar** con GitHub de verdad.

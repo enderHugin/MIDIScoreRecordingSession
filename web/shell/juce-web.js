@@ -1320,6 +1320,218 @@ window.Module = Module;
   Module.printErr = (t) => console.warn (t);
 
   //============================================================================
+  // Emitir en directo desde la web: lo que se ve en la página del programa (sus ventanas, por
+  // trozos que cambian), el puntero y lo que suena, a cada uno que mira, con el mismo formato que
+  // el programa de escritorio (src/net/ScreenShare.h).
+  window.msrsEmisor = (() => {
+    const peers = new Map();   // id de quien mira -> { pc, image, vivo, open, needKey, pending }
+    let active = false, timer = null, audioTimer = null, busy = false;
+    let frame = null, fctx = null, last = null, quality = 1, skips = 0, frames = 0, quiet = 0;
+    let cursor = { x: -1, y: -1, down: 0 }, sentCursor = '', audioPtr = 0, seq = 0;
+    const signal = (to, obj) => Module.ccall ('scoresession_liveSignal', null, ['string', 'string'], [to, JSON.stringify (obj)]);
+    const open = () => [...peers.values()].filter ((p) => p.open);
+
+    function track (e) { cursor.x = e.clientX; cursor.y = e.clientY; cursor.down = e.buttons ? 1 : 0; }
+
+    function drop (id, tell) {
+      const p = peers.get (id);
+      if (! p) return;
+      peers.delete (id);
+      if (tell) try { signal (id, { t: 'adios' }); } catch (e) {}
+      try { p.pc.close(); } catch (e) {}
+    }
+
+    async function hello (id) {
+      if (! active) { signal (id, { t: 'adios', por: 'no-comparte' }); return; }
+      drop (id, false);
+      const pc = new RTCPeerConnection ({ iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }] });
+      const p = { pc, open: false, needKey: true, pending: [] };
+      peers.set (id, p);
+      p.image = pc.createDataChannel ('imagen');
+      p.vivo = pc.createDataChannel ('vivo', { ordered: false, maxRetransmits: 0 });
+      p.image.onopen = () => { p.open = true; p.needKey = true; };
+      p.image.onclose = () => { p.open = false; };
+      pc.onicecandidate = (e) => { if (e.candidate && e.candidate.candidate) signal (id, { t: 'candidato', c: e.candidate.candidate, mid: e.candidate.sdpMid || '0' }); };
+      pc.onconnectionstatechange = () => { if (['failed', 'closed', 'disconnected'].includes (pc.connectionState) && peers.get (id) === p) drop (id, false); };
+      await pc.setLocalDescription (await pc.createOffer());
+      signal (id, { t: 'oferta', sdp: pc.localDescription.sdp });
+    }
+
+    // La página, en una imagen: cada ventana del programa en su sitio, de abajo arriba
+    function capture () {
+      const W = window.innerWidth, H = window.innerHeight;
+      const scale = Math.min (1, 1600 / W) * quality;
+      const w = Math.max (64, Math.round (W * scale)), h = Math.max (48, Math.round (H * scale));
+      if (! frame || frame.width !== w || frame.height !== h) {
+        frame = document.createElement ('canvas');
+        frame.width = w; frame.height = h;
+        fctx = frame.getContext ('2d', { willReadFrequently: true });
+        last = null;
+      }
+      fctx.fillStyle = '#303030';
+      fctx.fillRect (0, 0, w, h);
+      const list = [...wins.values()].filter ((o) => o.el.style.display !== 'none' && o.canvas.width > 0)
+                     .sort ((a, b) => (parseInt (a.el.style.zIndex) || 0) - (parseInt (b.el.style.zIndex) || 0));
+      for (const o of list) {
+        const r = o.canvas.getBoundingClientRect();
+        try { fctx.drawImage (o.canvas, r.left * scale, r.top * scale, r.width * scale, r.height * scale); } catch (e) {}
+      }
+      return scale;
+    }
+
+    const jpeg = (x, y, w, h, q) => new Promise ((resolve) => {
+      const c = document.createElement ('canvas');
+      c.width = w; c.height = h;
+      c.getContext ('2d').drawImage (frame, x, y, w, h, 0, 0, w, h);
+      c.toBlob ((b) => b ? b.arrayBuffer().then ((a) => resolve (new Uint8Array (a))) : resolve (null), 'image/jpeg', q);
+    });
+
+    async function sendFrame () {
+      const list = open();
+      if (! list.length) return;
+      const scale = capture();
+      const w = frame.width, h = frame.height;
+      const now = new Uint32Array (fctx.getImageData (0, 0, w, h).data.buffer);
+      const key = ! last || last.length !== now.length || list.some ((p) => p.needKey);
+      const TILE = 64, BLOCK = 256, regions = [];
+      for (let by = 0; by < h; by += BLOCK)
+        for (let bx = 0; bx < w; bx += BLOCK) {
+          const bw = Math.min (BLOCK, w - bx), bh = Math.min (BLOCK, h - by);
+          if (key) { regions.push ([bx, by, bw, bh]); continue; }
+          const changed = [];
+          for (let ty = by; ty < by + bh; ty += TILE)
+            for (let tx = bx; tx < bx + bw; tx += TILE) {
+              const tw = Math.min (TILE, bx + bw - tx), th = Math.min (TILE, by + bh - ty);
+              let diff = false;
+              for (let y = ty; y < ty + th && ! diff; ++y) {
+                const row = y * w;
+                for (let x = tx; x < tx + tw; ++x) if (now[row + x] !== last[row + x]) { diff = true; break; }
+              }
+              if (diff) changed.push ([tx, ty, tw, th]);
+            }
+          if (changed.length >= 6) regions.push ([bx, by, bw, bh]);
+          else regions.push (...changed);
+        }
+      last = now;
+      // El puntero (en píxeles de la imagen), si se ha movido
+      const cx = Math.round (cursor.x * scale), cy = Math.round (cursor.y * scale);
+      const ctext = cx + ',' + cy + ',' + cursor.down;
+      if (ctext !== sentCursor) {
+        sentCursor = ctext;
+        const m = new DataView (new ArrayBuffer (6));
+        const out = cursor.x < 0 || cx >= w || cy >= h;
+        m.setUint8 (0, 67); m.setUint16 (1, out ? 0xffff : cx, true); m.setUint16 (3, out ? 0xffff : cy, true); m.setUint8 (5, cursor.down);
+        for (const p of list) try { if (p.vivo.readyState === 'open') p.vivo.send (m.buffer); } catch (e) {}
+      }
+      if (! regions.length) return;
+      // Si a alguien no le llega al ritmo, se salta esta imagen (y si pasa mucho, se achica)
+      ++frames;
+      const ready = list.filter ((p) => p.image.bufferedAmount < 1500000);
+      if (ready.length < list.length) { ++skips; quiet = 0; }
+      else if (list.every ((p) => p.image.bufferedAmount < 200000)) ++quiet; else quiet = 0;
+      const q = quality > 0.75 ? 0.72 : 0.58;
+      const parts = [];
+      for (const [x, y, rw, rh] of regions) {
+        const data = await jpeg (x, y, rw, rh, q);
+        if (data) parts.push ({ x, y, rw, rh, data });
+      }
+      const messages = [];
+      let group = [], size = 7;
+      const flush = () => {
+        if (! group.length) return;
+        const m = new Uint8Array (size), dv = new DataView (m.buffer);
+        m[0] = 84; dv.setUint16 (1, w, true); dv.setUint16 (3, h, true); dv.setUint16 (5, group.length, true);
+        let at = 7;
+        for (const g of group) {
+          dv.setUint16 (at, g.x, true); dv.setUint16 (at + 2, g.y, true); dv.setUint16 (at + 4, g.rw, true); dv.setUint16 (at + 6, g.rh, true);
+          dv.setUint32 (at + 8, g.data.length, true);
+          m.set (g.data, at + 12);
+          at += 12 + g.data.length;
+        }
+        messages.push (m);
+        group = []; size = 7;
+      };
+      for (const part of parts) {
+        if (size + 12 + part.data.length > 60000) flush();
+        group.push (part); size += 12 + part.data.length;
+      }
+      flush();
+      for (const p of ready) {
+        try { for (const m of messages) p.image.send (m); p.image.send (new Uint8Array ([70])); p.needKey = false; }
+        catch (e) { p.needKey = true; }
+      }
+      for (const p of list) if (! ready.includes (p)) p.needKey = true; // se perdió esta: la próxima, entera
+      if (frames >= 20) {
+        if (skips >= 6 && quality > 0.35) { quality = Math.max (0.35, quality * 0.8); last = null; }
+        frames = skips = 0;
+      }
+      if (quiet >= 60 && quality < 1) { quality = Math.min (1, quality * 1.15); quiet = 0; last = null; }
+    }
+
+    function tick () {
+      if (busy || ! active) return;
+      busy = true;
+      sendFrame().catch (() => {}).finally (() => { busy = false; });
+    }
+
+    // Lo que suena: el programa lo copia (24 kHz, estéreo, 16 bits) y aquí se manda cada 20 ms
+    function audioTick () {
+      const list = open();
+      Module.ccall ('scoresession_streamCapture', null, ['number'], [active && list.length ? 1 : 0]);
+      if (! active || ! list.length) return;
+      if (! audioPtr) audioPtr = Module._malloc (480 * 4);
+      for (let guard = 0; guard < 8; ++guard) {
+        const got = Module.ccall ('scoresession_streamRead', 'number', ['number', 'number'], [audioPtr, 480]);
+        if (got <= 0) break;
+        const m = new Uint8Array (8 + got * 4), dv = new DataView (m.buffer);
+        m[0] = 65; dv.setUint32 (1, seq++, true); dv.setUint16 (5, 24000, true); m[7] = 2;
+        m.set (new Uint8Array (Module.HEAPU8.buffer, audioPtr, got * 4), 8);
+        for (const p of list) try { if (p.vivo.readyState === 'open' && p.vivo.bufferedAmount < 64000) p.vivo.send (m); } catch (e) {}
+      }
+    }
+
+    return {
+      activar (on) {
+        active = !! on;
+        if (active && ! timer) {
+          timer = setInterval (tick, 120);
+          audioTimer = setInterval (audioTick, 20);
+          document.addEventListener ('pointermove', track, true);
+          document.addEventListener ('pointerdown', track, true);
+          document.addEventListener ('pointerup', track, true);
+        }
+        if (! active) {
+          clearInterval (timer); clearInterval (audioTimer);
+          timer = audioTimer = null;
+          document.removeEventListener ('pointermove', track, true);
+          document.removeEventListener ('pointerdown', track, true);
+          document.removeEventListener ('pointerup', track, true);
+          for (const id of [...peers.keys()]) drop (id, true);
+          try { Module.ccall ('scoresession_streamCapture', null, ['number'], [0]); } catch (e) {}
+        }
+      },
+      senal (from, json) {
+        let m;
+        try { m = JSON.parse (json); } catch (e) { return; }
+        const p = peers.get (from);
+        if (m.t === 'hola') hello (from).catch (() => drop (from, true));
+        else if (m.t === 'respuesta' && p) {
+          p.pc.setRemoteDescription ({ type: 'answer', sdp: m.sdp })
+            .then (async () => { for (const c of p.pending) try { await p.pc.addIceCandidate (c); } catch (e) {} p.pending = []; })
+            .catch (() => drop (from, true));
+        }
+        else if (m.t === 'candidato' && p && m.c) {
+          const c = { candidate: String (m.c).replace (/^a=/, ''), sdpMid: m.mid || '0' };
+          if (p.pc.remoteDescription) p.pc.addIceCandidate (c).catch (() => {});
+          else p.pending.push (c);
+        }
+        else if (m.t === 'adios') drop (from, false);
+      },
+      mirando () { return open().length; }
+    };
+  }) ();
+
+  //============================================================================
   // Mirar a alguien en directo: su ventana (trozos JPEG que cambian), su ratón y su sonido llegan
   // directamente de su aparato (WebRTC). Ver src/net/ScreenShare.h para el formato.
   window.msrsVisor = (() => {

@@ -2,6 +2,7 @@
 #include "MainComponent.h"
 #include "ThemeEditor.h"
 #include "../util/AppLog.h"
+#include "../audio/StreamAudio.h"
 #include "LibraryDialog.h"
 #include "../model/MusicXml.h"
 #include "Omr.h"
@@ -2164,12 +2165,16 @@ void MainComponent::setupLive()
     {
         const auto t = m.getProperty ("t", {}).toString();
        #if JUCE_WASM
-        // En la web, mirar lo hace el navegador
-        if (t == "oferta" || t == "adios" || t == "candidato")
+        // En la web lo hace el navegador: «oferta» es para quien mira; «hola» y «respuesta», para
+        // quien emite; «adios» y «candidato», para los dos (cada uno mira si es de los suyos)
         {
             const auto json = juce::JSON::toString (m, true);
-            EM_ASM ({ if (window.msrsVisor) window.msrsVisor.senal (UTF8ToString ($0), UTF8ToString ($1)); },
-                    from.toRawUTF8(), json.toRawUTF8());
+            if (t == "oferta" || t == "adios" || t == "candidato")
+                EM_ASM ({ if (window.msrsVisor) window.msrsVisor.senal (UTF8ToString ($0), UTF8ToString ($1)); },
+                        from.toRawUTF8(), json.toRawUTF8());
+            if (t != "oferta")
+                EM_ASM ({ if (window.msrsEmisor) window.msrsEmisor.senal (UTF8ToString ($0), UTF8ToString ($1)); },
+                        from.toRawUTF8(), json.toRawUTF8());
         }
        #else
         // «oferta»: para quien mira; «hola» y «respuesta»: para quien comparte; «adios» y
@@ -2205,23 +2210,30 @@ juce::String MainComponent::liveTitle() const
     return {};
 }
 
+#if JUCE_WASM
+void webLiveOwnerSet (MainComponent*);
+#endif
+
 void MainComponent::setLiveSharing (bool on)
 {
    #if JUCE_WASM
-    if (on)
-    {
-        // Emitir desde la web llegará después (de momento, desde el programa de Windows)
-        statusNotice = txt ("Compartir en directo desde la web llegará pronto; de momento, desde el programa. Desde aquí sí puedes mirar a otros.");
-        statusNoticeUntil = juce::Time::getMillisecondCounter() + 9000;
-        updateStatus();
-        return;
-    }
+    // En la web emite el navegador (juce-web.js, msrsEmisor): la página, el puntero y el sonido
+    webLiveOwnerSet (this);
+    EM_ASM ({ if (window.msrsEmisor) window.msrsEmisor.activar ($0); }, on ? 1 : 0);
    #endif
     if (screenSender == nullptr)
         if (auto* top = getTopLevelComponent())
             screenSender = std::make_unique<net::ScreenSender> (live, *top);
     if (screenSender != nullptr)
         screenSender->setActive (on);
+    if (on && settings.getUserSettings()->getValue ("directoNombre").trim().isEmpty())
+    {
+        // Sin nombre todavía: el de la cuenta o, si no hay, uno corto (se cambia en «Ver en directo a otros»)
+        auto name = settingsSync != nullptr ? settingsSync->account() : juce::String();
+        if (name.isEmpty()) name = txt ("Usuario ") + live.myId().substring (0, 4).toUpperCase();
+        settings.getUserSettings()->setValue ("directoNombre", name);
+        live.setIdentity (settings.getUserSettings()->getValue ("directoId"), name);
+    }
     live.setSharing (on);
     settings.getUserSettings()->setValue ("directoCompartiendo", on); // se recuerda al volver a abrir
     liveBadge.setVisible (on);
@@ -2385,9 +2397,7 @@ void MainComponent::showLiveWindow()
             if (safe == nullptr) return;
             safe->liveDialog = nullptr;
             safe->liveWindow.reset();
-            if (! safe->settings.getUserSettings()->getBoolValue ("directoAvisos", false) && safe->watchViews.empty())
-                safe->live.setListening (false);
-            safe->watchUser (id);
+            safe->watchUser (id); // sigue conectado mientras se mira (al cerrar lo de mirar, se suelta)
         });
     };
     host.account = [this] { return settingsSync != nullptr ? settingsSync->account() : juce::String(); };
@@ -2437,6 +2447,19 @@ void MainComponent::showLiveWindow()
 // La web mira con el navegador (juce-web.js, msrsVisor): lo que manda para conectar sale por el
 // directo de aquí, y al cerrar se deja de mirar
 namespace { juce::Component::SafePointer<MainComponent> webLiveOwner; }
+void webLiveOwnerSet (MainComponent* m) { webLiveOwner = m; }
+extern "C" EMSCRIPTEN_KEEPALIVE void scoresession_streamCapture (int on) { streamaudio::setCapturing (on != 0); }
+extern "C" EMSCRIPTEN_KEEPALIVE int scoresession_streamRead (juce::int16* dest, int maxFrames)
+{
+    // Trozos de 20 ms enteros (480 muestras), para que quien mira los reciba regulares
+    static juce::int16 hold[480 * 2];
+    static int held = 0;
+    held += streamaudio::readCaptured (hold + held * 2, 480 - held);
+    if (held < 480 || maxFrames < 480) return 0;
+    std::copy (hold, hold + 480 * 2, dest);
+    held = 0;
+    return 480;
+}
 void MainComponent::webSignal (const juce::String& to, const juce::String& json)
 {
     live.sendSignal (to, juce::JSON::parse (json));
@@ -2444,6 +2467,8 @@ void MainComponent::webSignal (const juce::String& to, const juce::String& json)
 void MainComponent::webWatchClosed (const juce::String& id)
 {
     live.unwatch (id);
+    if (liveDialog == nullptr && ! settings.getUserSettings()->getBoolValue ("directoAvisos", false))
+        live.setListening (false);
 }
 extern "C" EMSCRIPTEN_KEEPALIVE void scoresession_liveSignal (const char* to, const char* json)
 {
@@ -2480,6 +2505,8 @@ void MainComponent::watchUser (const juce::String& id)
     {
         watchViews.erase (id);
         live.unwatch (id);
+        if (watchViews.empty() && liveDialog == nullptr && ! settings.getUserSettings()->getBoolValue ("directoAvisos", false))
+            live.setListening (false);
         juce::MessageManager::callAsync ([this, id] { watchWindows.erase (id); });
     };
     window->setUsingNativeTitleBar (false); // barra propia, con el tema

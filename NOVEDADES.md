@@ -1,6 +1,12 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.60.0 — 2026-12-16
+- **Emitir en directo también desde la web** (también en el iPad): quien mira ve la página del programa con sus ventanas, tu puntero, y oye lo que suena. Antes solo se podía emitir desde el programa de escritorio.
+- Al dejar de mirar ya no se corta la conexión del directo antes de tiempo (podía dejar «Conectando...» sin llegar a verse).
+- Si emites sin haber puesto nombre, se usa el de tu cuenta (o uno corto), no un código.
+- El botón «Mirar», con el signo de Nube / Social.
+
 ## 0.59.4 — 2026-12-16
 - **Nube / Social, como submenú de Archivo, con cada cosa en su entrada:** «Abrir una de mis obras publicadas...», «Explorar obras de otros...», «Publicar esta obra...», «Emitir en directo», «Ver en directo a otros...», «Mi cuenta...» y «Mis ajustes, iguales en todos mis aparatos...». La ventana grande que lo mezclaba todo desaparece: queda solo la del directo (tu nombre, emitir, avisos y quién emite).
 - **Maderas de instrumento** (en vez de las de suelo): abeto (tapa de violín o de piano), arce atigrado (fondo de violín), caoba, palisandro, raíz (lupa, de mueble de piano), además de ébano, nogal, cerezo, roble y veta recta. Se van «Tablas», «Parqué», «Pino» y «con nudos».

@@ -3,6 +3,7 @@
 #include "../net/Live.h"
 #include "../model/Project.h"
 #include "ScoreCanvas.h"
+#include "Style.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 
 namespace ss
@@ -39,7 +40,7 @@ private:
     juce::ListBox list;
     juce::Label accountLabel, worksHead, liveHead;
     juce::TextButton accountButton, openMusicButton, publishButton, syncButton;
-    juce::TextButton watchButton;
+    style::SocialButton watchButton;   // con el signo de Nube / Social, como lo demás que es con los otros
 
     int getNumRows() override { return (int) rows.size(); }
     void paintListBoxItem (int row, juce::Graphics&, int w, int h, bool selected) override;
