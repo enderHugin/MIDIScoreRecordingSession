@@ -99,7 +99,7 @@ private:
         cmdInsertMeasure, cmdDeleteMeasure, cmdClef, cmdTimeSignature, cmdKeySignature, cmdTempo,
         cmdScaleVelocity, cmdTranspose, cmdQuantize, cmdLyrics, cmdFullLyrics, cmdLyricFont, cmdArticulation, cmdSlur, cmdGliss,
         // Ayuda
-        cmdHelp, cmdReference, cmdUpdates, cmdKofi, cmdAbout,
+        cmdHelp, cmdReference, cmdUpdates, cmdKofi, cmdAbout, cmdShowLog,
         cmdLoopPlay, cmdLoopClear, cmdTranscribePiano, cmdAutoOctaveClefs, cmdLibraryOpen, cmdLibrarySave, cmdLiveUsers, cmdLiveShare, cmdTouchAid, cmdImportScoreImage, cmdSoundOnAim, cmdGpuDrawing, cmdInstrumentChooser
     };
 

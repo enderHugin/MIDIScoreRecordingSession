@@ -1,6 +1,12 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.58.2 — 2026-12-16
+- **Registro para encontrar fallos.** Ayuda › «Registro (para encontrar fallos)...» abre la carpeta con registro.log: qué se hacía, el aparato de audio, los plugins que se cargan, las conexiones del directo y los errores. Si la ventana deja de responder más de 5 s, queda escrito desde cuándo, qué se estaba haciendo y (en Windows) en qué parte del programa o de qué plugin está parada. Si el programa se cierra de golpe, también.
+- **Reproducir sin salida de audio** ya no se queda en nada: lo dice y abre la ventana para elegirla.
+- **Pestañas:** la abierta, del mismo color que los botones normales de esa ventana.
+- **Temas:** cambiar el tamaño de una zona con Ctrl+rueda con la ventana de temas abierta activa «Actualizar».
+
 ## 0.58.1 — 2026-12-16
 - **Directo: solo se ve el programa.** Antes se emitía el trozo de pantalla de la ventana, con lo que hubiera encima (otra aplicación, una conversación...). Ahora se pinta cada ventana del programa por sí misma (la principal, la paleta, los menús, los plugins), aunque esté tapada, y nada de otras aplicaciones.
 - **Ventana de Actualizaciones con el color del tema** (antes, fondo claro fijo y letras del tema: no se leía con temas oscuros).

@@ -1,4 +1,5 @@
 // Main.cpp
+#include "util/AppLog.h"
 #include <iostream>
 #include "transcribe/Transkun.h"
 #include "transcribe/OnnxBackend.h"
@@ -285,6 +286,7 @@ public:
     /** Cierre inesperado: guarda las notas y vuelve a abrir el programa (salvo si ya pasó hace muy poco). */
     static void crashHandler (void*)
     {
+        ss::applog::crashed();
         MainComponent::emergencySave ([] { relaunchAfterCrash(); });
     }
 
@@ -329,6 +331,7 @@ public:
     void shutdown() override
     {
         window = nullptr;
+        ss::applog::shutdown();
     }
 
     void systemRequestedQuit() override

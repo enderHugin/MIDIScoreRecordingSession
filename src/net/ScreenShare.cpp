@@ -1,6 +1,7 @@
 // ScreenShare.cpp
 #include "ScreenShare.h"
 #include "../audio/StreamAudio.h"
+#include "../util/AppLog.h"
 
 #if ! JUCE_WASM
  #include <rtc/rtc.hpp>
@@ -154,6 +155,7 @@ struct ScreenSender::Impl : std::enable_shared_from_this<ScreenSender::Impl>
 
     void hello (const juce::String& from)
     {
+        applog::write ("Directo: " + from.substring (0, 6) + " quiere mirar");
         if (! active) { live.sendSignal (from, juce::JSON::parse ("{\"t\":\"adios\",\"por\":\"no-comparte\"}")); return; }
         {
             std::lock_guard<std::mutex> l (mutex);
@@ -197,6 +199,8 @@ struct ScreenSender::Impl : std::enable_shared_from_this<ScreenSender::Impl>
         });
         pc->onStateChange ([weakSelf, from, weakPeer] (rtc::PeerConnection::State s)
         {
+            applog::write ("Directo (emito a " + from.substring (0, 6) + "): conexión " + juce::String ((int) s)
+                           + " (0 nueva, 1 conectando, 2 conectada, 3 desconectada, 4 fallo, 5 cerrada)");
             auto me = weakSelf.lock();
             if (me == nullptr) return;
             if (s == rtc::PeerConnection::State::Failed || s == rtc::PeerConnection::State::Closed
@@ -675,6 +679,7 @@ struct ScreenReceiver::Impl : std::enable_shared_from_this<ScreenReceiver::Impl>
         });
         pc->onStateChange ([weak] (rtc::PeerConnection::State st)
         {
+            applog::write ("Directo (miro): conexión " + juce::String ((int) st) + " (2 conectada, 4 fallo)");
             auto s = weak.lock();
             if (s == nullptr) return;
             if (st == rtc::PeerConnection::State::Connected) { s->connected = true; s->status ({}, false); }

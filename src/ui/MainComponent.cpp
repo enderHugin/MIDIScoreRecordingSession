@@ -1,6 +1,7 @@
 // MainComponent.cpp
 #include "MainComponent.h"
 #include "ThemeEditor.h"
+#include "../util/AppLog.h"
 #include "LibraryDialog.h"
 #include "../model/MusicXml.h"
 #include "Omr.h"
@@ -238,7 +239,8 @@ void MainComponent::ClassicLook::drawTabButton (juce::TabBarButton& button, juce
     const bool front = button.isFrontTab();
     // Todas del color normal de un botón; la elegida se une a su página (sin raya debajo) y las
     // demás llevan la raya que las separa del contenido
-    auto base = style::bg (style::face);
+    // El mismo color que los botones de texto de esa ventana (Guardar como, Eliminar...)
+    auto base = button.findColour (juce::TextButton::buttonColourId);
     if (isMouseOver && ! front)
         base = base.brighter (0.06f);
     if (isMouseDown)
@@ -421,7 +423,10 @@ MainComponent::MainComponent()
 
     auto* props = settings.getUserSettings();
     auto audioState = props->getXmlValue ("audioState");
+    applog::init (stateFile ("registro.log").getParentDirectory());
     engine.initialise (audioState.get());
+    if (engine.deviceManager.getCurrentAudioDevice() == nullptr)
+        applog::write ("Sin salida de audio al arrancar");
     audioinput::enable() = [this] (double& rate) { return engine.enableAudioInput (rate); }; // grabar muestras
     audioinput::disable() = [this] { engine.disableAudioInput(); };
     engine.recordInputName = settings.getUserSettings()->getValue ("entradaGrabar");
@@ -812,6 +817,7 @@ MainComponent::MainComponent()
     instance = this;
     engine.onPluginLoad = [this] (const juce::String& name, bool starting)
     {
+        applog::doing ((starting ? "Cargando el plugin " : "Plugin cargado: ") + name);
         if (starting) loadingPlugins.add (name);
         else          loadingPlugins.removeString (name, false); // quita una aparición
         writeSessionMarker();
@@ -3320,6 +3326,7 @@ void MainComponent::mouseWheelMove (const juce::MouseEvent& e, const juce::Mouse
 
 void MainComponent::showZoomNotice (const juce::String& zone, double zoom)
 {
+    if (themeEditor != nullptr) themeEditor->zoomChangedOutside(); // el tamaño va con el tema: «Actualizar»
     // Ctrl+rueda: el tamaño de la zona, en la barra de estado mientras se cambia
     statusNotice = zone + ": " + juce::String (juce::roundToInt (zoom * 100.0)) + " %";
     statusNoticeUntil = juce::Time::getMillisecondCounter() + 2500;
@@ -3564,6 +3571,7 @@ TransportBar::State MainComponent::transportState() const
 
 void MainComponent::timerCallback()
 {
+    applog::alive(); // para el vigilante del registro: la ventana responde
     // En directo: la obra se manda un poco después de dejar de cambiarla
     if (liveScoreDue && juce::Time::getMillisecondCounter() - lastChangeTime > 600)
         sendLiveScore();
@@ -3723,6 +3731,17 @@ void MainComponent::toggleLoopPlayback()
 
 void MainComponent::startPlayback()
 {
+    applog::doing ("Reproducir desde " + juce::String (project.playTick));
+    if (engine.deviceManager.getCurrentAudioDevice() == nullptr)
+    {
+        // Sin salida de audio no suena nada (ni avanza): decirlo, en vez de no hacer nada
+        applog::write ("No hay salida de audio elegida");
+        statusNotice = txt ("No hay salida de audio: elígela en Configuración › Dispositivos de audio y MIDI");
+        statusNoticeUntil = juce::Time::getMillisecondCounter() + 9000;
+        updateStatus();
+        showAudioSettings();
+        return;
+    }
     stopGuestPlayback(); // si sonaba lo de quien miro, ahora suena lo mío
     // Reproducir normal: sin bucle (salvo al seguir tras una pausa en bucle)
     if (! (paused && loopPlaying))
@@ -7005,6 +7024,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             notInBrowser ("Buscar actualizaciones...", "la versión web es siempre la última: recarga la página");
            #else
             item (cmdUpdates, "Buscar actualizaciones...");
+            item (cmdShowLog, "Registro (para encontrar fallos)...");
            #endif
             m.addSeparator();
             item (cmdKofi, "Invítame a un café en Ko-fi");
@@ -7037,6 +7057,8 @@ void MainComponent::menuItemSelected (int itemId, int)
 
 void MainComponent::invoke (int command)
 {
+    // En el registro, la orden (si la ventana se queda colgada, se sabe con qué)
+    applog::doing ("Orden " + juce::String (command));
     auto& o = project.options;
     auto toggle = [this] (bool& flag) { flag = ! flag; saveOptions(); applyOptions(); projectChanged(); };
     auto setPlayFrom = [this, &o] (PlayFrom mode) { o.playFrom = mode; saveOptions(); projectChanged(); };
@@ -7201,6 +7223,11 @@ void MainComponent::invoke (int command)
             break;
         case cmdKofi:
             juce::URL ("https://ko-fi.com/jaimeluisolguinmesina").launchInDefaultBrowser();
+            break;
+        case cmdShowLog:
+            // El archivo, señalado en su carpeta: para mandarlo cuando algo falla
+            applog::write ("Se abre el registro");
+            applog::file().revealToUser();
             break;
         case cmdAbout:
         {

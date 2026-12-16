@@ -1,6 +1,7 @@
 // AudioEngine.cpp
 #include "AudioEngine.h"
 #include "StreamAudio.h"
+#include "../util/AppLog.h"
 #include "AudioInput.h"
 #if JUCE_WASM
  #include <emscripten.h>
@@ -793,8 +794,15 @@ void AudioEngine::handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiM
 }
 
 //==============================================================================
+void AudioEngine::audioDeviceError (const juce::String& message)
+{
+    applog::write ("Error del aparato de audio: " + message);
+}
+
 void AudioEngine::audioDeviceAboutToStart (juce::AudioIODevice* device)
 {
+    applog::write ("Audio: " + device->getTypeName() + " / " + device->getName() + ", "
+                   + juce::String (device->getCurrentSampleRate()) + " Hz, " + juce::String (device->getCurrentBufferSizeSamples()) + " muestras");
     const juce::ScopedLock sl (lock);
     sampleRate = device->getCurrentSampleRate();
     blockSize = device->getCurrentBufferSizeSamples();

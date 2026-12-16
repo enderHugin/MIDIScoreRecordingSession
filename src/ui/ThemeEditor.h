@@ -39,6 +39,8 @@ public:
     std::function<double (const juce::String& key)> getZoom;
     std::function<void (const juce::String& key, double zoom)> setZoom;
     void refreshZooms();
+    /** El tamaño de una zona cambió desde fuera (Ctrl+rueda): se ve aquí y cuenta como cambio. */
+    void zoomChangedOutside() { refreshZooms(); modified = true; showKeepState(); }
     /** La foto de un usuario (para los temas que vienen de otros). */
     std::function<void (const juce::String& login, std::function<void (juce::Image)>)> loadAvatar;
     /** Los temas de otros que tienes (de dónde vienen): si hay versión nueva (nombre -> archivo del
