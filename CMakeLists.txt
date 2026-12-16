@@ -53,6 +53,39 @@ else()
 endif()
 set_target_properties(shine PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+include(FetchContent)
+# WebRTC (libdatachannel): el directo, como pantalla y sonido compartidos de aparato a aparato.
+# Con Mbed TLS dentro del programa (sin OpenSSL ni DLL aparte). Solo canales de datos.
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+set(ENABLE_PROGRAMS OFF CACHE BOOL "" FORCE)
+set(ENABLE_TESTING OFF CACHE BOOL "" FORCE)
+set(MBEDTLS_FATAL_WARNINGS OFF CACHE BOOL "" FORCE)
+set(DISABLE_PACKAGE_CONFIG_AND_INSTALL OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(mbedtls
+    GIT_REPOSITORY https://github.com/Mbed-TLS/mbedtls.git
+    GIT_TAG v3.6.8
+    GIT_SHALLOW TRUE)
+FetchContent_MakeAvailable(mbedtls)
+target_compile_definitions(mbedcrypto PUBLIC MBEDTLS_SSL_DTLS_SRTP)
+foreach(t mbedtls mbedx509 mbedcrypto)
+    set_target_properties(${t} PROPERTIES POSITION_INDEPENDENT_CODE ON)
+endforeach()
+add_library(MbedTLS::MbedTLS ALIAS mbedtls)
+add_library(MbedTLS::MbedCrypto ALIAS mbedcrypto)
+add_library(MbedTLS::MbedX509 ALIAS mbedx509)
+set(USE_MBEDTLS ON CACHE BOOL "" FORCE)
+set(NO_MEDIA ON CACHE BOOL "" FORCE)
+set(NO_WEBSOCKET ON CACHE BOOL "" FORCE)
+set(NO_EXAMPLES ON CACHE BOOL "" FORCE)
+set(NO_TESTS ON CACHE BOOL "" FORCE)
+FetchContent_Declare(libdatachannel
+    GIT_REPOSITORY https://github.com/paullouisageneau/libdatachannel.git
+    GIT_TAG v0.23.2
+    GIT_SHALLOW TRUE
+    GIT_SUBMODULES deps/plog deps/usrsctp deps/libjuice deps/json)
+FetchContent_MakeAvailable(libdatachannel)
+set_target_properties(datachannel PROPERTIES EXCLUDE_FROM_ALL ON)
+
 juce_add_binary_data(MIDIScoreRecordingSessionData SOURCES resources/fonts/Bravura.otf)
 
 juce_add_gui_app(MIDIScoreRecordingSession
@@ -88,13 +121,13 @@ set(MIDISCORERECSESSION_LIBS
     juce::juce_recommended_config_flags
     juce::juce_recommended_warning_flags)
 
-target_link_libraries(MIDIScoreRecordingSession PRIVATE ${MIDISCORERECSESSION_LIBS} juce::juce_recommended_lto_flags)
+target_link_libraries(MIDIScoreRecordingSession PRIVATE ${MIDISCORERECSESSION_LIBS} LibDataChannel::LibDataChannelStatic juce::juce_recommended_lto_flags)
 
 # Herramienta de prueba: dibuja una partitura en un PNG sin abrir ventanas.
 option(MIDISCORERECSESSION_BUILD_TOOLS "Compilar herramientas de prueba" OFF)
 if(MIDISCORERECSESSION_BUILD_TOOLS)
     juce_add_console_app(RenderTest PRODUCT_NAME "RenderTest")
-    file(GLOB TOOL_SOURCES src/model/*.cpp src/ui/ScoreCanvas.cpp src/ui/MusicFont.cpp src/ui/Shortcuts.cpp src/ui/Theme.cpp src/ui/Style.cpp src/ui/WindowOwner.cpp src/audio/SynthPatch.cpp src/audio/BasicSynth.cpp src/audio/GmMap.cpp src/audio/AudioExport.cpp src/ui/SynthEditor.cpp src/audio/SampleInstrument.cpp src/audio/Sampler.cpp src/ui/SampleEditor.cpp src/ui/ScorePrint.cpp src/ui/PdfGraphics.cpp src/ui/UnsureOptions.cpp src/ui/IconSets.cpp src/ui/IconSetsData.cpp src/transcribe/Transkun.cpp src/transcribe/OnnxBackendNative.cpp src/transcribe/PianoArrange.cpp)
+    file(GLOB TOOL_SOURCES src/model/*.cpp src/ui/ScoreCanvas.cpp src/ui/MusicFont.cpp src/ui/Shortcuts.cpp src/ui/Theme.cpp src/ui/Style.cpp src/ui/WindowOwner.cpp src/audio/SynthPatch.cpp src/audio/StreamAudio.cpp src/audio/BasicSynth.cpp src/audio/GmMap.cpp src/audio/AudioExport.cpp src/ui/SynthEditor.cpp src/audio/SampleInstrument.cpp src/audio/Sampler.cpp src/ui/SampleEditor.cpp src/ui/ScorePrint.cpp src/ui/PdfGraphics.cpp src/ui/UnsureOptions.cpp src/ui/IconSets.cpp src/ui/IconSetsData.cpp src/transcribe/Transkun.cpp src/transcribe/OnnxBackendNative.cpp src/transcribe/PianoArrange.cpp)
     target_compile_options(RenderTest PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
     target_sources(RenderTest PRIVATE tools/RenderTest.cpp ${TOOL_SOURCES})
     target_include_directories(RenderTest PRIVATE src)

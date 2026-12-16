@@ -1,6 +1,7 @@
 // RenderTest.cpp
 // Dibuja una partitura de ejemplo en un PNG, sin abrir ventanas. Sirve para comprobar
 // el dibujo de la notación y las operaciones de edición desde la línea de comandos.
+#include "audio/StreamAudio.h"
 #include "transcribe/Transkun.h"
 #include "transcribe/OnnxBackend.h"
 #include "transcribe/PianoArrange.h"
@@ -151,6 +152,38 @@ int main (int argc, char** argv)
     project.selectNotesAt (0, kPPQ * 4, kPPQ * 4 + 1);
 
     // Operaciones de los menús Pista y Música, con deshacer
+    {
+        // Sonido del directo: 440 Hz a 48 kHz → 24 kHz (lo que viaja) → 44,1 kHz (quien mira)
+        auto check = [] (bool ok, const char* what) { std::cout << what << ": " << (ok ? "ok" : "FALLO") << std::endl; };
+        streamaudio::setCapturing (true);
+        std::vector<float> l (480), r (480);
+        double phase = 0;
+        for (int b = 0; b < 100; ++b) // 1 s
+        {
+            for (int i = 0; i < 480; ++i) { l[(size_t) i] = r[(size_t) i] = 0.5f * (float) std::sin (phase); phase += 2 * juce::MathConstants<double>::pi * 440.0 / 48000.0; }
+            const float* outs[] = { l.data(), r.data() };
+            streamaudio::capture (outs, 2, 480, 48000.0);
+        }
+        std::vector<juce::int16> got (48000);
+        const int frames = streamaudio::readCaptured (got.data(), 24000);
+        check (std::abs (frames - 24000) < 30, "directo: 1 s capturado son 24000 muestras");
+        streamaudio::setPlaying (true);
+        streamaudio::pushReceived (got.data(), frames);
+        std::vector<float> ol (441), orr (441);
+        int crossings = 0; float prev = 0; int total = 0;
+        for (int b = 0; b < 90; ++b)
+        {
+            std::fill (ol.begin(), ol.end(), 0.0f); std::fill (orr.begin(), orr.end(), 0.0f);
+            float* outs[] = { ol.data(), orr.data() };
+            streamaudio::mixInto (outs, 2, 441, 44100.0);
+            for (float v : ol) { if ((prev < 0) != (v < 0) && total > 0) ++crossings; prev = v; ++total; }
+        }
+        // 0,9 s a 440 Hz: unos 792 cruces por cero
+        check (crossings > 760 && crossings < 820, "directo: se oye a la misma altura (440 Hz)");
+        streamaudio::setPlaying (false);
+        streamaudio::setCapturing (false);
+    }
+
     {
         auto check = [] (bool ok, const char* what) { std::cout << what << ": " << (ok ? "ok" : "FALLO") << std::endl; };
         const auto tracks = project.song.tracks.size();

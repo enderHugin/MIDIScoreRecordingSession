@@ -2104,12 +2104,7 @@ void MainComponent::setupLive()
     {
         if (liveDialog != nullptr) liveDialog->peopleChanged();
         for (auto& [who, view] : watchViews)
-        {
-            const auto it = live.people().find (who);
-            view->setPresent (it != live.people().end()); // se fue: espera; volvió: sigue solo
-            if (it != live.people().end())
-                view->setWho (it->second.name, it->second.title);
-        }
+            view->setPresent (live.people().find (who) != live.people().end());
     };
     live.onArrived = [this] (const net::Live::Person& p)
     {
@@ -2120,20 +2115,27 @@ void MainComponent::setupLive()
         toast.show (p.name + txt (" ha empezado a compartir") + (p.title.isNotEmpty() ? txt (" «") + p.title + txt ("»") : juce::String()),
                     txt ("Mirar"), [this, id] { watchUser (id); });
     };
-    live.onScore = [this] (const juce::String& id, const juce::MemoryBlock& gz)
+    // Para conectar directamente (WebRTC): lo que llega a quien mira o a quien comparte
+    live.onSignal = [this] (const juce::String& from, const juce::var& m)
     {
-        if (auto it = watchViews.find (id); it != watchViews.end())
-            it->second->scoreArrived (gz);
-    };
-    live.onGesture = [this] (const juce::String& id, const juce::var& v)
-    {
-        if (auto it = watchViews.find (id); it != watchViews.end())
-            it->second->gestureArrived (v);
-    };
-    live.onPlayback = [this] (const juce::String& id, const juce::var& v)
-    {
-        if (auto it = watchViews.find (id); it != watchViews.end())
-            it->second->playbackArrived (v);
+        const auto t = m.getProperty ("t", {}).toString();
+       #if JUCE_WASM
+        // En la web, mirar lo hace el navegador
+        if (t == "oferta" || t == "adios" || t == "candidato")
+        {
+            const auto json = juce::JSON::toString (m, true);
+            EM_ASM ({ if (window.msrsVisor) window.msrsVisor.senal (UTF8ToString ($0), UTF8ToString ($1)); },
+                    from.toRawUTF8(), json.toRawUTF8());
+        }
+       #else
+        // «oferta»: para quien mira; «hola» y «respuesta»: para quien comparte; «adios» y
+        // «candidato»: a quien corresponda (al que miro, o al que me mira)
+        if (t == "oferta" || t == "adios" || t == "candidato")
+            if (auto it = watchViews.find (from); it != watchViews.end())
+                it->second->signal (m);
+        if (t != "oferta" && screenSender != nullptr)
+            screenSender->signal (from, m);
+       #endif
     };
     live.onWatchersChanged = [this] { liveBadge.setWatchers ((int) live.watchers().size()); };
     addChildComponent (liveBadge);
@@ -2147,7 +2149,7 @@ void MainComponent::setupLive()
         juce::MessageManager::callAsync ([this]
         {
             setLiveSharing (true);
-            toast.show (txt ("Estás EN DIRECTO: quien te mire ve lo que compones, tu puntero y lo que reproduces"),
+            toast.show (txt ("Estás EN DIRECTO: quien te mire ve la ventana del programa y oye lo que suena"),
                         txt ("Dejar de compartir"), [this] { setLiveSharing (false); });
         });
 }
@@ -2161,6 +2163,21 @@ juce::String MainComponent::liveTitle() const
 
 void MainComponent::setLiveSharing (bool on)
 {
+   #if JUCE_WASM
+    if (on)
+    {
+        // Emitir desde la web llegará después (de momento, desde el programa de Windows)
+        statusNotice = txt ("Compartir en directo desde la web llegará pronto; de momento, desde el programa. Desde aquí sí puedes mirar a otros.");
+        statusNoticeUntil = juce::Time::getMillisecondCounter() + 9000;
+        updateStatus();
+        return;
+    }
+   #endif
+    if (screenSender == nullptr)
+        if (auto* top = getTopLevelComponent())
+            screenSender = std::make_unique<net::ScreenSender> (live, *top);
+    if (screenSender != nullptr)
+        screenSender->setActive (on);
     live.setSharing (on);
     settings.getUserSettings()->setValue ("directoCompartiendo", on); // se recuerda al volver a abrir
     liveBadge.setVisible (on);
@@ -2173,7 +2190,7 @@ void MainComponent::setLiveSharing (bool on)
         live.setIdentity (settings.getUserSettings()->getValue ("directoId"),
                           settings.getUserSettings()->getValue ("directoNombre", live.myId()));
         sendLiveScore();
-        statusNotice = txt ("Compartiendo en directo: los demás ven tu partitura mientras lo tengas activado");
+        statusNotice = txt ("Compartiendo en directo: quien te mire ve la ventana del programa y oye lo que suena");
     }
     else
         statusNotice = txt ("Has dejado de compartir en directo");
@@ -2184,75 +2201,15 @@ void MainComponent::setLiveSharing (bool on)
 
 void MainComponent::sendLiveScore()
 {
+    // La obra ya no viaja (se ve la pantalla): solo su título, para la lista
     liveScoreDue = false;
-    if (! live.isSharing()) return;
-    Song copy = project.song;
-    storeSongForSaving (copy);
-    copy.themeJson = {};
-    // Los instrumentos de muestras grandes no caben en un mensaje del directo: quien mira oye
-    // en su lugar el instrumento General MIDI de la pista
-    for (auto& t : copy.tracks)
-        if (t.pluginState.getSize() > 150 * 1024 && t.pluginXml.contains ("ss:muestras"))
-        {
-            t.pluginXml.clear();
-            t.pluginState.reset();
-            t.synthPatch = SynthPatch::generalMidiPatch().toJson();
-        }
-    const auto tmp = juce::File::createTempFile (".session");
-    juce::String error;
-    if (io::saveProject (copy, tmp, error))
-    {
-        juce::MemoryBlock gz;
-        {
-            juce::MemoryOutputStream out (gz, false);
-            juce::GZIPCompressorOutputStream zip (out, 9);
-            juce::FileInputStream in (tmp);
-            zip.writeFromInputStream (in, -1);
-        }
-        live.updateScore (gz, liveTitle());
-    }
-    tmp.deleteFile();
+    live.setTitle (liveTitle());
 }
 
 //==============================================================================
 void MainComponent::sendLiveGestureAndPlayback()
 {
-    if (! live.isSharing())
-        return;
-    // El puntero sobre la partitura (en medidas de la partitura: quien mira la ve a su tamaño)
-    juce::String gesture = "{}";
-    if (juce::Process::isForegroundProcess() && canvas.isShowing())
-    {
-        const auto p = canvas.getMouseXYRelative().toFloat();
-        if (canvas.getLocalBounds().toFloat().contains (p))
-        {
-            const auto g = canvas.gestureJson (p, juce::ModifierKeys::currentModifiers.isAnyMouseButtonDown());
-            if (g.isNotEmpty()) gesture = g;
-        }
-    }
-    if (gesture != lastGestureSent)
-    {
-        live.updateGesture (gesture);
-        lastGestureSent = gesture;
-    }
-    // Lo que suena: al empezar, al parar y cada 2 s (para ponerse a la par)
-    const bool playing = engine.isPlaying() && ! guestPlaying;
-    const auto now = juce::Time::getMillisecondCounter();
-    if (playing != livePlayingSent || (playing && now - livePlaybackSentAt > 2000))
-    {
-        juce::String json = "{\"on\":0}";
-        if (playing)
-        {
-            const double tpm = project.song.tempo * engine.getTempoScale() * kPPQ / 60000.0;
-            json = "{\"on\":1,\"k\":" + juce::String (engine.positionTicks(), 1) + ",\"tpm\":" + juce::String (tpm, 5);
-            if (engine.isLooping()) // la zona que se repite, para que quien mira la repita igual
-                json << ",\"a\":" << engine.loopStart() << ",\"b\":" << engine.loopEnd();
-            json << "}";
-        }
-        live.updatePlayback (json);
-        livePlayingSent = playing;
-        livePlaybackSentAt = now;
-    }
+    // El puntero y lo que suena van con la pantalla (ScreenSender): aquí ya no hay nada que mandar
 }
 
 void MainComponent::showWatchersMenu()
@@ -2417,39 +2374,46 @@ void MainComponent::showLiveWindow()
     liveWindow = std::move (window);
 }
 
+#if JUCE_WASM
+// La web mira con el navegador (juce-web.js, msrsVisor): lo que manda para conectar sale por el
+// directo de aquí, y al cerrar se deja de mirar
+namespace { juce::Component::SafePointer<MainComponent> webLiveOwner; }
+void MainComponent::webSignal (const juce::String& to, const juce::String& json)
+{
+    live.sendSignal (to, juce::JSON::parse (json));
+}
+void MainComponent::webWatchClosed (const juce::String& id)
+{
+    live.unwatch (id);
+}
+extern "C" EMSCRIPTEN_KEEPALIVE void scoresession_liveSignal (const char* to, const char* json)
+{
+    if (auto* m = webLiveOwner.getComponent()) m->webSignal (juce::String::fromUTF8 (to), juce::String::fromUTF8 (json));
+}
+extern "C" EMSCRIPTEN_KEEPALIVE void scoresession_watchClosed (const char* id)
+{
+    if (auto* m = webLiveOwner.getComponent()) m->webWatchClosed (juce::String::fromUTF8 (id));
+}
+#endif
+
 void MainComponent::watchUser (const juce::String& id)
 {
+    juce::String name = id;
+    if (auto p = live.people().find (id); p != live.people().end()) name = p->second.name;
+   #if JUCE_WASM
+    // En la web lo enseña el navegador (encima de todo), con la imagen y el sonido que llegan
+    webLiveOwner = this;
+    live.watch (id);
+    EM_ASM ({ if (window.msrsVisor) window.msrsVisor.abrir (UTF8ToString ($0), UTF8ToString ($1)); },
+            id.toRawUTF8(), name.toRawUTF8());
+   #else
     if (auto it = watchWindows.find (id); it != watchWindows.end())
     {
         it->second->toFront (true);
         return;
     }
-    juce::String name = id;
-    juce::String title;
-    if (auto p = live.people().find (id); p != live.people().end()) { name = p->second.name; title = p->second.title; }
-    auto* view = new WatchView (music, name);
-    view->setWho (name, title);
-    view->onOpenCopy = [this] (const Song& s)
-    {
-        Song copy = s;
-        maybeSave ([this, copy]
-        {
-            const auto tmp = juce::File::createTempFile (".session");
-            juce::String error;
-            if (! io::saveProject (copy, tmp, error)) return;
-            const auto lastFolder = settings.getUserSettings()->getValue ("lastFolder");
-            openFile (tmp);
-            tmp.deleteFile();
-            project.file = juce::File();
-            settings.getUserSettings()->setValue ("lastFolder", lastFolder);
-            updateTitle();
-        });
-    };
-    view->onPlay = [this] (const Song& s, double tick) { return startGuestPlayback (s, tick); };
-    view->onStop = [this] { stopGuestPlayback(); };
-    view->onLoop = [this] (int a, int b) { if (guestPlaying) engine.setLoop (a, b); };
-    view->soundPosition = [this] { return guestPlaying && engine.isPlaying() ? engine.positionTicks() : -1.0; };
-    view->onSongWhilePlaying = [this] (const Song& s) { updateGuestSequence (s); };
+    live.watch (id);
+    auto* view = new ScreenView (live, id, name);
     // Grande: casi como la ventana del programa (se puede achicar)
     view->setSize (juce::jmax (700, getWidth() - 40), juce::jmax (420, getHeight() - 60));
     auto window = std::make_unique<PlainWindow> (txt ("Mirando a ") + name);
@@ -2467,7 +2431,7 @@ void MainComponent::watchUser (const juce::String& id)
     window->setVisible (true);
     watchViews[id] = view;
     watchWindows[id] = std::move (window);
-    live.watch (id);
+   #endif
 }
 
 void MainComponent::importScoreImage()

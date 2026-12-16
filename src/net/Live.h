@@ -13,6 +13,9 @@ namespace ss::net
       ratón, unas 20 veces por segundo como mucho (no retenido).
     - msrs/v1/reproduccion/<id>: retenido, si está sonando y desde dónde (para oírlo y ver el cursor).
     - msrs/v1/mirando/<id>/<quien>: quien mira a <id> lo dice cada 20 s (vacío = deja de mirar).
+    - msrs/v1/senal/<para>/<de>: los mensajes para conectar directamente dos aparatos (WebRTC), por
+      donde viajan la pantalla y el sonido de quien comparte (ver ScreenShare).
+    (La obra, el puntero y la reproducción ya no viajan por aquí: se ve y se oye la pantalla.)
     Solo se emite si el usuario lo activa; mirar y recibir avisos no publica nada. */
 class Live : private juce::Timer
 {
@@ -32,6 +35,7 @@ public:
     std::function<void (const juce::String& id, const juce::var& gesture)> onGesture;
     std::function<void (const juce::String& id, const juce::var& playback)> onPlayback;
     std::function<void()> onWatchersChanged;                           // quién me está mirando
+    std::function<void (const juce::String& from, const juce::var& message)> onSignal; // para conectar (WebRTC)
 
     Live();
     ~Live() override;
@@ -55,6 +59,11 @@ public:
     void updatePlayback (const juce::String& json);
     /** Quién me está mirando ahora (id → nombre). */
     const std::map<juce::String, Person>& watchers() const noexcept { return watchingMe; }
+
+    /** Un mensaje para conectar directamente con otro (WebRTC: oferta, respuesta...). */
+    void sendSignal (const juce::String& to, const juce::var& message);
+    /** El título de lo que se está componiendo (sale en la lista). */
+    void setTitle (const juce::String& title);
 
     void watch (const juce::String& id);
     void unwatch (const juce::String& id);

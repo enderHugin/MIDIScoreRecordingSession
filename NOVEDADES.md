@@ -1,6 +1,13 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.58.0 — 2026-12-16
+- **El directo, como pantalla compartida.** Quien mira ve la ventana del programa de quien compone, tal cual (con su ratón), y oye lo que suena allí. Ya no hace falta tener los mismos instrumentos ni sincronizar la reproducción: se acabó el «disco rayado».
+- Viaja directamente de un aparato a otro (WebRTC), sin servidor de por medio. La imagen baja de tamaño sola si la red no da de sí, y vuelve a crecer cuando puede. Si la red no deja conectar directamente, se dice.
+- Todo en hilos aparte: emitir no frena el programa.
+- Mirar: desde el programa y desde la web (también en el iPad). Emitir: desde el programa (Windows primero); desde la web llegará después.
+- En el programa no hace falta ningún navegador: lo hace él mismo.
+
 ## 0.57.10 — 2026-12-16
 - **Las ventanas de los plugins (HALion, todos los VST) ya no se quedan detrás de la ventana que las abre.** Abiertas desde los ajustes de la pista o el elegidor de instrumentos, quedan encima y se pueden usar; esa ventana espera a que cierres la del plugin. Y si el plugin tarda en preparar su ventana, se vuelve a traer delante cuando está lista.
 - **Pestañas:** todas del mismo color (sin oscurecer); la elegida se une a su contenido y las demás llevan la raya que las separa.

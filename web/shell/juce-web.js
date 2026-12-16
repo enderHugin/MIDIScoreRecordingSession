@@ -1319,6 +1319,178 @@ window.Module = Module;
   Module.print = (t) => console.log (t);
   Module.printErr = (t) => console.warn (t);
 
+  //============================================================================
+  // Mirar a alguien en directo: su ventana (trozos JPEG que cambian), su ratón y su sonido llegan
+  // directamente de su aparato (WebRTC). Ver src/net/ScreenShare.h para el formato.
+  window.msrsVisor = (() => {
+    let state = null;
+    const signal = (to, obj) => Module.ccall ('scoresession_liveSignal', null, ['string', 'string'], [to, JSON.stringify (obj)]);
+
+    function close (tell) {
+      if (! state) return;
+      const s = state;
+      state = null;
+      try { if (tell) signal (s.id, { t: 'adios' }); } catch (e) {}
+      try { s.pc && s.pc.close(); } catch (e) {}
+      try { s.audio && s.audio.close(); } catch (e) {}
+      clearTimeout (s.timeout);
+      window.removeEventListener ('resize', s.layout);
+      s.root.remove();
+      try { Module.ccall ('scoresession_watchClosed', null, ['string'], [s.id]); } catch (e) {}
+    }
+
+    function setStatus (text, problem) {
+      if (! state) return;
+      state.status.textContent = text || '';
+      state.status.style.display = text ? 'block' : 'none';
+      state.status.style.color = problem ? '#ffb0a0' : '#fff';
+    }
+
+    function layout () {
+      if (! state) return;
+      const s = state, c = s.canvas, area = s.area.getBoundingClientRect();
+      if (! c.width) return;
+      const k = Math.min (area.width / c.width, area.height / c.height);
+      c.style.width = (c.width * k) + 'px';
+      c.style.height = (c.height * k) + 'px';
+      s.scale = k;
+      placeCursor();
+    }
+
+    function placeCursor () {
+      const s = state;
+      if (! s) return;
+      if (s.cx < 0 || ! s.canvas.width) { s.cursor.style.display = 'none'; return; }
+      const r = s.canvas.getBoundingClientRect(), a = s.area.getBoundingClientRect();
+      s.cursor.style.display = 'block';
+      s.cursor.style.left = (r.left - a.left + s.cx * s.scale) + 'px';
+      s.cursor.style.top = (r.top - a.top + s.cy * s.scale) + 'px';
+      s.dot.style.display = s.down ? 'block' : 'none';
+    }
+
+    function tiles (dv, bytes) {
+      const s = state;
+      let at = 1;
+      const w = dv.getUint16 (at, true), h = dv.getUint16 (at + 2, true), n = dv.getUint16 (at + 4, true);
+      at += 6;
+      if (s.canvas.width !== w || s.canvas.height !== h) { s.canvas.width = w; s.canvas.height = h; layout(); }
+      for (let i = 0; i < n; ++i) {
+        const x = dv.getUint16 (at, true), y = dv.getUint16 (at + 2, true);
+        const len = dv.getUint32 (at + 8, true);
+        at += 12;
+        const blob = new Blob ([bytes.subarray (at, at + len)], { type: 'image/jpeg' });
+        at += len;
+        // En orden: cada trozo, cuando el anterior ya está pintado
+        s.chain = s.chain.then (() => createImageBitmap (blob)).then ((img) => {
+          if (state === s) { s.ctx.drawImage (img, x, y); if (! s.seen) { s.seen = true; setStatus (''); } }
+          img.close && img.close();
+        }).catch (() => {});
+      }
+    }
+
+    function sound (dv, bytes) {
+      const s = state;
+      const rate = dv.getUint16 (5, true), ch = dv.getUint8 (7);
+      if (ch !== 2 || ! s.audio) return;
+      const pcm = new Int16Array (bytes.buffer.slice (bytes.byteOffset + 8, bytes.byteOffset + bytes.byteLength));
+      const frames = pcm.length / 2;
+      if (! frames) return;
+      const buf = s.audio.createBuffer (2, frames, rate);
+      const l = buf.getChannelData (0), r = buf.getChannelData (1);
+      for (let i = 0; i < frames; ++i) { l[i] = pcm[i * 2] / 32768; r[i] = pcm[i * 2 + 1] / 32768; }
+      const now = s.audio.currentTime;
+      // Un colchón de 150 ms para los saltos de la red; si se acumula retraso, se vuelve a empezar
+      if (s.next < now + 0.02 || s.next > now + 0.6) s.next = now + 0.15;
+      const src = s.audio.createBufferSource();
+      src.buffer = buf;
+      src.connect (s.audio.destination);
+      src.start (s.next);
+      s.next += frames / rate;
+    }
+
+    function message (e) {
+      if (! state || ! (e.data instanceof ArrayBuffer)) return;
+      const bytes = new Uint8Array (e.data), dv = new DataView (e.data);
+      if (! bytes.length) return;
+      const type = String.fromCharCode (bytes[0]);
+      if (type === 'T') tiles (dv, bytes);
+      else if (type === 'A') sound (dv, bytes);
+      else if (type === 'C') {
+        const x = dv.getUint16 (1, true), y = dv.getUint16 (3, true);
+        state.cx = x === 0xffff ? -1 : x; state.cy = y; state.down = dv.getUint8 (5) !== 0;
+        placeCursor();
+      }
+    }
+
+    async function offer (sdp) {
+      const s = state;
+      if (s.pc) try { s.pc.close(); } catch (e) {}
+      const pc = new RTCPeerConnection ({ iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }] });
+      s.pc = pc;
+      pc.onicecandidate = (e) => { if (e.candidate && e.candidate.candidate) signal (s.id, { t: 'candidato', c: e.candidate.candidate, mid: e.candidate.sdpMid || '0' }); };
+      pc.ondatachannel = (e) => { e.channel.binaryType = 'arraybuffer'; e.channel.onmessage = message; };
+      pc.onconnectionstatechange = () => {
+        if (state !== s) return;
+        if (pc.connectionState === 'connected') { s.connected = true; if (! s.seen) setStatus ('Conectado, esperando la imagen…'); }
+        else if (pc.connectionState === 'failed') setStatus (s.connected ? 'Se ha cortado la conexión.' : 'La red no permite verlo (no se puede conectar directamente con ese aparato).', true);
+      };
+      await pc.setRemoteDescription ({ type: 'offer', sdp });
+      for (const c of s.pending) try { await pc.addIceCandidate (c); } catch (e) {}
+      s.pending = [];
+      await pc.setLocalDescription (await pc.createAnswer());
+      signal (s.id, { t: 'respuesta', sdp: pc.localDescription.sdp });
+    }
+
+    return {
+      abrir (id, name) {
+        if (state && state.id === id) return;
+        close (true);
+        const root = document.createElement ('div');
+        root.id = 'visor-directo';
+        root.className = 'sin-juce';
+        root.innerHTML = '<div class="visor-barra"><span></span><button title="Cerrar">✕</button></div>'
+                       + '<div class="visor-area"><canvas></canvas>'
+                       + '<svg class="visor-raton" width="16" height="22" viewBox="0 0 16 22"><path d="M1 1 L1 18 L5.5 14 L8.5 21 L11.5 19.6 L8.6 13 L14 13 Z" fill="#fff" stroke="#000" stroke-width="1.2"/><circle class="visor-punto" cx="1" cy="1" r="7" fill="rgba(216,30,30,.8)"/></svg>'
+                       + '<div class="visor-estado"></div><button class="visor-sonido">Pulsa para oír</button></div>';
+        document.body.appendChild (root);
+        const s = state = {
+          id, root, area: root.querySelector ('.visor-area'), canvas: root.querySelector ('canvas'),
+          cursor: root.querySelector ('.visor-raton'), dot: root.querySelector ('.visor-punto'),
+          status: root.querySelector ('.visor-estado'), chain: Promise.resolve(), pending: [],
+          cx: -1, cy: -1, down: false, scale: 1, next: 0, seen: false, connected: false, layout
+        };
+        s.ctx = s.canvas.getContext ('2d');
+        root.querySelector ('.visor-barra span').textContent = 'Mirando a ' + name;
+        root.querySelector ('.visor-barra button').onclick = () => close (true);
+        // El sonido (el navegador solo lo deja empezar tras un toque)
+        const soundButton = root.querySelector ('.visor-sonido');
+        try { s.audio = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {}
+        const checkSound = () => { soundButton.style.display = s.audio && s.audio.state !== 'running' ? 'block' : 'none'; };
+        soundButton.onclick = () => { s.audio && s.audio.resume().then (checkSound); };
+        if (s.audio) s.audio.resume().then (checkSound, checkSound);
+        setTimeout (checkSound, 500);
+        window.addEventListener ('resize', layout);
+        setStatus ('Conectando con ' + name + '…');
+        s.timeout = setTimeout (() => { if (state === s && ! s.pc) setStatus ('No contesta: puede que tenga una versión anterior del programa, o que ya no esté compartiendo.', true); }, 15000);
+        signal (id, { t: 'hola' });
+      },
+      senal (from, json) {
+        if (! state || state.id !== from) return;
+        let m;
+        try { m = JSON.parse (json); } catch (e) { return; }
+        if (m.t === 'oferta') offer (m.sdp).catch (() => setStatus ('No se ha podido conectar.', true));
+        else if (m.t === 'candidato' && m.c) {
+          const c = { candidate: String (m.c).replace (/^a=/, ''), sdpMid: m.mid || '0' };
+          if (state.pc && state.pc.remoteDescription) state.pc.addIceCandidate (c).catch (() => {});
+          else state.pending.push (c);
+        }
+        else if (m.t === 'adios') setStatus ('Ha dejado de compartir.', true);
+      },
+      cerrar () { close (true); },
+      estado () { return state && state.pc ? state.pc.connectionState + '/' + state.pc.iceConnectionState + '/' + state.pc.signalingState : 'sin conexión'; }
+    };
+  }) ();
+
   document.addEventListener ('DOMContentLoaded', () => { setupBar(); updateBar(); });
   if (document.readyState !== 'loading') { setupBar(); updateBar(); }
 }) ();

@@ -65,6 +65,7 @@ void Live::connectIfNeeded()
         options.willPayload.reset();
         options.willRetain = true;
         mqtt.start (options);
+        mqtt.subscribe (prefix + juce::String ("senal/") + me + "/+"); // para conectar directamente
         startTimer (50);
     }
     else if (! needed && mqtt.isRunning())
@@ -129,9 +130,6 @@ void Live::watch (const juce::String& id)
     if (watching.contains (id)) return;
     watching.add (id);
     connectIfNeeded();
-    mqtt.subscribe (prefix + juce::String ("obra/") + id);
-    mqtt.subscribe (prefix + juce::String ("gesto/") + id);
-    mqtt.subscribe (prefix + juce::String ("reproduccion/") + id);
     mqtt.subscribe (prefix + juce::String ("conectados/") + id); // si se va y vuelve (para seguir viéndolo solo)
     lastHeartbeat = 0; // decirlo en seguida
 }
@@ -139,13 +137,24 @@ void Live::watch (const juce::String& id)
 void Live::unwatch (const juce::String& id)
 {
     watching.removeString (id);
-    mqtt.unsubscribe (prefix + juce::String ("obra/") + id);
-    mqtt.unsubscribe (prefix + juce::String ("gesto/") + id);
-    mqtt.unsubscribe (prefix + juce::String ("reproduccion/") + id);
     mqtt.unsubscribe (prefix + juce::String ("conectados/") + id);
     if (mqtt.isConnected())
         mqtt.publish (prefix + juce::String ("mirando/") + id + "/" + me, {}, false); // ya no miro
     connectIfNeeded();
+}
+
+void Live::sendSignal (const juce::String& to, const juce::var& message)
+{
+    if (! mqtt.isConnected() || to.isEmpty()) return;
+    const auto json = juce::JSON::toString (message, true);
+    mqtt.publish (prefix + juce::String ("senal/") + to + "/" + me, juce::MemoryBlock (json.toRawUTF8(), json.getNumBytesAsUTF8()), false);
+}
+
+void Live::setTitle (const juce::String& title)
+{
+    if (title == myTitle) return;
+    myTitle = title;
+    if (sharing && mqtt.isConnected()) publishPresence();
 }
 
 void Live::updateScore (const juce::MemoryBlock& gz, const juce::String& title)
@@ -168,8 +177,7 @@ void Live::updateGesture (const juce::String& json)
 
 void Live::updatePlayback (const juce::String& json)
 {
-    if (sharing && mqtt.isConnected())
-        mqtt.publish (prefix + juce::String ("reproduccion/") + me, juce::MemoryBlock (json.toRawUTF8(), json.getNumBytesAsUTF8()), true);
+    juce::ignoreUnused (json); // ya no se manda: se oye el sonido de la pantalla
 }
 
 void Live::heartbeat()
@@ -204,7 +212,7 @@ void Live::timerCallback()
     const auto now = juce::Time::getMillisecondCounter();
     if (sharing)
     {
-        if (scoreDirty && ! pendingScore.isEmpty() && now - lastScoreSent > 2000)
+        if (false && scoreDirty && ! pendingScore.isEmpty() && now - lastScoreSent > 2000) // ya no se manda la obra
         {
             mqtt.publish (prefix + juce::String ("obra/") + me, pendingScore, true);
             lastScore = pendingScore;
@@ -215,7 +223,7 @@ void Live::timerCallback()
         if (now - lastPresence > 60000)
             publishPresence();
         // El puntero, si ha cambiado (como mucho 20 veces por segundo)
-        if (pendingGesture.isNotEmpty() && pendingGesture != lastGesture && now - lastGestureSent >= 50)
+        if (false && pendingGesture.isNotEmpty() && pendingGesture != lastGesture && now - lastGestureSent >= 50)
         {
             mqtt.publish (prefix + juce::String ("gesto/") + me,
                           juce::MemoryBlock (pendingGesture.toRawUTF8(), pendingGesture.getNumBytesAsUTF8()), false);
@@ -277,6 +285,16 @@ void Live::message (const juce::String& topic, const juce::MemoryBlock& payload)
         // Aviso solo de quien llega ahora (no de los que ya estaban al empezar a escuchar)
         if (! known && id != me && onArrived && juce::Time::getMillisecondCounter() - listenSince > 4000)
             onArrived (everyone[id]);
+        return;
+    }
+    if (rest.startsWith ("senal/"))
+    {
+        // senal/<yo>/<de>
+        const auto path = rest.fromFirstOccurrenceOf ("/", false, false);
+        if (path.upToFirstOccurrenceOf ("/", false, false) != me) return;
+        const auto from = path.fromFirstOccurrenceOf ("/", false, false);
+        const auto v = juce::JSON::parse (payload.toString());
+        if (from.isNotEmpty() && v.isObject() && onSignal) onSignal (from, v);
         return;
     }
     if (rest.startsWith ("obra/"))

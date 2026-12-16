@@ -8,6 +8,7 @@
 #include "Dialogs.h"
 #include "MusicFont.h"
 #include "LiveUI.h"
+#include "ScreenView.h"
 #include "Palette.h"
 #include "PluginWindow.h"
 #include "ScoreCanvas.h"
@@ -257,7 +258,12 @@ private:
     std::unique_ptr<juce::DocumentWindow> liveWindow;
     LiveDialog* liveDialog = nullptr;
     std::map<juce::String, std::unique_ptr<juce::DocumentWindow>> watchWindows;
-    std::map<juce::String, WatchView*> watchViews;
+    std::map<juce::String, ScreenView*> watchViews;
+    std::unique_ptr<net::ScreenSender> screenSender;   // emitir la ventana y el sonido a quien mira
+public:
+    void webSignal (const juce::String& to, const juce::String& json);   // la web (mirar con el navegador)
+    void webWatchClosed (const juce::String& id);
+private:
     bool liveScoreDue = false;
     LiveBadge liveBadge;                        // «● EN DIRECTO» y cuántos miran
     juce::String lastGestureSent;

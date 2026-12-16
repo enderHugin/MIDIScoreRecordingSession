@@ -72,3 +72,16 @@ body.tactil #piano { bottom: calc(52px + env(safe-area-inset-bottom)); }
 #aviso-version { position: fixed; left: 50%; top: 8px; transform: translateX(-50%); z-index: 3000003; background: #fffbe0; border: 1px solid #b9a64a;
                  box-shadow: 0 3px 14px rgba(0,0,0,.3); padding: 6px 8px 6px 12px; font: 13px sans-serif; color: #222; display: flex; align-items: center; gap: 8px; border-radius: 4px; }
 #aviso-version button { height: 28px; padding: 0 10px; }
+
+/* Mirar a alguien en directo (su ventana, encima de todo) */
+#visor-directo { position: fixed; inset: 0; z-index: 3000002; background: #202124; display: flex; flex-direction: column; }
+#visor-directo .visor-barra { height: 34px; display: flex; align-items: center; justify-content: space-between; padding: 0 6px 0 12px;
+                              background: #2d2f33; color: #eee; font: 14px sans-serif; }
+#visor-directo .visor-barra button { height: 28px; min-width: 34px; font-size: 16px; }
+#visor-directo .visor-area { position: relative; flex: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+#visor-directo canvas { display: block; image-rendering: auto; }
+#visor-directo .visor-raton { position: absolute; pointer-events: none; overflow: visible; display: none; }
+#visor-directo .visor-punto { display: none; }
+#visor-directo .visor-estado { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: 80%;
+                               background: rgba(0,0,0,.65); color: #fff; padding: 18px 22px; border-radius: 8px; font: 16px sans-serif; text-align: center; }
+#visor-directo .visor-sonido { position: absolute; right: 14px; bottom: 14px; height: 36px; padding: 0 14px; display: none; }

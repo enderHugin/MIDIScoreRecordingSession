@@ -1,5 +1,6 @@
 // AudioEngine.cpp
 #include "AudioEngine.h"
+#include "StreamAudio.h"
 #include "AudioInput.h"
 #if JUCE_WASM
  #include <emscripten.h>
@@ -894,10 +895,15 @@ void AudioEngine::audioDeviceIOCallbackWithContext (const float* const* inputs, 
     liveMidi.clear();
     collector.removeNextBlockOfMessages (liveMidi, numSamples);
 
-    const juce::ScopedLock sl (lock);
-    if (offline)
-        return;
-    processBlock (outputs, numOutputs, numSamples);
+    {
+        const juce::ScopedLock sl (lock);
+        if (offline)
+            return;
+        processBlock (outputs, numOutputs, numSamples);
+    }
+    // El directo: lo que suena aquí, para quien mira; y lo que llega de quien se mira, a los altavoces
+    streamaudio::mixInto (outputs, numOutputs, numSamples, sampleRate);
+    streamaudio::capture (outputs, numOutputs, numSamples, sampleRate);
 }
 
 void AudioEngine::processBlock (float* const* outputs, int numOutputs, int numSamples)
