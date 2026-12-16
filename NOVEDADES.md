@@ -1,6 +1,9 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.60.2 — 2026-12-16
+- **Mezclador, pistas elegidas a la vez:** en vez del marco alrededor, el nombre del instrumento toma el color de la selección, y el nombre de la pista y los FX se oscurecen un poco.
+
 ## 0.60.1 — 2026-12-16
 - **Un ojo en la barra de estado, siempre.** Gris cuando no emites; rojo «EN DIRECTO» cuando sí. Al pulsarlo: emitir (o dejar de emitir) desde este aparato, quién te mira, desde qué otros aparatos tuyos emites, quién más emite ahora (pulsar = mirar) y «Nombre, avisos y más...».
 - **Pestañas:** ya no salen más oscuras que los botones (el color se teñía dos veces). Todas del color de un botón; la elegida, más baja y unida a su página.

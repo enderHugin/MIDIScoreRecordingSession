@@ -285,12 +285,9 @@ void MixerStrip::paint (juce::Graphics& g)
     auto* t = track();
     if (t == nullptr)
         return;
-    // Elegida entre varias: un marco del color de la selección
-    if (project.selectedTracks.size() > 1 && project.selectedTracks.count (t->id) > 0)
-    {
-        g.setColour (style::selectionColour().withAlpha (0.9f));
-        g.drawRect (getLocalBounds(), 3);
-    }
+    // Elegida entre varias: el nombre del instrumento con el color de la selección, y el nombre de
+    // la pista y los FX (sus vecinos) un poco más oscuros
+    const bool picked = project.selectedTracks.size() > 1 && project.selectedTracks.count (t->id) > 0;
 
     if (compact)
     {
@@ -342,7 +339,7 @@ void MixerStrip::paint (juce::Graphics& g)
             case Kind::MidiPort:  mark = juce::Colour (0xff3f6fb5); tag = "MIDI"; break;
             case Kind::Samples:   mark = juce::Colour (0xff1b8f96); tag = "SMP"; break;
         }
-        const auto back = juce::Colours::white.interpolatedWith (mark, 0.16f);
+        const auto back = picked ? style::selectionColour() : juce::Colours::white.interpolatedWith (mark, 0.16f);
         g.setColour (back);
         g.fillRect (instrumentArea);
         bevel (g, instrumentArea.toFloat(), true);
@@ -356,7 +353,7 @@ void MixerStrip::paint (juce::Graphics& g)
         g.drawText (tag, badge, juce::Justification::centred, false);
         r.removeFromLeft (2);
         g.setFont (juce::FontOptions (11.0f));
-        g.setColour (juce::Colours::black);
+        g.setColour (picked ? style::readable (juce::Colours::white, back) : juce::Colours::black);
         g.drawText (actions.instrumentName ? actions.instrumentName (index) : juce::String(), r, juce::Justification::centredLeft, true);
     }
 
@@ -370,6 +367,12 @@ void MixerStrip::paint (juce::Graphics& g)
         g.setColour (style::ink (summary.isEmpty() ? juce::Colour (0xff707070) : juce::Colours::black));
         g.drawText ("FX: " + (summary.isEmpty() ? juce::String ("-") : summary), fxArea.reduced (2, 0),
                     juce::Justification::centredLeft, true);
+    }
+    if (picked)
+    {
+        g.setColour (juce::Colours::black.withAlpha (0.18f));
+        g.fillRect (fxArea);
+        g.fillRect (nameArea);
     }
 }
 
