@@ -4,6 +4,7 @@
 
 #if ! JUCE_WASM
  #include <rtc/rtc.hpp>
+ #include <algorithm>
  #include <atomic>
  #include <mutex>
  #include <thread>
@@ -258,28 +259,74 @@ struct ScreenSender::Impl : std::enable_shared_from_this<ScreenSender::Impl>
     juce::Image capture()
     {
        #if JUCE_WINDOWS
-        auto hwnd = (HWND) nativeWindow;
-        RECT r {};
-        if (hwnd == nullptr || IsIconic (hwnd) || ! GetWindowRect (hwnd, &r)) return {};
-        const int w = r.right - r.left, h = r.bottom - r.top;
+        // Solo las ventanas del programa (la principal y las que tenga encima: paleta, menús,
+        // plugins...), cada una pintada por sí misma: lo que haya de otras aplicaciones encima no
+        // sale (antes se copiaba ese trozo de pantalla, con lo que tuviera delante)
+        auto main = (HWND) nativeWindow;
+        RECT base {};
+        if (main == nullptr || IsIconic (main) || ! GetWindowRect (main, &base)) return {};
+        const int w = base.right - base.left, h = base.bottom - base.top;
         if (w <= 0 || h <= 0) return {};
-        rectX = r.left; rectY = r.top;
-        HDC screen = GetDC (nullptr);
-        HDC mem = CreateCompatibleDC (screen);
-        BITMAPINFO bi {};
-        bi.bmiHeader.biSize = sizeof (BITMAPINFOHEADER);
-        bi.bmiHeader.biWidth = w;
-        bi.bmiHeader.biHeight = -h;
-        bi.bmiHeader.biPlanes = 1;
-        bi.bmiHeader.biBitCount = 32;
-        bi.bmiHeader.biCompression = BI_RGB;
-        void* bits = nullptr;
-        HBITMAP bmp = CreateDIBSection (screen, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
-        juce::Image out;
-        if (bmp != nullptr && bits != nullptr)
+        rectX = base.left; rectY = base.top;
+
+        struct Found { std::vector<HWND> list; HWND main; };
+        Found found { {}, main };
+        EnumWindows ([] (HWND hw, LPARAM lp) -> BOOL
         {
-            auto old = SelectObject (mem, bmp);
-            BitBlt (mem, 0, 0, w, h, screen, r.left, r.top, SRCCOPY);
+            auto& f = *(Found*) lp;
+            DWORD pid = 0;
+            GetWindowThreadProcessId (hw, &pid);
+            if (pid == GetCurrentProcessId() && IsWindowVisible (hw) && ! IsIconic (hw))
+                f.list.push_back (hw);
+            return TRUE;
+        }, (LPARAM) &found);
+        // EnumWindows va de la de más arriba a la de más abajo: se pintan de abajo arriba, desde la principal
+        auto at = std::find (found.list.begin(), found.list.end(), main);
+        if (at == found.list.end()) found.list.push_back (main), at = found.list.end() - 1;
+        std::vector<HWND> order (found.list.begin(), at + 1);
+        std::reverse (order.begin(), order.end());
+
+        HDC screen = GetDC (nullptr);
+        auto makeDib = [screen] (int bw, int bh, void** bits) -> HBITMAP
+        {
+            BITMAPINFO bi {};
+            bi.bmiHeader.biSize = sizeof (BITMAPINFOHEADER);
+            bi.bmiHeader.biWidth = bw;
+            bi.bmiHeader.biHeight = -bh;
+            bi.bmiHeader.biPlanes = 1;
+            bi.bmiHeader.biBitCount = 32;
+            bi.bmiHeader.biCompression = BI_RGB;
+            return CreateDIBSection (screen, &bi, DIB_RGB_COLORS, bits, nullptr, 0);
+        };
+        void* bits = nullptr;
+        HBITMAP canvasBmp = makeDib (w, h, &bits);
+        juce::Image out;
+        if (canvasBmp != nullptr && bits != nullptr)
+        {
+            HDC canvasDc = CreateCompatibleDC (screen);
+            auto oldCanvas = SelectObject (canvasDc, canvasBmp);
+            std::memset (bits, 0x30, (size_t) w * (size_t) h * 4);
+            for (auto hw : order)
+            {
+                RECT r {};
+                if (! GetWindowRect (hw, &r)) continue;
+                RECT inter {};
+                if (! IntersectRect (&inter, &r, &base)) continue;
+                const int ww = r.right - r.left, wh = r.bottom - r.top;
+                if (ww <= 0 || wh <= 0 || ww > 16000 || wh > 16000) continue;
+                void* wb = nullptr;
+                HBITMAP winBmp = makeDib (ww, wh, &wb);
+                if (winBmp == nullptr) continue;
+                HDC winDc = CreateCompatibleDC (screen);
+                auto oldWin = SelectObject (winDc, winBmp);
+                // PW_RENDERFULLCONTENT (2): lo que compone el escritorio, también si está tapada
+                if (PrintWindow (hw, winDc, 2))
+                    BitBlt (canvasDc, inter.left - base.left, inter.top - base.top, inter.right - inter.left, inter.bottom - inter.top,
+                            winDc, inter.left - r.left, inter.top - r.top, SRCCOPY);
+                SelectObject (winDc, oldWin);
+                DeleteObject (winBmp);
+                DeleteDC (winDc);
+            }
             GdiFlush();
             out = juce::Image (juce::Image::RGB, w, h, false);
             juce::Image::BitmapData d (out, juce::Image::BitmapData::writeOnly);
@@ -292,10 +339,10 @@ struct ScreenSender::Impl : std::enable_shared_from_this<ScreenSender::Impl>
                     px->setARGB (255, src[x * 4 + 2], src[x * 4 + 1], src[x * 4]);
                 }
             }
-            SelectObject (mem, old);
+            SelectObject (canvasDc, oldCanvas);
+            DeleteDC (canvasDc);
         }
-        if (bmp != nullptr) DeleteObject (bmp);
-        DeleteDC (mem);
+        if (canvasBmp != nullptr) DeleteObject (canvasBmp);
         ReleaseDC (nullptr, screen);
         return out;
        #else

@@ -1,6 +1,10 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.58.1 — 2026-12-16
+- **Directo: solo se ve el programa.** Antes se emitía el trozo de pantalla de la ventana, con lo que hubiera encima (otra aplicación, una conversación...). Ahora se pinta cada ventana del programa por sí misma (la principal, la paleta, los menús, los plugins), aunque esté tapada, y nada de otras aplicaciones.
+- **Ventana de Actualizaciones con el color del tema** (antes, fondo claro fijo y letras del tema: no se leía con temas oscuros).
+
 ## 0.58.0 — 2026-12-16
 - **El directo, como pantalla compartida.** Quien mira ve la ventana del programa de quien compone, tal cual (con su ratón), y oye lo que suena allí. Ya no hace falta tener los mismos instrumentos ni sincronizar la reproducción: se acabó el «disco rayado».
 - Viaja directamente de un aparato a otro (WebRTC), sin servidor de por medio. La imagen baja de tamaño sola si la red no da de sí, y vuelve a crecer cuando puede. Si la red no deja conectar directamente, se dice.

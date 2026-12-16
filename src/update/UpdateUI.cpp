@@ -32,7 +32,7 @@ class UpdateController::Window : public juce::DocumentWindow
 {
 public:
     explicit Window (UpdateController& c)
-        : juce::DocumentWindow (T ("Actualizaciones - ") + c.name(), juce::Colour (0xffd4d0c8), juce::DocumentWindow::closeButton),
+        : juce::DocumentWindow (T ("Actualizaciones - ") + c.name(), ss::style::windowFace(), juce::DocumentWindow::closeButton),
           content (c)
     {
         setUsingNativeTitleBar (true);
@@ -71,9 +71,9 @@ private:
             footer.setText (T ("Actualizador ") + kUpdaterVersion + T (" (como py-installer ") + kUpdaterCompat + ")",
                             juce::dontSendNotification);
             footer.setFont (juce::FontOptions (11.0f));
-            footer.setColour (juce::Label::textColourId, juce::Colour (0xff606060));
+            footer.setColour (juce::Label::textColourId, ss::style::ink().withAlpha (0.65f));
             lastLabel.setFont (juce::FontOptions (11.0f));
-            lastLabel.setColour (juce::Label::textColourId, juce::Colour (0xff606060));
+            lastLabel.setColour (juce::Label::textColourId, ss::style::ink().withAlpha (0.65f));
             lastLabel.setJustificationType (juce::Justification::centredRight);
             addAndMakeVisible (lastLabel);
             status.setJustificationType (juce::Justification::topLeft);
@@ -84,7 +84,7 @@ private:
                                juce::dontSendNotification);
             watchHelp.setFont (juce::FontOptions (12.0f));
             watchHelp.setJustificationType (juce::Justification::topLeft);
-            watchHelp.setColour (juce::Label::textColourId, juce::Colour (0xff505050));
+            watchHelp.setColour (juce::Label::textColourId, ss::style::ink().withAlpha (0.65f));
 
             notes.setMultiLine (true);
             notes.setReadOnly (true);
