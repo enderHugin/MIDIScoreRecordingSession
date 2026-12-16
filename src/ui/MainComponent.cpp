@@ -5506,12 +5506,20 @@ void MainComponent::maybeSave (std::function<void()> then)
                        .withButton ("Cancelar")
                        .withAssociatedComponent (this);
 
-    juce::AlertWindow::showAsync (options, [this, then] (int result)
+    // Lo siguiente (el diálogo de abrir o de guardar), cuando esta pregunta ya se ha ido del todo:
+    // en Windows, abierto desde dentro de su respuesta, no llegaba a salir
+    juce::Component::SafePointer<MainComponent> safe (this);
+    juce::AlertWindow::showAsync (options, [safe, then] (int result)
     {
-        if (result == 1)
-            save ([then] (bool ok) { if (ok) then(); });
-        else if (result == 2)
-            then();
+        juce::Timer::callAfterDelay (60, [safe, then, result]
+        {
+            if (safe == nullptr) return;
+            applog::write ("Cambios sin guardar: respuesta " + juce::String (result));
+            if (result == 1)
+                safe->save ([then] (bool ok) { if (ok) then(); });
+            else if (result == 2)
+                then();
+        });
     });
 }
 
@@ -6154,6 +6162,7 @@ void MainComponent::showFileAssociations()
 
 void MainComponent::openDialog()
 {
+    applog::doing ("Abrir: diálogo");
     maybeSave ([this]
     {
         chooser = std::make_unique<juce::FileChooser> ("Abrir",
@@ -6182,8 +6191,10 @@ void MainComponent::save (std::function<void (bool)> done)
                            .withButton (txt ("En este equipo..."))
                            .withButton (txt ("Cancelar"))
                            .withAssociatedComponent (this);
-        juce::AlertWindow::showAsync (options, [safe, done] (int choice)
+        juce::AlertWindow::showAsync (options, [safe, done] (int answer)
         {
+          juce::Timer::callAfterDelay (60, [safe, done, choice = answer]
+          {
             if (safe == nullptr) return;
             if (choice == 1)
             {
@@ -6208,6 +6219,7 @@ void MainComponent::save (std::function<void (bool)> done)
                 safe->saveAs (done);
             }
             else if (done) done (false);
+          });
         });
         return;
     }

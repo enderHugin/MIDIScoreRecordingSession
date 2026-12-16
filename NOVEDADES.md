@@ -1,6 +1,9 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.59.1 — 2026-12-16
+- **Abrir / Guardar tras «Cambios sin guardar» vuelve a sacar su diálogo.** En Windows, el diálogo de abrir (o el de guardar) se abría desde dentro de la pregunta y se cerraba con ella sin llegar a verse; ahora sale cuando la pregunta ya se ha ido.
+
 ## 0.59.0 — 2026-12-16
 - **Nube / Social.** Archivo › «Nube / Social...»: arriba «Tu nube» (tu cuenta, publicar tus obras, tus ajustes en todos tus aparatos) y debajo «Con los demás» (tu nombre, obras de otros, el directo).
 - **Guardar una obra de tu nube la actualiza allí.** Al abrir una obra tuya desde la nube, «Guardar» la guarda también en tu nube (si no hay conexión, se sube sola en cuanto se pueda). Si es de otro, la suya no se toca: te ofrece guardar una copia tuya en tu nube o en este equipo. El título dice «(en tu nube)» o «(de quien sea)».
