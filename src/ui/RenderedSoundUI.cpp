@@ -156,6 +156,8 @@ void MainComponent::refreshRenderedSound()
 {
     if (engine.isRenderingOffline())
         return;
+    if (guestPlaying)
+        return; // suena otra obra (la que se escucha sin abrir, o la de quien miro): al parar, se mira
     renderCheckedChange = changeCount;
     const auto r = project.song.rendered;
     const bool valid = r != nullptr && (r->external || ! renderInstrumentTouched) && currentSoundSignature (r->tracks, r->external) == r->signature;

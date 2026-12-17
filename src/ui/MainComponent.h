@@ -253,6 +253,9 @@ private:
     std::unique_ptr<Theme> previewSavedTheme;
     bool previewSounding = false;
     double previewEndTick = 0.0;  // donde acaba lo que suena de prueba (la última nota)
+    double previewEndPerf = 0.0;  // o, si suena su sonido grabado, donde acaba la grabación (ticks de reproducción)
+    bool previewPreparing = false;                          // preparando su sonido grabado (aún no suena)
+    std::shared_ptr<std::atomic<bool>> previewDecodeCancel;
     void previewThemeFile (const juce::File&);
     bool previewPlayFile (const juce::File&, juce::String& error);
     void endPreview();
@@ -348,10 +351,14 @@ private:
     // Oír lo que reproduce quien miro: sus pistas se añaden al motor (sin quitar las mías) un rato
     bool guestPlaying = false;
     double guestSavedTempoScale = 1.0;
-    bool startGuestPlayback (const Song&, double tick);
+    /** Suena otra obra (la de quien miro, o la que se escucha sin abrir): sus pistas, o su sonido
+        grabado (render, con las pistas ya renumeradas como guestSong). Lo grabado de la obra abierta,
+        mientras, calla. */
+    bool startGuestPlayback (const Song&, double tick, std::shared_ptr<const AudioEngine::RenderPlayback> render = nullptr);
     void updateGuestSequence (const Song&);
     void stopGuestPlayback();
     static Song guestSong (const Song&);
+    Song guestSequence (const Song& guest) const;
     void loadGuestInstruments (const Song&);
     std::map<uint32_t, juce::String> guestInstrumentKeys;
     void setupLive();

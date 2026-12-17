@@ -488,13 +488,15 @@ int main (int argc, char** argv)
         // Una .session con su sonido grabado: si lo lleva, si es de fuera y si vale tal como está
         Song song;
         juce::String err;
-        if (! io::loadProject (juce::File (juce::String (soundSession)), song, err))
+        if (! io::loadProject (juce::File (juce::String::fromUTF8 (soundSession)), song, err))
             std::cout << "sonido: FALLO " << err << std::endl;
         else if (song.rendered == nullptr)
             std::cout << "sonido: no lleva" << std::endl;
         else
             std::cout << "sonido: " << song.rendered->mp3.getSize() << " bytes de MP3, " << juce::String (song.rendered->seconds(), 1) << " s, "
                       << (song.rendered->external ? "de fuera" : "de los instrumentos") << ", " << (song.renderedValid() ? "vale" : "NO VALE") << std::endl;
+        if (auto* mp3Out = std::getenv ("MSRS_SONIDO_MP3"); mp3Out != nullptr && song.rendered != nullptr)
+            juce::File (juce::String::fromUTF8 (mp3Out)).replaceWithData (song.rendered->mp3.getData(), song.rendered->mp3.getSize());
     }
     if (auto* agoSession = std::getenv ("MSRS_AGOGICAS"))
     {

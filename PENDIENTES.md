@@ -7,6 +7,8 @@ Estados: **hecho** (y en qué versión) · **a medias** (y qué falta) · **sin 
 
 ## Abierto
 
+- **Escuchar desde Explorar: suena con los instrumentos del equipo y, a la vez, la obra abierta** (18/12 00:16). **Hecho** (0.71.2): suena su sonido grabado y la obra abierta calla (notas y grabación); medido en la salida de audio. En tu biblioteca, «Vals del adios» y «Vals del adios II» no llevan sonido grabado (se publicaron sin él): esas suenan con los instrumentos, y ahora lo dice. Lo llevan «III», las dos de Berk y la de Claudio A.
+- **¿La llave va en la misma URL?** (18/12 00:16). Respondido: sí, detrás de «#».
 - **La web no arranca: «WebAssembly.Table.get(): Argument 0 must be convertible to a valid number»** (17/12 21:42, captura). Causa, vista en la copia guardada de tu Chrome: la página de la 0.63.0 con el programa de la 0.71.0 bajo su nombre (una descarga de entonces a medias, completada hoy con lo que había en la web). **Hecho** (0.71.1): huella de cada archivo y clave por compilación; si no coincide, se baja todo otra vez solo; «Reintentar» borra la copia. Probado aquí con tu caso reproducido (página vieja + programa nuevo) y con un .wasm estropeado.
 - **Privacidad sin Cloudflare y sin cambiar el enlace** (17/12 21:42: «¿el enlace es a un archivo y no a un sistema que controle la descarga? ¿no se puede sin renovar enlaces y sin CF?»). Respondido (17/12 ~22:15): sí se puede, con dos llaves (la del enlace y la tuya). **Pendiente de que digas si lo hago así.**
 - **Cómo publicar las .session que te mandé sin estropearlas** (17/12 21:42). Respondido: con la 0.70.2 o posterior, Archivo › Nube / Social › «Publicar esta obra...» con «Con su sonido grabado».

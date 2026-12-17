@@ -1,5 +1,6 @@
 // MainComponent.cpp
 #include "MainComponent.h"
+#include "../audio/RenderedPlayback.h"
 #include "ThemeEditor.h"
 #include "../util/AppLog.h"
 #include "../audio/StreamAudio.h"
@@ -2259,7 +2260,11 @@ void MainComponent::showLibrary (bool save, int start)
     host.close = [this] { endPreview(); juce::MessageManager::callAsync ([this] { libraryWindow.reset(); }); };
     host.previewTheme = [this] (const juce::File& f) { previewThemeFile (f); };
     host.previewPlay = [this] (const juce::File& f, juce::String& why) { return previewPlayFile (f, why); };
-    host.previewSounding = [this] { return previewSounding && guestPlaying && engine.isPlaying() && engine.positionTicks() < previewEndTick; };
+    host.previewSounding = [this]
+    {
+        return previewSounding && (previewPreparing || (guestPlaying && engine.isPlaying() && engine.positionTicks() < previewEndTick
+                                                         && engine.perfPositionTicks() < previewEndPerf));
+    };
     host.endPreview = [this] { endPreview(); };
     host.openedEntry = [this] (const library::Entry& e, const juce::String& me) { pendingOrigin = e; pendingOriginMe = me; };
 
@@ -2555,6 +2560,23 @@ Song MainComponent::guestSong (const Song& s)
     return g;
 }
 
+Song MainComponent::guestSequence (const Song& g) const
+{
+    // Lo que suena: lo de la otra obra. Mis pistas siguen en el motor (con sus instrumentos, para
+    // volver enseguida), pero sin notas ni solo: si no, sonaban a la vez, con la posición de la otra
+    Song seq = g;
+    for (auto t : project.song.tracks)
+    {
+        t.notes.clear();
+        t.events.clear();
+        t.marks.clear();
+        t.solo = false;
+        t.mute = true;
+        seq.tracks.push_back (std::move (t));
+    }
+    return seq;
+}
+
 void MainComponent::loadGuestInstruments (const Song& guest)
 {
     // Los mismos sonidos que oye quien comparte: su sintetizador interno con sus ajustes y, si aquí
@@ -2589,7 +2611,7 @@ void MainComponent::loadGuestInstruments (const Song& guest)
     }
 }
 
-bool MainComponent::startGuestPlayback (const Song& s, double tick)
+bool MainComponent::startGuestPlayback (const Song& s, double tick, std::shared_ptr<const AudioEngine::RenderPlayback> render)
 {
     if ((engine.isPlaying() && ! guestPlaying) || recording)
         return false; // suena lo mío: no se pisa
@@ -2601,7 +2623,13 @@ bool MainComponent::startGuestPlayback (const Song& s, double tick)
         guestSavedTempoScale = engine.getTempoScale();
     engine.syncTracks (both);
     loadGuestInstruments (g);
-    engine.updateSequence (g);
+    engine.updateSequence (guestSequence (g));
+    // Lo grabado de la obra abierta no suena encima de la otra (iba con la posición del motor, que
+    // ahora es la de la otra); suena lo grabado de la otra, si lo lleva. Al parar, vuelve lo de antes.
+    if (render == nullptr && renderInEngine != nullptr)
+        applog::write ("Sonido grabado de la obra abierta: calla mientras suena otra");
+    engine.setRenderPlayback (render);
+    renderInEngine.reset();
     engine.setLoop (0, 0);
     engine.setTempoScale (1.0);
     engine.play (juce::jmax (0, (int) tick));
@@ -2619,7 +2647,7 @@ void MainComponent::updateGuestSequence (const Song& s)
         both.tracks.push_back (t);
     engine.syncTracks (both);
     loadGuestInstruments (g);
-    engine.updateSequence (g);
+    engine.updateSequence (guestSequence (g));
 }
 
 void MainComponent::stopGuestPlayback()
@@ -2629,9 +2657,11 @@ void MainComponent::stopGuestPlayback()
     guestPlaying = false;
     guestInstrumentKeys.clear(); // sus pistas salen del motor: la próxima vez se cargan de nuevo
     engine.stop();
+    engine.setRenderPlayback (nullptr);
     engine.setTempoScale (guestSavedTempoScale);
     engine.syncTracks (project.song);
     engine.updateSequence (project.song);
+    refreshRenderedSound(); // lo grabado de la obra abierta, otra vez en su sitio
 }
 
 void MainComponent::showLiveWindow()
@@ -3051,11 +3081,63 @@ bool MainComponent::previewPlayFile (const juce::File& f, juce::String& why)
         for (auto& n : t.notes)
             previewEndTick = juce::jmax (previewEndTick, (double) (n.start + n.length));
     previewEndTick += kPPQ / 2;
+    previewEndPerf = 1.0e18;
+
+    // Con su sonido grabado (el de quien la publicó, o una grabación de fuera): suena eso, como al
+    // abrirla con su enlace, no los instrumentos de aquí. Se prepara en otro hilo y entonces empieza.
+    if (song.renderedValid())
+    {
+        auto rec = std::make_shared<RenderedSound> (*song.rendered);
+        for (auto& id : rec->tracks)
+            id |= 0x40000000u; // como guestSong
+        const double notesEnd = previewEndTick;
+        previewEndTick = 1.0e18;
+        previewEndPerf = rec->ticks.back();
+        if (previewDecodeCancel != nullptr) previewDecodeCancel->store (true);
+        auto cancel = std::make_shared<std::atomic<bool>> (false);
+        previewDecodeCancel = cancel;
+        previewPreparing = true;
+        previewSounding = true;
+        applog::write ("Escuchar sin abrir: con su sonido grabado (" + juce::String (rec->seconds(), 1) + " s)");
+        why = txt ("Sonando su sonido grabado (sin abrirla)");
+        const double rate = engine.currentSampleRate();
+        auto songPtr = std::make_shared<Song> (std::move (song));
+        juce::Component::SafePointer<MainComponent> safe (this);
+        juce::Thread::launch ([safe, rec, rate, cancel, songPtr, notesEnd]
+        {
+            std::shared_ptr<const AudioEngine::RenderPlayback> pb = rendered::decode (rec, rate, cancel.get());
+            juce::MessageManager::callAsync ([safe, pb, cancel, songPtr, notesEnd]
+            {
+                if (safe == nullptr || cancel->load() || ! safe->previewSounding)
+                    return;
+                safe->previewPreparing = false;
+                applog::write (pb != nullptr ? "Escuchar sin abrir: suena lo grabado" : "Escuchar sin abrir: no se pudo leer lo grabado, con los instrumentos");
+                if (pb == nullptr) // no se pudo leer: con los instrumentos de aquí
+                {
+                    safe->previewEndTick = notesEnd;
+                    safe->previewEndPerf = 1.0e18;
+                }
+                if (! safe->startGuestPlayback (*songPtr, 0.0, pb))
+                {
+                    safe->previewSounding = false;
+                    return;
+                }
+                safe->transport.refresh (safe->transportState());
+            });
+        });
+        return true;
+    }
+
     if (! startGuestPlayback (song, 0.0))
     {
         why = txt ("No se puede escuchar ahora.");
         return false;
     }
+    applog::write ("Escuchar sin abrir: con los instrumentos");
+    if (song.rendered != nullptr)
+        why = txt ("Sonando con tus instrumentos: su sonido grabado ya no corresponde a la partitura");
+    else if (f.hasFileExtension (".session"))
+        why = txt ("Sonando con tus instrumentos: esta versión no lleva su sonido grabado");
     previewSounding = true;
     transport.refresh (transportState());
     return true;
@@ -3063,6 +3145,9 @@ bool MainComponent::previewPlayFile (const juce::File& f, juce::String& why)
 
 void MainComponent::endPreview()
 {
+    if (previewDecodeCancel != nullptr) previewDecodeCancel->store (true); // lo que se preparaba, ya no
+    previewDecodeCancel.reset();
+    previewPreparing = false;
     if (previewSounding)
     {
         previewSounding = false;

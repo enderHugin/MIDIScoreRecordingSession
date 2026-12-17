@@ -1,6 +1,10 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.71.2 — 2026-12-18
+- **«Escuchar» en Explorar suena con su sonido grabado.** Una obra publicada con su sonido grabado (el de tu PC al grabarla, o una grabación de fuera) se oye con él, como al abrirla con su enlace, y no con los instrumentos del equipo en el que la escuchas. Si esa versión no lo lleva, lo dice abajo («esta versión no lleva su sonido grabado»).
+- **Ya no suena a la vez la obra abierta.** Al escuchar otra sin abrirla (o lo que reproduce alguien a quien miras en directo), sonaban también las notas de la obra abierta, o su sonido grabado, siguiendo la posición de la otra. Ahora callan, y al parar todo vuelve como estaba. Comprobado midiendo lo que sale por la salida de audio: solo la grabación de la obra que se escucha.
+
 ## 0.71.1 — 2026-12-17
 - **La web no arrancaba («WebAssembly.Table.get(): Argument 0 must be convertible to a valid number»).** La copia que el navegador guarda de la aplicación tenía mezcladas dos versiones: la página de una versión vieja (la 0.63.0, de una visita en la que la descarga se quedó a medias) y, bajo su nombre, el programa de la 0.71.0, que se bajó hoy para completarla. Ahora cada versión lleva la huella exacta (SHA-256) de sus archivos y su propia clave por compilación: si lo guardado no coincide, no se usa, y la página de ahora y la aplicación se bajan otra vez, solas. «Reintentar» también borra la copia guardada. Y la versión nueva se ve sin esperar a la caché de GitHub (hasta 10 minutos).
 

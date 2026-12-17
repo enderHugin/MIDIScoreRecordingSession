@@ -1291,7 +1291,7 @@ void LibraryDialog::togglePlay()
         }
         safe->playing = true;
         safe->playButton.setButtonText (juce::String::fromUTF8 ("\xe2\x96\xa0 ") + txt ("Parar"));
-        safe->setStatus (txt ("Sonando (sin abrirlo)"));
+        safe->setStatus (why.isNotEmpty() ? why : txt ("Sonando (sin abrirlo)")); // con qué suena
         safe->updateButtons();
         safe->startTimer (400);
     });
