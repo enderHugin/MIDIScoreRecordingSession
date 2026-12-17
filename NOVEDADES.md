@@ -1,13 +1,24 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.70.0 — 2026-12-17
+- **El sonido, a la tele (Chromecast y DLNA), sin dar de alta nada** (como en cam-ui). Configuración › «El sonido, a la tele...». El programa sirve por la wifi lo que sale por el master, como MP3 en directo:
+  - **Chromecast:** «Elegir el Chromecast» abre una página en el navegador de este PC (Chrome o Edge); se pulsa el icono de Cast y se elige la tele. Se puede cerrar la página cuando ya suena.
+  - **Teles DLNA** (Samsung AllShare, LG, Sony...): «Buscar», elegir la tele y «Mandar».
+  - Mientras la tele escucha, el PC se calla (casilla «Que suene también en el PC»).
+  - **El cursor va a la par con la tele:** la tele suena un poco más tarde; con Chromecast el retraso se mide solo (la página va diciendo por dónde va la tele) y el cursor, el contador y el desplazamiento de la partitura se retrasan lo mismo. Con DLNA no se puede medir: hay un ajuste a mano. Para tocar en directo no sirve (llegaría tarde).
+  - La primera vez, Windows puede preguntar por el firewall: hay que permitirlo en redes privadas.
+  - En la web, la tele se elige en el propio Chrome (menú ⋮ › Enviar… › Enviar pestaña); el menú lo explica.
+  - La imagen (la partitura en la tele) va en otro paso: hace falta codificar vídeo H.264, con lo que ya trae Windows.
+- **La barra de botones, a la proporción de Midisoft sin escalar:** a 100 %, cada botón mide 42 (antes 48), así que un botón de la paleta es 0,9 veces uno de la barra y una columna del mezclador, unas 1,8 veces, como en Studio 4 y Recording Session. Los tamaños de partida vuelven a ser 100 % en las tres zonas (líneas limpias, sin escalar).
+
 ## 0.69.0 — 2026-12-17
 - **Pilotos MIDI «In» y «Out»** en la barra, a la derecha (como en Midisoft Studio 4): «In» se enciende cuando llega algo por una entrada MIDI (y brilla flojo si solo llega la señal de vida del teclado, que ya dice que el cable funciona); «Out», cuando sale algo por un puerto MIDI. Un clic abre Dispositivos de audio y MIDI.
 - **Monitor de lo que llega, en Dispositivos de audio y MIDI:** un piloto y lo último que ha llegado, en claro («Nota Do4 (60), fuerza 92, canal 1 · de MidiPort», el pedal, la rueda...), y cómo están las entradas: abiertas, apagadas o que no se dejan abrir. «Abrir otra vez» intenta abrir las apagadas y, si alguna no se deja, lo dice: en Windows cada entrada MIDI solo la puede abrir un programa a la vez (la versión web abierta en Chrome, otro secuenciador, MIDI-OX...).
 - **Las listas de Dispositivos se leen con un tema oscuro:** el nombre de la entrada MIDI («MidiPort») y los canales de salida salían en gris claro sobre blanco.
 
 ## 0.68.0 — 2026-12-17
-- **Tamaños de partida con las proporciones de Midisoft.** Medidos en capturas de Recording Session 1.x y Studio 4: un botón de la paleta es casi como uno de la barra (0,9 veces su ancho) y cada columna del mezclador, unas dos veces. Ahora se parte de botones superiores 100 %, paleta 115 % y mezclador 120 %. Ver › Aspecto › «Tamaños de partida» los pone de golpe; en Temas › Colores de las zonas, doble clic en el tamaño de una zona la devuelve al suyo. Si ya habías cambiado los tamaños, se quedan como los tenías hasta que lo pidas.
+- **Tamaños de partida con las proporciones de Midisoft.** Medidos en capturas de Recording Session 1.x y Studio 4: un botón de la paleta es casi como uno de la barra (0,9 veces su ancho) y cada columna del mezclador, unas dos veces. Ahora se parte de botones superiores 100 %, paleta 115 % y mezclador 120 % (en la 0.70.0 se cambió: todo a 100 % y la barra más estrecha). Ver › Aspecto › «Tamaños de partida» los pone de golpe; en Temas › Colores de las zonas, doble clic en el tamaño de una zona la devuelve al suyo. Si ya habías cambiado los tamaños, se quedan como los tenías hasta que lo pidas.
 - **Contador de LEDs más aprovechado:** «Compás», «Tiempo» y «Tick» van debajo del panel, fuera y en pequeño (como en Studio 4), cada uno bajo sus cifras; las cifras ocupan todo el panel (bastante más grandes) y el contador es algo más estrecho, con más sitio para la velocidad.
 
 ## 0.67.0 — 2026-12-17

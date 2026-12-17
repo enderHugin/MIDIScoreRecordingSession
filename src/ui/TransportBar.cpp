@@ -741,7 +741,10 @@ void TransportBar::setCloudWork (bool inCloud)
 void TransportBar::resized()
 {
     // Los dos de la derecha, pegados al borde
-    const int side = compact ? 30 : 44;
+    // Medidas a 100 % con las proporciones de Midisoft Studio 4 y Recording Session 1.x: un botón de la
+    // paleta (38) es 0,9 veces uno de la barra (42), y una columna del mezclador (74), unas 1,8 veces.
+    // Así, sin zoom (líneas limpias, sin escalar), la barra, la paleta y el mezclador guardan su proporción.
+    const int side = compact ? 30 : 40;
     int right = getWidth() - 4;
     for (auto* b : { compactButton, fullScreenButton })
     {
@@ -761,7 +764,7 @@ void TransportBar::resized()
         if (std::find (separators.begin(), separators.end(), i) != separators.end())
             x += compact ? 6 : 10;
         const int w = compact ? (buttons[i]->getName() == "Reproducir" ? 36 : 30)
-                              : (buttons[i]->getName() == "Reproducir" ? 62 : 48);
+                              : (buttons[i]->getName() == "Reproducir" ? 54 : 42);
         buttons[i]->setBounds (x, 3, w, getHeight() - 7);
         x += w; // pegados: entre uno y otro, solo su borde
     }

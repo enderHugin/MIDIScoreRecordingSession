@@ -23,6 +23,8 @@
 #include "audio/SoundFromRecording.h"
 #include "model/MusicXml.h"
 #include "model/Agogics.h"
+#include "net/CastServer.h"
+#include <thread>
 #include "audio/GmMap.h"
 #include "ui/ScorePrint.h"
 #include "model/Hyphenation.h"
@@ -383,6 +385,76 @@ int main (int argc, char** argv)
                   << " puntos, " << (juce::Time::getMillisecondCounterHiRes() - t0) / 1000.0 << " s" << std::endl;
         for (size_t k = 0; k < map.size(); k += 200)
             std::cout << "  partitura " << map[k].first << " s -> audio " << map[k].second << " (" << (map[k].second - map[k].first) << ")" << std::endl;
+    }
+    if (std::getenv ("MSRS_TELE") != nullptr)
+    {
+        // El sonido a la tele: el servidor, el MP3 en directo (un La 440 de prueba) y la medida del retraso
+        juce::String err;
+        const bool ok = cast::start (err);
+        std::cout << "tele: servidor " << (ok ? juce::String ("ok") : "FALLO " + err) << " en el puerto " << cast::port() << std::endl;
+        std::atomic<bool> feeding { true };
+        std::thread feeder ([&feeding]
+        {
+            std::vector<float> l (480), r (480);
+            double ph = 0.0;
+            const float* ch[2] = { l.data(), r.data() };
+            auto next = std::chrono::steady_clock::now();
+            while (feeding)
+            {
+                for (int i = 0; i < 480; ++i) { l[(size_t) i] = r[(size_t) i] = 0.3f * (float) std::sin (ph); ph += 2.0 * juce::MathConstants<double>::pi * 440.0 / 48000.0; }
+                cast::capture (ch, 2, 480, 48000.0);
+                next += std::chrono::milliseconds (10);
+                std::this_thread::sleep_until (next);
+            }
+        });
+        juce::StreamingSocket sock;
+        juce::MemoryOutputStream got;
+        int during = 0;
+        if (sock.connect ("127.0.0.1", cast::port(), 2000))
+        {
+            const juce::String req = "GET /sonido.mp3 HTTP/1.1\r\nHost: localhost\r\n\r\n";
+            sock.write (req.toRawUTF8(), (int) req.getNumBytesAsUTF8());
+            const auto until = juce::Time::getMillisecondCounter() + 3000;
+            char buf[4096];
+            while (juce::Time::getMillisecondCounter() < until)
+                if (sock.waitUntilReady (true, 100) == 1)
+                {
+                    const int n = sock.read (buf, (int) sizeof (buf), false);
+                    if (n <= 0) break;
+                    got.write (buf, (size_t) n);
+                }
+            during = cast::listeners();
+            // La «tele» dice que lleva 2 s sonando: el retraso es lo que va por delante el PC (≈ 1 s)
+            juce::StreamingSocket pos;
+            if (pos.connect ("127.0.0.1", cast::port(), 2000))
+            {
+                const juce::String q = "GET /pos?t=2.0 HTTP/1.1\r\nHost: localhost\r\n\r\n";
+                pos.write (q.toRawUTF8(), (int) q.getNumBytesAsUTF8());
+                pos.waitUntilReady (true, 2000);
+                char b[256];
+                pos.read (b, (int) sizeof (b), false);
+            }
+        }
+        const double delay = cast::measuredDelay();
+        sock.close();
+        feeding = false;
+        feeder.join();
+        const auto data = got.getMemoryBlock();
+        const auto* raw = (const char*) data.getData();
+        const char sep[] = "\r\n\r\n";
+        const auto* found = std::search (raw, raw + data.getSize(), sep, sep + 4);
+        const int headerEnd = found < raw + data.getSize() ? (int) (found - raw) : -1;
+        const auto text = juce::String::fromUTF8 (raw, juce::jmax (0, headerEnd));
+        const auto bodySize = headerEnd > 0 ? (int) data.getSize() - headerEnd - 4 : 0;
+        if (headerEnd > 0)
+            juce::File ("/tmp/tele.mp3").replaceWithData ((const char*) data.getData() + headerEnd + 4, (size_t) bodySize);
+        const bool headerOk = text.startsWith ("HTTP/1.1 200") && text.contains ("audio/mpeg");
+        const auto* body = (const juce::uint8*) data.getData() + juce::jmax (0, headerEnd + 4);
+        const bool syncOk = bodySize > 4 && body[0] == 0xff && (body[1] & 0xe0) == 0xe0;
+        std::cout << "tele: MP3 en directo: " << (headerOk && syncOk && bodySize > 40000 && during == 1 ? "ok" : "FALLO")
+                  << " (" << bodySize << " bytes en 3 s, escuchando " << during << ")" << std::endl;
+        std::cout << "tele: retraso medido: " << (delay > 0.6 && delay < 1.5 ? "ok" : "FALLO") << " (" << delay << " s)" << std::endl;
+        cast::stop();
     }
     if (auto* agoSession = std::getenv ("MSRS_AGOGICAS"))
     {

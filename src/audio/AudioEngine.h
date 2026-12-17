@@ -97,6 +97,9 @@ public:
     bool isPlaying() const noexcept { return playing.load(); }
     /** Posición en la partitura (con repeticiones, el mismo compás se toca más de una vez). */
     double positionTicks() const { return scoreTickFor (position.load()); }
+    /** Dónde iba hace «seconds» (y si sonaba): para el cursor cuando el sonido sale por la tele, que va
+        retrasada. Guarda los últimos segundos (unos 8192 bloques). */
+    double delayedPosition (double seconds, bool& wasPlaying) const;
     double scoreTickFor (double perfTick) const;
     double perfTickFor (int scoreTick) const;
     void setTempoScale (double scale) noexcept { tempoScale.store (juce::jlimit (0.25, 4.0, scale)); }
@@ -293,6 +296,15 @@ private:
     juce::int64 offlineTailSamples = 0;
 
     std::atomic<double> position { 0.0 };
+    struct HistoryEntry
+    {
+        std::atomic<juce::int64> frame { 0 };
+        std::atomic<double> perf { 0.0 };
+        std::atomic<bool> playing { false };
+    };
+    std::array<HistoryEntry, 8192> history;
+    std::atomic<int> historyWrite { 0 };
+    std::atomic<juce::int64> deviceFrames { 0 };
     std::atomic<double> tempoScale { 1.0 };
     std::atomic<bool> metronome { false };
     std::atomic<bool> ownInstrumentOnChannel1 { true };

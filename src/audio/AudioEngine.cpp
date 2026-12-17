@@ -2,6 +2,7 @@
 #include "AudioEngine.h"
 #include <limits>
 #include "StreamAudio.h"
+#include "../net/CastServer.h"
 #include "../util/AppLog.h"
 #include "AudioInput.h"
 #if JUCE_WASM
@@ -1103,6 +1104,39 @@ void AudioEngine::audioDeviceIOCallbackWithContext (const float* const* inputs, 
     // El directo: lo que suena aquí, para quien mira; y lo que llega de quien se mira, a los altavoces
     streamaudio::mixInto (outputs, numOutputs, numSamples, sampleRate);
     streamaudio::capture (outputs, numOutputs, numSamples, sampleRate);
+    // A la tele (Chromecast, DLNA): se copia lo que sale; y si la tele escucha, el PC se calla
+    cast::capture (outputs, numOutputs, numSamples, sampleRate);
+    if (cast::silenceLocal())
+        for (int ch = 0; ch < numOutputs; ++ch)
+            if (outputs[ch] != nullptr)
+                juce::FloatVectorOperations::clear (outputs[ch], numSamples);
+    // Por dónde iba en cada momento (para el cursor retrasado: la tele suena más tarde)
+    const auto frames = deviceFrames.load() + numSamples;
+    auto& h = history[(size_t) (historyWrite.load() % (int) history.size())];
+    h.frame.store (frames);
+    h.perf.store (position.load());
+    h.playing.store (playing.load());
+    historyWrite.store (historyWrite.load() + 1);
+    deviceFrames.store (frames);
+}
+
+double AudioEngine::delayedPosition (double seconds, bool& wasPlaying) const
+{
+    // Lo último que había hace «seconds» (lo que la tele está sonando ahora)
+    const juce::int64 target = deviceFrames.load() - (juce::int64) (seconds * sampleRate);
+    const int newest = historyWrite.load() - 1;
+    const int size = (int) history.size();
+    wasPlaying = false;
+    for (int i = newest; i >= 0 && i > newest - size; --i)
+    {
+        const auto& h = history[(size_t) (i % size)];
+        if (h.frame.load() <= target)
+        {
+            wasPlaying = h.playing.load();
+            return scoreTickFor (h.perf.load());
+        }
+    }
+    return positionTicks();
 }
 
 void AudioEngine::processBlock (float* const* outputs, int numOutputs, int numSamples)

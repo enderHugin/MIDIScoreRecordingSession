@@ -26,6 +26,7 @@
 #include "../model/Hyphenation.h"
 #include "Style.h"
 #include "../model/Notation.h"
+#include "../net/CastServer.h"
 #include "../model/SongIO.h"
 #include "HelpText.h"
 #include <juce_audio_utils/juce_audio_utils.h>
@@ -619,7 +620,17 @@ MainComponent::MainComponent()
     stepPanel.onAction = [this] { focusScore(); };
 
     canvas.onPreview = [this] (int pitch) { engine.previewNote (pitch, project.stepEntry.velocityOn); };
-    canvas.getPlayhead = [this] { return engine.isPlaying() ? engine.positionTicks() : -1.0; };
+    canvas.getPlayhead = [this]
+    {
+        // Con la tele escuchando, el cursor va donde suena allí (retrasado)
+        if (const double d = castDelay(); d > 0.0 && ! guestPlaying)
+        {
+            bool was = false;
+            const double pos = engine.delayedPosition (d, was);
+            return was ? pos : -1.0;
+        }
+        return engine.isPlaying() ? engine.positionTicks() : -1.0;
+    };
     canvas.onTogglePlay = [this] { togglePlay(); };
     canvas.onPreviewVelocity = [this] (int pitch, int velocity) { engine.previewNote (pitch, velocity); };
     canvas.onNotice = [this] (const juce::String& s)
@@ -3901,9 +3912,24 @@ void MainComponent::timerCallback()
 
     sendLiveGestureAndPlayback();
     const bool playing = engine.isPlaying() && ! guestPlaying; // lo que suena de quien miro no mueve lo mío
+    // Con la tele escuchando, lo que se ve va retrasado lo que tarda en sonar allí
+    const double tvDelay = guestPlaying ? 0.0 : castDelay();
+    bool shownPlaying = playing;
+    double shownPos = 0.0;
+    if (tvDelay > 0.0)
+        shownPos = engine.delayedPosition (tvDelay, shownPlaying);
+    else if (playing)
+        shownPos = engine.positionTicks();
+    if (shownPlaying && ! playing)
+    {
+        // Ya parado aquí, pero la tele aún suena lo último: el cursor sigue hasta que acabe
+        transport.setPosition (shownPos);
+        canvas.repaintPlayhead (shownPos);
+        ruler.repaint();
+    }
     if (playing)
     {
-        const double pos = engine.positionTicks();
+        const double pos = shownPlaying ? shownPos : engine.positionTicks();
         transport.setPosition (pos);
 
         if (project.options.followNotes
@@ -3919,7 +3945,7 @@ void MainComponent::timerCallback()
 
         // Fin de la canción (al grabar se sigue hasta que se pulse Parar)
         // (lo de otro, en directo o de Social, lo para quien lo hace sonar: no el final de mi obra)
-        if (! recording && ! loopPlaying && ! guestPlaying && pos > project.song.endTick() + project.song.ticksPerMeasure())
+        if (! recording && ! loopPlaying && ! guestPlaying && engine.positionTicks() > project.song.endTick() + project.song.ticksPerMeasure())
             stopPlayback();
     }
 
@@ -7556,6 +7582,194 @@ void MainComponent::showAudioSettings()
     style::launchDialog (options);
 }
 
+double MainComponent::castDelay() const
+{
+    // Con la tele escuchando, el cursor va retrasado lo que tarda en sonar allí (medido, más el ajuste)
+    if (! cast::isRunning() || cast::listeners() == 0 || cast::alsoLocal())
+        return 0.0;
+    const double measured = cast::measuredDelay();
+    return juce::jmax (0.0, (measured >= 0.0 ? measured : 0.0) + castDelayAdjust);
+}
+
+void MainComponent::showCastToTv()
+{
+   #if JUCE_WASM
+    juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("A la tele"),
+        txt ("En la web, la tele se elige en el propio Chrome: menú ⋮ › Enviar… › Enviar pestaña (se ven la partitura y el sonido "
+             "en la tele). En el programa de escritorio, el sonido se manda solo, por la wifi, a un Chromecast o a una tele DLNA."),
+        {}, this);
+   #else
+    // El sonido a la tele, sin dar de alta nada: Chromecast (página en el navegador de este PC) o DLNA
+    struct CastPanel : juce::Component, private juce::Timer
+    {
+        MainComponent& main;
+        juce::Label intro, status, delayLabel, dlnaLabel;
+        juce::TextButton openPage { txt ("Elegir el Chromecast (abre el navegador)") }, stopButton { txt ("Dejar de enviar") },
+                         search { txt ("Buscar") }, play { txt ("Mandar") }, stopTv { txt ("Parar") };
+        juce::ToggleButton alsoHere { txt ("Que suene también en el PC (sin retrasar el cursor)") };
+        juce::Slider adjust;
+        juce::ComboBox renderers;
+        std::vector<cast::Renderer> found;
+        juce::String dlnaNote;
+        std::atomic<bool> searching { false };
+        std::shared_ptr<std::vector<cast::Renderer>> pending;
+        std::mutex pendingLock;
+
+        explicit CastPanel (MainComponent& m) : main (m)
+        {
+            intro.setText (txt ("El sonido sale por la tele en vez de por el PC (por la wifi, sin cables). Chromecast: se abre "
+                                "una página en Chrome o Edge; pulsa allí el icono de Cast y elige la tele. Teles DLNA (Samsung "
+                                "AllShare, LG, Sony...): búscala abajo. La tele suena un poco más tarde: el cursor de la partitura "
+                                "se retrasa lo mismo, para que vaya a la par. Para tocar en directo no sirve.\n"
+                                "La primera vez, Windows puede preguntar por el firewall: permítelo en redes privadas."),
+                           juce::dontSendNotification);
+            intro.setJustificationType (juce::Justification::topLeft);
+            intro.setFont (juce::FontOptions (13.5f));
+            status.setFont (juce::FontOptions (14.0f, juce::Font::bold));
+            delayLabel.setText (txt ("Ajuste del retraso (s):"), juce::dontSendNotification);
+            adjust.setSliderStyle (juce::Slider::LinearHorizontal);
+            adjust.setTextBoxStyle (juce::Slider::TextBoxRight, false, 60, 20);
+            adjust.setRange (-3.0, 10.0, 0.05);
+            adjust.setValue (main.castDelayAdjust, juce::dontSendNotification);
+            adjust.setDoubleClickReturnValue (true, 0.0);
+            adjust.setTooltip (txt ("Se suma al retraso medido (con Chromecast se mide solo; con DLNA no, ajústalo a oído: "
+                                    "que la nota que suena en la tele coincida con el cursor). Doble clic: 0"));
+            adjust.onValueChange = [this] { main.castDelayAdjust = adjust.getValue(); };
+            alsoHere.setToggleState (cast::alsoLocal(), juce::dontSendNotification);
+            alsoHere.onClick = [this] { cast::setAlsoLocal (alsoHere.getToggleState()); };
+            dlnaLabel.setText (txt ("Tele DLNA:"), juce::dontSendNotification);
+            renderers.setTextWhenNothingSelected (txt ("(pulsa «Buscar»)"));
+            openPage.onClick = [this]
+            {
+                if (! ensureRunning()) return;
+                juce::URL (cast::pageUrl()).launchInDefaultBrowser();
+            };
+            stopButton.onClick = [this] { cast::stop(); refresh(); };
+            search.onClick = [this] { startSearch(); };
+            play.onClick = [this]
+            {
+                const int i = renderers.getSelectedItemIndex();
+                if (i < 0 || i >= (int) found.size() || ! ensureRunning()) return;
+                juce::String error;
+                dlnaNote = cast::playOn (found[(size_t) i], error) ? txt ("Mandado a ") + found[(size_t) i].name + "." : error;
+                refresh();
+            };
+            stopTv.onClick = [this]
+            {
+                const int i = renderers.getSelectedItemIndex();
+                if (i < 0 || i >= (int) found.size()) return;
+                juce::String error;
+                dlnaNote = cast::stopOn (found[(size_t) i], error) ? txt ("Parado.") : error;
+                refresh();
+            };
+            for (auto* c : std::initializer_list<juce::Component*> { &intro, &status, &openPage, &stopButton, &alsoHere, &delayLabel, &adjust,
+                                                                     &dlnaLabel, &renderers, &search, &play, &stopTv })
+                addAndMakeVisible (c);
+            setSize (600, 400);
+            startTimerHz (4);
+            refresh();
+        }
+
+        bool ensureRunning()
+        {
+            juce::String error;
+            if (cast::start (error))
+            {
+                cast::setTitle (main.project.file.existsAsFile() ? main.project.file.getFileNameWithoutExtension() : juce::String ("MIDI Score Recording Session"));
+                return true;
+            }
+            status.setText (error, juce::dontSendNotification);
+            return false;
+        }
+
+        void startSearch()
+        {
+            if (searching.exchange (true)) return;
+            dlnaNote = txt ("Buscando teles en la red...");
+            refresh();
+            juce::Component::SafePointer<CastPanel> safe (this);
+            juce::Thread::launch ([safe]
+            {
+                auto list = std::make_shared<std::vector<cast::Renderer>> (cast::findRenderers (3000));
+                juce::MessageManager::callAsync ([safe, list]
+                {
+                    if (safe == nullptr) return;
+                    safe->found = *list;
+                    safe->renderers.clear (juce::dontSendNotification);
+                    for (size_t i = 0; i < safe->found.size(); ++i)
+                        safe->renderers.addItem (safe->found[i].name + "  (" + safe->found[i].host + ")", (int) i + 1);
+                    if (! safe->found.empty()) safe->renderers.setSelectedItemIndex (0, juce::dontSendNotification);
+                    safe->dlnaNote = safe->found.empty() ? txt ("No se ha encontrado ninguna tele DLNA (tiene que estar encendida y en la misma wifi).")
+                                                         : txt ("Encontradas: ") + juce::String ((int) safe->found.size()) + ".";
+                    safe->searching = false;
+                    safe->refresh();
+                });
+            });
+        }
+
+        void refresh()
+        {
+            juce::String s;
+            if (! cast::isRunning())
+                s = txt ("Sin enviar.");
+            else
+            {
+                const int n = cast::listeners();
+                const double d = cast::measuredDelay();
+                s = n == 0 ? txt ("Listo en ") + cast::addresses().joinIntoString (", ") + txt (" (puerto ") + juce::String (cast::port())
+                               + txt ("): nadie escucha aún.")
+                           : txt ("La tele escucha") + (n > 1 ? " (" + juce::String (n) + ")" : juce::String()) + ". "
+                               + (d >= 0.0 ? txt ("Retraso medido: ") + juce::String (d, 1) + " s." : txt ("Retraso: sin medir."));
+            }
+            if (dlnaNote.isNotEmpty()) s << "\n" << dlnaNote;
+            status.setText (s, juce::dontSendNotification);
+            stopButton.setEnabled (cast::isRunning());
+            play.setEnabled (! found.empty());
+            stopTv.setEnabled (! found.empty());
+            search.setEnabled (! searching.load());
+        }
+        void timerCallback() override { refresh(); }
+
+        void resized() override
+        {
+            auto r = getLocalBounds().reduced (12);
+            intro.setBounds (r.removeFromTop (104));
+            r.removeFromTop (6);
+            auto line = r.removeFromTop (30);
+            openPage.setBounds (line.removeFromLeft (320).reduced (0, 2));
+            line.removeFromLeft (10);
+            stopButton.setBounds (line.removeFromLeft (150).reduced (0, 2));
+            r.removeFromTop (8);
+            line = r.removeFromTop (30);
+            dlnaLabel.setBounds (line.removeFromLeft (90));
+            renderers.setBounds (line.removeFromLeft (250).reduced (0, 3));
+            line.removeFromLeft (8);
+            search.setBounds (line.removeFromLeft (70).reduced (0, 2));
+            line.removeFromLeft (4);
+            play.setBounds (line.removeFromLeft (70).reduced (0, 2));
+            line.removeFromLeft (4);
+            stopTv.setBounds (line.removeFromLeft (60).reduced (0, 2));
+            r.removeFromTop (10);
+            alsoHere.setBounds (r.removeFromTop (26));
+            line = r.removeFromTop (30);
+            delayLabel.setBounds (line.removeFromLeft (170));
+            adjust.setBounds (line.reduced (0, 4));
+            r.removeFromTop (8);
+            status.setBounds (r);
+        }
+    };
+
+    juce::DialogWindow::LaunchOptions options;
+    options.content.setOwned (new CastPanel (*this));
+    options.dialogTitle = txt ("El sonido, a la tele (Chromecast, DLNA)");
+    options.dialogBackgroundColour = style::windowBackground();
+    options.escapeKeyTriggersCloseButton = true;
+    options.useNativeTitleBar = false;
+    options.resizable = true;
+    style::launchDialog (options);
+   #endif
+}
+
 void MainComponent::showHelp()
 {
     auto* text = new juce::TextEditor();
@@ -7748,6 +7962,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             break;
         case 3: // Configuración
             item (cmdAudioSettings, "Dispositivos de audio y MIDI...");
+            item (cmdCastToTv, "El sonido, a la tele (Chromecast, DLNA)...", "", true, cast::isRunning());
            #if JUCE_WASM   // en el navegador no hay plugins ni tipos de archivo del sistema
             notInBrowser ("Plugins VST3...");
            #else
@@ -7788,7 +8003,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             submenu ("Aspecto", [&]
             {
                 item (cmdRelief, "Con relieve (3D) (del tema)", "", true, theme.relief);
-                item (cmdDefaultSizes, "Tamaños de partida (mezclador, botones y paleta, como el original)");
+                item (cmdDefaultSizes, "Tamaños de partida: todo al 100 % (mezclador, botones y paleta, sin escalar)");
                 item (cmdSongTheme, "Al abrir una obra, usar el tema con que se guardó", "", true,
                       settings.getUserSettings()->getBoolValue ("useSongTheme", true));
                 // Tema por defecto: al empezar de cero o importar un MIDI
@@ -8133,6 +8348,7 @@ void MainComponent::invoke (int command)
             break;
 
         case cmdAudioSettings: showAudioSettings(); break;
+        case cmdCastToTv:      showCastToTv(); break;
         case cmdScanPlugins:   plugins.showScanner(); break;
 
         case cmdViewScore:    showScore = ! showScore; resized(); menuItemsChanged(); break;
