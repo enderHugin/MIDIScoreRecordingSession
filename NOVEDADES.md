@@ -1,6 +1,10 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.70.1 — 2026-12-17
+- **El borde de arriba del contador de LEDs, en la misma raya que el de los botones de la barra** (iba un píxel o dos más arriba).
+- **Sin el título «Partitura»:** la partitura empieza justo debajo de la barra (una franja menos). El del mezclador se queda: lleva el botón para encogerlo.
+
 ## 0.70.0 — 2026-12-17
 - **El sonido, a la tele (Chromecast y DLNA), sin dar de alta nada** (como en cam-ui). Configuración › «El sonido, a la tele...». El programa sirve por la wifi lo que sale por el master, como MP3 en directo:
   - **Chromecast:** «Elegir el Chromecast» abre una página en el navegador de este PC (Chrome o Edge); se pulsa el icono de Cast y se elige la tele. Se puede cerrar la página cuando ya suena.

@@ -3676,7 +3676,7 @@ void MainComponent::resized()
         c->setVisible (scoreVisible);
     if (scoreVisible)
     {
-        scoreTitle = r.removeFromTop (titleHeight);
+        // (sin el título «Partitura»: la partitura empieza justo bajo la barra)
         if (paletteWindow == nullptr)
         {
             paletteHolder.setVisible (true);

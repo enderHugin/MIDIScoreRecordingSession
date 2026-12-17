@@ -479,7 +479,9 @@ public:
 
     void paint (juce::Graphics& g) override
     {
-        auto r = getLocalBounds().toFloat();
+        // El borde de arriba del panel, en la misma raya que el de los botones (su borde se ve a 2 px de su
+        // caja; el del panel, trazado sobre su caja, se veía 1 px más arriba)
+        auto r = getLocalBounds().toFloat().withTrimmedTop (2.5f).withTrimmedLeft (0.5f).withTrimmedRight (0.5f);
         const auto shown = fixedWidth();
         // Números de display de LEDs (segmentos); con relieve, además, con resplandor
         if (compact)
