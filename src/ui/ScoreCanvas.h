@@ -37,6 +37,10 @@ public:
     double scrollTick = 0.0;
     /** Solo para mirar (la partitura de otro usuario en directo): no se edita nada. */
     bool readOnly = false;
+    /** Modo escucha (con readOnly): se navega como siempre (rueda: desplazar y zoom; clic: llevar ahí
+        la reproducción), pero nada se cambia. */
+    bool listenOnly = false;
+    std::function<void (int tick)> onListenClick;
     /** Pantalla táctil: puntero desplazado o lupa (o nada: el dedo actúa donde toca). */
     TouchAid touchAid;
     /** Al apuntar una nota nueva (ratón, puntero o lupa), hacerla sonar cada vez que cambia de altura. */

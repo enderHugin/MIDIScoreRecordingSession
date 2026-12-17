@@ -409,4 +409,88 @@ int Song::nearestBarline (int tick) const noexcept
     const int a = measureStart (m), b = measureStart (m + 1);
     return tick - a <= b - tick ? m : m + 1;
 }
+double RenderedSound::sampleAt (double tick) const noexcept
+{
+    if (ticks.empty())
+        return 0.0;
+    auto it = std::upper_bound (ticks.begin(), ticks.end(), tick);
+    if (it == ticks.begin())
+    {
+        // Antes de empezar (la cuenta previa): al ritmo del primer bloque
+        const double step = ticks.size() > 1 ? ticks[1] - ticks[0] : 0.0;
+        return step > 0 ? (tick - ticks[0]) / step * block : 0.0;
+    }
+    const auto i = (size_t) (it - ticks.begin()) - 1;
+    const double a = ticks[i], b = i + 1 < ticks.size() ? ticks[i + 1] : a;
+    const double frac = b > a ? (tick - a) / (b - a) : 0.0;
+    return ((double) i + juce::jlimit (0.0, 1.0, frac)) * block;
+}
+
+namespace
+{
+/** FNV-1a de 64 bits: rápido y estable (igual en todos los equipos). */
+struct Hasher
+{
+    juce::uint64 h = 1469598103934665603ull;
+    void bytes (const void* p, size_t n) { auto* c = (const unsigned char*) p; for (size_t i = 0; i < n; ++i) { h ^= c[i]; h *= 1099511628211ull; } }
+    void i (juce::int64 v) { bytes (&v, sizeof (v)); }
+    void f (double v) { i (juce::roundToInt (v * 1000.0)); } // con decimales: lo que se guarda en el archivo
+    void s (const juce::String& t) { bytes (t.toRawUTF8(), t.getNumBytesAsUTF8()); i (0x5a); }
+};
+
+/** El instrumento (o efecto) de un plugin, por su nombre: la descripción guardada cambia de forma al leerla. */
+juce::String pluginIdentity (const juce::String& xml)
+{
+    if (xml.isEmpty()) return {};
+    if (auto e = juce::parseXML (xml))
+        return e->getStringAttribute ("name") + "|" + e->getStringAttribute ("manufacturer") + "|" + e->getStringAttribute ("uniqueId");
+    return xml;
+}
+} // namespace
+
+juce::String soundSignature (const Song& song, const std::vector<uint32_t>& tracks)
+{
+    Hasher x;
+    x.f (song.tempo);
+    x.f (song.playbackScale);
+    for (auto& [m, b] : song.barlines) { x.i (m); x.i ((int) b); }
+    for (auto& [m, ts] : song.meterChanges) { x.i (m); x.i (ts.num); x.i (ts.den); }
+    x.i (song.timeSigNum); x.i (song.timeSigDen);
+    // Un solo en cualquier pista calla las demás (añadir pistas sin solo no cambia nada)
+    for (auto& t : song.tracks)
+        if (t.solo) x.i ((juce::int64) t.id);
+    for (auto id : tracks)
+    {
+        const auto* t = song.findTrack (id);
+        x.i (id);
+        if (t == nullptr) { x.i (-1); continue; }
+        x.i ((int) t->clef); x.i (t->channel);
+        x.f (t->volume); x.f (t->pan); x.i (t->reverb); x.i (t->chorus); x.i (t->mute);
+        x.s (t->midiOutput); x.i (t->program); x.i (t->bank); x.i (t->gsBankSelect);
+        x.s (pluginIdentity (t->pluginXml));
+        // (el sonido del sintetizador interno no cuenta: abrir el instrumento de una pista grabada ya avisa)
+        auto inserts = t->inserts;
+        std::sort (inserts.begin(), inserts.end(), [] (const auto& a, const auto& b) { return a.slot < b.slot; });
+        for (auto& fx : inserts) { x.i (fx.slot); x.i (fx.bypass); x.s (pluginIdentity (fx.pluginXml)); }
+        x.i ((juce::int64) t->notes.size());
+        for (auto& n : t->notes)
+        {
+            x.i (n.start); x.i (n.length); x.i (n.pitch); x.i (n.velocity); x.i (n.velocityOff);
+            x.i (n.fill); x.i (n.articulation); x.i (n.gliss);
+        }
+        x.i ((juce::int64) t->events.size());
+        for (auto& e : t->events) { x.i (e.tick); x.i ((int) e.type); x.i (e.data1); x.i (e.data2); }
+        for (auto& c : t->clefChanges) { x.i (c.measure); x.i ((int) c.clef); }
+        for (auto& mk : t->marks)
+            if (mk.type != Mark::Type::Slur)
+            { x.i (mk.tick); x.i ((int) mk.type); x.i (mk.value); }
+    }
+    return juce::String::toHexString ((juce::int64) x.h);
+}
+
+bool Song::renderedValid() const
+{
+    return rendered != nullptr && ! rendered->ticks.empty() && rendered->mp3.getSize() > 0
+        && soundSignature (*this, rendered->tracks) == rendered->signature;
+}
 } // namespace ss

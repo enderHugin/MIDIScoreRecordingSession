@@ -7,6 +7,15 @@ Estados: **hecho** (y en qué versión) · **a medias** (y qué falta) · **sin 
 
 ## Abierto
 
+- **Tema por defecto** (17/12 01:31): elegir un tema que se pone al abrir sin una sesión (al importar un .mid o al empezar de cero). **Hecho** (0.63.0): clic derecho en la lista de Temas o Ver › Aspecto.
+- **Editor de teclas (piano roll) al estilo Nuendo.** **Pendiente.**
+- **Correo/mensaje a Raymond Bily (Midisoft)**: ofrecí reescribirlo como mensaje corto para LinkedIn. **Pendiente** de que me digas.
+- **Sonido grabado de la obra** (17/12, «YouTube con partitura»): al publicar (o guardar con «Guardar con su sonido grabado»), la obra se graba con tus instrumentos y efectos (MP3 dentro del .session) y en cualquier equipo suena así, nota a nota con la partitura, con el Play de siempre; modo escucha con candado; añadir pistas suena encima; cambiar lo grabado pasa a tus sonidos (deshacer lo devuelve). **Hecho** (0.63.0). **Sin comprobar**: con Pianoteq de verdad en Windows y en el iPad. Para que el enlace del Vals suene con tu Pianoteq, hay que volver a publicarlo con la 0.63.0.
+- **Enlace para escuchar una obra** (17/12): «Copiar enlace» al publicar y en Explorar. **Hecho** (0.62.0); en la web no abría (0.62.1, arreglado: cabeceras que el navegador bloqueaba). Sin ventanita «Escuchar»: se escucha con el Play normal (0.63.0).
+- **Texturas con juntas verticales** (17/12). **Hecho** (0.62.0), con una prueba que lo comprueba en todas.
+- Efectos en el master y hasta 8 por pista (0.61.0); Alt + rueda en lo blanco = desplazarse (0.61.0).
+- Mezclador: selección con el color en el nombre del instrumento (0.60.2); fuera la franja del fondo (0.60.1). Pestañas sin doble oscurecido (0.60.1). Ojo del directo siempre, con su menú (0.60.1, 0.60.3). **Sin comprobar** en Windows.
+
 - **El programa entero se congela con HALion Sonic abierto** («No responde», 15/12 16:28). **Pendiente.** No sé todavía qué lo dispara: me falta saber qué hacías justo antes (abrir el instrumento, tocar, reproducir, escuchar algo en Social...) y si se recupera solo esperando.
 - **La ventana se queda pegada al ratón** al moverla en Windows (vídeo de las 13:46). **Sin comprobar** (0.57.4): ya no se recolocan las ventanas mientras hay un botón pulsado. Dime si te vuelve a pasar.
 - **Mayús + rueda no cambiaba la fuerza (velocidad)** en Windows. **Sin comprobar** (0.57.4): aquí cambia, y ahora además lo dice en la barra de estado y suena la nota. Si en Windows sigue sin cambiar, el problema es otro.

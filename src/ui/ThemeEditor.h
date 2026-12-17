@@ -25,6 +25,10 @@ public:
     void requestClose (std::function<void()> close);
     /** Cerrar la ventana sin preguntar (tras «Usar»). */
     std::function<void()> onClose;
+    /** El tema por defecto (al empezar de cero o importar un MIDI): «tuyo:nombre», «fabrica:nombre» o vacío. */
+    std::function<juce::String()> defaultThemeKey;
+    std::function<void (const juce::String&)> setDefaultThemeKey;
+    juce::String keyForRow (int row) const;
     /** La biblioteca compartida: guardar el tema actual en ella (true) o abrir uno de allí (false). */
     std::function<void (bool save)> onLibrary;
     /** Compartir en el Escaparate (la casilla de cada tema tuyo): cuáles están (nombre -> sha), y

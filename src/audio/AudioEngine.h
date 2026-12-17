@@ -76,6 +76,8 @@ public:
 
     /** Rellena pluginXml, pluginState e inserts de cada pista antes de guardar. */
     void storeInstrumentStates (Song& song);
+    /** Solo qué instrumento y qué efectos hay en cada pista (sin su estado: rápido). */
+    void storeInstrumentIdentities (Song& song) const;
     /** Solo los sonidos del sintetizador interno (leerlos es instantáneo, se puede mientras suena);
         lo de los plugins se deja como venga en `song`. */
     void storeInternalSynthPatches (Song& song);
@@ -138,6 +140,27 @@ public:
     int renderOfflineBlock (float* left, float* right);
     /** Progreso de 0 a 1 de la interpretación fuera de tiempo real. */
     double offlineProgress() const;
+    /** Posición de la interpretación (ticks de reproducción, con las repeticiones desarrolladas). */
+    double perfPositionTicks() const noexcept { return position.load(); }
+
+    // --- Sonido grabado de la obra (el de quien la hizo) ---
+    /** Listo para sonar: las muestras ya a la frecuencia de la tarjeta. */
+    struct RenderPlayback
+    {
+        std::shared_ptr<const RenderedSound> source;
+        std::vector<int16_t> frames;     // estéreo intercalado
+        double rate = 48000.0;           // frecuencia de frames (la de la tarjeta al prepararlo)
+        float level = 1.0f;              // devuelve lo que se bajó al grabarlo
+        /** Muestra de frames para un tick de reproducción. */
+        double frameAt (double tick) const noexcept
+        {
+            return source->sampleAt (tick) * rate / source->sampleRate;
+        }
+    };
+    /** Que suene lo grabado (sus pistas callan aquí; las demás suenan encima). nullptr = no. */
+    void setRenderPlayback (std::shared_ptr<const RenderPlayback>);
+    bool usingRenderPlayback() const noexcept { return renderInUse.load(); }
+    double currentSampleRate() const noexcept { return sampleRate; }
     /** Vuelve a la tarjeta de sonido. Hilo de mensajes. */
     void endOfflineRender();
 
@@ -169,6 +192,7 @@ private:
         float reverbSend = 0.3f;
         float chorusSend = 0.0f;
         bool audible = true;
+        bool covered = false;   // suena en lo grabado: aquí no se toca
         bool needsAllNotesOff = false;
         std::atomic<float> peak { 0.0f };
 
@@ -221,6 +245,10 @@ private:
     std::vector<std::pair<double, bool>> clicks; // metrónomo: (tick de interpretación, tiempo fuerte)
 
     std::atomic<bool> playing { false };
+    std::shared_ptr<const RenderPlayback> renderPlay;
+    std::atomic<bool> renderInUse { false };
+    double renderPos = -1.0e18;
+    void mixRender (float* const* outputs, int numOutputs, int numSamples, double startTick);
     bool offline = false;
     bool offlineMetronome = false;
     double offlineSavedRate = 44100.0;

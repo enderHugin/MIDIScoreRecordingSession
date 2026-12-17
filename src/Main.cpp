@@ -281,6 +281,8 @@ public:
                 }
         if (file != juce::File())
             window->content->openFile (file);
+        else
+            window->content->applyDefaultTheme(); // sin obra: con el tema por defecto (si hay uno elegido)
     }
 
     /** Cierre inesperado: guarda las notas y vuelve a abrir el programa (salvo si ya pasó hace muy poco). */

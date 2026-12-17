@@ -37,6 +37,9 @@ public:
         std::function<void()> endPreview;
         /** Justo antes de open: de qué archivo del Escaparate viene, y quién es uno (vacío sin cuenta). */
         std::function<void (const library::Entry&, const juce::String& me)> openedEntry;
+        /** Antes de guardar una sesión: con su sonido grabado (lo graba si hace falta); después, go. */
+        std::function<void (bool withSound, std::function<void()> go)> prepareSession;
+        bool withSoundDefault = true;
     };
 
     LibraryDialog (Mode, Host);
@@ -92,6 +95,7 @@ private:
     juce::OwnedArray<juce::TextButton> categoryTabs;
     juce::TextEditor nameEditor;
     juce::ComboBox format;
+    juce::ToggleButton withSound;
     std::unique_ptr<UsersModel> usersModel;
     std::unique_ptr<FoldersModel> foldersModel;
     std::unique_ptr<FilesModel> filesModel;
@@ -108,6 +112,7 @@ private:
     void updateButtons();
     void doOpen();
     void doSave();
+    void doSaveNow();
     void doNewFolder();
     void doRemove();
     void doRename();

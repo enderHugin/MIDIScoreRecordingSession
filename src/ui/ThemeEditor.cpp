@@ -1359,7 +1359,16 @@ void ThemeEditor::paintListBoxItem (int row, juce::Graphics& g, int width, int h
     // Los tuyos en negrita; los de otros en cursiva; los de fábrica, normales
     g.setFont (juce::FontOptions (14.0f, isBuiltIn (row) ? juce::Font::plain
                                          : origins.count (name) > 0 ? juce::Font::italic : juce::Font::bold));
-    g.drawText (name, 8, 0, width - (origins.count (name) > 0 ? 100 : 36), height, juce::Justification::centredLeft, true);
+    // El tema por defecto: una estrella delante
+    int nameX = 8;
+    if (defaultThemeKey && name.isNotEmpty() && defaultThemeKey() == keyForRow (row))
+    {
+        juce::Path star;
+        star.addStar ({ 13.0f, (float) height * 0.5f }, 5, 2.6f, 6.0f, 0.0f);
+        g.fillPath (star);
+        nameX = 22;
+    }
+    g.drawText (name, nameX, 0, width - nameX - (origins.count (name) > 0 ? 92 : 28), height, juce::Justification::centredLeft, true);
     if (! isBuiltIn (row) && origins.count (name) > 0)
     {
         // De otro usuario: de quién es, o que tiene versión nueva (clic: probarla), o que ya no tiene dueño
@@ -1462,11 +1471,36 @@ bool ThemeEditor::loadRow (int row, Theme& out)
     return i >= 0 && i < saved.size() && Theme::loadFrom (saved[i], images, out);
 }
 
+juce::String ThemeEditor::keyForRow (int row) const
+{
+    if (isBuiltIn (row))
+        return "fabrica:" + Theme::builtIns()[(size_t) builtInIndexOf (row)].name;
+    if (savedIndexOf (row) >= 0 && savedIndexOf (row) < saved.size())
+        return "tuyo:" + saved[savedIndexOf (row)].getFileNameWithoutExtension();
+    return {};
+}
+
 void ThemeEditor::listBoxItemClicked (int row, const juce::MouseEvent& e)
 {
     if (isHeader (row))
     {
         toggleGroup (items[(size_t) row].header);
+        return;
+    }
+    if (e.mods.isPopupMenu() && setDefaultThemeKey && keyForRow (row).isNotEmpty())
+    {
+        // Clic derecho: tema por defecto
+        const auto key = keyForRow (row);
+        const bool isDefault = defaultThemeKey && defaultThemeKey() == key;
+        juce::PopupMenu m;
+        m.addItem (1, txt ("Tema por defecto (al empezar de cero o importar un MIDI)"), true, isDefault);
+        juce::Component::SafePointer<ThemeEditor> safe (this);
+        m.showMenuAsync (juce::PopupMenu::Options().withMousePosition(), [safe, key, isDefault] (int r)
+        {
+            if (safe == nullptr || r != 1) return;
+            safe->setDefaultThemeKey (isDefault ? juce::String() : key);
+            safe->list.repaint();
+        });
         return;
     }
     if (! isBuiltIn (row))

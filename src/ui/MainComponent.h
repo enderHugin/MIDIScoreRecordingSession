@@ -8,6 +8,7 @@
 #include "Dialogs.h"
 #include "MusicFont.h"
 #include "LiveUI.h"
+#include "LockBadge.h"
 #include "ScreenView.h"
 #include "Palette.h"
 #include "PluginWindow.h"
@@ -79,6 +80,8 @@ public:
 
 private:
     static constexpr int cmdIconSetFirst = 5000; // + juego de iconos (0 = los de siempre)
+    static constexpr int cmdDefaultThemeFirst = 6000; // + tema de la lista (tema por defecto)
+    juce::StringArray defaultThemeKeys;
     enum Command
     {
         // Archivo
@@ -100,7 +103,7 @@ private:
         cmdScaleVelocity, cmdTranspose, cmdQuantize, cmdLyrics, cmdFullLyrics, cmdLyricFont, cmdArticulation, cmdSlur, cmdGliss,
         // Ayuda
         cmdHelp, cmdReference, cmdUpdates, cmdKofi, cmdAbout, cmdShowLog,
-        cmdLoopPlay, cmdLoopClear, cmdTranscribePiano, cmdAutoOctaveClefs, cmdLibraryOpen, cmdLibrarySave, cmdLibraryMine, cmdCloudAccount, cmdCopyWorkLink, cmdLiveUsers, cmdLiveShare, cmdTouchAid, cmdImportScoreImage, cmdSoundOnAim, cmdGpuDrawing, cmdInstrumentChooser
+        cmdLoopPlay, cmdLoopClear, cmdTranscribePiano, cmdAutoOctaveClefs, cmdLibraryOpen, cmdLibrarySave, cmdLibraryMine, cmdCloudAccount, cmdCopyWorkLink, cmdKeepRendered, cmdExportRendered, cmdListenLock, cmdLiveUsers, cmdLiveShare, cmdTouchAid, cmdImportScoreImage, cmdSoundOnAim, cmdGpuDrawing, cmdInstrumentChooser
     };
 
     struct ClassicLook : public juce::LookAndFeel_V4, public style::TintedLook
@@ -223,6 +226,12 @@ private:
     juce::String loadedTextureName;
     juce::Image loadedImage;
     juce::File themesFolder() const { return stateFile ("temas"); }
+public:
+    /** Pone el tema por defecto (si hay uno elegido): al empezar de cero, importar un MIDI o arrancar sin obra. */
+    void applyDefaultTheme();
+private:
+    bool findTheme (const juce::String& key, Theme& out) const;
+    void setDefaultTheme (const juce::String& key);
     juce::File themeImagesFolder() const { return themesFolder().getChildFile ("imagenes"); }
     /** Un tema de un archivo (de la biblioteca compartida): a la lista de temas, y se pone. */
     void importThemeFile (const juce::File&);
@@ -254,10 +263,54 @@ private:
     library::Client themeShareClient; // la casilla «Compartir» de la ventana de temas
     // La obra abierta de la nube: de quién es y dónde está (Guardar la actualiza allí si es tuya)
     library::Entry cloudWork;
-    // Abierta con un enlace (?obra=...): se descarga, se abre y, si lo pide, un botón grande para escucharla
+    // Abierta con un enlace (?obra=...): se descarga y se abre, en modo escucha
     void openLinkedWork (const library::Entry& e, bool autoplay);
-    std::unique_ptr<juce::Component> listenOverlay;
     bool openedFromLink = false;
+
+    // --- Sonido grabado de la obra (el de quien la hizo, con sus instrumentos) ---
+    LockBadge lockBadge;                       // candado: modo escucha / modo edición
+    bool listeningMode = false;                // candado cerrado: suena lo grabado y la partitura no se cambia
+    bool renderFromOthers = false;             // la obra es de otro (al cambiar lo grabado, se avisa)
+    bool renderInstrumentTouched = false;      // se abrió el instrumento de una pista grabada: ya no vale
+    bool renderWasUsed = false;
+    bool playWhenRenderReady = false;
+    int renderCheckedChange = -1;
+    std::shared_ptr<const AudioEngine::RenderPlayback> renderDecoded, renderInEngine;
+    std::shared_ptr<std::atomic<bool>> renderDecodeCancel;
+    const RenderedSound* renderDecodingFor = nullptr;
+    double renderDecodingRate = 0.0;
+    void offerUnlock (std::function<void()> then);
+    /** En modo escucha, encima de las pistas del mezclador (transparente): se ven igual; al tocarlas,
+        se ofrece abrir el candado. La rueda sigue desplazando. */
+    struct MixerShield : public juce::Component
+    {
+        explicit MixerShield (MainComponent& o) : owner (o) { setOpaque (false); }
+        void mouseDown (const juce::MouseEvent&) override { owner.offerUnlock ({}); }
+        MainComponent& owner;
+    };
+    MixerShield mixerShield { *this };
+    /** Huella de lo que suena ahora en esas pistas (con los instrumentos del motor). */
+    juce::String currentSoundSignature (const std::vector<uint32_t>& tracks);
+    /** Las pistas que se graban: todas menos las que suenan por un puerto MIDI. */
+    std::vector<uint32_t> recordableTracks() const;
+    bool renderUpToDate();
+    bool shouldRecordSound();
+    /** ¿Suena lo grabado? Lo prepara (en otro hilo) si hace falta. */
+    void refreshRenderedSound();
+    bool renderWanted (const RenderedSound&) const;
+    void setListeningMode (bool on);
+    /** En modo escucha: ofrece abrir el candado; si se abre, then (declarada arriba). */
+    bool blockedWhileListening (int command);
+    /** Graba el sonido de la obra (fuera de tiempo real, con progreso) y sigue con then (ok = grabado). */
+    void recordSoundThen (std::function<void (bool ok)> then);
+    /** Antes de guardar: si se guarda con su sonido y no está al día, se graba primero. */
+    void withSoundIfNeeded (std::function<void (bool ok)> then);
+    void exportRenderedMp3();
+    bool renderCovers (uint32_t trackId) const;
+    void resetRenderedSoundState();
+    bool skipSoundCheck = false;
+    bool renderValidNow = false;
+    bool renderBroken = false;
     juce::String cloudWorkMe;
     bool cloudUploading = false, cloudPending = false;
     void uploadCloudWork (bool retried = false);

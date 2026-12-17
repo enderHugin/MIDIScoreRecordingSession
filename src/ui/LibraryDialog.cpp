@@ -285,6 +285,12 @@ LibraryDialog::LibraryDialog (Mode m, Host h) : mode (m), host (std::move (h))
     addAndMakeVisible (nameEditor);
     addAndMakeVisible (format);
     nameLabel.setVisible (mode == Mode::Save);
+    withSound.setButtonText (txt ("Con su sonido grabado (suena como aquí)"));
+    withSound.setTooltip (txt ("Se graba la obra con tus instrumentos y efectos (MP3, dentro de la sesión): quien la abra la oye "
+                               "como en tu equipo, nota a nota con la partitura, aunque no tenga tus plugins"));
+    withSound.setToggleState (host.withSoundDefault, juce::dontSendNotification);
+    addChildComponent (withSound);
+    format.onChange = [this] { updateButtons(); };
     nameEditor.setVisible (mode == Mode::Save);
     format.setVisible (mode == Mode::Save);
     // Al abrir no se cambia nada: ni carpetas nuevas, ni renombrar, ni eliminar
@@ -381,7 +387,9 @@ void LibraryDialog::resized()
     if (mode == Mode::Save)
     {
         r.removeFromBottom (4);
-        status.setBounds (r.removeFromBottom (22));
+        auto row = r.removeFromBottom (22);
+        withSound.setBounds (row.removeFromRight (300));
+        status.setBounds (row);
     }
     r.removeFromBottom (8);
 
@@ -426,6 +434,7 @@ void LibraryDialog::updateButtons()
     playButton.setVisible (mode == Mode::Open && category != library::Category::Themes);
     playButton.setEnabled (playing || (e != nullptr && busy == 0));
     linkButton.setVisible (mode == Mode::Open && category == library::Category::Music);
+    withSound.setVisible (mode == Mode::Save && ! formatKinds.isEmpty() && formatKinds[juce::jmax (0, format.getSelectedItemIndex())] == 1);
     linkButton.setEnabled (e != nullptr && library::categoryOfFile (e->name()) == library::Category::Music);
     const auto what = category == library::Category::Music ? txt ("Música") : category == library::Category::Themes ? txt ("Temas") : txt ("Instrumentos");
     filesHead.setText (user.isEmpty() ? what
@@ -600,7 +609,8 @@ void LibraryDialog::showCategory (library::Category c)
         foldersList.selectRow (f >= 0 ? f + 1 : 0); // y filter()
     }
     // Qué se puede guardar en esta clase (si no cambia de clase, se queda lo elegido)
-    const int keep = formatKinds.isEmpty() || shownFormatsFor != (int) c ? 0 : format.getSelectedItemIndex();
+    // La música, de entrada como sesión (con todo: instrumentos, efectos, tema y su sonido grabado)
+    const int keep = formatKinds.isEmpty() || shownFormatsFor != (int) c ? (c == library::Category::Music ? 1 : 0) : format.getSelectedItemIndex();
     if (shownFormatsFor != (int) c && host.suggestedName)
         nameEditor.setText (host.suggestedName (c), false); // otra clase: el nombre de lo que se va a guardar
     shownFormatsFor = (int) c;
@@ -624,6 +634,7 @@ void LibraryDialog::showCategory (library::Category c)
     }
     format.setSelectedItemIndex (juce::jlimit (0, format.getNumItems() - 1, keep), juce::dontSendNotification);
     filter();
+    updateButtons();
 }
 
 void LibraryDialog::applyLocally (const std::function<bool (juce::String&)>& change)
@@ -884,6 +895,20 @@ void LibraryDialog::doOpen()
 }
 
 void LibraryDialog::doSave()
+{
+    if (! mine() || busy > 0) return;
+    const int kind = formatKinds[juce::jmax (0, format.getSelectedItemIndex())];
+    if (kind == 1 && host.prepareSession)
+    {
+        // Una sesión: antes, su sonido grabado (si se quiere y no está al día)
+        juce::Component::SafePointer<LibraryDialog> safe (this);
+        host.prepareSession (withSound.getToggleState(), [safe] { if (safe != nullptr) safe->doSaveNow(); });
+        return;
+    }
+    doSaveNow();
+}
+
+void LibraryDialog::doSaveNow()
 {
     if (! mine() || busy > 0) return;
     const int kind = formatKinds[juce::jmax (0, format.getSelectedItemIndex())];

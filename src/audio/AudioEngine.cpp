@@ -420,6 +420,10 @@ void AudioEngine::updateSequence (const Song& song)
             s->reverbSend = p.reverbSend;
             s->chorusSend = p.chorusSend;
             s->audible = p.audible;
+            const bool covered = renderPlay != nullptr
+                && std::find (renderPlay->source->tracks.begin(), renderPlay->source->tracks.end(), s->trackId) != renderPlay->source->tracks.end();
+            if (covered && ! s->covered) s->needsAllNotesOff = true;
+            s->covered = covered;
         }
     // Las pistas del motor que no son de esta obra, calladas: al escuchar la de otro (Social, en
     // directo) mis pistas siguen en el motor, pero no deben sonar a la vez
@@ -684,6 +688,32 @@ float AudioEngine::trackLevel (uint32_t trackId) const
     if (auto* s = findSlot (trackId))
         return s->peak.load();
     return 0.0f;
+}
+
+void AudioEngine::storeInstrumentIdentities (Song& song) const
+{
+    const juce::ScopedLock sl (lock);
+    for (auto& t : song.tracks)
+    {
+        t.pluginXml.clear();
+        t.inserts.clear();
+        for (auto& sp : slots)
+        {
+            if (sp->trackId != t.id) continue;
+            if (sp->descriptionXml.isNotEmpty() && sp->processor != nullptr)
+                t.pluginXml = sp->descriptionXml;
+            for (int i = 0; i < Track::numInserts; ++i)
+            {
+                auto& fx = sp->inserts[(size_t) i];
+                if (fx.processor == nullptr) continue;
+                Track::InsertEffect saved;
+                saved.slot = i;
+                saved.pluginXml = fx.descriptionXml;
+                saved.bypass = fx.bypass;
+                t.inserts.push_back (std::move (saved));
+            }
+        }
+    }
 }
 
 void AudioEngine::storeInstrumentStates (Song& song)
@@ -1036,7 +1066,7 @@ void AudioEngine::processBlock (float* const* outputs, int numOutputs, int numSa
         {
             auto it = std::lower_bound (slot.events.begin(), slot.events.end(), startTick,
                                         [] (const Event& e, double t) { return e.tick < t; });
-            for (; it != slot.events.end() && it->tick < stopTick; ++it)
+            for (; it != slot.events.end() && it->tick < stopTick && ! (slot.covered && ! offline); ++it)
             {
                 // Pista silenciada: no se envían notas nuevas (sí los finales de nota)
                 if (! slot.audible && slot.output != nullptr && it->message.isNoteOn())
@@ -1044,6 +1074,23 @@ void AudioEngine::processBlock (float* const* outputs, int numOutputs, int numSa
                 const int offset = juce::jlimit (0, numSamples - 1, (int) ((it->tick - startTick) / ticksPerSample));
                 trackMidi.addEvent (it->message, offset);
             }
+        }
+
+        // Suena en lo grabado: aquí, nada (salvo apagar lo que sonara al empezar a cubrirla)
+        if (slot.covered && ! offline && slot.trackId != live && ! slot.needsAllNotesOff && trackMidi.isEmpty())
+        {
+            // Su medidor se mueve igual, con sus notas (como si sonara aquí)
+            float level = slot.peak.load() * 0.85f;
+            if (isPlaying && slot.audible && ! slot.events.empty())
+            {
+                auto it = std::lower_bound (slot.events.begin(), slot.events.end(), startTick,
+                                            [] (const Event& e, double t) { return e.tick < t; });
+                for (; it != slot.events.end() && it->tick < stopTick; ++it)
+                    if (it->message.isNoteOn())
+                        level = juce::jmax (level, it->message.getFloatVelocity() * slot.volume * 0.8f);
+            }
+            slot.peak.store (level);
+            continue;
         }
 
         if (slot.trackId == live)
@@ -1137,6 +1184,10 @@ void AudioEngine::processBlock (float* const* outputs, int numOutputs, int numSa
     // Efectos de inserción del master, sobre toda la mezcla (el metrónomo va después: no les pasa)
     processMasterInserts (outputs, numOutputs, numSamples);
 
+    // Lo grabado (ya trae los efectos de quien lo grabó), de la mano de la posición
+    if (isPlaying && ! offline && renderPlay != nullptr)
+        mixRender (outputs, numOutputs, numSamples, startTick);
+
     if (isPlaying && metronome.load() && ! offline)
         renderMetronome (outputs, numOutputs, numSamples, startTick, ticksPerSample);
 
@@ -1161,6 +1212,51 @@ void AudioEngine::processBlock (float* const* outputs, int numOutputs, int numSa
         }
         position.store (playTick);
     }
+}
+
+void AudioEngine::mixRender (float* const* outputs, int numOutputs, int numSamples, double startTick)
+{
+    const auto& r = *renderPlay;
+    // Dónde debería ir (por la posición); si se ha ido más de 20 ms (saltos, bucles, cambios), allí
+    const double expected = r.frameAt (startTick);
+    if (std::abs (renderPos - expected) > sampleRate * 0.02)
+        renderPos = expected;
+    const auto total = (juce::int64) (r.frames.size() / 2);
+    const auto first = (juce::int64) std::llround (renderPos);
+    const float k = r.level / 32768.0f;
+    for (int ch = 0; ch < juce::jmin (2, numOutputs); ++ch)
+    {
+        float* out = outputs[ch];
+        if (out == nullptr) continue;
+        for (int i = 0; i < numSamples; ++i)
+        {
+            const auto f = first + i;
+            if (f >= 0 && f < total)
+                out[i] += (float) r.frames[(size_t) (f * 2 + ch)] * k;
+        }
+    }
+    renderPos += numSamples;
+}
+
+void AudioEngine::setRenderPlayback (std::shared_ptr<const RenderPlayback> r)
+{
+    std::shared_ptr<const RenderPlayback> old;
+    {
+        const juce::ScopedLock sl (lock);
+        old = std::move (renderPlay);
+        renderPlay = std::move (r);
+        renderPos = -1.0e18;
+        for (auto& s : slots)
+        {
+            const bool covered = renderPlay != nullptr
+                && std::find (renderPlay->source->tracks.begin(), renderPlay->source->tracks.end(), s->trackId) != renderPlay->source->tracks.end();
+            if (covered != s->covered)
+                s->needsAllNotesOff = true;
+            s->covered = covered;
+        }
+        renderInUse.store (renderPlay != nullptr);
+    }
+    // old se suelta aquí, fuera del hilo de audio
 }
 
 //==============================================================================

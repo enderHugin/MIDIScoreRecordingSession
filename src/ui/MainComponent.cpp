@@ -902,6 +902,7 @@ void MainComponent::clearAutosaves()
 
 void MainComponent::songForAutosave (Song& copy, bool full)
 {
+    copy.rendered.reset(); // el sonido grabado (varios MB) no va en cada guardado automático
     if (full)
     {
         storeSongForSaving (copy);
@@ -2008,9 +2009,32 @@ void MainComponent::showLibrary (bool save, int start)
                         safe->cloudWork = origin;
                         safe->cloudWorkMe = me;
                         safe->updateTitle();
+                        // De otro y con su sonido grabado: en modo escucha (suena como en su equipo)
+                        if (origin.owner != me && safe->project.song.rendered != nullptr)
+                        {
+                            safe->renderFromOthers = true;
+                            safe->setListeningMode (true);
+                            safe->refreshRenderedSound();
+                        }
                     }
                 });
         });
+    };
+    host.withSoundDefault = settings.getUserSettings()->getBoolValue ("publicarConSonido", true);
+    host.prepareSession = [this] (bool withSound, std::function<void()> go)
+    {
+        settings.getUserSettings()->setValue ("publicarConSonido", withSound);
+        if (project.song.keepRendered != withSound)
+        {
+            project.song.keepRendered = withSound; // y desde ahora, al guardar, también
+            project.dirty = true;
+        }
+        if (! withSound)
+        {
+            go();
+            return;
+        }
+        withSoundIfNeeded ([go] (bool) { go(); });
     };
     host.initialCategory = libraryFormat == 2 ? library::Category::Themes : libraryFormat == 3 ? library::Category::Instruments : library::Category::Music;
     host.exportCurrent = [this] (int kind, juce::MemoryBlock& out, juce::String& ext, juce::String& why)
@@ -2207,6 +2231,16 @@ void MainComponent::setupLive()
     };
     live.onWatchersChanged = [this] { liveBadge.setWatchers ((int) live.watchers().size()); };
     addAndMakeVisible (liveBadge); // siempre: ojo gris sin emitir, aviso rojo emitiendo
+    addChildComponent (lockBadge); // solo en las obras con su sonido grabado
+    lockBadge.onClick = [this]
+    {
+        setListeningMode (! listeningMode);
+        refreshRenderedSound();
+        statusNotice = listeningMode ? txt ("Modo escucha: suena grabada; la partitura no se cambia")
+                                     : txt ("Modo edición: lo que añadas suena con tus sonidos junto a lo grabado; si cambias algo de lo grabado, pasa a sonar con tus sonidos");
+        statusNoticeUntil = juce::Time::getMillisecondCounter() + 8000;
+        updateStatus();
+    };
     liveBadge.onClick = [this] { showWatchersMenu(); };
     addChildComponent (toast);
     // Con los avisos activados, se escucha desde el principio (no publica nada)
@@ -2953,6 +2987,43 @@ void MainComponent::importThemeFile (const juce::File& f)
         showThemeEditor();
 }
 
+bool MainComponent::findTheme (const juce::String& key, Theme& out) const
+{
+    if (key.startsWith ("fabrica:"))
+    {
+        for (auto& t : Theme::builtIns())
+            if (t.name == key.fromFirstOccurrenceOf (":", false, false)) { out = t; return true; }
+        return false;
+    }
+    if (key.startsWith ("tuyo:"))
+        return Theme::loadFrom (themesFolder().getChildFile (key.fromFirstOccurrenceOf (":", false, false) + ".json"), themeImagesFolder(), out);
+    return false;
+}
+
+void MainComponent::setDefaultTheme (const juce::String& key)
+{
+    settings.getUserSettings()->setValue ("temaPorDefecto", key);
+    settings.saveIfNeeded();
+    statusNotice = key.isEmpty() ? txt ("Sin tema por defecto: al empezar de cero o importar un MIDI se queda el que esté")
+                                 : txt ("Tema por defecto: ") + key.fromFirstOccurrenceOf (":", false, false)
+                                       + txt (" (al empezar de cero o importar un MIDI)");
+    statusNoticeUntil = juce::Time::getMillisecondCounter() + 6000;
+    updateStatus();
+    menuItemsChanged();
+}
+
+void MainComponent::applyDefaultTheme()
+{
+    const auto key = settings.getUserSettings()->getValue ("temaPorDefecto");
+    Theme t;
+    if (key.isEmpty() || ! findTheme (key, t))
+        return;
+    theme = t;
+    applyTheme();
+    theme.saveTo (stateFile ("tema.json"), false, themeImagesFolder());
+    if (themeEditor != nullptr) themeEditor->repaint();
+}
+
 void MainComponent::showThemeEditor()
 {
     if (themeWindow != nullptr)
@@ -2967,6 +3038,8 @@ void MainComponent::showThemeEditor()
     },
     [this] { applyTheme(); }); // probar un tema: se ve, pero no se guarda
     themeEditor = editor;
+    editor->defaultThemeKey = [this] { return settings.getUserSettings()->getValue ("temaPorDefecto"); };
+    editor->setDefaultThemeKey = [this] (const juce::String& key) { setDefaultTheme (key); };
     editor->onLibrary = [this] (bool save)
     {
         // La biblioteca compartida, para temas (guardar el actual, o abrir uno de otros)
@@ -3288,7 +3361,7 @@ void MainComponent::updateFloatingWindows()
     auto* props = settings.getUserSettings();
 
     // Parámetros de entrada por pasos: visibles mientras se escribe con la herramienta Nota
-    const bool wantStep = project.options.showStepEntry && project.tool == Tool::Note && isShowing() && listenOverlay == nullptr;
+    const bool wantStep = project.options.showStepEntry && project.tool == Tool::Note && isShowing();
     if (wantStep && stepWindow == nullptr)
     {
         stepWindow = std::make_unique<ToolWindow> (txt ("Parámetros de entrada por pasos"), stepPanel);
@@ -3504,8 +3577,6 @@ void MainComponent::setZoneZoom (const juce::String& key, double z)
 
 void MainComponent::resized()
 {
-    if (listenOverlay != nullptr)
-        listenOverlay->setBounds (getLocalBounds());
     auto r = getLocalBounds();
     toast.setBounds (getWidth() - 440, 70, 420, 58);
 
@@ -3519,6 +3590,8 @@ void MainComponent::resized()
     {
         auto bar = r.removeFromBottom (20);
         liveBadge.setBounds (bar.removeFromRight (liveBadge.isLive() ? 160 : 34));
+        if (lockBadge.isVisible())
+            lockBadge.setBounds (bar.removeFromRight (24));
         status.setBounds (bar);
     }
 
@@ -3579,6 +3652,11 @@ void MainComponent::layoutTracks()
         x += MixerStrip::width;
     }
     mixerContent.setSize (juce::jmax (x, 1), h);
+    if (mixerShield.isVisible())
+    {
+        mixerShield.setBounds (mixerContent.getLocalBounds());
+        mixerShield.toFront (false);
+    }
     updateScrollBar();
 }
 
@@ -3730,6 +3808,12 @@ TransportBar::State MainComponent::transportState() const
 void MainComponent::timerCallback()
 {
     applog::alive(); // para el vigilante del registro: la ventana responde
+    // Sonido grabado: tras un cambio (con el ratón suelto), ¿sigue valiendo? ¿cambió la tarjeta?
+    if (! engine.isRenderingOffline()
+        && ((changeCount != renderCheckedChange && juce::Time::getMillisecondCounter() - lastChangeTime > 250
+             && ! juce::Desktop::getInstance().getMainMouseSource().isDragging())
+            || (renderInEngine != nullptr && std::abs (renderInEngine->rate - engine.currentSampleRate()) >= 1.0)))
+        refreshRenderedSound();
     // La obra de tu nube que no se pudo subir al guardar: se reintenta cada minuto
     {
         static juce::uint32 lastCloudTry = 0;
@@ -3817,7 +3901,7 @@ void MainComponent::timerCallback()
     const bool app = juce::Process::isForegroundProcess();
     for (auto* w : { paletteWindow.get(), stepWindow.get(), midiListWindow.get() })
     {
-        const bool show = app && listenOverlay == nullptr && (! dialog || (onlyThemes && w == paletteWindow.get()));
+        const bool show = app && (! dialog || (onlyThemes && w == paletteWindow.get()));
         if (w != nullptr && w->isVisible() != show)
             w->setVisible (show);
     }
@@ -3897,71 +3981,6 @@ void MainComponent::toggleLoopPlayback()
     updateStatus();
 }
 
-namespace
-{
-/** Encima de todo, al abrir una obra por un enlace: un botón grande para escucharla (el navegador
-    solo deja sonar después de un toque). */
-class ListenOverlay : public juce::Component
-{
-public:
-    ListenOverlay (const juce::String& title, const juce::String& owner, std::function<void (bool play)> done)
-        : onDone (std::move (done))
-    {
-        listen.setButtonText (txt ("Escuchar"));
-        listen.onClick = [this] { finish (true); };
-        look.setButtonText (txt ("Solo ver la partitura"));
-        look.onClick = [this] { finish (false); };
-        addAndMakeVisible (listen);
-        addAndMakeVisible (look);
-        heading = title;
-        by = owner.isNotEmpty() ? txt ("de ") + owner : juce::String();
-    }
-    void paint (juce::Graphics& g) override
-    {
-        g.fillAll (juce::Colours::black.withAlpha (0.55f));
-        auto box = card();
-        g.setColour (juce::Colour (0xfff7f5f0));
-        g.fillRoundedRectangle (box.toFloat(), 10.0f);
-        g.setColour (juce::Colour (0xff222222));
-        g.setFont (juce::FontOptions (24.0f, juce::Font::bold));
-        g.drawFittedText (heading, box.reduced (20).removeFromTop (60), juce::Justification::centred, 2);
-        g.setColour (juce::Colour (0xff666666));
-        g.setFont (juce::FontOptions (16.0f));
-        g.drawText (by, box.reduced (20).withTrimmedTop (62).removeFromTop (24), juce::Justification::centred);
-    }
-    void paintOverChildren (juce::Graphics& g) override
-    {
-        // El triángulo de reproducir, dibujado (en la web no todas las letras traen ese signo)
-        const auto b = listen.getBounds().toFloat();
-        const float cx = b.getCentreX() - 62.0f, cy = b.getCentreY(), r = 9.0f;
-        juce::Path tri;
-        tri.addTriangle (cx - r * 0.6f, cy - r, cx - r * 0.6f, cy + r, cx + r, cy);
-        g.setColour (listen.findColour (juce::TextButton::textColourOffId));
-        g.fillPath (tri);
-    }
-    void resized() override
-    {
-        auto box = card().reduced (24);
-        box.removeFromTop (96);
-        listen.setBounds (box.removeFromTop (56).withSizeKeepingCentre (260, 56));
-        box.removeFromTop (12);
-        look.setBounds (box.removeFromTop (30).withSizeKeepingCentre (220, 30));
-    }
-    void mouseDown (const juce::MouseEvent&) override {} // lo de detrás, quieto hasta elegir
-
-private:
-    juce::Rectangle<int> card() const { return getLocalBounds().withSizeKeepingCentre (juce::jmin (getWidth() - 40, 460), 250); }
-    void finish (bool play)
-    {
-        auto f = onDone;
-        juce::MessageManager::callAsync ([f, play] { if (f) f (play); });
-    }
-    juce::TextButton listen, look;
-    juce::String heading, by;
-    std::function<void (bool)> onDone;
-};
-} // namespace
-
 void MainComponent::openLinkedWork (const library::Entry& e, bool autoplay)
 {
     openedFromLink = true;
@@ -3997,32 +4016,38 @@ void MainComponent::openLinkedWork (const library::Entry& e, bool autoplay)
         safe->cloudWork = e;
         safe->cloudWorkMe = safe->themeShareClient.me;
         safe->updateTitle();
-        if (! autoplay)
-            return;
-        auto overlay = std::make_unique<ListenOverlay> (dest.getFileNameWithoutExtension(), e.owner, [safe] (bool play)
+        // Con su sonido grabado: en modo escucha (suena como en el equipo de quien la hizo)
+        if (safe->project.song.rendered != nullptr)
         {
-            if (safe == nullptr) return;
-            safe->listenOverlay.reset();
-            safe->updateFloatingWindows(); // las ventanas flotantes vuelven solas (en el temporizador)
-            if (play)
-            {
-                safe->project.playTick = 0;
-                safe->startPlayback();
-            }
-        });
-        // Las ventanas flotantes (paleta, entrada por pasos) van por encima de todo: fuera mientras tanto
-        if (safe->paletteWindow != nullptr) safe->paletteWindow->setVisible (false);
-        if (safe->stepWindow != nullptr) safe->stepWindow->setVisible (false);
-        safe->addAndMakeVisible (*overlay);
-        overlay->setBounds (safe->getLocalBounds());
-        overlay->toFront (true);
-        safe->listenOverlay = std::move (overlay);
+            safe->renderFromOthers = e.owner != safe->themeShareClient.me || safe->themeShareClient.me.isEmpty();
+            safe->setListeningMode (true);
+            safe->refreshRenderedSound();
+        }
+        // Se escucha con el Reproducir de siempre (en la web, ese toque es el que deja sonar)
+        safe->statusNotice = txt ("«") + e.name() + txt ("» de ") + e.owner + txt (": pulsa Reproducir para escucharla");
+        safe->statusNoticeUntil = juce::Time::getMillisecondCounter() + 20000;
+        safe->updateStatus();
+        juce::ignoreUnused (autoplay);
         });
     });
 }
 
 void MainComponent::startPlayback()
 {
+    // Su sonido grabado: si se está preparando, empieza en cuanto esté (y no con otros sonidos antes)
+    if (project.song.rendered != nullptr)
+    {
+        if (renderCheckedChange != changeCount)
+            refreshRenderedSound();
+        if (renderInEngine == nullptr && renderDecodingFor != nullptr)
+        {
+            playWhenRenderReady = true;
+            statusNotice = txt ("Preparando su sonido grabado...");
+            statusNoticeUntil = juce::Time::getMillisecondCounter() + 4000;
+            updateStatus();
+            return;
+        }
+    }
     applog::doing ("Reproducir desde " + juce::String (project.playTick));
     if (engine.deviceManager.getCurrentAudioDevice() == nullptr)
     {
@@ -4172,6 +4197,11 @@ void MainComponent::toggleRecord()
     if (recording)
     {
         stopPlayback();
+        return;
+    }
+    if (listeningMode)
+    {
+        offerUnlock ([this] { toggleRecord(); });
         return;
     }
     if (engine.isPlaying())
@@ -4389,6 +4419,18 @@ void MainComponent::openEditor (int trackIndex)
     if (trackIndex < 0 || trackIndex >= (int) project.song.tracks.size())
         return;
     const auto& track = project.song.tracks[(size_t) trackIndex];
+    if (listeningMode)
+    {
+        offerUnlock ([this, trackIndex] { openEditor (trackIndex); });
+        return;
+    }
+    // El instrumento de una pista grabada: al abrirlo (para cambiar su sonido), lo grabado ya no vale
+    // (quien la hizo: se vuelve a grabar al guardar; quien la escucha: pasa a sonar con sus sonidos)
+    if (renderCovers (track.id) && ! renderInstrumentTouched)
+    {
+        renderInstrumentTouched = true;
+        refreshRenderedSound();
+    }
 
     if (auto it = editorWindows.find (track.id); it != editorWindows.end())
     {
@@ -5049,6 +5091,18 @@ juce::String MainComponent::insertSummary (int trackIndex) const
 
 void MainComponent::openInsertEditor (uint32_t trackId, int slot)
 {
+    if (listeningMode)
+    {
+        offerUnlock ([this, trackId, slot] { openInsertEditor (trackId, slot); });
+        return;
+    }
+    // Igual con sus efectos. Los del master de quien escucha no tocan lo grabado (lo grabado ya trae los suyos)
+    const bool masterOfAuthor = trackId == AudioEngine::masterId && project.song.rendered != nullptr && renderInEngine == nullptr;
+    if ((renderCovers (trackId) || masterOfAuthor) && ! renderInstrumentTouched)
+    {
+        renderInstrumentTouched = true;
+        refreshRenderedSound();
+    }
     const auto key = std::make_pair (trackId, slot);
     if (auto it = insertWindows.find (key); it != insertWindows.end())
     {
@@ -5250,10 +5304,17 @@ void MainComponent::loadInstrumentsFromSong()
             skippedInserts[AudioEngine::masterId].push_back (fx);
             continue;
         }
-        engine.loadInsert (AudioEngine::masterId, fx.slot, fxDesc, fx.state, fx.bypass, [this, name = fxDesc.name] (const juce::String& error)
+        engine.loadInsert (AudioEngine::masterId, fx.slot, fxDesc, fx.state, fx.bypass, [this, fx, name = fxDesc.name] (const juce::String& error)
         {
             if (error.isNotEmpty())
-                showError ("Faltan plugins", txt ("No se pudo cargar el efecto del master: ") + name + ".");
+            {
+                skippedInserts[AudioEngine::masterId].push_back (fx); // no se pierde al guardar
+                // Con su sonido grabado, suena igual: no hace falta avisar
+                if (project.song.rendered == nullptr)
+                    showError ("Faltan plugins", txt ("No se pudo cargar el efecto del master: ") + name + ".");
+                else
+                    applog::write ("Sin el efecto del master " + name + " (suena lo grabado)");
+            }
             master.repaint();
         });
     }
@@ -5280,12 +5341,26 @@ void MainComponent::loadInstrumentsFromSong()
                 skippedInserts[t.id].push_back (fx); // se conserva al guardar
                 continue;
             }
-            engine.loadInsert (t.id, fx.slot, fxDesc, fx.state, fx.bypass, [this, missing, name = fxDesc.name] (const juce::String& error)
+            engine.loadInsert (t.id, fx.slot, fxDesc, fx.state, fx.bypass, [this, missing, fx, id = t.id, name = fxDesc.name] (const juce::String& error)
             {
                 if (error.isNotEmpty())
                 {
+                    skippedInserts[id].push_back (fx); // no se pierde al guardar
                     missing->addIfNotAlreadyThere (name);
-                    showError ("Faltan plugins", txt ("No se pudieron cargar: ") + missing->joinIntoString (", ") + ".");
+                   #if JUCE_WASM
+                    if (! renderCovers (id))
+                    {
+                        statusNotice = txt ("En la web no hay plugins: suena sin ") + missing->joinIntoString (", ")
+                                     + txt (". Para oírla como en el equipo de quien la hizo, hay que publicarla con su sonido grabado");
+                        statusNoticeUntil = juce::Time::getMillisecondCounter() + 20000;
+                        updateStatus();
+                    }
+                   #else
+                    if (! renderCovers (id))
+                        showError ("Faltan plugins", txt ("No se pudieron cargar: ") + missing->joinIntoString (", ") + ".");
+                   #endif
+                    else
+                        applog::write ("Sin el efecto " + name + " (suena lo grabado)");
                 }
                 project.notifyChanged (false);
             });
@@ -5304,11 +5379,28 @@ void MainComponent::loadInstrumentsFromSong()
             continue;
         }
 
-        engine.loadPlugin (t.id, desc, t.pluginState, [this, missing, name = desc.name] (const juce::String& error)
+        engine.loadPlugin (t.id, desc, t.pluginState, [this, missing, id = t.id, xmlText = t.pluginXml, st = t.pluginState, name = desc.name] (const juce::String& error)
         {
             if (error.isNotEmpty())
             {
+                skippedInstruments[id] = { xmlText, st }; // no se pierde al guardar
+                if (renderCovers (id))
+                {
+                    // Con su sonido grabado, la pista suena igual: no hace falta avisar
+                    applog::write ("Sin el instrumento " + name + " (suena lo grabado)");
+                    project.notifyChanged (false);
+                    return;
+                }
                 missing->addIfNotAlreadyThere (name);
+               #if JUCE_WASM
+                // En la web no hay plugins: decirlo sin una ventana que cerrar
+                statusNotice = txt ("En la web no hay plugins: ") + missing->joinIntoString (", ")
+                             + txt (" suena con el sintetizador básico. Para oírla como en el equipo de quien la hizo, hay que publicarla con su sonido grabado");
+                statusNoticeUntil = juce::Time::getMillisecondCounter() + 20000;
+                updateStatus();
+                project.notifyChanged (false);
+                return;
+               #endif
                 showError ("Faltan instrumentos",
                            txt ("No se pudieron cargar: ") + missing->joinIntoString (", ")
                                + txt (".\nEsas pistas usarán el sintetizador básico."));
@@ -5858,6 +5950,8 @@ void MainComponent::newProject()
         editorWindows.clear();
         insertWindows.clear();
         project.newSong();
+        resetRenderedSoundState();
+        applyDefaultTheme(); // de cero: con el tema por defecto (si hay uno elegido)
         engine.syncTracks (project.song);
         engine.clearMasterInserts();
         skippedInserts.erase (AudioEngine::masterId);
@@ -5887,6 +5981,7 @@ void MainComponent::openFile (const juce::File& file)
     }
 
     stopPlayback();
+    resetRenderedSoundState();
     editorWindows.clear();
     insertWindows.clear();
     // MIDI importado: todas las pistas por el mismo aparato General MIDI. Por defecto, el interno;
@@ -5911,6 +6006,9 @@ void MainComponent::openFile (const juce::File& file)
     canvas.scrollTick = 0;
     loadInstrumentsFromSong();
     applyPlaybackScale();
+    // Un MIDI (o MusicXML) importado: con el tema por defecto (si hay uno elegido)
+    if (isMidi || isXml)
+        applyDefaultTheme();
     // El tema con el que se guardó la obra (si la opción está activada)
     if (songTheme.isNotEmpty() && settings.getUserSettings()->getBoolValue ("useSongTheme", true))
     {
@@ -6554,6 +6652,19 @@ void MainComponent::save (std::function<void (bool)> done)
         return;
     }
 
+    // Con su sonido grabado: si no está al día (o no lo tiene), se graba antes
+    if (! skipSoundCheck && shouldRecordSound())
+    {
+        juce::Component::SafePointer<MainComponent> safe (this);
+        recordSoundThen ([safe, done] (bool)
+        {
+            if (safe == nullptr) return;
+            safe->skipSoundCheck = true; // aunque no se haya podido grabar: se guarda igual
+            safe->save (done);
+            safe->skipSoundCheck = false;
+        });
+        return;
+    }
     storeSongForSaving (project.song);
     // El tema va con la obra (con su imagen), para verla igual en otro ordenador
     project.song.themeJson = juce::JSON::toString (theme.toVar (true, themeImagesFolder()), true);
@@ -7299,6 +7410,9 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
                 const bool mine = cloudWork.path.isNotEmpty() && cloudWork.owner == cloudWorkMe;
                 item (cmdSave, mine ? "Guardar (también en tu nube)" : "Guardar", "Ctrl+S");
                 item (cmdSaveAs, "Guardar como...");
+                item (cmdKeepRendered, "Guardar con su sonido grabado (suena igual en cualquier equipo)", "", true, project.song.keepRendered);
+                if (project.song.rendered != nullptr)
+                    item (cmdListenLock, "Modo escucha (candado cerrado: suena lo grabado)", "", true, listeningMode);
                 m.addSeparator();
                 // Nube / Social: lo tuyo en la nube y lo que es con los demás, cada cosa con su entrada
                 juce::PopupMenu cloud;
@@ -7334,6 +7448,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             {
                 item (cmdExportMidi, "MIDI...");
                 item (cmdExportAudio, "Audio...");
+                item (cmdExportRendered, "Su sonido grabado (MP3)...", "", project.song.rendered != nullptr && renderValidNow);
                 item (cmdExportPdf, "Partitura en PDF...");
             });
             item (cmdPrint, "Imprimir...");
@@ -7456,6 +7571,27 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
                 item (cmdRelief, "Con relieve (3D) (del tema)", "", true, theme.relief);
                 item (cmdSongTheme, "Al abrir una obra, usar el tema con que se guardó", "", true,
                       settings.getUserSettings()->getBoolValue ("useSongTheme", true));
+                // Tema por defecto: al empezar de cero o importar un MIDI
+                {
+                    const auto now = settings.getUserSettings()->getValue ("temaPorDefecto");
+                    juce::PopupMenu d;
+                    defaultThemeKeys.clear();
+                    auto add = [&d, this, &now] (const juce::String& key, const juce::String& label)
+                    {
+                        defaultThemeKeys.add (key);
+                        d.addItem (cmdDefaultThemeFirst + defaultThemeKeys.size() - 1, label, true, now == key);
+                    };
+                    add ({}, txt ("Ninguno (se queda el que esté)"));
+                    d.addSeparator();
+                    auto files = themesFolder().findChildFiles (juce::File::findFiles, false, "*.json");
+                    files.sort();
+                    for (auto& f : files)
+                        add ("tuyo:" + f.getFileNameWithoutExtension(), f.getFileNameWithoutExtension());
+                    d.addSeparator();
+                    for (auto& t : Theme::builtIns())
+                        add ("fabrica:" + t.name, t.name + txt (" (de fábrica)"));
+                    target->addSubMenu (txt ("Tema por defecto (al empezar de cero o importar un MIDI)"), d);
+                }
                #if JUCE_WASM
                 item (cmdBrowserText, "Letras dibujadas por el navegador (si no, por el programa)", "", true, juce::BrowserGlyphs::isEnabled());
                #endif
@@ -7562,6 +7698,11 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
 
 void MainComponent::menuItemSelected (int itemId, int)
 {
+    if (itemId >= cmdDefaultThemeFirst && itemId < cmdDefaultThemeFirst + defaultThemeKeys.size())
+    {
+        setDefaultTheme (defaultThemeKeys[itemId - cmdDefaultThemeFirst]);
+        return;
+    }
     if (itemId >= cmdIconSetFirst && itemId <= cmdIconSetFirst + (int) iconsets::builtInData().size())
     {
         const int i = itemId - cmdIconSetFirst;
@@ -7575,6 +7716,8 @@ void MainComponent::invoke (int command)
 {
     // En el registro, la orden (si la ventana se queda colgada, se sabe con qué)
     applog::doing ("Orden " + juce::String (command));
+    if (blockedWhileListening (command))
+        return; // modo escucha: se ofrece abrir el candado
     auto& o = project.options;
     auto toggle = [this] (bool& flag) { flag = ! flag; saveOptions(); applyOptions(); projectChanged(); };
     auto setPlayFrom = [this, &o] (PlayFrom mode) { o.playFrom = mode; saveOptions(); projectChanged(); };
@@ -7589,6 +7732,25 @@ void MainComponent::invoke (int command)
         case cmdLibraryOpen:  showLibrary (false, 2); break;
         case cmdLibraryMine:  showLibrary (false, 1); break;
         case cmdCloudAccount: showCloudAccount(); break;
+        case cmdKeepRendered:
+            project.song.keepRendered = ! project.song.keepRendered;
+            project.dirty = true;
+            project.notifyChanged (false);
+            if (project.song.keepRendered)
+            {
+                statusNotice = txt ("Al guardar, se graba también su sonido (con tus instrumentos): sonará igual en cualquier equipo");
+                statusNoticeUntil = juce::Time::getMillisecondCounter() + 8000;
+                updateStatus();
+            }
+            break;
+        case cmdExportRendered: exportRenderedMp3(); break;
+        case cmdListenLock:
+            if (project.song.rendered != nullptr)
+            {
+                setListeningMode (! listeningMode);
+                refreshRenderedSound();
+            }
+            break;
         case cmdCopyWorkLink:
             if (cloudWork.path.isNotEmpty())
             {

@@ -1,6 +1,16 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.63.0 — 2026-12-17
+- **Su sonido grabado: la obra suena en cualquier equipo como en el tuyo.** Al publicar una sesión (Archivo › Nube / Social › Publicar esta obra) está marcado «Con su sonido grabado»: la obra se graba con tus instrumentos y efectos (Pianoteq, HALion, lo que uses) y va dentro de la sesión, en MP3, con marcas de tiempo. Quien la abre (también por el enlace, en la web o en un iPad, sin tus plugins) pulsa el Play de siempre y oye exactamente eso, cada nota en su momento con la partitura. También con Archivo › «Guardar con su sonido grabado»: al guardar, si algo cambió, se vuelve a grabar (en una pieza de 3½ minutos, unos segundos).
+- **Modo escucha, con un candado en la barra de estado.** Las obras de otros con su sonido grabado se abren con el candado cerrado: te mueves por la partitura con normalidad (rueda, zoom, clic para llevar ahí la reproducción) y suena lo grabado. Las pistas se ven como siempre (sus medidores se mueven con sus notas), pero tocarlas, o cualquier cambio, ofrece abrir el candado.
+- **Con el candado abierto:** puedes añadir pistas y suenan con tus sonidos a la vez que lo grabado. Si cambias algo de lo que ya sonaba (una nota, una pista, la mezcla, su instrumento), la obra pasa a sonar con tus sonidos; si lo deshaces, vuelve lo grabado.
+- **Archivo › Exportar › «Su sonido grabado (MP3)...»**: el MP3 que va dentro, tal cual.
+- **Enlace a una obra:** fuera la ventanita «Escuchar»: se escucha con el Play normal. En la web, si una obra usa plugins y no trae su sonido grabado, ya no salen ventanas de «Faltan instrumentos» que cerrar: lo explica la barra de estado.
+- Al publicar, la música se ofrece de entrada como sesión (con todo) en vez de MIDI.
+- Los plugins que no se pueden cargar (en la web, o un VST que no tienes) ya no se pierden si guardas la obra.
+- **Tema por defecto:** clic derecho sobre un tema en la lista de Temas (o Ver › Aspecto › «Tema por defecto»). Al arrancar sin abrir una obra, al empezar de cero (Nuevo) o al importar un MIDI, se pone ese tema; las sesiones siguen abriéndose con el suyo. Una estrella lo marca en la lista.
+
 ## 0.62.1 — 2026-12-17
 - **El enlace para escuchar una obra ya la abre en la web.** Decía «No se pudo abrir la obra del enlace: no hay conexión con GitHub»: la descarga llevaba unas cabeceras que el servidor de GitHub rechaza cuando las pide una página web. Ahora va sin ellas.
 

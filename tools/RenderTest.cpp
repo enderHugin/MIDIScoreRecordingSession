@@ -18,6 +18,7 @@
 #include "ui/Theme.h"
 #include "audio/BasicSynth.h"
 #include "audio/AudioExport.h"
+#include "audio/RenderedPlayback.h"
 #include "audio/GmMap.h"
 #include "ui/ScorePrint.h"
 #include "model/Hyphenation.h"
@@ -173,6 +174,62 @@ int main (int argc, char** argv)
         f.deleteFile();
         juce::FileOutputStream os (f);
         juce::PNGImageFormat().writeImageToStream (sheet, os);
+    }
+
+    {
+        // Sonido grabado: el MP3 no se adelanta ni se retrasa (un golpe en la muestra 30000 sale en la 30000)
+        auto check = [] (bool ok, const std::string& what) { std::cout << what << ": " << (ok ? "ok" : "FALLO") << std::endl; };
+        for (double rate : { 48000.0, 44100.0 })
+        {
+            const int n = (int) rate * 2;
+            std::vector<float> l ((size_t) n, 0.0f), r ((size_t) n, 0.0f);
+            for (int i = 0; i < 40; ++i) l[(size_t) (30000 + i)] = r[(size_t) (30000 + i)] = (i % 2 ? -0.9f : 0.9f) * (1.0f - i / 40.0f);
+            auto src = std::make_shared<RenderedSound>();
+            juce::String encError;
+            const bool encoded = rendered::encode (l.data(), r.data(), n, rate, src->mp3, encError);
+            src->sampleRate = rate;
+            src->delay = rendered::mp3Delay();
+            src->ticks = { 0.0, 1.0 };
+            for (double device : { rate, rate > 46000.0 ? 44100.0 : 48000.0 })
+            {
+                auto pb = rendered::decode (src, device);
+                int best = -1; float peak = 0;
+                if (pb != nullptr)
+                    for (size_t i = 0; i < pb->frames.size() / 2; ++i)
+                        if (std::abs ((float) pb->frames[i * 2]) > peak) { peak = std::abs ((float) pb->frames[i * 2]); best = (int) i; }
+                const int want = (int) std::lround (30000 * device / rate);
+                if (juce::SystemStats::getEnvironmentVariable ("MSRS_JUNTAS", {}).isNotEmpty())
+                    std::cout << "mp3 " << rate << " -> " << device << ": golpe en " << best << " (esperado " << want << ")" << std::endl;
+                // 12 muestras: un cuarto de milisegundo (el cambio de frecuencia retrasa un poquito)
+                check (encoded && pb != nullptr && std::abs (best - want) <= 12,
+                       "sonido grabado a tiempo (" + std::to_string ((int) rate) + " Hz, tarjeta a " + std::to_string ((int) device) + ")");
+            }
+        }
+        // La huella de lo que suena sobrevive a guardar y abrir; cambiar una nota la cambia; el nombre, no
+        Song song = project.song;
+        std::vector<uint32_t> ids;
+        for (auto& t : song.tracks) ids.push_back (t.id);
+        auto snd = std::make_shared<RenderedSound>();
+        snd->tracks = ids;
+        snd->signature = soundSignature (song, ids);
+        snd->ticks = { 0.0, 10.0, 20.0 };
+        snd->block = 512;
+        snd->mp3.append ("abc", 3);
+        song.rendered = snd;
+        check (song.renderedValid(), "sonido grabado: vale recién hecho");
+        const auto f = juce::File::createTempFile (".session");
+        juce::String ioError;
+        Song back;
+        const bool io = io::saveProject (song, f, ioError) && io::loadProject (f, back, ioError);
+        f.deleteFile();
+        check (io && back.rendered != nullptr && back.renderedValid(), "sonido grabado: sigue valiendo al guardar y abrir");
+        check (back.rendered != nullptr && std::abs (back.rendered->sampleAt (15.0) - 768.0) < 0.01, "sonido grabado: marcas de tiempo");
+        back.addTrack ("nueva", Clef::Treble).notes.push_back ({});
+        check (back.renderedValid(), "sonido grabado: añadir una pista no lo invalida (suenan las dos cosas)");
+        back.tracks[0].name = "otro nombre";
+        check (back.renderedValid(), "sonido grabado: cambiar el nombre no lo invalida");
+        if (! back.tracks[0].notes.empty()) back.tracks[0].notes[0].pitch += 1;
+        check (! back.renderedValid(), "sonido grabado: cambiar una nota lo invalida");
     }
 
     {

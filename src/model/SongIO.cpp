@@ -171,6 +171,26 @@ bool saveProject (const Song& song, const juce::File& file, juce::String& error)
         xb->setAttribute ("type", (int) bar);
     }
 
+    if (song.keepRendered)
+        root.setAttribute ("keepRendered", true);
+    // Su sonido grabado: solo si sigue valiendo (si la obra cambió, ya no es su sonido)
+    if (song.renderedValid())
+    {
+        const auto& r = *song.rendered;
+        auto* xr = root.createNewChildElement ("Render");
+        xr->setAttribute ("rate", r.sampleRate);
+        xr->setAttribute ("block", r.block);
+        xr->setAttribute ("gain", (double) r.gain);
+        xr->setAttribute ("delay", r.delay);
+        xr->setAttribute ("signature", r.signature);
+        juce::StringArray ids;
+        for (auto id : r.tracks) ids.add (juce::String ((juce::int64) id));
+        xr->setAttribute ("tracks", ids.joinIntoString (" "));
+        juce::MemoryBlock ticks (r.ticks.data(), r.ticks.size() * sizeof (double));
+        xr->createNewChildElement ("Ticks")->addTextElement (ticks.toBase64Encoding());
+        xr->createNewChildElement ("Audio")->addTextElement (r.mp3.toBase64Encoding());
+    }
+
     if (song.themeJson.isNotEmpty())
         root.createNewChildElement ("Theme")->addTextElement (song.themeJson);
     if (song.layoutJson.isNotEmpty())
@@ -340,6 +360,29 @@ bool loadProject (const juce::File& file, Song& song, juce::String& error)
             if (fx.pluginXml.isNotEmpty())
                 s.masterInserts.push_back (std::move (fx));
         }
+
+    s.keepRendered = root->getBoolAttribute ("keepRendered", false);
+    if (auto* xr = root->getChildByName ("Render"))
+    {
+        auto r = std::make_shared<RenderedSound>();
+        r->sampleRate = xr->getDoubleAttribute ("rate", 48000.0);
+        r->block = juce::jmax (1, xr->getIntAttribute ("block", 512));
+        r->gain = (float) xr->getDoubleAttribute ("gain", 1.0);
+        r->delay = xr->getIntAttribute ("delay", 0);
+        r->signature = xr->getStringAttribute ("signature");
+        for (auto& id : juce::StringArray::fromTokens (xr->getStringAttribute ("tracks"), " ", {}))
+            r->tracks.push_back ((uint32_t) id.getLargeIntValue());
+        juce::MemoryBlock ticks;
+        if (auto* xt = xr->getChildByName ("Ticks"))
+            ticks.fromBase64Encoding (xt->getAllSubText().trim());
+        r->ticks.resize (ticks.getSize() / sizeof (double));
+        if (! r->ticks.empty())
+            memcpy (r->ticks.data(), ticks.getData(), r->ticks.size() * sizeof (double));
+        if (auto* xa = xr->getChildByName ("Audio"))
+            r->mp3.fromBase64Encoding (xa->getAllSubText().trim());
+        if (! r->ticks.empty() && r->mp3.getSize() > 0)
+            s.rendered = std::move (r);
+    }
 
     for (auto* xm : root->getChildWithTagNameIterator ("TimeSig"))
     {

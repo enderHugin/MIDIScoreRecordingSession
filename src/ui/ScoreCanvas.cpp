@@ -1834,6 +1834,11 @@ void ScoreCanvas::mouseDoubleClick (const juce::MouseEvent& e)
 
 void ScoreCanvas::mouseDown (const juce::MouseEvent& e)
 {
+    if (readOnly && listenOnly && e.mods.isLeftButtonDown() && onListenClick)
+    {
+        onListenClick ((int) std::lround (juce::jmax (0.0, tickForX (e.position.x)))); // llevar ahí la reproducción
+        return;
+    }
     if (readOnly) return;
     if (aimIntercept (e, 0)) return;
     const GuideRefresh guideRefresh { *this };
@@ -3275,7 +3280,7 @@ void ScoreCanvas::mouseMagnify (const juce::MouseEvent& e, float scaleFactor)
 
 void ScoreCanvas::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
 {
-    if (readOnly) { juce::Component::mouseWheelMove (e, wheel); return; }
+    if (readOnly && ! listenOnly) { juce::Component::mouseWheelMove (e, wheel); return; }
     const float d = ! juce::exactlyEqual (wheel.deltaY, 0.0f) ? wheel.deltaY : wheel.deltaX;
     const int mods = Shortcuts::modsOf (e.mods);
     // Dos dedos en la pantalla: solo desplazar (nunca cambiar la nota que haya debajo)
@@ -3284,8 +3289,8 @@ void ScoreCanvas::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWh
     if (! juce::exactlyEqual (d, 0.0f) && ! fromTouch)
     {
         const int dir = d > 0 ? 1 : -1;
-        // Sobre un elemento (nota, clave, armadura, compás, dinámica...) con su combinación
-        if (const auto hit = wheelTargetAt (e.position); hit.target != WheelTarget::None)
+        // Sobre un elemento (nota, clave, armadura, compás, dinámica...) con su combinación (no al escuchar: cambia cosas)
+        if (const auto hit = listenOnly ? WheelHit {} : wheelTargetAt (e.position); hit.target != WheelTarget::None)
             if (const auto a = keys().wheelFor (hit.target, mods))
             {
                 doWheel (*a, hit, dir, e, d);

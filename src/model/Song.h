@@ -5,6 +5,7 @@
 #include <vector>
 #include <map>
 #include <functional>
+#include <memory>
 
 namespace ss
 {
@@ -233,6 +234,28 @@ struct PlaySegment
     bool jumpsAfter = false;          // después se salta a otro sitio (repetición)
 };
 
+/** El sonido de la obra tal como sonaba en el equipo de quien la hizo (con sus instrumentos y
+    efectos), grabado en MP3 y guardado con la sesión: así suena igual en cualquier equipo, cada nota
+    en su momento (va de la mano de la partitura por las marcas de tiempo). */
+struct RenderedSound
+{
+    juce::MemoryBlock mp3;
+    double sampleRate = 48000.0;
+    int block = 512;               // cada cuántas muestras hay una marca de tiempo
+    std::vector<double> ticks;     // posición de reproducción (tick) al principio de cada bloque
+    std::vector<uint32_t> tracks;  // las pistas que suenan en él (las demás suenan aparte, aquí)
+    juce::String signature;        // huella de lo que suena: si la obra cambia, deja de valer
+    float gain = 1.0f;             // lo que se bajó para no recortar (al sonar se devuelve)
+    int delay = 0;                 // muestras que el MP3 añade al principio
+    double seconds() const noexcept { return sampleRate > 0 ? (double) ticks.size() * block / sampleRate : 0.0; }
+    /** Muestra (a sampleRate) que corresponde a un tick de reproducción. */
+    double sampleAt (double tick) const noexcept;
+};
+
+/** Huella de todo lo que cambia cómo suenan esas pistas (notas, dinámicas, mezcla, instrumento,
+    tempo, repeticiones...). No cuentan los nombres, los colores ni la letra. */
+juce::String soundSignature (const struct Song& song, const std::vector<uint32_t>& tracks);
+
 struct Song
 {
     double tempo = 100.0;
@@ -253,6 +276,11 @@ struct Song
     juce::String layoutJson;         // disposición de la ventana al guardarla (paleta, mezclador, tamaños)
     juce::String lyricFontName;      // fuente de la letra (vacío = la de siempre)
     int lyricFontSize = 100;         // tamaño de la letra, en % del normal
+    /** Su sonido grabado (vacío = no tiene). Compartido entre copias (deshacer): no cambia una vez hecho. */
+    std::shared_ptr<const RenderedSound> rendered;
+    bool keepRendered = false;       // guardarla siempre con su sonido grabado (se graba al guardar si hace falta)
+    /** ¿Lo grabado sigue siendo lo que hay (nada de lo que suena en él ha cambiado)? */
+    bool renderedValid() const;
     bool lyricBold = false, lyricItalic = false;
     uint32_t nextId = 1;
 
