@@ -156,6 +156,17 @@ public:
         {
             return source->sampleAt (tick) * rate / source->sampleRate;
         }
+        /** Al revés: el tick de reproducción en esa muestra de frames (entre marcas, en línea recta). */
+        double tickAtFrame (double frame) const noexcept
+        {
+            const auto& t = source->ticks;
+            if (t.size() < 2) return t.empty() ? 0.0 : t.front();
+            const double idx = frame * source->sampleRate / rate / source->block;
+            const auto i = (std::ptrdiff_t) std::floor (idx);
+            if (i < 0) return t[0] + idx * (t[1] - t[0]);
+            if ((size_t) i + 1 >= t.size()) return t.back() + (idx - (double) (t.size() - 1)) * (t.back() - t[t.size() - 2]);
+            return t[(size_t) i] + (idx - (double) i) * (t[(size_t) i + 1] - t[(size_t) i]);
+        }
     };
     /** Que suene lo grabado (sus pistas callan aquí; las demás suenan encima). nullptr = no. */
     void setRenderPlayback (std::shared_ptr<const RenderPlayback>);

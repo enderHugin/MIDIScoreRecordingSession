@@ -1,6 +1,12 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.66.0 — 2026-12-17
+- **Una grabación como su sonido:** Archivo › «Su sonido: una grabación de la obra (MP3 de MuseScore, de un intérprete...)». La grabación va dentro de la sesión y suena de la mano de la partitura, nota a nota; al compartirla o publicarla, quien la abre oye esa grabación (con el candado del modo escucha, como el sonido grabado). Dos casos:
+  - **Sigue la partitura** (la exportó MuseScore, Sibelius, Finale... con el mismo tempo): se compara su armonía con la de la partitura (cada décima de segundo) y sus ataques; si va a la par, se coloca al centésimo; si se separa en algunos sitios, por partes. Cualquier instrumentación.
+  - **Es una interpretación** (piano, con rubato): primero se saca su tempo nota a nota (como en Música › Tempo de una grabación) y luego se coloca.
+- **Sonando lo grabado, manda la grabación:** la partitura (y lo que suene aparte: pistas añadidas, metrónomo) va a su paso, sin separarse ni dar saltos.
+
 ## 0.65.0 — 2026-12-17
 - **Cambios de tempo a lo largo de la obra (mapa de tempo).** Antes el programa tenía un solo tempo y de un MIDI se quedaba con el primero: «This is Berk» (♩=83 al empezar; luego 120, 123, 126, 131 y 133) sonaba mal entero. Ahora suenan todos (también al exportar audio y MIDI y en su sonido grabado), van en la sesión, se ven en la partitura como «♩ = 120» encima de la primera pista (doble clic para cambiarlo o quitarlo) y la barra dice el tempo de donde va la reproducción. Música › Tempo... (Ctrl+E) pone el de la obra o un cambio desde el cursor.
 - **El tempo de una grabación (rubato), sobre una partitura que ya está bien:** Música › «Tempo de una grabación (rubato)...». Le das el MP3 (o el _crudo.mid de una transcripción), lo reconoce, empareja sus notas con las de la partitura y pone un cambio de tempo en cada nota o acorde emparejado: la partitura no cambia, pero al tocarla cada nota cae donde la tocó el intérprete (la agógica: sus rit., accel., calderones). Esos cambios suenan pero no se escriben en la partitura. Con tu vals y su MP3 original: la mitad de las notas a 5 ms o menos de donde sonaron, el 90 % a menos de 51 ms (con el tempo fijo que tenía, 0,7 s de mediana y hasta 3 s).

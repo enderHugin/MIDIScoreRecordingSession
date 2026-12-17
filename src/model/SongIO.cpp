@@ -189,6 +189,7 @@ bool saveProject (const Song& song, const juce::File& file, juce::String& error)
         xr->setAttribute ("block", r.block);
         xr->setAttribute ("gain", (double) r.gain);
         xr->setAttribute ("delay", r.delay);
+        if (r.external) xr->setAttribute ("external", true);
         xr->setAttribute ("signature", r.signature);
         juce::StringArray ids;
         for (auto id : r.tracks) ids.add (juce::String ((juce::int64) id));
@@ -384,6 +385,7 @@ bool loadProject (const juce::File& file, Song& song, juce::String& error)
         r->block = juce::jmax (1, xr->getIntAttribute ("block", 512));
         r->gain = (float) xr->getDoubleAttribute ("gain", 1.0);
         r->delay = xr->getIntAttribute ("delay", 0);
+        r->external = xr->getBoolAttribute ("external", false);
         r->signature = xr->getStringAttribute ("signature");
         for (auto& id : juce::StringArray::fromTokens (xr->getStringAttribute ("tracks"), " ", {}))
             r->tracks.push_back ((uint32_t) id.getLargeIntValue());

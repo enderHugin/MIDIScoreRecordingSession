@@ -7484,6 +7484,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
                 item (cmdSave, mine ? "Guardar (también en tu nube)" : "Guardar", "Ctrl+S");
                 item (cmdSaveAs, "Guardar como...");
                 item (cmdKeepRendered, "Guardar con su sonido grabado (suena igual en cualquier equipo)", "", true, project.song.keepRendered);
+                item (cmdSoundFromRecording, "Su sonido: una grabación de la obra (MP3 de MuseScore, de un intérprete...)...");
                 if (project.song.rendered != nullptr)
                     item (cmdListenLock, "Modo escucha (candado cerrado: suena lo grabado)", "", true, listeningMode);
                 m.addSeparator();
@@ -7821,6 +7822,7 @@ void MainComponent::invoke (int command)
             }
             break;
         case cmdExportRendered: exportRenderedMp3(); break;
+        case cmdSoundFromRecording: soundFromRecording(); break;
         case cmdListenLock:
             if (project.song.rendered != nullptr)
             {

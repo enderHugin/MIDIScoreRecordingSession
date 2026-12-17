@@ -17,6 +17,8 @@ struct Result
     int scoreEvents = 0, recordingEvents = 0, anchors = 0;
     double fixedError = 0;            // con un tempo fijo, cuánto se desviaría (mediana, en s): para decir lo que se gana
     double seconds = 0;               // lo que dura lo emparejado en la grabación
+    int firstTick = 0;                // el primer emparejado: su tick en la partitura...
+    double firstSeconds = 0;          // ...y cuándo suena en la grabación (para colocar la grabación)
 };
 
 /** false + error si casi nada empareja (¿otra obra?, ¿otra tonalidad?). */

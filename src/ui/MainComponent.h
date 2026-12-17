@@ -103,7 +103,7 @@ private:
         cmdScaleVelocity, cmdTranspose, cmdQuantize, cmdLyrics, cmdFullLyrics, cmdLyricFont, cmdArticulation, cmdSlur, cmdGliss,
         // Ayuda
         cmdHelp, cmdReference, cmdUpdates, cmdKofi, cmdAbout, cmdShowLog,
-        cmdLoopPlay, cmdLoopClear, cmdTranscribePiano, cmdAutoOctaveClefs, cmdLibraryOpen, cmdLibrarySave, cmdLibraryMine, cmdCloudAccount, cmdCopyWorkLink, cmdKeepRendered, cmdExportRendered, cmdListenLock, cmdLiveUsers, cmdLiveShare, cmdTouchAid, cmdImportScoreImage, cmdSoundOnAim, cmdGpuDrawing, cmdInstrumentChooser
+        cmdLoopPlay, cmdLoopClear, cmdTranscribePiano, cmdAutoOctaveClefs, cmdLibraryOpen, cmdLibrarySave, cmdLibraryMine, cmdCloudAccount, cmdCopyWorkLink, cmdKeepRendered, cmdExportRendered, cmdListenLock, cmdSoundFromRecording, cmdLiveUsers, cmdLiveShare, cmdTouchAid, cmdImportScoreImage, cmdSoundOnAim, cmdGpuDrawing, cmdInstrumentChooser
     };
 
     struct ClassicLook : public juce::LookAndFeel_V4, public style::TintedLook
@@ -306,6 +306,10 @@ private:
     /** Antes de guardar: si se guarda con su sonido y no está al día, se graba primero. */
     void withSoundIfNeeded (std::function<void (bool ok)> then);
     void exportRenderedMp3();
+    /** Una grabación de la obra (de MuseScore, de un intérprete) como su sonido, de la mano de la partitura. */
+    void soundFromRecording();
+    void useRecordingAsSound (const juce::File& audio, double offset, const juce::String& how,
+                              const std::vector<std::pair<double, double>>* map = nullptr);
     bool renderCovers (uint32_t trackId) const;
     void resetRenderedSoundState();
     bool skipSoundCheck = false;

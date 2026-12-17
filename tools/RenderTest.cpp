@@ -20,6 +20,8 @@
 #include "audio/AudioExport.h"
 #include "audio/RenderedPlayback.h"
 #include "transcribe/TempoFit.h"
+#include "audio/SoundFromRecording.h"
+#include "model/MusicXml.h"
 #include "audio/GmMap.h"
 #include "ui/ScorePrint.h"
 #include "model/Hyphenation.h"
@@ -260,10 +262,10 @@ int main (int argc, char** argv)
         if (real.existsAsFile())
         {
             Song r;
-            if (io::importMidi (real, r, err))
+            if (real.hasFileExtension ("mxl;musicxml;xml") ? io::importMusicXml (real, r, err) : io::importMidi (real, r, err))
             {
                 std::cout << "MIDI " << real.getFileName() << ": tempo " << r.tempo << ", " << r.tempoChanges.size() << " cambios, "
-                          << r.secondsAt (r.endTick()) << " s" << std::endl;
+                          << r.secondsAt (r.endTick()) << " s, " << r.tracks.size() << " pistas, " << r.numMeasures() << " compases" << std::endl;
                 for (auto& [tk, c] : r.tempoChanges)
                     std::cout << "  " << r.formatPosition (tk) << " -> " << c.bpm << (c.written ? "" : " (no se ve)") << std::endl;
                 const juce::File out (juce::SystemStats::getEnvironmentVariable ("MSRS_MIDI_SESION", {}));
@@ -276,6 +278,73 @@ int main (int argc, char** argv)
         }
     }
 
+    if (auto* offSession = std::getenv ("MSRS_OFFSET_SESION"))
+    {
+        // Dónde empieza una grabación que sigue la partitura (MSRS_OFFSET_AUDIO)
+        Song song;
+        juce::String err;
+        double offset = 0, conf = 0, secs = 0;
+        const bool ok = io::loadProject (juce::File (juce::String (offSession)), song, err)
+                     && soundrec::findOffset (song, juce::File (juce::String (std::getenv ("MSRS_OFFSET_AUDIO"))), offset, conf, secs, err);
+        std::cout << "grabación sobre la partitura: " << (ok ? "ok" : "FALLO") << " " << err << " empieza a " << offset
+                  << " s (claridad " << conf << "), dura " << secs << " s; la partitura " << soundrec::perfSecondsAt (song, song.endTick()) << " s" << std::endl;
+    }
+    if (auto* from = std::getenv ("MSRS_SONIDO_DE"))
+    {
+        // Una obra (MIDI, MusicXML o sesión) con una grabación como su sonido (como Archivo › Su sonido...)
+        Song song;
+        juce::String err;
+        const juce::File f { juce::String (from) }, audio { juce::String (std::getenv ("MSRS_SONIDO_AUDIO")) };
+        bool ok = f.hasFileExtension ("mxl;musicxml;xml") ? io::importMusicXml (f, song, err)
+                : f.hasFileExtension ("mid;midi") ? io::importMidi (f, song, err) : io::loadProject (f, song, err);
+        song.playbackScale = 1.0;
+        std::vector<std::pair<double, double>> map;
+        double quality = 0, secs = 0, onset = 0, conf = 0;
+        ok = ok && soundrec::findWarp (song, audio, map, quality, secs, err);
+        std::shared_ptr<RenderedSound> snd;
+        if (ok)
+        {
+            std::vector<double> lead;
+            for (auto& [a, b] : map) lead.push_back (b - a);
+            std::sort (lead.begin(), lead.end());
+            const double median = lead[lead.size() / 2], spread = lead[lead.size() * 9 / 10] - lead[lead.size() / 10];
+            juce::String e2;
+            const bool haveOnset = soundrec::findOffset (song, audio, onset, conf, secs, e2) && std::abs (onset - median) <= 0.25;
+            std::cout << "su sonido: calidad " << quality << ", separación " << spread << " s, mediana " << median << ", ataques " << onset << std::endl;
+            if (spread <= 0.25) snd = soundrec::build (song, audio, haveOnset ? onset : median, err);
+            else
+            {
+                if (haveOnset) for (auto& m : map) m.second += onset - median;
+                snd = soundrec::build (song, audio, map, err);
+            }
+        }
+        if (snd != nullptr)
+        {
+            for (auto& t : song.tracks) if (! t.usesMidiOutput()) snd->tracks.push_back (t.id);
+            snd->signature = soundSignature (song, snd->tracks);
+            song.rendered = snd;
+            song.keepRendered = false;
+            const bool saved = io::saveProject (song, juce::File (juce::String (std::getenv ("MSRS_SONIDO_SALIDA"))), err);
+            std::cout << "su sonido: " << (saved && song.renderedValid() ? "ok" : "FALLO") << " " << err << ", " << snd->seconds() << " s" << std::endl;
+        }
+        else
+            std::cout << "su sonido: FALLO " << err << std::endl;
+    }
+    if (auto* warpSession = std::getenv ("MSRS_WARP_SESION"))
+    {
+        // La grabación por partes (DTW de armonía): cuánto va por delante en cada momento
+        Song song;
+        juce::String err;
+        std::vector<std::pair<double, double>> map;
+        double quality = 0, secs = 0;
+        const auto t0 = juce::Time::getMillisecondCounterHiRes();
+        const bool ok = io::loadProject (juce::File (juce::String (warpSession)), song, err)
+                     && soundrec::findWarp (song, juce::File (juce::String (std::getenv ("MSRS_WARP_AUDIO"))), map, quality, secs, err);
+        std::cout << "grabación por partes: " << (ok ? "ok" : "FALLO") << " " << err << " calidad " << quality << ", " << map.size()
+                  << " puntos, " << (juce::Time::getMillisecondCounterHiRes() - t0) / 1000.0 << " s" << std::endl;
+        for (size_t k = 0; k < map.size(); k += 200)
+            std::cout << "  partitura " << map[k].first << " s -> audio " << map[k].second << " (" << (map[k].second - map[k].first) << ")" << std::endl;
+    }
     if (auto* fitSession = std::getenv ("MSRS_TEMPOFIT_SESION"))
     {
         // El tempo de una grabación (sus notas transcritas, en JSON [inicio, fin, altura, velocidad]) sobre una partitura

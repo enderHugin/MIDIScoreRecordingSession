@@ -4,6 +4,9 @@
 #include "MainComponent.h"
 #include "../audio/RenderedPlayback.h"
 #include "../util/AppLog.h"
+#include "../audio/SoundFromRecording.h"
+#include "../transcribe/TempoFit.h"
+#include "PianoTranscriber.h"
 
 namespace ss
 {
@@ -117,7 +120,7 @@ bool MainComponent::renderWanted (const RenderedSound& r) const
     juce::ignoreUnused (r);
     return true; // en la web no están los instrumentos de quien la grabó
    #else
-    if (listeningMode || renderFromOthers)
+    if (listeningMode || renderFromOthers || r.external) // una grabación de fuera: es su sonido, siempre
         return true;
     // Aquí falta alguno de sus instrumentos o efectos: mejor lo grabado
     for (auto id : r.tracks)
@@ -318,7 +321,7 @@ bool MainComponent::blockedWhileListening (int command)
         case cmdCut: case cmdPaste: case cmdDelete: case cmdPasteAsk: case cmdPasteOver: case cmdPasteNew: case cmdReviewUnsure:
         case cmdTrackInsert: case cmdTrackDelete: case cmdTrackMove: case cmdTrackCopy: case cmdTrackCombine: case cmdTrackRechannel:
         case cmdTrackSplit: case cmdTrackSettings: case cmdOpenEditor: case cmdInstrumentChooser:
-        case cmdInsertMeasure: case cmdDeleteMeasure: case cmdClef: case cmdTimeSignature: case cmdKeySignature: case cmdTempo: case cmdTempoFromRecording:
+        case cmdInsertMeasure: case cmdDeleteMeasure: case cmdClef: case cmdTimeSignature: case cmdKeySignature: case cmdTempo: case cmdTempoFromRecording: case cmdSoundFromRecording:
         case cmdScaleVelocity: case cmdTranspose: case cmdQuantize: case cmdLyrics: case cmdFullLyrics: case cmdLyricFont:
         case cmdArticulation: case cmdSlur: case cmdGliss: case cmdAutoOctaveClefs:
             break;
@@ -413,5 +416,159 @@ void MainComponent::exportRenderedMp3()
                               if (! file.replaceWithData (r->mp3.getData(), r->mp3.getSize()))
                                   showError ("No se pudo guardar", file.getFullPathName());
                           });
+}
+namespace
+{
+/** Cómo va la grabación sobre la partitura (en otro hilo, con su barra): por partes (armonía, DTW) y,
+    si va a la par todo el rato, su comienzo exacto (por los ataques, al centésimo). */
+struct Placement
+{
+    bool ok = false, constant = true;
+    double offset = 0, quality = 0, seconds = 0, spread = 0;
+    std::vector<std::pair<double, double>> map;
+    juce::String error;
+};
+
+class FindOffsetJob : public juce::ThreadWithProgressWindow
+{
+public:
+    FindOffsetJob (Song s, juce::File a, std::function<void (const Placement&)> d)
+        : juce::ThreadWithProgressWindow (txt ("Colocando la grabación sobre la partitura..."), true, true),
+          song (std::move (s)), audio (std::move (a)), done (std::move (d)) {}
+    void run() override
+    {
+        setProgress (-1.0);
+        auto& p = result;
+        if (! soundrec::findWarp (song, audio, p.map, p.quality, p.seconds, p.error, &cancel))
+            return;
+        std::vector<double> lead;
+        for (auto& [sSec, aSec] : p.map) lead.push_back (aSec - sSec);
+        std::sort (lead.begin(), lead.end());
+        const double median = lead[lead.size() / 2];
+        p.spread = lead[lead.size() * 9 / 10] - lead[lead.size() / 10];
+        double onset = median, conf = 0, secs = 0;
+        juce::String e;
+        const bool haveOnset = soundrec::findOffset (song, audio, onset, conf, secs, e, &cancel) && std::abs (onset - median) <= 0.25;
+        p.constant = p.spread <= 0.25;
+        if (p.constant)
+            p.offset = haveOnset ? onset : median; // a la par: un comienzo, al centésimo
+        else if (haveOnset)
+            for (auto& m : p.map) m.second += onset - median; // por partes, afinado con los ataques
+        p.ok = true;
+    }
+    void threadComplete (bool userPressedCancel) override
+    {
+        if (! userPressedCancel) done (result);
+        delete this;
+    }
+private:
+    Song song;
+    juce::File audio;
+    std::function<void (const Placement&)> done;
+    std::atomic<bool> cancel { false };
+    Placement result;
+};
+} // namespace
+
+void MainComponent::soundFromRecording()
+{
+    auto* props = settings.getUserSettings();
+    chooser = std::make_unique<juce::FileChooser> (txt ("Una grabación de esta obra (su sonido)"),
+        juce::File (props->getValue ("transcribeFolder", props->getValue ("lastFolder"))), "*.mp3;*.wav;*.flac;*.ogg;*.oga;*.aif;*.aiff");
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+        [safe = juce::Component::SafePointer<MainComponent> (this)] (const juce::FileChooser& fc)
+        {
+            const auto audio = fc.getResult();
+            if (safe == nullptr || ! audio.existsAsFile()) return;
+            juce::MessageManager::callAsync ([safe, audio]
+            {
+                if (safe == nullptr) return;
+                auto options = juce::MessageBoxOptions()
+                    .withIconType (juce::MessageBoxIconType::QuestionIcon)
+                    .withTitle (txt ("¿Cómo es la grabación?"))
+                    .withMessage (txt ("«") + audio.getFileName() + txt ("»\n\n"
+                                  "• Sigue la partitura al pie de la letra: la exportó un programa de partituras (MuseScore, "
+                                  "Sibelius, Finale...) con el mismo tempo. Solo hay que ver dónde empieza. Cualquier instrumentación.\n\n"
+                                  "• Es una interpretación (alguien tocando, con su rubato): primero se saca su tempo, nota a "
+                                  "nota (solo piano). Tarda lo que una transcripción."))
+                    .withButton (txt ("Sigue la partitura"))
+                    .withButton (txt ("Es una interpretación"))
+                    .withButton (txt ("Cancelar"))
+                    .withAssociatedComponent (safe.getComponent());
+                juce::AlertWindow::showAsync (options, [safe, audio] (int answer)
+                {
+                    if (safe == nullptr || answer == 0) return;
+                    auto& self = *safe;
+                    // Al 100 %: la grabación va a su tempo
+                    self.project.song.playbackScale = 1.0;
+                    self.engine.setTempoScale (1.0);
+                    self.transport.setTempoScale (1.0);
+                    if (answer == 1)
+                    {
+                        auto* job = new FindOffsetJob (self.project.song, audio, [safe, audio] (const Placement& p)
+                        {
+                            if (safe == nullptr) return;
+                            if (! p.ok) { safe->showError ("No se pudo colocar la grabación", p.error); return; }
+                            const double scoreSeconds = soundrec::perfSecondsAt (safe->project.song, safe->project.song.endTick());
+                            juce::String how = p.constant ? txt ("va a la par de la partitura; empieza a los ") + juce::String (p.offset, 2) + " s"
+                                                          : txt ("se separa de la partitura hasta ") + juce::String (p.spread, 1)
+                                                                + txt (" s en algunos sitios: colocada por partes");
+                            if (p.quality < 0.1)
+                                how << txt (" (no se parecen mucho: ¿es la misma obra?)");
+                            if (p.constant && std::abs (p.seconds - (p.offset + scoreSeconds)) > juce::jmax (8.0, 0.05 * scoreSeconds))
+                                how << txt ("; dura ") << juce::String (juce::roundToInt (p.seconds)) << txt (" s y la partitura ")
+                                    << juce::String (juce::roundToInt (scoreSeconds)) << " s";
+                            safe->useRecordingAsSound (audio, p.constant ? p.offset : 0.0, how, p.constant ? nullptr : &p.map);
+                        });
+                        job->launchThread();
+                    }
+                    else
+                    {
+                        transcribe::startForTempo (safe.getComponent(), self.settings, self.stateFile ("x").getParentDirectory(),
+                            [safe] (const std::vector<transkun::Note>& notes, const juce::File& file) -> juce::String
+                            {
+                                if (safe == nullptr) return {};
+                                tempofit::Result r;
+                                juce::String error;
+                                if (! tempofit::fit (safe->project.song, notes, r, error))
+                                    return txt ("No se pudo: ") + error;
+                                safe->project.checkpoint();
+                                tempofit::apply (safe->project.song, r);
+                                safe->project.notifyChanged();
+                                const double offset = r.firstSeconds - soundrec::perfSecondsAt (safe->project.song, r.firstTick);
+                                safe->useRecordingAsSound (file, offset, txt ("con su tempo, nota a nota (") + juce::String (r.anchors)
+                                                                            + txt (" de ") + juce::String (r.scoreEvents) + txt (" acordes emparejados)"));
+                                return txt ("Su tempo: ") + juce::String ((int) r.changes.size()) + txt (" cambios. Y la grabación, ya es su sonido.");
+                            });
+                    }
+                });
+            });
+        });
+}
+
+void MainComponent::useRecordingAsSound (const juce::File& audio, double offset, const juce::String& how,
+                                         const std::vector<std::pair<double, double>>* map)
+{
+    juce::String error;
+    auto sound = map != nullptr ? soundrec::build (project.song, audio, *map, error) : soundrec::build (project.song, audio, offset, error);
+    if (sound == nullptr)
+    {
+        showError ("No se pudo usar la grabación", error);
+        return;
+    }
+    sound->tracks = recordableTracks();
+    sound->signature = currentSoundSignature (sound->tracks);
+    project.checkpoint();
+    project.song.rendered = std::move (sound);
+    project.song.keepRendered = false; // es una grabación: no se vuelve a grabar con los instrumentos de aquí
+    renderInstrumentTouched = false;
+    project.dirty = true;
+    project.notifyChanged (false);
+    refreshRenderedSound();
+    applog::write ("Su sonido: " + audio.getFileName() + ", " + how);
+    statusNotice = txt ("Su sonido: «") + audio.getFileNameWithoutExtension() + txt ("», ") + how
+                 + txt (". Al reproducir suena la grabación; al guardar o publicar va dentro");
+    statusNoticeUntil = juce::Time::getMillisecondCounter() + 15000;
+    updateStatus();
 }
 } // namespace ss

@@ -1099,6 +1099,17 @@ void AudioEngine::processBlock (float* const* outputs, int numOutputs, int numSa
     const bool isPlaying = playing.load();
     const double startTick = playTick;
     double stopTick = advanceTicks (startTick, numSamples); // con el mapa de tempo (puede cambiar a mitad)
+    // Sonando lo grabado, manda la grabación: la partitura va a su paso (una grabación de fuera puede
+    // irse un poco del mapa de tempo; así no se separan, ni hay saltos al volver a juntarlas)
+    if (isPlaying && ! offline && renderPlay != nullptr)
+    {
+        const double expected = renderPlay->frameAt (startTick);
+        if (std::abs (renderPos - expected) > sampleRate * 0.02)
+            renderPos = expected; // se ha movido la posición (empezar, saltar, bucle)
+        const double follow = renderPlay->tickAtFrame (renderPos + numSamples);
+        if (follow > startTick && follow < startTick + 4.0 * (stopTick - startTick) + 1.0)
+            stopTick = follow;
+    }
     // Bucle: lo que caiga después del final no se toca; el siguiente bloque empieza en el principio
     const double loopA = loopStartPerf.load(), loopB = loopEndPerf.load();
     const bool loopWraps = isPlaying && ! offline && loopB > loopA && startTick < loopB && stopTick >= loopB;
@@ -1287,6 +1298,7 @@ void AudioEngine::mixRender (float* const* outputs, int numOutputs, int numSampl
 {
     const auto& r = *renderPlay;
     // Dónde debería ir (por la posición); si se ha ido más de 20 ms (saltos, bucles, cambios), allí
+    // (normalmente ya va a la par: la posición la lleva la grabación)
     const double expected = r.frameAt (startTick);
     if (std::abs (renderPos - expected) > sampleRate * 0.02)
         renderPos = expected;

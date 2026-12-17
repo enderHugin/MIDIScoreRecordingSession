@@ -10,7 +10,7 @@ Estados: **hecho** (y en qué versión) · **a medias** (y qué falta) · **sin 
 - **Cambios de tempo** (17/12 12:56: Berk no sonaba bien). **Hecho** (0.65.0): mapa de tempo completo.
 - **Rubato de una grabación sobre una partitura** (el vals «robótico»). **Hecho** (0.65.0): Música › Tempo de una grabación. **Pendiente**: rehacer su sonido grabado con Pianoteq (volver a publicarlo desde el PC).
 - **Registro oculto, en Acerca de con Ctrl+Alt+Win+Mayús+F12** (17/12 12:58). **Hecho** (0.65.0). El atajo de las actualizaciones «no parece funcionar bien»: **sin comprobar** en Windows (ahora vale con o sin Win; también desde Acerca de).
-- **Una grabación como su sonido** (17/12 13:35, MuseScore: MIDI + MP3 de «This is Berk»): el MP3 dentro del .session, sincronizado con la partitura. **En marcha**: falta el MP3 de MuseScore.
+- **Una grabación como su sonido** (17/12 13:35, MuseScore: MIDI + MP3 de «This is Berk»): el MP3 dentro del .session, sincronizado con la partitura. **Hecho** (0.66.0). Entregados: «This is Berk - How to Train Your Dragon.session» (MusicXML de MuseScore + su MP3, empieza a 0,06 s; falta el tema) y «Vals del adios - con la grabacion original.session» (tu partitura corregida + el MP3 original con su rubato). **Sin comprobar**: cómo suena de verdad (aquí no hay altavoces).
 
 - **Enlace y «Recuperar el trabajo»** (17/12 12:05): al abrir un enlace saltaba recuperar/descartar. **Hecho** (0.64.0): la pestaña del enlace es una sesión aparte, sin recuperar ni guardar nada en el navegador.
 - **En directo: desde qué aparato emite** (17/12 12:08). **Hecho** (0.64.0).

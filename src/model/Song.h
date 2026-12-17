@@ -247,6 +247,7 @@ struct RenderedSound
     juce::String signature;        // huella de lo que suena: si la obra cambia, deja de valer
     float gain = 1.0f;             // lo que se bajó para no recortar (al sonar se devuelve)
     int delay = 0;                 // muestras que el MP3 añade al principio
+    bool external = false;         // una grabación de fuera (MuseScore, un intérprete): suena siempre, aunque aquí estén los instrumentos
     double seconds() const noexcept { return sampleRate > 0 ? (double) ticks.size() * block / sampleRate : 0.0; }
     /** Muestra (a sampleRate) que corresponde a un tick de reproducción. */
     double sampleAt (double tick) const noexcept;

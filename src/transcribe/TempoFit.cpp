@@ -203,6 +203,8 @@ bool fit (const Song& song, const std::vector<transkun::Note>& recording, Result
     if (anchors[0].first > 0)
         r.changes[(int) anchors[0].first] = r.startBpm;
     r.seconds = anchors.back().second - anchors.front().second;
+    r.firstTick = (int) anchors.front().first;
+    r.firstSeconds = anchors.front().second;
     // Con un tempo fijo (el medio), cuánto se desviaría cada nota emparejada: lo que se gana
     {
         const double avg = (anchors.back().first - anchors.front().first) / kPPQ * 60.0 / juce::jmax (0.001, r.seconds);
