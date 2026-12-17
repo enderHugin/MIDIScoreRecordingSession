@@ -100,7 +100,7 @@ private:
         cmdScaleVelocity, cmdTranspose, cmdQuantize, cmdLyrics, cmdFullLyrics, cmdLyricFont, cmdArticulation, cmdSlur, cmdGliss,
         // Ayuda
         cmdHelp, cmdReference, cmdUpdates, cmdKofi, cmdAbout, cmdShowLog,
-        cmdLoopPlay, cmdLoopClear, cmdTranscribePiano, cmdAutoOctaveClefs, cmdLibraryOpen, cmdLibrarySave, cmdLibraryMine, cmdCloudAccount, cmdLiveUsers, cmdLiveShare, cmdTouchAid, cmdImportScoreImage, cmdSoundOnAim, cmdGpuDrawing, cmdInstrumentChooser
+        cmdLoopPlay, cmdLoopClear, cmdTranscribePiano, cmdAutoOctaveClefs, cmdLibraryOpen, cmdLibrarySave, cmdLibraryMine, cmdCloudAccount, cmdCopyWorkLink, cmdLiveUsers, cmdLiveShare, cmdTouchAid, cmdImportScoreImage, cmdSoundOnAim, cmdGpuDrawing, cmdInstrumentChooser
     };
 
     struct ClassicLook : public juce::LookAndFeel_V4, public style::TintedLook
@@ -254,6 +254,10 @@ private:
     library::Client themeShareClient; // la casilla «Compartir» de la ventana de temas
     // La obra abierta de la nube: de quién es y dónde está (Guardar la actualiza allí si es tuya)
     library::Entry cloudWork;
+    // Abierta con un enlace (?obra=...): se descarga, se abre y, si lo pide, un botón grande para escucharla
+    void openLinkedWork (const library::Entry& e, bool autoplay);
+    std::unique_ptr<juce::Component> listenOverlay;
+    bool openedFromLink = false;
     juce::String cloudWorkMe;
     bool cloudUploading = false, cloudPending = false;
     void uploadCloudWork (bool retried = false);

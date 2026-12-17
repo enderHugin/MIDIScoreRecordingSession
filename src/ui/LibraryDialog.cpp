@@ -271,6 +271,13 @@ LibraryDialog::LibraryDialog (Mode m, Host h) : mode (m), host (std::move (h))
     button (playButton, txt ("Escuchar"), [this] { togglePlay(); },
             txt ("Escuchar la obra o el instrumento elegido sin abrirlo (una sesión suena con su tema)"));
     playButton.setVisible (mode == Mode::Open);
+    button (linkButton, txt ("Copiar enlace"), [this]
+    {
+        const auto* e = selectedFile();
+        if (e == nullptr) return;
+        juce::SystemClipboard::copyTextToClipboard (library::shareLink (*e));
+        setStatus (txt ("Enlace copiado: quien lo abra la escucha en la web, sin instalar nada."));
+    }, txt ("Copia un enlace para mandarlo: abre la obra en la web del programa y suena con un toque"));
 
     nameEditor.onReturnKey = [this] { doSave(); };
     format.setTooltip (txt ("MIDI: lo abre cualquier programa. Sesión: con todo (letra, marcas, instrumentos, efectos...). "
@@ -345,7 +352,11 @@ void LibraryDialog::resized()
     action.setBounds (bottom.removeFromRight (120));
     bottom.removeFromRight (8);
     if (mode == Mode::Open)
+    {
         playButton.setBounds (bottom.removeFromRight (120));
+        bottom.removeFromRight (8);
+        linkButton.setBounds (bottom.removeFromRight (130));
+    }
     bottom.removeFromRight (8);
     if (mode == Mode::Save)
     {
@@ -414,6 +425,8 @@ void LibraryDialog::updateButtons()
     action.setEnabled (busy == 0 && (mode == Mode::Open ? e != nullptr : mine()));
     playButton.setVisible (mode == Mode::Open && category != library::Category::Themes);
     playButton.setEnabled (playing || (e != nullptr && busy == 0));
+    linkButton.setVisible (mode == Mode::Open && category == library::Category::Music);
+    linkButton.setEnabled (e != nullptr && library::categoryOfFile (e->name()) == library::Category::Music);
     const auto what = category == library::Category::Music ? txt ("Música") : category == library::Category::Themes ? txt ("Temas") : txt ("Instrumentos");
     filesHead.setText (user.isEmpty() ? what
                        : user == lib.me ? what + txt (" de tu espacio en Social")
@@ -910,7 +923,15 @@ void LibraryDialog::doSave()
                 if (safe == nullptr) return;
                 --safe->busy;
                 if (! done) { safe->setStatus (txt ("No se pudo guardar. ") + err, true); safe->updateButtons(); return; }
-                safe->setStatus (txt ("Guardado en tu espacio en Social: ") + path);
+                // Una obra: el enlace para escucharla, ya copiado
+                if (library::categoryOfFile (path) == library::Category::Music)
+                {
+                    library::Entry e { safe->lib.me, path, {} };
+                    juce::SystemClipboard::copyTextToClipboard (library::shareLink (e));
+                    safe->setStatus (txt ("Publicada: ") + path + txt (". Enlace para escucharla copiado (pégalo donde quieras)."));
+                }
+                else
+                    safe->setStatus (txt ("Guardado en tu espacio en Social: ") + path);
                 safe->loadFiles();
             });
         });

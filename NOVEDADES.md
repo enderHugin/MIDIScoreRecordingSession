@@ -1,6 +1,10 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.62.0 — 2026-12-17
+- **Enlace para escuchar una obra publicada.** En «Explorar obras» (o al publicarla) hay «Copiar enlace»; también en Archivo › Nube / Social › «Copiar enlace para escuchar esta obra». Quien lo abre ve la obra en la web del programa, sin instalar nada, con un botón grande «Escuchar» (el navegador pide un toque antes de sonar). Al publicar una obra, el enlace queda ya copiado. (Por ahora suena con los sonidos de quien la abre; lo siguiente es que suene grabada, como en tu equipo.)
+- **Texturas sin juntas:** las maderas estiradas (palisandro, roble, caoba, ébano, cerezo) dejaban una raya vertical en cada repetición. Ya encajan pieza con pieza; una prueba lo comprueba en todas las texturas.
+
 ## 0.61.0 — 2026-12-17
 - **Efectos en el master.** El master del mezclador tiene su fila «FX», como las pistas: clic para ver y cambiar los efectos, clic derecho para añadir uno, doble clic para abrir sus ventanas. Se aplican a toda la mezcla (el metrónomo no pasa por ellos) y se guardan con la obra.
 - **Varios efectos por pista, más fácil:** hasta 8 por pista (y en el master). El menú de FX enseña los que hay, en orden, cada uno con sus opciones (abrir, desactivar, quitar, cambiar por), y debajo «Añadir otro efecto».

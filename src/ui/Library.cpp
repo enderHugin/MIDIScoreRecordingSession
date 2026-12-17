@@ -1,5 +1,8 @@
 // Library.cpp
 #include "Library.h"
+#if JUCE_WASM
+ #include <emscripten.h>
+#endif
 
 namespace ss::library
 {
@@ -361,5 +364,38 @@ void Client::ratingsOf (const juce::String& owner, std::function<void (std::map<
     {
         done (r.ok() ? parse (r.json()) : std::map<juce::String, int>(), {});
     });
+}
+juce::String shareLink (const Entry& e, bool autoplay)
+{
+    juce::String encoded;
+    for (auto part : juce::StringArray::fromTokens (e.owner + "/" + e.path, "/", {}))
+        encoded << (encoded.isEmpty() ? "" : "/") << juce::URL::addEscapeChars (part, true);
+    return "https://enderhugin.github.io/MIDIScoreRecordingSession/app/?obra=" + encoded + (autoplay ? "&reproducir=1" : "");
+}
+
+bool linkedWork (Entry& e, bool& autoplay)
+{
+   #if JUCE_WASM
+    char* s = (char*) EM_ASM_PTR ({
+        const p = new URLSearchParams (location.search);
+        const obra = p.get ('obra') || p.get ('file') || '';
+        const play = p.get ('reproducir') || p.get ('autoplay') || '';
+        return stringToNewUTF8 (obra + '\n' + play);
+    });
+    const auto text = juce::String::fromUTF8 (s);
+    free (s);
+    const auto obra = text.upToFirstOccurrenceOf ("\n", false, false).trim();
+    const auto play = text.fromFirstOccurrenceOf ("\n", false, false).trim();
+   #else
+    const auto obra = juce::SystemStats::getEnvironmentVariable ("MSRS_OBRA", {});
+    const auto play = juce::SystemStats::getEnvironmentVariable ("MSRS_REPRODUCIR", {});
+   #endif
+    if (! obra.containsChar ('/') || obra.contains (".."))
+        return false;
+    e.owner = obra.upToFirstOccurrenceOf ("/", false, false);
+    e.path = obra.fromFirstOccurrenceOf ("/", false, false);
+    e.sha = {};
+    autoplay = play.isNotEmpty() && play != "0" && play != "false" && play != "no";
+    return e.owner.isNotEmpty() && e.path.isNotEmpty();
 }
 } // namespace ss::library

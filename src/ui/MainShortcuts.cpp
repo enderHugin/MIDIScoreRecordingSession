@@ -49,6 +49,7 @@ void MainComponent::registerShortcuts()
     cmd (file, "archivo.guardar", cmdSave, "Guardar", { key ('S', ctrl) });
     cmd (file, "archivo.guardar_como", cmdSaveAs, "Guardar como...", { key ('S', ctrlShift) });
     cmd (file, "archivo.biblioteca_abrir", cmdLibraryOpen, "Nube / Social: explorar obras de otros...");
+    cmd (file, "archivo.enlace_obra", cmdCopyWorkLink, "Nube / Social: copiar enlace para escuchar esta obra");
     cmd (file, "archivo.biblioteca_guardar", cmdLibrarySave, "Nube / Social: publicar esta obra...");
     cmd (file, "archivo.importar_midi", cmdImportMidi, "Importar MIDI...");
     cmd (file, "archivo.transcribir_piano", cmdTranscribePiano, "Transcribir grabación de piano (audio a partitura)...");

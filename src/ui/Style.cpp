@@ -176,22 +176,24 @@ struct TileNoise
     {
         for (auto& v : lattice) v = rnd.nextFloat() * 2.0f - 1.0f;
     }
-    float at (float x, float y, int n) const
+    /** sx < 1: estirada a lo ancho (menos celdas en ese sentido), sin dejar de repetirse sin juntas. */
+    float at (float x, float y, int n, float sx = 1.0f) const
     {
-        const float fx = x / (float) n * (float) cells, fy = y / (float) n * (float) cells;
+        const int cx = juce::jmax (1, juce::roundToInt ((float) cells * sx));
+        const float fx = x / (float) n * (float) cx, fy = y / (float) n * (float) cells;
         const int x0 = (int) std::floor (fx), y0 = (int) std::floor (fy);
         float tx = fx - (float) x0, ty = fy - (float) y0;
         tx = tx * tx * (3.0f - 2.0f * tx); ty = ty * ty * (3.0f - 2.0f * ty);
-        auto L = [this] (int i, int j) { return lattice[(size_t) (((j % cells + cells) % cells) * cells + ((i % cells + cells) % cells))]; };
+        auto L = [this, cx] (int i, int j) { return lattice[(size_t) (((j % cells + cells) % cells) * cells + ((i % cx + cx) % cx))]; };
         const float a = L (x0, y0), b = L (x0 + 1, y0), c = L (x0, y0 + 1), d = L (x0 + 1, y0 + 1);
         return a + (b - a) * tx + ((c + (d - c) * tx) - (a + (b - a) * tx)) * ty;
     }
 };
 
-float fbm (const std::vector<TileNoise>& octaves, float x, float y, int n)
+float fbm (const std::vector<TileNoise>& octaves, float x, float y, int n, float sx = 1.0f)
 {
     float acc = 0, amp = 1, total = 0;
-    for (auto& o : octaves) { acc += o.at (x, y, n) * amp; total += amp; amp *= 0.5f; }
+    for (auto& o : octaves) { acc += o.at (x, y, n, sx) * amp; total += amp; amp *= 0.5f; }
     return acc / total;
 }
 } // namespace
@@ -537,7 +539,7 @@ const juce::Image& textureImageCached (int kind)
             for (int y = 0; y < n; ++y)
                 for (int x = 0; x < n; ++x)
                 {
-                    const float coord = (float) y + fbm (o, (float) x * 0.5f, (float) y, n) * 34.0f;
+                    const float coord = (float) y + fbm (o, (float) x, (float) y, n, 0.5f) * 34.0f;
                     at (x, y) = std::sin (coord / n * twoPi * 7.0f) * 0.45f + noise() * 0.08f;
                 }
             pores (900, 12, 0.4f, false);
@@ -554,7 +556,7 @@ const juce::Image& textureImageCached (int kind)
             for (int y = 0; y < n; ++y)
                 for (int x = 0; x < n; ++x)
                 {
-                    const float coord = (float) y + fbm (o, (float) x * 0.5f, (float) y, n) * 10.0f;
+                    const float coord = (float) y + fbm (o, (float) x, (float) y, n, 0.5f) * 10.0f;
                     at (x, y) = std::sin (coord / n * twoPi * 5.0f) * 0.28f + std::sin (coord / n * twoPi * 40.0f) * 0.08f + noise() * 0.06f;
                 }
             pores (1100, 7, 0.28f, false);
@@ -581,7 +583,7 @@ const juce::Image& textureImageCached (int kind)
             for (int y = 0; y < n; ++y)
                 for (int x = 0; x < n; ++x)
                 {
-                    const float f = fbm (o, (float) x * 0.5f, (float) y, n);
+                    const float f = fbm (o, (float) x, (float) y, n, 0.5f);
                     const float coord = (float) y + f * 12.0f;
                     at (x, y) = std::sin (coord / n * twoPi * 42.0f) * 0.28f + juce::jlimit (0.0f, 0.35f, (f - 0.15f) * 1.5f) + noise() * 0.06f;
                 }
@@ -618,7 +620,7 @@ const juce::Image& textureImageCached (int kind)
             for (int y = 0; y < n; ++y)
                 for (int x = 0; x < n; ++x)
                 {
-                    const float coord = (float) y + std::sin ((float) x / n * twoPi) * 5.0f + fbm (o, (float) x * 0.5f, (float) y, n) * 9.0f;
+                    const float coord = (float) y + std::sin ((float) x / n * twoPi) * 5.0f + fbm (o, (float) x, (float) y, n, 0.5f) * 9.0f;
                     at (x, y) = std::sin (coord / n * twoPi * 24.0f) * 0.25f + std::sin (coord / n * twoPi * 5.0f) * 0.15f + noise() * 0.05f;
                 }
             break;
@@ -629,7 +631,7 @@ const juce::Image& textureImageCached (int kind)
             for (int y = 0; y < n; ++y)
                 for (int x = 0; x < n; ++x)
                 {
-                    const float f = fbm (o, (float) x * 0.4f, (float) y, n);
+                    const float f = fbm (o, (float) x, (float) y, n, 0.4f);
                     const float coord = (float) y + f * 16.0f;
                     const float streak = std::sin (coord / n * twoPi * 9.0f + f * 3.0f);
                     at (x, y) = std::sin (coord / n * twoPi * 34.0f) * 0.16f - juce::jlimit (0.0f, 0.75f, (streak - 0.45f) * 2.2f) + noise() * 0.05f;

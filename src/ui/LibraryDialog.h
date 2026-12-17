@@ -78,7 +78,7 @@ private:
     int busy = 0;
 
     juce::Label title, account, usersHead, foldersHead, filesHead, status, nameLabel, starsLabel;
-    juce::TextButton playButton;
+    juce::TextButton playButton, linkButton;
     bool playing = false;
     bool reclaimAsked = false;
     int previewToken = 0;                    // la elección más reciente (las descargas viejas no se aplican)

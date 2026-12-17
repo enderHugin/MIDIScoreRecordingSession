@@ -176,6 +176,35 @@ int main (int argc, char** argv)
     }
 
     {
+        // Texturas: al repetirse no se notan las juntas (el salto en el borde, como el de dentro)
+        for (int k = 1; k < style::Shape::customTexture; ++k)
+        {
+            const auto& img = style::textureImage (k);
+            const int w = img.getWidth(), h = img.getHeight();
+            auto value = [&img] (int x, int y) { const auto c = img.getPixelAt (x, y); return (c.getBrightness() * 2.0f - 1.0f) * c.getFloatAlpha(); };
+            // El salto entre la última columna y la primera, frente al mayor salto entre dos columnas de dentro
+            // (lo mismo con las filas): si es mucho mayor, se ve una raya en cada junta
+            double inX = 0, edgeX = 0, inY = 0, edgeY = 0;
+            for (int x = 0; x < w; ++x)
+            {
+                double d = 0;
+                for (int y = 0; y < h; ++y) d += std::abs (value ((x + 1) % w, y) - value (x, y));
+                if (x == w - 1) edgeX = d; else inX = std::max (inX, d);
+            }
+            for (int y = 0; y < h; ++y)
+            {
+                double d = 0;
+                for (int x = 0; x < w; ++x) d += std::abs (value (x, (y + 1) % h) - value (x, y));
+                if (y == h - 1) edgeY = d; else inY = std::max (inY, d);
+            }
+            const bool ok = edgeX <= inX * 1.1 + 0.5 && edgeY <= inY * 1.1 + 0.5;
+            if (! ok || juce::SystemStats::getEnvironmentVariable ("MSRS_JUNTAS", {}).isNotEmpty())
+                std::cout << "textura " << k << " " << style::textureId (k) << " sin juntas: " << (ok ? "ok" : "FALLO")
+                          << " (borde " << edgeX << "/" << inX << ", " << edgeY << "/" << inY << ")" << std::endl;
+        }
+    }
+
+    {
         // Sonido del directo: 440 Hz a 48 kHz → 24 kHz (lo que viaja) → 44,1 kHz (quien mira)
         auto check = [] (bool ok, const char* what) { std::cout << what << ": " << (ok ? "ok" : "FALLO") << std::endl; };
         streamaudio::setCapturing (true);

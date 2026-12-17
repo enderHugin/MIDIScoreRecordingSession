@@ -652,8 +652,11 @@ MainComponent::MainComponent()
         // Sonidos realistas (GeneralUser GS): con el programa; en la web, se ofrece descargarlos
         gmmap::applyRealisticDefault();
        #if JUCE_WASM
+        library::Entry linkedProbe;
+        bool linkedPlay = false;
         if (gmmap::realisticSounds() && ! gmmap::bundledSoundFontFile().existsAsFile()
-            && ! settings.getUserSettings()->getBoolValue ("realistaPreguntado", false))
+            && ! settings.getUserSettings()->getBoolValue ("realistaPreguntado", false)
+            && ! library::linkedWork (linkedProbe, linkedPlay)) // quien llega por un enlace, a escuchar: sin preguntas
         {
             juce::Component::SafePointer<MainComponent> safe (this);
             juce::Timer::callAfterDelay (1500, [safe]
@@ -696,6 +699,16 @@ MainComponent::MainComponent()
     };
     registerShortcuts();
     setupLive();
+    // Un enlace a una obra publicada (?obra=dueño/ruta&reproducir=1): abrirla
+    {
+        library::Entry linked;
+        bool autoplay = false;
+        if (library::linkedWork (linked, autoplay))
+            juce::Timer::callAfterDelay (900, [safe = juce::Component::SafePointer<MainComponent> (this), linked, autoplay]
+            {
+                if (safe != nullptr) safe->openLinkedWork (linked, autoplay);
+            });
+    }
    #if JUCE_WASM
     juce::BrowserGlyphs::setEnabled (settings.getUserSettings()->getBoolValue ("letrasNavegador", true));
    #endif
@@ -3275,7 +3288,7 @@ void MainComponent::updateFloatingWindows()
     auto* props = settings.getUserSettings();
 
     // Parámetros de entrada por pasos: visibles mientras se escribe con la herramienta Nota
-    const bool wantStep = project.options.showStepEntry && project.tool == Tool::Note && isShowing();
+    const bool wantStep = project.options.showStepEntry && project.tool == Tool::Note && isShowing() && listenOverlay == nullptr;
     if (wantStep && stepWindow == nullptr)
     {
         stepWindow = std::make_unique<ToolWindow> (txt ("Parámetros de entrada por pasos"), stepPanel);
@@ -3491,6 +3504,8 @@ void MainComponent::setZoneZoom (const juce::String& key, double z)
 
 void MainComponent::resized()
 {
+    if (listenOverlay != nullptr)
+        listenOverlay->setBounds (getLocalBounds());
     auto r = getLocalBounds();
     toast.setBounds (getWidth() - 440, 70, 420, 58);
 
@@ -3802,7 +3817,7 @@ void MainComponent::timerCallback()
     const bool app = juce::Process::isForegroundProcess();
     for (auto* w : { paletteWindow.get(), stepWindow.get(), midiListWindow.get() })
     {
-        const bool show = app && (! dialog || (onlyThemes && w == paletteWindow.get()));
+        const bool show = app && listenOverlay == nullptr && (! dialog || (onlyThemes && w == paletteWindow.get()));
         if (w != nullptr && w->isVisible() != show)
             w->setVisible (show);
     }
@@ -3880,6 +3895,130 @@ void MainComponent::toggleLoopPlayback()
     canvas.ensureTickVisible (project.song.loopStart);
     transport.refresh (transportState());
     updateStatus();
+}
+
+namespace
+{
+/** Encima de todo, al abrir una obra por un enlace: un botón grande para escucharla (el navegador
+    solo deja sonar después de un toque). */
+class ListenOverlay : public juce::Component
+{
+public:
+    ListenOverlay (const juce::String& title, const juce::String& owner, std::function<void (bool play)> done)
+        : onDone (std::move (done))
+    {
+        listen.setButtonText (txt ("Escuchar"));
+        listen.onClick = [this] { finish (true); };
+        look.setButtonText (txt ("Solo ver la partitura"));
+        look.onClick = [this] { finish (false); };
+        addAndMakeVisible (listen);
+        addAndMakeVisible (look);
+        heading = title;
+        by = owner.isNotEmpty() ? txt ("de ") + owner : juce::String();
+    }
+    void paint (juce::Graphics& g) override
+    {
+        g.fillAll (juce::Colours::black.withAlpha (0.55f));
+        auto box = card();
+        g.setColour (juce::Colour (0xfff7f5f0));
+        g.fillRoundedRectangle (box.toFloat(), 10.0f);
+        g.setColour (juce::Colour (0xff222222));
+        g.setFont (juce::FontOptions (24.0f, juce::Font::bold));
+        g.drawFittedText (heading, box.reduced (20).removeFromTop (60), juce::Justification::centred, 2);
+        g.setColour (juce::Colour (0xff666666));
+        g.setFont (juce::FontOptions (16.0f));
+        g.drawText (by, box.reduced (20).withTrimmedTop (62).removeFromTop (24), juce::Justification::centred);
+    }
+    void paintOverChildren (juce::Graphics& g) override
+    {
+        // El triángulo de reproducir, dibujado (en la web no todas las letras traen ese signo)
+        const auto b = listen.getBounds().toFloat();
+        const float cx = b.getCentreX() - 62.0f, cy = b.getCentreY(), r = 9.0f;
+        juce::Path tri;
+        tri.addTriangle (cx - r * 0.6f, cy - r, cx - r * 0.6f, cy + r, cx + r, cy);
+        g.setColour (listen.findColour (juce::TextButton::textColourOffId));
+        g.fillPath (tri);
+    }
+    void resized() override
+    {
+        auto box = card().reduced (24);
+        box.removeFromTop (96);
+        listen.setBounds (box.removeFromTop (56).withSizeKeepingCentre (260, 56));
+        box.removeFromTop (12);
+        look.setBounds (box.removeFromTop (30).withSizeKeepingCentre (220, 30));
+    }
+    void mouseDown (const juce::MouseEvent&) override {} // lo de detrás, quieto hasta elegir
+
+private:
+    juce::Rectangle<int> card() const { return getLocalBounds().withSizeKeepingCentre (juce::jmin (getWidth() - 40, 460), 250); }
+    void finish (bool play)
+    {
+        auto f = onDone;
+        juce::MessageManager::callAsync ([f, play] { if (f) f (play); });
+    }
+    juce::TextButton listen, look;
+    juce::String heading, by;
+    std::function<void (bool)> onDone;
+};
+} // namespace
+
+void MainComponent::openLinkedWork (const library::Entry& e, bool autoplay)
+{
+    openedFromLink = true;
+    applog::write ("Enlace: abrir " + e.owner + "/" + e.path);
+    // Quien llega a escuchar: con la flecha (sin la ventana de entrada por pasos encima)
+    project.tool = Tool::Select;
+    project.notifyChanged (false);
+    updateFloatingWindows();
+    statusNotice = txt ("Abriendo «") + e.name() + txt ("» de ") + e.owner + "...";
+    statusNoticeUntil = juce::Time::getMillisecondCounter() + 15000;
+    updateStatus();
+    configureShareClient();
+    const auto dest = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("msrs-enlace")
+                          .getChildFile (juce::File::createLegalFileName (e.name()));
+    juce::Component::SafePointer<MainComponent> safe (this);
+    library::Entry byPath = e; // sin sha: la última versión, por su ruta
+    byPath.sha = {};
+    themeShareClient.download (byPath, dest, [safe, e, dest, autoplay] (bool ok, juce::String error)
+    {
+        if (safe == nullptr) return;
+        if (! ok)
+        {
+            safe->showError ("No se pudo abrir la obra del enlace",
+                             txt ("«") + e.name() + txt ("» de ") + e.owner + txt (": ") + (error.isNotEmpty() ? error : txt ("no está (o ya no está) publicada.")));
+            return;
+        }
+        safe->maybeSave ([safe, e, dest, autoplay] // lo que hubiera sin guardar, primero
+        {
+        if (safe == nullptr) return;
+        safe->openFile (dest);
+        if (safe->project.file != dest && ! dest.hasFileExtension (".mid;.midi"))
+            return;
+        safe->cloudWork = e;
+        safe->cloudWorkMe = safe->themeShareClient.me;
+        safe->updateTitle();
+        if (! autoplay)
+            return;
+        auto overlay = std::make_unique<ListenOverlay> (dest.getFileNameWithoutExtension(), e.owner, [safe] (bool play)
+        {
+            if (safe == nullptr) return;
+            safe->listenOverlay.reset();
+            safe->updateFloatingWindows(); // las ventanas flotantes vuelven solas (en el temporizador)
+            if (play)
+            {
+                safe->project.playTick = 0;
+                safe->startPlayback();
+            }
+        });
+        // Las ventanas flotantes (paleta, entrada por pasos) van por encima de todo: fuera mientras tanto
+        if (safe->paletteWindow != nullptr) safe->paletteWindow->setVisible (false);
+        if (safe->stepWindow != nullptr) safe->stepWindow->setVisible (false);
+        safe->addAndMakeVisible (*overlay);
+        overlay->setBounds (safe->getLocalBounds());
+        overlay->toFront (true);
+        safe->listenOverlay = std::move (overlay);
+        });
+    });
 }
 
 void MainComponent::startPlayback()
@@ -7171,6 +7310,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
                 item (cmdLiveShare, "Emitir en directo (quien mire ve y oye el programa)", "", true, live.isSharing());
                 item (cmdLiveUsers, "Ver en directo a otros...");
                 target->addSeparator();
+                item (cmdCopyWorkLink, "Copiar enlace para escuchar esta obra", "", cloudWork.path.isNotEmpty());
+                target->addSeparator();
                 item (cmdCloudAccount, "Mi cuenta...");
                #if ! JUCE_WASM
                 item (cmdSettingsSync, "Mis ajustes, iguales en todos mis aparatos...");
@@ -7448,6 +7589,15 @@ void MainComponent::invoke (int command)
         case cmdLibraryOpen:  showLibrary (false, 2); break;
         case cmdLibraryMine:  showLibrary (false, 1); break;
         case cmdCloudAccount: showCloudAccount(); break;
+        case cmdCopyWorkLink:
+            if (cloudWork.path.isNotEmpty())
+            {
+                juce::SystemClipboard::copyTextToClipboard (library::shareLink (cloudWork));
+                statusNotice = txt ("Enlace copiado: quien lo abra escucha la obra en la web, sin instalar nada");
+                statusNoticeUntil = juce::Time::getMillisecondCounter() + 7000;
+                updateStatus();
+            }
+            break;
         case cmdLibrarySave:  showLibrary (true); break;
         case cmdLiveUsers:    showLiveWindow(); break;
         case cmdLiveShare:    setLiveSharing (! live.isSharing()); break;

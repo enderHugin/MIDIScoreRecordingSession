@@ -85,4 +85,9 @@ private:
     juce::StringPairArray headers (bool json = false) const;
     static juce::String errorText (const web::Response& r);
 };
+/** Enlace para escuchar una obra publicada en la web del programa (se abre y, con un toque, suena):
+    https://enderhugin.github.io/MIDIScoreRecordingSession/app/?obra=<dueño>/<ruta>&reproducir=1 */
+juce::String shareLink (const Entry& e, bool autoplay = true);
+/** La obra que pide la dirección de la web (?obra=... o ?file=...), y si hay que reproducirla. */
+bool linkedWork (Entry& e, bool& autoplay);
 } // namespace ss::library
