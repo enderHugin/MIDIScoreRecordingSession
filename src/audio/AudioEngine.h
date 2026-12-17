@@ -129,6 +129,20 @@ public:
         (se llama en el hilo de mensajes). */
     std::function<void (const juce::MidiMessage& message, double tick)> onMidiInput;
 
+    /** Lo que llega por las entradas MIDI y lo que sale por los puertos MIDI (para los pilotos In/Out y el
+        monitor de Dispositivos): cuántos mensajes, el último que llegó (estado, dato 1, dato 2) y de dónde.
+        «Señal de vida» (active sensing, 0xFE) y reloj (0xF8) se cuentan aparte: no son notas, pero dicen
+        que la conexión funciona. */
+    struct MidiActivity
+    {
+        std::atomic<int> in { 0 }, out { 0 }, alive { 0 };
+        std::atomic<juce::uint32> last { 0 };
+        juce::SpinLock nameLock;
+        juce::String lastFrom;
+        juce::String from() { const juce::SpinLock::ScopedLockType sl (nameLock); return lastFrom; }
+    };
+    MidiActivity midiActivity;
+
     // --- Exportar audio (sin tiempo real) ---
     /** Cuántas pistas suenan por un puerto MIDI (no se pueden grabar a un archivo). */
     int tracksOnMidiPorts() const;

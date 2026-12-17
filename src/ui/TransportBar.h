@@ -19,6 +19,11 @@ public:
     std::function<void()> onStop, onPause, onRewind, onRewindToStart, onPlay, onLoop, onForward, onRecord, onStep;
     std::function<void (double scale)> onTempoScale;
     std::function<void()> onFullScreen, onToggleCompact;
+    /** Pilotos «In» y «Out» (como en Midisoft Studio 4): cuántos mensajes MIDI han llegado / salido, y
+        cuántas «señales de vida» (active sensing) han llegado. Clic: abre Dispositivos. */
+    struct MidiCounts { int in = 0, out = 0, alive = 0; };
+    std::function<MidiCounts()> getMidiCounts;
+    std::function<void()> onMidiLeds;
 
     /** Encogida: solo los iconos, más baja (para pantallas pequeñas). */
     void setCompact (bool);
@@ -47,6 +52,8 @@ public:
 private:
     class ToolButton;
     class Counter;
+    class MidiLeds;
+    std::unique_ptr<MidiLeds> midiLeds;
 
     Project& project;
     // Sobre «Guardar», una nubecita cuando la obra está en tu nube (guardar la actualiza también allí)

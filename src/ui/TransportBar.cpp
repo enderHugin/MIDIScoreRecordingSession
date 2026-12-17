@@ -511,6 +511,73 @@ public:
     }
 };
 
+/** Pilotos In / Out de MIDI (como los de Midisoft Studio 4, arriba a la derecha): se encienden al llegar o
+    salir algo; «In» brilla flojo si solo llega la señal de vida del teclado (la conexión está bien). */
+class TransportBar::MidiLeds : public juce::Component, public juce::SettableTooltipClient, private juce::Timer
+{
+public:
+    explicit MidiLeds (TransportBar& b) : bar (b)
+    {
+        setTooltip (txt ("MIDI: «In» se enciende cuando llega algo por una entrada MIDI (flojo si solo llega la señal de vida del teclado); "
+                         "«Out», cuando sale por un puerto MIDI. Clic: Dispositivos de audio y MIDI (con el monitor de lo que llega)"));
+        setMouseCursor (juce::MouseCursor::PointingHandCursor);
+        startTimerHz (20);
+    }
+    void paint (juce::Graphics& g) override
+    {
+        const style::TintScope scope (*this);
+        auto r = getLocalBounds().toFloat();
+        const float rowH = r.getHeight() / 2.0f;
+        auto draw = [&] (juce::Rectangle<float> row, float level, const juce::String& name)
+        {
+            const float d = juce::jmin (9.0f, row.getHeight() - 4.0f);
+            const auto dot = juce::Rectangle<float> (d, d).withCentre ({ row.getX() + d * 0.5f + 2.0f, row.getCentreY() });
+            const auto on = juce::Colour (0xff3cff5a), off = juce::Colour (0xff1d3a22);
+            if (level > 0.0f)
+            {
+                g.setColour (on.withAlpha (0.35f * level));
+                g.fillEllipse (dot.expanded (2.5f));
+            }
+            g.setColour (off.interpolatedWith (on, level));
+            g.fillEllipse (dot);
+            g.setColour (juce::Colours::black.withAlpha (0.6f));
+            g.drawEllipse (dot, 0.8f);
+            g.setColour (style::ink());
+            g.setFont (juce::FontOptions (9.5f));
+            g.drawText (name, row.withTrimmedLeft (d + 5.0f), juce::Justification::centredLeft, false);
+        };
+        draw (r.removeFromTop (rowH), inLevel, "In");
+        draw (r, outLevel, "Out");
+    }
+    void mouseUp (const juce::MouseEvent& e) override
+    {
+        if (e.mouseWasClicked() && bar.onMidiLeds) bar.onMidiLeds();
+    }
+
+private:
+    TransportBar& bar;
+    int lastIn = -1, lastOut = -1, lastAlive = -1;
+    juce::uint32 inUntil = 0, outUntil = 0, aliveUntil = 0;
+    float inLevel = 0.0f, outLevel = 0.0f;
+    void timerCallback() override
+    {
+        if (! bar.getMidiCounts || ! isShowing()) return;
+        const auto c = bar.getMidiCounts();
+        const auto now = juce::Time::getMillisecondCounter();
+        if (lastIn >= 0 && c.in != lastIn) inUntil = now + 140;
+        if (lastOut >= 0 && c.out != lastOut) outUntil = now + 140;
+        if (lastAlive >= 0 && c.alive != lastAlive) aliveUntil = now + 700;
+        lastIn = c.in; lastOut = c.out; lastAlive = c.alive;
+        const float in = now < inUntil ? 1.0f : (now < aliveUntil ? 0.35f : 0.0f), out = now < outUntil ? 1.0f : 0.0f;
+        if (! juce::exactlyEqual (in, inLevel) || ! juce::exactlyEqual (out, outLevel))
+        {
+            inLevel = in;
+            outLevel = out;
+            repaint();
+        }
+    }
+};
+
 TransportBar::TransportBar (Project& p) : project (p)
 {
     add (iconNew, "Nuevo", "Nuevo (Ctrl+N)", [this] { if (onNew) onNew(); });
@@ -566,6 +633,8 @@ TransportBar::TransportBar (Project& p) : project (p)
     // A la derecha: pantalla completa y encoger la barra (para pantallas pequeñas)
     fullScreenButton = add (iconFullScreen, "Pantalla", txt ("Pantalla completa (F11)"), [this] { if (onFullScreen) onFullScreen(); });
     compactButton = add (iconShrink, "Encoger", txt ("Encoger la barra: solo los iconos"), [this] { if (onToggleCompact) onToggleCompact(); });
+    midiLeds = std::make_unique<MidiLeds> (*this);
+    addAndMakeVisible (*midiLeds);
 }
 
 TransportBar::~TransportBar() = default;
@@ -679,6 +748,10 @@ void TransportBar::resized()
         right -= side;
         b->setBounds (right, 3, side, getHeight() - 7); // pegados: entre uno y otro, solo su borde
     }
+    // Los pilotos MIDI, a su izquierda (como en Studio 4)
+    right -= compact ? 30 : 34;
+    midiLeds->setBounds (right, compact ? 3 : 8, compact ? 28 : 32, getHeight() - (compact ? 7 : 17));
+    right -= 4;
 
     int x = 4;
     for (int i = 0; i < buttons.size(); ++i)

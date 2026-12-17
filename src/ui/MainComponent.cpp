@@ -589,6 +589,11 @@ MainComponent::MainComponent()
     transport.onStep = [this] { toggleStep(); focusScore(); };
     transport.onFullScreen = [this] { toggleFullScreen(); };
     transport.onToggleCompact = [this] { setToolbarCompact (! toolbarCompact); };
+    transport.getMidiCounts = [this]
+    {
+        return TransportBar::MidiCounts { engine.midiActivity.in.load(), engine.midiActivity.out.load(), engine.midiActivity.alive.load() };
+    };
+    transport.onMidiLeds = [this] { showAudioSettings(); };
     mixerCompactButton.ink = [this] { return theme.zone (ThemeZone::Toolbar).ink(); };
     mixerCompactButton.onClick = [this] { setMixerCompact (! mixerCompact); menuItemsChanged(); };
     mixerCompactButton.pointsUp = mixerCompact;
@@ -7348,17 +7353,53 @@ void MainComponent::showAudioSettings()
 {
     // La salida (y MIDI) con el selector de JUCE; debajo, la entrada para grabar muestras (va aparte,
     // a su propia frecuencia: no tiene que coincidir con la de la salida)
-    struct AudioPanel : juce::Component
+    struct AudioPanel : juce::Component, private juce::Timer
     {
         juce::AudioDeviceSelectorComponent selector;
         juce::Label recordLabel, note;
         juce::ComboBox recordBox;
         AudioEngine& engine;
         juce::PropertiesFile& props;
+        // Monitor MIDI: un piloto, lo último que ha llegado (y de dónde) y cómo están las entradas
+        struct Led : juce::Component
+        {
+            float level = 0.0f;
+            void paint (juce::Graphics& g) override
+            {
+                const auto r = getLocalBounds().toFloat().reduced (3.0f);
+                const auto on = juce::Colour (0xff3cff5a), off = juce::Colour (0xff1d3a22);
+                if (level > 0.0f) { g.setColour (on.withAlpha (0.35f * level)); g.fillEllipse (r.expanded (2.5f)); }
+                g.setColour (off.interpolatedWith (on, level));
+                g.fillEllipse (r);
+                g.setColour (juce::Colours::black.withAlpha (0.6f));
+                g.drawEllipse (r, 1.0f);
+            }
+        } led;
+        juce::Label monitorTitle, monitorText, inputsText;
+        juce::TextButton reopen { txt ("Abrir otra vez") };
+        int lastIn = -1, lastAlive = -1, ticks = 0;
+        juce::uint32 litUntil = 0, aliveUntil = 0;
+        bool heardSomething = false, heardAlive = false;
+        juce::String reopenReport;
+
         AudioPanel (AudioEngine& e, juce::PropertiesFile& p)
             : selector (e.deviceManager, 0, 0, 2, 2, true, true, true, false), engine (e), props (p)
         {
+            // Las listas (entradas MIDI, canales) son blancas: su texto, oscuro (con un tema oscuro no se leía)
+            selector.setColour (juce::ListBox::backgroundColourId, juce::Colours::white);
+            selector.setColour (juce::ListBox::textColourId, juce::Colour (0xff101010));
+            selector.setColour (juce::TextEditor::highlightColourId, juce::Colour (0xff3a7bd5));
             addAndMakeVisible (selector);
+            monitorTitle.setText (txt ("Lo que llega por MIDI:"), juce::dontSendNotification);
+            monitorTitle.setFont (juce::FontOptions (14.0f, juce::Font::bold));
+            monitorText.setFont (juce::FontOptions (14.0f));
+            inputsText.setFont (juce::FontOptions (13.0f));
+            inputsText.setJustificationType (juce::Justification::topLeft);
+            monitorText.setText (txt ("Nada todavía: toca una tecla del teclado MIDI."), juce::dontSendNotification);
+            reopen.setTooltip (txt ("Vuelve a abrir las entradas MIDI que estén apagadas, y dice si alguna no se deja"));
+            reopen.onClick = [this] { reopenInputs(); };
+            for (auto* c : std::initializer_list<juce::Component*> { &led, &monitorTitle, &monitorText, &inputsText, &reopen })
+                addAndMakeVisible (c);
             recordLabel.setText (txt ("Entrada para grabar muestras:"), juce::dontSendNotification);
             addAndMakeVisible (recordLabel);
             addAndMakeVisible (recordBox);
@@ -7390,7 +7431,9 @@ void MainComponent::showAudioSettings()
                 engine.recordInputName = recordBox.getSelectedId() > 1 ? recordBox.getText() : juce::String();
                 props.setValue ("entradaGrabar", engine.recordInputName);
             };
-            setSize (560, 620);
+            setSize (560, 720);
+            startTimerHz (15);
+            timerCallback();
         }
         void resized() override
         {
@@ -7399,8 +7442,106 @@ void MainComponent::showAudioSettings()
             auto line = r.removeFromBottom (30);
             recordLabel.setBounds (line.removeFromLeft (220));
             recordBox.setBounds (line.reduced (0, 3));
-            r.removeFromBottom (6);
+            r.removeFromBottom (10);
+            // El monitor MIDI, encima de la entrada para grabar
+            inputsText.setBounds (r.removeFromBottom (52));
+            monitorText.setBounds (r.removeFromBottom (24).withTrimmedLeft (22));
+            auto m = r.removeFromBottom (26);
+            led.setBounds (m.removeFromLeft (22));
+            reopen.setBounds (m.removeFromRight (120).reduced (0, 1));
+            monitorTitle.setBounds (m);
+            r.removeFromBottom (4);
             selector.setBounds (r);
+        }
+
+        static juce::String describe (juce::uint32 packed)
+        {
+            const int status = (int) (packed & 0xff), d1 = (int) ((packed >> 8) & 0xff), d2 = (int) ((packed >> 16) & 0xff);
+            const int ch = (status & 0x0f) + 1;
+            const juce::String canal = txt (", canal ") + juce::String (ch);
+            switch (status & 0xf0)
+            {
+                case 0x90: if (d2 > 0) return txt ("Nota ") + notation::noteName (d1, 0, 0) + " (" + juce::String (d1) + txt ("), fuerza ") + juce::String (d2) + canal;
+                           [[fallthrough]];
+                case 0x80: return txt ("Nota suelta ") + notation::noteName (d1, 0, 0) + canal;
+                case 0xb0: return txt ("Control ") + juce::String (d1) + (d1 == 64 ? txt (" (pedal)") : d1 == 1 ? txt (" (modulación)") : juce::String())
+                                  + " = " + juce::String (d2) + canal;
+                case 0xc0: return txt ("Cambio de instrumento ") + juce::String (d1 + 1) + canal;
+                case 0xe0: return txt ("Rueda de tono ") + juce::String (((d2 << 7) | d1) - 8192) + canal;
+                case 0xd0: return txt ("Presión ") + juce::String (d1) + canal;
+                case 0xa0: return txt ("Presión de la nota ") + notation::noteName (d1, 0, 0) + canal;
+                default:   break;
+            }
+            return status == 0xf0 ? txt ("Mensaje de sistema (SysEx)") : txt ("Mensaje ") + juce::String::toHexString (status);
+        }
+
+        void reopenInputs()
+        {
+            // Las apagadas: se intenta abrirlas; si no se dejan, es que las tiene otro programa
+            juce::StringArray failed, opened;
+            for (auto& d : juce::MidiInput::getAvailableDevices())
+                if (! engine.deviceManager.isMidiInputDeviceEnabled (d.identifier))
+                {
+                    engine.deviceManager.setMidiInputDeviceEnabled (d.identifier, true);
+                    (engine.deviceManager.isMidiInputDeviceEnabled (d.identifier) ? opened : failed).add (d.name);
+                }
+            if (! failed.isEmpty())
+                reopenReport = txt ("No se deja abrir: ") + failed.joinIntoString (", ")
+                             + txt (". La tiene otro programa: en Windows cada entrada MIDI solo la puede abrir un programa a la vez "
+                                    "(la versión web abierta en Chrome, otro secuenciador, MIDI-OX...). Ciérralo y pulsa otra vez.");
+            else if (! opened.isEmpty())
+                reopenReport = txt ("Abierta: ") + opened.joinIntoString (", ") + ".";
+            else
+                reopenReport = txt ("Todas las entradas ya estaban abiertas.");
+            ticks = 0; // que se vea ya
+            timerCallback();
+        }
+
+        void timerCallback() override
+        {
+            auto& a = engine.midiActivity;
+            const int in = a.in.load(), alive = a.alive.load();
+            const auto now = juce::Time::getMillisecondCounter();
+            if (lastIn < 0) { lastIn = in; lastAlive = alive; } // solo lo que llegue desde que se abre
+            if (in != lastIn)
+            {
+                lastIn = in;
+                heardSomething = true;
+                litUntil = now + 150;
+                monitorText.setText (describe (a.last.load()) + txt (" · de ") + a.from(), juce::dontSendNotification);
+            }
+            if (alive != lastAlive)
+            {
+                lastAlive = alive;
+                aliveUntil = now + 700;
+                if (! heardSomething && ! heardAlive)
+                    monitorText.setText (txt ("Llega la señal de vida de ") + a.from() + txt (": la conexión funciona. Toca una tecla."),
+                                         juce::dontSendNotification);
+                heardAlive = true;
+            }
+            const float level = now < litUntil ? 1.0f : (now < aliveUntil ? 0.35f : 0.0f);
+            if (! juce::exactlyEqual (level, led.level)) { led.level = level; led.repaint(); }
+
+            // Cómo están las entradas (una vez por segundo: preguntar por los aparatos cuesta)
+            if (ticks++ % 15 != 0)
+                return;
+            juce::StringArray on, off;
+            for (auto& d : juce::MidiInput::getAvailableDevices())
+                (engine.deviceManager.isMidiInputDeviceEnabled (d.identifier) ? on : off).add (d.name);
+            juce::String s;
+            if (on.isEmpty() && off.isEmpty())
+                s = txt ("No hay ninguna entrada MIDI. Conecta el teclado (o el interfaz MIDI) y espera unos segundos.");
+            else if (! off.isEmpty())
+                s = txt ("Apagada: ") + off.joinIntoString (", ") + txt (". Márcala en «Active MIDI inputs» o pulsa «Abrir otra vez»; "
+                                                                        "si no se queda abierta, la tiene otro programa.");
+            else
+                s = txt ("Abierta: ") + on.joinIntoString (", ") + "."
+                  + (heardSomething || heardAlive ? juce::String()
+                                                  : txt (" Si tocas y no llega nada: el cable va del OUT del teclado al IN del interfaz, "
+                                                         "y el teclado tiene que mandar por esa salida (no solo por su USB)."));
+            if (reopenReport.isNotEmpty())
+                s = reopenReport + "\n" + s;
+            inputsText.setText (s, juce::dontSendNotification);
         }
     };
     auto* selector = new AudioPanel (engine, *settings.getUserSettings());

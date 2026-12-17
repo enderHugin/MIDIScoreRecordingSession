@@ -893,8 +893,26 @@ void AudioEngine::previewNote (int pitch, int velocity)
     });
 }
 
-void AudioEngine::handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMessage& message)
+void AudioEngine::handleIncomingMidiMessage (juce::MidiInput* source, const juce::MidiMessage& message)
 {
+    // El monitor (pilotos y Dispositivos): qué llega y de dónde
+    {
+        const auto* raw = message.getRawData();
+        const int size = message.getRawDataSize();
+        if (size > 0 && (raw[0] == 0xFE || raw[0] == 0xF8))
+            ++midiActivity.alive;
+        else if (size > 0)
+        {
+            midiActivity.last = (juce::uint32) raw[0] | (size > 1 ? (juce::uint32) raw[1] << 8 : 0u) | (size > 2 ? (juce::uint32) raw[2] << 16 : 0u);
+            ++midiActivity.in;
+        }
+        if (source != nullptr)
+        {
+            const juce::SpinLock::ScopedLockType sl (midiActivity.nameLock);
+            if (midiActivity.lastFrom != source->getName())
+                midiActivity.lastFrom = source->getName();
+        }
+    }
     if (midiThru.load())
         collector.addMessageToQueue (message);
 
@@ -1191,7 +1209,10 @@ void AudioEngine::processBlock (float* const* outputs, int numOutputs, int numSa
         if (slot.output != nullptr)
         {
             if (! trackMidi.isEmpty() && ! offline)
+            {
                 slot.output->sendBlockOfMessages (trackMidi, juce::Time::getMillisecondCounterHiRes() + blockMs, sampleRate);
+                midiActivity.out += trackMidi.getNumEvents(); // el piloto «Out»
+            }
             slot.peak.store (coveredLevel);
             continue;
         }

@@ -1,6 +1,11 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.69.0 — 2026-12-17
+- **Pilotos MIDI «In» y «Out»** en la barra, a la derecha (como en Midisoft Studio 4): «In» se enciende cuando llega algo por una entrada MIDI (y brilla flojo si solo llega la señal de vida del teclado, que ya dice que el cable funciona); «Out», cuando sale algo por un puerto MIDI. Un clic abre Dispositivos de audio y MIDI.
+- **Monitor de lo que llega, en Dispositivos de audio y MIDI:** un piloto y lo último que ha llegado, en claro («Nota Do4 (60), fuerza 92, canal 1 · de MidiPort», el pedal, la rueda...), y cómo están las entradas: abiertas, apagadas o que no se dejan abrir. «Abrir otra vez» intenta abrir las apagadas y, si alguna no se deja, lo dice: en Windows cada entrada MIDI solo la puede abrir un programa a la vez (la versión web abierta en Chrome, otro secuenciador, MIDI-OX...).
+- **Las listas de Dispositivos se leen con un tema oscuro:** el nombre de la entrada MIDI («MidiPort») y los canales de salida salían en gris claro sobre blanco.
+
 ## 0.68.0 — 2026-12-17
 - **Tamaños de partida con las proporciones de Midisoft.** Medidos en capturas de Recording Session 1.x y Studio 4: un botón de la paleta es casi como uno de la barra (0,9 veces su ancho) y cada columna del mezclador, unas dos veces. Ahora se parte de botones superiores 100 %, paleta 115 % y mezclador 120 %. Ver › Aspecto › «Tamaños de partida» los pone de golpe; en Temas › Colores de las zonas, doble clic en el tamaño de una zona la devuelve al suyo. Si ya habías cambiado los tamaños, se quedan como los tenías hasta que lo pidas.
 - **Contador de LEDs más aprovechado:** «Compás», «Tiempo» y «Tick» van debajo del panel, fuera y en pequeño (como en Studio 4), cada uno bajo sus cifras; las cifras ocupan todo el panel (bastante más grandes) y el contador es algo más estrecho, con más sitio para la velocidad.
