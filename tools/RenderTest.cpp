@@ -236,6 +236,33 @@ int main (int argc, char** argv)
         check (back.renderedValid(), "sonido grabado: cambiar el nombre no lo invalida");
         if (! back.tracks[0].notes.empty()) back.tracks[0].notes[0].pitch += 1;
         check (! back.renderedValid(), "sonido grabado: cambiar una nota lo invalida");
+        {
+            // Una grabación de fuera (MuseScore, un intérprete): ni los instrumentos, ni la mezcla, ni corregir
+            // una nota la invalidan (es lo que se grabó); cambiar los compases (una repetición), sí
+            Song ext = project.song;
+            auto rec = std::make_shared<RenderedSound>();
+            rec->tracks = ids;
+            rec->external = true;
+            rec->signature = soundSignature (ext, ids, true);
+            rec->ticks = { 0.0, 10.0, 20.0 };
+            rec->block = 512;
+            rec->mp3.append ("abc", 3);
+            ext.rendered = rec;
+            ext.tracks[0].volume *= 0.5f;
+            ext.tracks[0].pluginXml = "<PLUGIN name=\"Otro\"/>";
+            if (! ext.tracks[0].notes.empty()) ext.tracks[0].notes[0].pitch += 1;
+            check (ext.renderedValid(), "grabación de fuera: instrumentos, mezcla y notas no la invalidan");
+            // Guardada y abierta (aquí, con otra mezcla): sigue valiendo
+            const auto g = juce::File::createTempFile (".session");
+            Song reopened;
+            const bool okIo = io::saveProject (ext, g, ioError) && io::loadProject (g, reopened, ioError);
+            g.deleteFile();
+            if (okIo && ! reopened.tracks.empty()) reopened.tracks[0].volume *= 0.3f;
+            check (okIo && reopened.rendered != nullptr && reopened.rendered->external && reopened.renderedValid(),
+                   "grabación de fuera: sigue valiendo al guardar y abrir");
+            ext.barlines[2] = Barline::RepeatEnd;
+            check (! ext.renderedValid(), "grabación de fuera: cambiar los compases (una repetición) la invalida");
+        }
     }
 
     {
@@ -362,7 +389,7 @@ int main (int argc, char** argv)
         if (snd != nullptr)
         {
             for (auto& t : song.tracks) if (! t.usesMidiOutput()) snd->tracks.push_back (t.id);
-            snd->signature = soundSignature (song, snd->tracks);
+            snd->signature = soundSignature (song, snd->tracks, snd->external);
             song.rendered = snd;
             song.keepRendered = false;
             const bool saved = io::saveProject (song, juce::File (juce::String (std::getenv ("MSRS_SONIDO_SALIDA"))), err);

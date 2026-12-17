@@ -422,6 +422,14 @@ bool loadProject (const juce::File& file, Song& song, juce::String& error)
         s.lyricItalic = xf->getBoolAttribute ("italic");
     }
 
+    // Una grabación de fuera (MuseScore, un intérprete) vale mientras no cambie la estructura (compases,
+    // repeticiones): su huella se rehace al abrir (las guardadas antes contaban también los instrumentos)
+    if (s.rendered != nullptr && s.rendered->external)
+    {
+        auto fresh = std::make_shared<RenderedSound> (*s.rendered);
+        fresh->signature = soundSignature (s, fresh->tracks, true);
+        s.rendered = std::move (fresh);
+    }
     song = std::move (s);
     return true;
 }

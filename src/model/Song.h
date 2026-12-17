@@ -255,7 +255,10 @@ struct RenderedSound
 
 /** Huella de todo lo que cambia cómo suenan esas pistas (notas, dinámicas, mezcla, instrumento,
     tempo, repeticiones...). No cuentan los nombres, los colores ni la letra. */
-juce::String soundSignature (const struct Song& song, const std::vector<uint32_t>& tracks);
+/** La huella de lo que suena (para saber si lo grabado sigue valiendo). external: una grabación de fuera
+    (MuseScore, un intérprete): solo cuenta la estructura (compases, repeticiones); ni los instrumentos, ni la
+    mezcla, ni las notas (corregir una nota de la partitura no cambia lo que se grabó). */
+juce::String soundSignature (const struct Song& song, const std::vector<uint32_t>& tracks, bool external = false);
 
 struct Song
 {

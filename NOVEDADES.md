@@ -1,6 +1,9 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.70.2 — 2026-12-17
+- **Una grabación de fuera ya no se pierde al publicar ni al guardar.** Las obras con «Su sonido: una grabación de la obra» (el MP3 de MuseScore, la grabación de un intérprete) podían volver a grabarse con los instrumentos de tu equipo al publicarlas «con su sonido grabado», o quedarse sin el MP3, si el programa notaba cualquier diferencia (un plugin distinto, la mezcla). Ahora una grabación de fuera es el sonido de la obra: no se vuelve a grabar nunca, y no la invalidan los instrumentos, la mezcla ni corregir notas de la partitura (lo grabado es lo que es); solo cambiar los compases o las repeticiones. Las guardadas antes también valen al abrirlas.
+
 ## 0.70.1 — 2026-12-17
 - **El borde de arriba del contador de LEDs, en la misma raya que el de los botones de la barra** (iba un píxel o dos más arriba).
 - **Sin el título «Partitura»:** la partitura empieza justo debajo de la barra (una franja menos). El del mezclador se queda: lleva el botón para encogerlo.

@@ -93,8 +93,10 @@ std::vector<uint32_t> MainComponent::recordableTracks() const
     return ids;
 }
 
-juce::String MainComponent::currentSoundSignature (const std::vector<uint32_t>& tracks)
+juce::String MainComponent::currentSoundSignature (const std::vector<uint32_t>& tracks, bool external)
 {
+    if (external)
+        return soundSignature (project.song, tracks, true); // ni instrumentos ni mezcla: no hace falta mirarlos
     Song copy = project.song;
     engine.storeInstrumentIdentities (copy);
     keepSkippedPlugins (copy);
@@ -111,7 +113,7 @@ bool MainComponent::renderUpToDate()
 {
     const auto& r = project.song.rendered;
     return r != nullptr && ! renderInstrumentTouched && r->tracks == recordableTracks()
-        && currentSoundSignature (r->tracks) == r->signature;
+        && currentSoundSignature (r->tracks, r->external) == r->signature;
 }
 
 bool MainComponent::renderWanted (const RenderedSound& r) const
@@ -156,7 +158,7 @@ void MainComponent::refreshRenderedSound()
         return;
     renderCheckedChange = changeCount;
     const auto r = project.song.rendered;
-    const bool valid = r != nullptr && ! renderInstrumentTouched && currentSoundSignature (r->tracks) == r->signature;
+    const bool valid = r != nullptr && (r->external || ! renderInstrumentTouched) && currentSoundSignature (r->tracks, r->external) == r->signature;
     const bool use = valid && renderWanted (*r);
     const double rate = engine.currentSampleRate();
 
@@ -379,12 +381,16 @@ void MainComponent::recordSoundThen (std::function<void (bool ok)> then)
 
 bool MainComponent::shouldRecordSound()
 {
+    // Una grabación de fuera (MuseScore, un intérprete) es el sonido de la obra: nunca se vuelve a grabar
+    // con los instrumentos de aquí (ni al publicar ni al guardar)
+    if (project.song.rendered != nullptr && project.song.rendered->external)
+        return false;
     if (! project.song.keepRendered || renderUpToDate())
         return false;
     // Lo grabado de otro que aquí suena porque faltan sus instrumentos, y sigue valiendo (solo se han
     // añadido pistas): se queda el suyo (grabarlo aquí lo empeoraría); lo añadido suena aparte
     const auto& r = project.song.rendered;
-    if (r != nullptr && renderWanted (*r) && ! renderInstrumentTouched && currentSoundSignature (r->tracks) == r->signature)
+    if (r != nullptr && renderWanted (*r) && ! renderInstrumentTouched && currentSoundSignature (r->tracks, r->external) == r->signature)
         return false;
     return true;
 }
@@ -557,7 +563,7 @@ void MainComponent::useRecordingAsSound (const juce::File& audio, double offset,
         return;
     }
     sound->tracks = recordableTracks();
-    sound->signature = currentSoundSignature (sound->tracks);
+    sound->signature = currentSoundSignature (sound->tracks, sound->external);
     project.checkpoint();
     project.song.rendered = std::move (sound);
     project.song.keepRendered = false; // es una grabación: no se vuelve a grabar con los instrumentos de aquí

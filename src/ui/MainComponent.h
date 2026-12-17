@@ -290,7 +290,7 @@ private:
     };
     MixerShield mixerShield { *this };
     /** Huella de lo que suena ahora en esas pistas (con los instrumentos del motor). */
-    juce::String currentSoundSignature (const std::vector<uint32_t>& tracks);
+    juce::String currentSoundSignature (const std::vector<uint32_t>& tracks, bool external = false);
     /** Las pistas que se graban: todas menos las que suenan por un puerto MIDI. */
     std::vector<uint32_t> recordableTracks() const;
     bool renderUpToDate();

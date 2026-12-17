@@ -462,9 +462,18 @@ juce::String pluginIdentity (const juce::String& xml)
 }
 } // namespace
 
-juce::String soundSignature (const Song& song, const std::vector<uint32_t>& tracks)
+juce::String soundSignature (const Song& song, const std::vector<uint32_t>& tracks, bool external)
 {
     Hasher x;
+    if (external)
+    {
+        x.s ("de fuera");
+        for (auto& [m, b] : song.barlines) { x.i (m); x.i ((int) b); }
+        for (auto& [m, ts] : song.meterChanges) { x.i (m); x.i (ts.num); x.i (ts.den); }
+        x.i (song.timeSigNum); x.i (song.timeSigDen);
+        for (auto id : tracks) x.i (id);
+        return juce::String::toHexString ((juce::int64) x.h);
+    }
     x.f (song.tempo);
     for (auto& [t, c] : song.tempoChanges) { x.i (t); x.f (c.bpm); }
     x.f (song.playbackScale);
@@ -506,6 +515,6 @@ juce::String soundSignature (const Song& song, const std::vector<uint32_t>& trac
 bool Song::renderedValid() const
 {
     return rendered != nullptr && ! rendered->ticks.empty() && rendered->mp3.getSize() > 0
-        && soundSignature (*this, rendered->tracks) == rendered->signature;
+        && soundSignature (*this, rendered->tracks, rendered->external) == rendered->signature;
 }
 } // namespace ss
