@@ -483,6 +483,19 @@ int main (int argc, char** argv)
         std::cout << "tele: retraso medido: " << (delay > 0.6 && delay < 1.5 ? "ok" : "FALLO") << " (" << delay << " s)" << std::endl;
         cast::stop();
     }
+    if (auto* soundSession = std::getenv ("MSRS_SONIDO_VALE"))
+    {
+        // Una .session con su sonido grabado: si lo lleva, si es de fuera y si vale tal como está
+        Song song;
+        juce::String err;
+        if (! io::loadProject (juce::File (juce::String (soundSession)), song, err))
+            std::cout << "sonido: FALLO " << err << std::endl;
+        else if (song.rendered == nullptr)
+            std::cout << "sonido: no lleva" << std::endl;
+        else
+            std::cout << "sonido: " << song.rendered->mp3.getSize() << " bytes de MP3, " << juce::String (song.rendered->seconds(), 1) << " s, "
+                      << (song.rendered->external ? "de fuera" : "de los instrumentos") << ", " << (song.renderedValid() ? "vale" : "NO VALE") << std::endl;
+    }
     if (auto* agoSession = std::getenv ("MSRS_AGOGICAS"))
     {
         // Las indicaciones que se leen en el tempo de la interpretación (rit., a tempo, calderones...)
