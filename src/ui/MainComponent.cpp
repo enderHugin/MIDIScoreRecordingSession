@@ -613,6 +613,17 @@ MainComponent::MainComponent()
     addAndMakeVisible (transport);
 
     palette.onAction = [this] { updateFloatingWindows(); focusScore(); };
+    // Sale o se va la columna de figuras (al elegir o dejar la nota): la paleta cambia de ancho
+    palette.onColumnsChanged = [this]
+    {
+        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainComponent> (this)]
+        {
+            if (safe == nullptr) return;
+            safe->fitPaletteWindow();
+            safe->paletteHolder.resized();
+            safe->resized();
+        });
+    };
     palette.onUndock = [this] (juce::Point<int> at) { setPaletteFloating (true, at); };
     palette.setSize (Palette::preferredWidth, Palette::preferredHeight);
     paletteHolder.addAndMakeVisible (palette);
@@ -1741,6 +1752,10 @@ void MainComponent::loadOptionsFromSettings()
         o.playFrom = props->getBoolValue ("autoRewind") ? PlayFrom::LastStart : PlayFrom::Resume;
     o.playFollowsEdit = props->getBoolValue ("playFollowsEdit", o.playFollowsEdit);
     o.metronome = props->getBoolValue ("metronome", o.metronome);
+    o.metronomeOnlyRecording = props->getBoolValue ("metronomeOnlyRecording", o.metronomeOnlyRecording);
+    o.metronomeSound = juce::jlimit (0, 2, props->getIntValue ("metronomeSound", o.metronomeSound));
+    o.metronomeVolume = juce::jlimit (0, 150, props->getIntValue ("metronomeVolume", o.metronomeVolume));
+    o.metronomeAccent = props->getBoolValue ("metronomeAccent", o.metronomeAccent);
     o.splitAtMiddleC = props->getBoolValue ("splitAtMiddleC", o.splitAtMiddleC);
     o.showStepEntry = props->getBoolValue ("showStepEntry", o.showStepEntry);
     o.midiThru = props->getBoolValue ("midiThru", o.midiThru);
@@ -1748,6 +1763,7 @@ void MainComponent::loadOptionsFromSettings()
     o.followNotes = props->getBoolValue ("followNotes", o.followNotes);
     o.showMeters = props->getBoolValue ("showMeters", o.showMeters);
     o.showAgogics = props->getBoolValue ("showAgogics", o.showAgogics);
+    o.paletteFiguresAlways = props->getBoolValue ("paletteFiguresAlways", o.paletteFiguresAlways);
     o.modernClipboardKeys = props->getBoolValue ("modernClipboardKeys", o.modernClipboardKeys);
     o.ownInstrumentOnChannel1 = props->getBoolValue ("ownInstrumentOnChannel1", o.ownInstrumentOnChannel1);
     toolbarZoom = props->getDoubleValue ("toolbarZoom", DefaultSizes::toolbar);
@@ -1784,9 +1800,90 @@ void MainComponent::applySyncedSettings()
     menuItemsChanged();
 }
 
+void MainComponent::updateMetronome()
+{
+    const auto& o = project.options;
+    engine.setMetronome (o.metronome && (! o.metronomeOnlyRecording || recording));
+    engine.setMetronomeSound (o.metronomeSound, (float) o.metronomeVolume / 100.0f, o.metronomeAccent);
+}
+
+void MainComponent::showMetronomeSettings()
+{
+    // Encender, cuándo, cómo suena, volumen y acento; y el compás de entrada al grabar. Se oye al momento.
+    struct Panel : juce::Component
+    {
+        MainComponent& main;
+        juce::ToggleButton on { txt ("Metrónomo encendido (Ctrl+M)") }, onlyRec { txt ("Solo al grabar (si no, también al reproducir)") },
+                           accent { txt ("Acento en el primer tiempo del compás") }, leadIn { txt ("Compás de entrada al grabar") };
+        juce::Label soundLabel, volumeLabel;
+        juce::ComboBox sound;
+        juce::Slider volume;
+        explicit Panel (MainComponent& m) : main (m)
+        {
+            auto& o = main.project.options;
+            soundLabel.setText (txt ("Sonido:"), juce::dontSendNotification);
+            volumeLabel.setText (txt ("Volumen:"), juce::dontSendNotification);
+            sound.addItemList ({ txt ("Clic"), txt ("Madera (seco y agudo)"), txt ("Suave (grave)") }, 1);
+            sound.setSelectedItemIndex (o.metronomeSound, juce::dontSendNotification);
+            volume.setSliderStyle (juce::Slider::LinearHorizontal);
+            volume.setTextBoxStyle (juce::Slider::TextBoxRight, false, 56, 20);
+            volume.setRange (0.0, 150.0, 1.0);
+            volume.setTextValueSuffix (" %");
+            volume.setValue (o.metronomeVolume, juce::dontSendNotification);
+            volume.setDoubleClickReturnValue (true, 100.0);
+            on.setToggleState (o.metronome, juce::dontSendNotification);
+            onlyRec.setToggleState (o.metronomeOnlyRecording, juce::dontSendNotification);
+            accent.setToggleState (o.metronomeAccent, juce::dontSendNotification);
+            leadIn.setToggleState (o.leadIn, juce::dontSendNotification);
+            auto apply = [this]
+            {
+                auto& op = main.project.options;
+                op.metronome = on.getToggleState();
+                op.metronomeOnlyRecording = onlyRec.getToggleState();
+                op.metronomeAccent = accent.getToggleState();
+                op.leadIn = leadIn.getToggleState();
+                op.metronomeSound = juce::jmax (0, sound.getSelectedItemIndex());
+                op.metronomeVolume = juce::roundToInt (volume.getValue());
+                main.saveOptions();
+                main.applyOptions();
+                main.projectChanged();
+            };
+            for (auto* b : { &on, &onlyRec, &accent, &leadIn }) b->onClick = apply;
+            sound.onChange = apply;
+            volume.onValueChange = apply;
+            for (auto* c : std::initializer_list<juce::Component*> { &on, &onlyRec, &soundLabel, &sound, &volumeLabel, &volume, &accent, &leadIn })
+                addAndMakeVisible (c);
+            setSize (420, 230);
+        }
+        void resized() override
+        {
+            auto r = getLocalBounds().reduced (12);
+            on.setBounds (r.removeFromTop (28));
+            onlyRec.setBounds (r.removeFromTop (28));
+            auto line = r.removeFromTop (32);
+            soundLabel.setBounds (line.removeFromLeft (80));
+            sound.setBounds (line.reduced (0, 4));
+            line = r.removeFromTop (32);
+            volumeLabel.setBounds (line.removeFromLeft (80));
+            volume.setBounds (line.reduced (0, 4));
+            accent.setBounds (r.removeFromTop (28));
+            leadIn.setBounds (r.removeFromTop (28));
+        }
+    };
+    juce::DialogWindow::LaunchOptions options;
+    options.content.setOwned (new Panel (*this));
+    options.dialogTitle = txt ("Metrónomo");
+    options.dialogBackgroundColour = style::windowBackground();
+    options.escapeKeyTriggersCloseButton = true;
+    options.useNativeTitleBar = false;
+    options.resizable = false;
+    style::launchDialog (options);
+}
+
 void MainComponent::applyOptions()
 {
-    engine.setMetronome (project.options.metronome);
+    updateMetronome();
+    palette.setFiguresAlways (project.options.paletteFiguresAlways);
     engine.setMidiThru (project.options.midiThru);
     engine.setOwnInstrumentOnChannel1 (project.options.ownInstrumentOnChannel1);
 }
@@ -1798,6 +1895,10 @@ void MainComponent::saveOptions()
     props->setValue ("playFrom", (int) o.playFrom);
     props->setValue ("playFollowsEdit", o.playFollowsEdit);
     props->setValue ("metronome", o.metronome);
+    props->setValue ("metronomeOnlyRecording", o.metronomeOnlyRecording);
+    props->setValue ("metronomeSound", o.metronomeSound);
+    props->setValue ("metronomeVolume", o.metronomeVolume);
+    props->setValue ("metronomeAccent", o.metronomeAccent);
     props->setValue ("splitAtMiddleC", o.splitAtMiddleC);
     props->setValue ("showStepEntry", o.showStepEntry);
     props->setValue ("midiThru", o.midiThru);
@@ -1806,6 +1907,7 @@ void MainComponent::saveOptions()
     props->setValue ("followNotes", o.followNotes);
     props->setValue ("showMeters", o.showMeters);
     props->setValue ("showAgogics", o.showAgogics);
+    props->setValue ("paletteFiguresAlways", o.paletteFiguresAlways);
     props->setValue ("modernClipboardKeys", o.modernClipboardKeys);
     props->setValue ("toolbarZoom", toolbarZoom);
     props->setValue ("mixerZoom", mixerZoom);
@@ -3377,7 +3479,7 @@ void MainComponent::setPaletteFloating (bool shouldFloat, std::optional<juce::Po
     {
         removeChildComponent (&paletteHolder);
         palette.setDocked (false);
-        paletteHolder.setSize (juce::roundToInt (Palette::preferredWidth * paletteZoom), juce::roundToInt (Palette::preferredHeight * paletteZoom));
+        paletteHolder.setSize (juce::roundToInt (palette.floatingWidth() * paletteZoom), juce::roundToInt (Palette::preferredHeight * paletteZoom));
         paletteWindow = std::make_unique<ToolWindow> ("Paleta", paletteHolder);
         paletteWindow->onClose = [this] { juce::MessageManager::callAsync ([this] { setPaletteFloating (false); }); };
         paletteWindow->onKey = [this] (const juce::KeyPress& k) { return keyPressed (k); };
@@ -3575,7 +3677,7 @@ void MainComponent::PaletteHolder::mouseWheelMove (const juce::MouseEvent& e, co
 void MainComponent::fitPaletteWindow()
 {
     if (paletteWindow != nullptr)
-        paletteHolder.setSize (juce::roundToInt (Palette::preferredWidth * paletteZoom), juce::roundToInt (Palette::preferredHeight * paletteZoom));
+        paletteHolder.setSize (juce::roundToInt (palette.floatingWidth() * paletteZoom), juce::roundToInt (Palette::preferredHeight * paletteZoom));
 }
 
 void MainComponent::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
@@ -4284,6 +4386,7 @@ void MainComponent::toggleRecord()
         engine.stop();
 
     recording = true;
+    updateMetronome(); // «solo al grabar»: ahora sí
     loopPlaying = false;
     engine.setLoop (0, 0);
     recordCheckpointed = false;
@@ -4366,6 +4469,7 @@ void MainComponent::finishRecording()
     }
     pendingNotes.clear();
     recording = false;
+    updateMetronome();
     project.notifyChanged (recordCheckpointed);
 }
 
@@ -7928,6 +8032,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
                 item (cmdLoopClear, "Quitar el bucle", "Ctrl+doble clic en la regla", project.song.loopStart >= 0);
                 target->addSeparator();
                 item (cmdMetronome, "Metrónomo", "Ctrl+M", true, o.metronome);
+                item (cmdMetronomeSettings, "Metrónomo: cuándo, sonido y volumen...");
                 item (cmdLeadIn, "Compás de entrada al grabar", "", true, o.leadIn);
             });
             submenu ("Entrada", [&]
@@ -7988,6 +8093,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdViewMixer, "Mezclador", "Ctrl+2", true, showMixer);
             item (cmdViewMidiList, "Lista MIDI", "Ctrl+3", true, showMidiList);
             item (cmdFloatingPalette, "Paleta flotante (si no, acoplada a la izquierda)", "", true, paletteWindow != nullptr);
+            item (cmdPaletteFigures, "Paleta: figuras siempre a la vista (si no, solo con la nota, como el original)", "", true, project.options.paletteFiguresAlways);
             item (cmdShowStepEntry, "Parámetros de entrada por pasos", "", true, o.showStepEntry);
             m.addSeparator();
             item (cmdFollowNotes, "Seguir las notas en la partitura", "", true, o.followNotes);
@@ -8303,6 +8409,7 @@ void MainComponent::invoke (int command)
         case cmdPlayFollowsEdit: toggle (o.playFollowsEdit); break;
         case cmdModernKeys: toggle (o.modernClipboardKeys); applyClipboardDefaults (true); break;
         case cmdMetronome:    toggle (o.metronome); break;
+        case cmdMetronomeSettings: showMetronomeSettings(); break;
         case cmdSplitInput:   toggle (o.splitAtMiddleC); break;
         case cmdShowStepEntry: toggle (o.showStepEntry); break;
         case cmdMidiThru:     toggle (o.midiThru); break;
@@ -8335,6 +8442,11 @@ void MainComponent::invoke (int command)
             break;
         case cmdKeyboardMode: project.pianoMode = ! project.pianoMode; project.notifyChanged (false); break;
         case cmdFloatingPalette: setPaletteFloating (paletteWindow == nullptr); break;
+        case cmdPaletteFigures:
+            project.options.paletteFiguresAlways = ! project.options.paletteFiguresAlways;
+            palette.setFiguresAlways (project.options.paletteFiguresAlways);
+            saveOptions();
+            break;
         case cmdShortcuts:    showShortcutEditor(); break;
         case cmdSettingsSync: if (settingsSync != nullptr) SettingsSync::showWindow (*settingsSync, this); break;
         case cmdThemes:       showThemeEditor(); break;

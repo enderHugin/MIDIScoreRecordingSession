@@ -25,6 +25,10 @@ struct Options
     PlayFrom playFrom = PlayFrom::LastStart;
     bool playFollowsEdit = false; // al escribir o hacer clic en la partitura, el cursor de reproducción va allí
     bool metronome = false;
+    bool metronomeOnlyRecording = false; // solo al grabar (si no, también al reproducir)
+    int metronomeSound = 0;              // 0 clic, 1 madera, 2 suave
+    int metronomeVolume = 100;           // %
+    bool metronomeAccent = true;         // el primer tiempo del compás, más agudo y más fuerte
     bool splitAtMiddleC = false;
     bool showStepEntry = true;
     bool midiThru = true;
@@ -32,6 +36,7 @@ struct Options
     bool followNotes = true;
     bool showMeters = true;
     bool showAgogics = true; // rit., a tempo, calderones... leídos del tempo de la interpretación
+    bool paletteFiguresAlways = false; // la columna de figuras siempre (si no, solo con la nota, como el original)
     /** Ctrl+X / Ctrl+C / Ctrl+V cortan, copian y pegan (como hoy en Windows). Desactivado: los atajos de
         Midisoft (Ctrl+X salir, Ctrl+C clave, Ctrl+V escalar velocidad; Mayús+Supr, Ctrl+Insert, Mayús+Insert). */
     bool modernClipboardKeys = true;

@@ -103,7 +103,7 @@ private:
         cmdScaleVelocity, cmdTranspose, cmdQuantize, cmdLyrics, cmdFullLyrics, cmdLyricFont, cmdArticulation, cmdSlur, cmdGliss,
         // Ayuda
         cmdHelp, cmdReference, cmdUpdates, cmdKofi, cmdAbout, cmdShowLog,
-        cmdLoopPlay, cmdLoopClear, cmdTranscribePiano, cmdAutoOctaveClefs, cmdLibraryOpen, cmdLibrarySave, cmdLibraryMine, cmdCloudAccount, cmdCopyWorkLink, cmdKeepRendered, cmdExportRendered, cmdListenLock, cmdSoundFromRecording, cmdLiveUsers, cmdLiveShare, cmdTouchAid, cmdImportScoreImage, cmdSoundOnAim, cmdGpuDrawing, cmdInstrumentChooser, cmdShowAgogics, cmdDefaultSizes, cmdCastToTv
+        cmdLoopPlay, cmdLoopClear, cmdTranscribePiano, cmdAutoOctaveClefs, cmdLibraryOpen, cmdLibrarySave, cmdLibraryMine, cmdCloudAccount, cmdCopyWorkLink, cmdKeepRendered, cmdExportRendered, cmdListenLock, cmdSoundFromRecording, cmdLiveUsers, cmdLiveShare, cmdTouchAid, cmdImportScoreImage, cmdSoundOnAim, cmdGpuDrawing, cmdInstrumentChooser, cmdShowAgogics, cmdDefaultSizes, cmdCastToTv, cmdPaletteFigures, cmdMetronomeSettings
     };
 
     struct ClassicLook : public juce::LookAndFeel_V4, public style::TintedLook
@@ -438,6 +438,9 @@ private:
     juce::File importedFrom; // MIDI del que viene la obra (para el título al imprimir)
     void exportAudio (const juce::File& file, int formatIndex, double rate, bool avoidClipping);
     void showAudioSettings();
+    /** El metrónomo: encender, cuándo (siempre o solo al grabar), sonido, volumen, acento. */
+    void showMetronomeSettings();
+    void updateMetronome();
     /** El sonido, a la tele: Chromecast (sin dar de alta nada, como cam-ui) o DLNA. */
     void showCastToTv();
     /** Lo que va retrasado el cursor porque suena en la tele (0 si no). */

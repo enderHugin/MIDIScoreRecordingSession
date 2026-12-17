@@ -260,8 +260,26 @@ void Palette::add (int column, int row, std::function<void (juce::Graphics&, juc
     addAndMakeVisible (b);
 }
 
+bool Palette::figuresShown() const
+{
+    return figuresAlways || project.tool == Tool::Note;
+}
+
+void Palette::setFiguresAlways (bool on)
+{
+    figuresAlways = on;
+    refresh();
+}
+
 void Palette::refresh()
 {
+    // Se ha elegido o dejado la nota: sale o se va la columna de figuras
+    if (figuresShown() != laidOutWithFigures)
+    {
+        laidOutWithFigures = figuresShown();
+        resized();
+        if (onColumnsChanged) onColumnsChanged();
+    }
     for (auto* b : buttons)
         b->repaint();
 }
@@ -303,8 +321,11 @@ juce::Array<juce::Point<int>> Palette::layoutFor (int rowsFit, int& displayColum
     out.resize (cells.size());
     rowsFit = juce::jmax (1, rowsFit);
     int dc = 0;
+    const bool figures = figuresShown();
     for (int c = 0; c < columns; ++c)
     {
+        if (c == 1 && ! figures)
+            continue; // (sus botones se esconden en resized)
         juce::Array<int> items; // índices de esta columna, por fila
         int maxRow = -1;
         for (int i = 0; i < cells.size(); ++i)
@@ -364,15 +385,22 @@ void Palette::resized()
         int displayColumns = columns;
         const auto pos = layoutFor ((getHeight() - 8 - gripHeight) / cell, displayColumns);
         for (int i = 0; i < buttons.size(); ++i)
+        {
+            buttons[i]->setVisible (cells[i].x != 1 || figuresShown());
             buttons[i]->setBounds (4 + pos[i].x * cell, gripHeight + 4 + pos[i].y * cell, cell, cell);
+        }
         return;
     }
+    const bool figures = figuresShown();
+    const int shownColumns = currentColumns();
     for (int i = 0; i < buttons.size(); ++i)
     {
         // Las columnas ocupan todo el ancho de la ventana (Windows puede darle más ancho del pedido)
-        const int cellW = juce::jmax (buttonSize, (getWidth() - 8) / columns);
+        const int cellW = juce::jmax (buttonSize, (getWidth() - 8) / shownColumns);
         const int cellH = juce::jmax (buttonSize, (getHeight() - 8) / rows);
-        buttons[i]->setBounds (4 + cells[i].x * cellW, 4 + cells[i].y * cellH, cellW, cellH);
+        buttons[i]->setVisible (cells[i].x != 1 || figures);
+        const int column = ! figures && cells[i].x == 2 ? 1 : cells[i].x; // sin figuras, las marcas pasan a la segunda
+        buttons[i]->setBounds (4 + column * cellW, 4 + cells[i].y * cellH, cellW, cellH);
     }
 }
 

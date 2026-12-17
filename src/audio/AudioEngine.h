@@ -107,6 +107,13 @@ public:
 
     // --- Opciones ---
     void setMetronome (bool on) noexcept { metronome.store (on); }
+    /** Cómo suena: 0 clic, 1 madera, 2 suave; volumen 0..1.5; acento en el primer tiempo. */
+    void setMetronomeSound (int sound, float volume, bool accent) noexcept
+    {
+        metronomeSound.store (sound);
+        metronomeVolume.store (volume);
+        metronomeAccent.store (accent);
+    }
     void setMidiThru (bool on) noexcept { midiThru.store (on); }
     void setOwnInstrumentOnChannel1 (bool on) noexcept { ownInstrumentOnChannel1.store (on); }
     /** El canal por el que suena la pista: el 1 si tiene su propio instrumento (con la opción), si no el suyo. */
@@ -307,6 +314,10 @@ private:
     std::atomic<juce::int64> deviceFrames { 0 };
     std::atomic<double> tempoScale { 1.0 };
     std::atomic<bool> metronome { false };
+    std::atomic<int> metronomeSound { 0 };
+    std::atomic<float> metronomeVolume { 1.0f };
+    std::atomic<bool> metronomeAccent { true };
+    double clickDecay = 0.9985;
     std::atomic<bool> ownInstrumentOnChannel1 { true };
     std::atomic<bool> midiThru { true };
     std::atomic<uint32_t> liveTrack { 0 };

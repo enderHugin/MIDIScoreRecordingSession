@@ -1,6 +1,10 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.71.0 — 2026-12-17
+- **La paleta, como en Recording Session 1.x y en Studio 4:** la columna de figuras (redonda... semifusa, sostenido, bemol, becuadro, puntillo y tresillo) solo sale con la herramienta de nota; con la flecha y las demás, la paleta es más estrecha (herramientas y marcas). Los atajos de las figuras (1, 2, 4, 8..., +, -, =, punto, T) funcionan siempre. Si la prefieres con las figuras siempre: Ver › «Paleta: figuras siempre a la vista».
+- **Metrónomo con ajustes:** Opciones › Reproducción › «Metrónomo: cuándo, sonido y volumen...»: encenderlo, que suene solo al grabar (o también al reproducir), el sonido (clic, madera o suave), el volumen, el acento en el primer tiempo y el compás de entrada al grabar. Se oye al momento. Encenderlo y apagarlo sigue en Opciones › Reproducción › Metrónomo (Ctrl+M).
+
 ## 0.70.2 — 2026-12-17
 - **Una grabación de fuera ya no se pierde al publicar ni al guardar.** Las obras con «Su sonido: una grabación de la obra» (el MP3 de MuseScore, la grabación de un intérprete) podían volver a grabarse con los instrumentos de tu equipo al publicarlas «con su sonido grabado», o quedarse sin el MP3, si el programa notaba cualquier diferencia (un plugin distinto, la mezcla). Ahora una grabación de fuera es el sonido de la obra: no se vuelve a grabar nunca, y no la invalidan los instrumentos, la mezcla ni corregir notas de la partitura (lo grabado es lo que es); solo cambiar los compases o las repeticiones. Las guardadas antes también valen al abrirlas.
 

@@ -36,6 +36,17 @@ public:
 
     std::function<void()> onAction; // para devolver el foco a la partitura
 
+
+    /** Como en Recording Session 1.x y Studio 4: la columna de figuras (con alteraciones, puntillo y
+        tresillo) solo sale con la herramienta de nota. figuresAlways: siempre a la vista. */
+    void setFiguresAlways (bool on);
+    bool figuresShown() const;
+    /** Cambió el número de columnas (se eligió o se dejó la nota): quien la tiene debe recolocarla. */
+    std::function<void()> onColumnsChanged;
+    /** Columnas que tiene ahora (2 sin figuras, 3 con ellas) y el ancho flotante que pide. */
+    int currentColumns() const { return figuresShown() ? columns : columns - 1; }
+    int floatingWidth() const { return buttonSize * currentColumns() + 8; }
+
     static constexpr int buttonSize = 38;
     static constexpr int rows = 12;
     static constexpr int columns = 3;
@@ -57,6 +68,8 @@ private:
     juce::Array<juce::Point<int>> cells;
     bool docked = false;
     bool draggingOut = false;
+    bool figuresAlways = false;
+    bool laidOutWithFigures = true;
     /** Dónde va cada botón con 'rowsFit' filas: si una columna no cabe, sigue en la de al lado. */
     juce::Array<juce::Point<int>> layoutFor (int rowsFit, int& displayColumns) const;
     /** Lado de los botones acoplada: se encogen un poco (hasta 30) antes de pasar a más columnas. */

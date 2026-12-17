@@ -1066,8 +1066,16 @@ void AudioEngine::renderMetronome (float* const* outputs, int numOutputs, int nu
         }
         if (click)
         {
-            clickFrequency = downbeat ? 1600.0 : 1000.0;
-            clickEnvelope = downbeat ? 0.5 : 0.35;
+            // Clic (agudo, como siempre), madera (más agudo y seco) o suave (grave y redondo)
+            const bool accent = downbeat && metronomeAccent.load();
+            const float volume = metronomeVolume.load();
+            switch (metronomeSound.load())
+            {
+                case 1:  clickFrequency = accent ? 2500.0 : 1800.0; clickEnvelope = accent ? 0.55 : 0.4; clickDecay = 0.9970; break;
+                case 2:  clickFrequency = accent ? 1000.0 : 700.0;  clickEnvelope = accent ? 0.4 : 0.28; clickDecay = 0.9992; break;
+                default: clickFrequency = accent ? 1600.0 : 1000.0; clickEnvelope = accent ? 0.5 : 0.35; clickDecay = 0.9985; break;
+            }
+            clickEnvelope *= volume;
             clickPhase = 0.0;
         }
 
@@ -1075,7 +1083,7 @@ void AudioEngine::renderMetronome (float* const* outputs, int numOutputs, int nu
         {
             const float s = (float) (std::sin (clickPhase) * clickEnvelope);
             clickPhase += juce::MathConstants<double>::twoPi * clickFrequency / sampleRate;
-            clickEnvelope *= 0.9985;
+            clickEnvelope *= std::pow (clickDecay, 48000.0 / sampleRate);
             for (int ch = 0; ch < juce::jmin (2, numOutputs); ++ch)
                 if (outputs[ch] != nullptr)
                     outputs[ch][i] += s;
