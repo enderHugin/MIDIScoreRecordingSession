@@ -480,23 +480,34 @@ public:
     void paint (juce::Graphics& g) override
     {
         auto r = getLocalBounds().toFloat();
-        style::lcd (g, r);
         const auto shown = fixedWidth();
         // Números de display de LEDs (segmentos); con relieve, además, con resplandor
         if (compact)
         {
+            style::lcd (g, r);
             style::sevenSegment (g, shown, r.reduced (6.0f, 4.0f), style::ledColour());
             return;
         }
-        style::sevenSegment (g, shown, r.withTrimmedBottom (14).reduced (8.0f, 5.0f), style::ledColour());
-        g.setFont (juce::FontOptions (10.0f));
-        g.setColour (style::ledInverted() ? style::ledColour().withAlpha (0.8f) : juce::Colour (0xffc0c0c0));
-        // Las etiquetas, bajo cada grupo de dígitos (3 : 2 : 3)
-        auto labels = r.removeFromBottom (13).reduced (8.0f, 0.0f);
-        const float w = labels.getWidth();
-        g.drawText (txt ("Compás"), labels.removeFromLeft (w * 0.40f), juce::Justification::centred);
-        g.drawText ("Tiempo", labels.removeFromLeft (w * 0.27f), juce::Justification::centred);
-        g.drawText ("Tick", labels, juce::Justification::centred);
+        // Las etiquetas, debajo y fuera del panel (como en Midisoft Studio), pequeñas: el panel entero es
+        // para las cifras (antes iban dentro y lo dejaban medio vacío)
+        const style::TintScope scope (*this);
+        auto labels = r.removeFromBottom (11.0f);
+        style::lcd (g, r);
+        const auto digits = r.reduced (7.0f, 4.0f);
+        style::sevenSegment (g, shown, digits, style::ledColour());
+        // Cada etiqueta, centrada bajo su grupo de cifras (3 : 2 : 3), con las medidas de sevenSegment
+        constexpr float unit = 1.22f, colon = 0.57f;
+        const float units = 8 * unit + 2 * colon - 0.22f;
+        const float digitW = juce::jmin (digits.getHeight() * 0.56f, digits.getWidth() / units);
+        const float x0 = digits.getCentreX() - digitW * units * 0.5f;
+        const float centres[] = { (3 * unit - 0.22f) * 0.5f, 3 * unit + colon + (2 * unit - 0.22f) * 0.5f,
+                                  5 * unit + 2 * colon + (3 * unit - 0.22f) * 0.5f };
+        const juce::String names[] = { txt ("Compás"), "Tiempo", "Tick" };
+        g.setFont (juce::FontOptions (9.5f));
+        g.setColour (style::ink().withAlpha (0.8f));
+        for (int i = 0; i < 3; ++i)
+            g.drawText (names[i], juce::Rectangle<float> (60.0f, labels.getHeight()).withCentre ({ x0 + centres[i] * digitW, labels.getCentreY() }),
+                        juce::Justification::centred, false);
     }
 };
 
@@ -682,8 +693,8 @@ void TransportBar::resized()
         x += w; // pegados: entre uno y otro, solo su borde
     }
     x += compact ? 6 : 12;
-    counter->setBounds (x, compact ? 3 : 4, compact ? 112 : 172, getHeight() - (compact ? 7 : 9));
-    x += compact ? 118 : 184;
+    counter->setBounds (x, compact ? 3 : 3, compact ? 112 : 156, getHeight() - (compact ? 7 : 6));
+    x += compact ? 118 : 168;
     const int tw = juce::jlimit (60, 140, right - x - 4);
     if (compact)
     {

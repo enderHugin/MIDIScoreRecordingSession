@@ -15,6 +15,14 @@ enum class ThemeZone { Palettes, Mixer, Menu, Toolbar, Ruler, Windows, count };
 constexpr int kNumThemeZones = (int) ThemeZone::count;
 constexpr int kNumLinkGroups = 3;
 
+/** Tamaños de partida de las zonas (100 % = el tamaño de diseño), con las proporciones de Midisoft Studio 4
+    y Recording Session 1.x: el botón de la paleta, casi como uno de la barra (0,9 veces su ancho); cada
+    columna del mezclador, el doble de ancha que un botón de la barra. */
+struct DefaultSizes
+{
+    static constexpr double toolbar = 1.0, mixer = 1.2, palette = 1.15;
+};
+
 struct Theme
 {
     juce::String name { juce::String::fromUTF8 ("Cl\xc3\xa1sico") };

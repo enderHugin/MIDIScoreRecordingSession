@@ -1734,9 +1734,9 @@ void MainComponent::loadOptionsFromSettings()
     o.showAgogics = props->getBoolValue ("showAgogics", o.showAgogics);
     o.modernClipboardKeys = props->getBoolValue ("modernClipboardKeys", o.modernClipboardKeys);
     o.ownInstrumentOnChannel1 = props->getBoolValue ("ownInstrumentOnChannel1", o.ownInstrumentOnChannel1);
-    toolbarZoom = props->getDoubleValue ("toolbarZoom", 1.0);
-    mixerZoom = props->getDoubleValue ("mixerZoom", 1.0);
-    paletteZoom = props->getDoubleValue ("paletteZoom", 1.0);
+    toolbarZoom = props->getDoubleValue ("toolbarZoom", DefaultSizes::toolbar);
+    mixerZoom = props->getDoubleValue ("mixerZoom", DefaultSizes::mixer);
+    paletteZoom = props->getDoubleValue ("paletteZoom", DefaultSizes::palette);
 }
 
 void MainComponent::applySyncedSettings()
@@ -7647,6 +7647,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             submenu ("Aspecto", [&]
             {
                 item (cmdRelief, "Con relieve (3D) (del tema)", "", true, theme.relief);
+                item (cmdDefaultSizes, "Tamaños de partida (mezclador, botones y paleta, como el original)");
                 item (cmdSongTheme, "Al abrir una obra, usar el tema con que se guardó", "", true,
                       settings.getUserSettings()->getBoolValue ("useSongTheme", true));
                 // Tema por defecto: al empezar de cero o importar un MIDI
@@ -7954,6 +7955,17 @@ void MainComponent::invoke (int command)
         case cmdFollowNotes:  toggle (o.followNotes); break;
         case cmdShowMeters:   toggle (o.showMeters); break;
         case cmdShowAgogics:  toggle (o.showAgogics); canvas.repaint(); break;
+        case cmdDefaultSizes:
+            // Los tres a su tamaño de partida (las proporciones de Midisoft); se guarda como cualquier tamaño
+            toolbarZoom = DefaultSizes::toolbar;
+            mixerZoom = DefaultSizes::mixer;
+            paletteZoom = DefaultSizes::palette;
+            fitPaletteWindow();
+            paletteHolder.resized();
+            saveOptions();
+            resized();
+            if (themeEditor != nullptr) { themeEditor->refreshZooms(); themeEditor->zoomChangedOutside(); }
+            break;
         case cmdRelief:
             // El relieve es del tema: se cambia en el tema actual
             theme.relief = ! theme.relief;

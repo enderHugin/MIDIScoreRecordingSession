@@ -103,7 +103,7 @@ private:
         cmdScaleVelocity, cmdTranspose, cmdQuantize, cmdLyrics, cmdFullLyrics, cmdLyricFont, cmdArticulation, cmdSlur, cmdGliss,
         // Ayuda
         cmdHelp, cmdReference, cmdUpdates, cmdKofi, cmdAbout, cmdShowLog,
-        cmdLoopPlay, cmdLoopClear, cmdTranscribePiano, cmdAutoOctaveClefs, cmdLibraryOpen, cmdLibrarySave, cmdLibraryMine, cmdCloudAccount, cmdCopyWorkLink, cmdKeepRendered, cmdExportRendered, cmdListenLock, cmdSoundFromRecording, cmdLiveUsers, cmdLiveShare, cmdTouchAid, cmdImportScoreImage, cmdSoundOnAim, cmdGpuDrawing, cmdInstrumentChooser, cmdShowAgogics
+        cmdLoopPlay, cmdLoopClear, cmdTranscribePiano, cmdAutoOctaveClefs, cmdLibraryOpen, cmdLibrarySave, cmdLibraryMine, cmdCloudAccount, cmdCopyWorkLink, cmdKeepRendered, cmdExportRendered, cmdListenLock, cmdSoundFromRecording, cmdLiveUsers, cmdLiveShare, cmdTouchAid, cmdImportScoreImage, cmdSoundOnAim, cmdGpuDrawing, cmdInstrumentChooser, cmdShowAgogics, cmdDefaultSizes
     };
 
     struct ClassicLook : public juce::LookAndFeel_V4, public style::TintedLook
@@ -485,7 +485,7 @@ private:
         void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
         MainComponent& owner;
     } paletteHolder { *this };
-    double paletteZoom = 1.0;
+    double paletteZoom = DefaultSizes::palette;
     void fitPaletteWindow();
     StepEntryPanel stepPanel { project };
     ScoreCanvas canvas { project, music };
@@ -500,7 +500,7 @@ private:
     juce::String statusNotice;           // aviso temporal en la barra de estado (p. ej. actualizaciones)
     juce::uint32 statusNoticeUntil = 0;
     std::unique_ptr<UpdateController> updates;
-    double toolbarZoom = 1.0, mixerZoom = 1.0;
+    double toolbarZoom = DefaultSizes::toolbar, mixerZoom = DefaultSizes::mixer;
     /** Barra de botones y mezclador encogidos (para pantallas pequeñas), cada uno con su botón. */
     bool toolbarCompact = false, mixerCompact = false;
     /** Botón de encoger / desplegar el mezclador, a la derecha de su título. */

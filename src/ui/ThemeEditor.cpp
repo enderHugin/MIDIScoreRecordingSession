@@ -329,7 +329,12 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
         row.zoomKey = i == (int) ThemeZone::Palettes ? "paleta" : i == (int) ThemeZone::Mixer ? "mezclador"
                     : i == (int) ThemeZone::Toolbar ? "barra" : "";
         if (row.zoomKey.isNotEmpty())
+        {
             zoomSlider (row.zoom, row.zoomKey, row.zoomKey == "barra" ? 70.0 : 60.0, 200.0);
+            // Doble clic: su tamaño de partida (el de las proporciones de Midisoft)
+            row.zoom.setDoubleClickReturnValue (true, 100.0 * (row.zoomKey == "barra" ? DefaultSizes::toolbar
+                                                              : row.zoomKey == "mezclador" ? DefaultSizes::mixer : DefaultSizes::palette));
+        }
         plain (row.label, txt (Theme::zoneName ((ThemeZone) i)));
         // El nombre (y su muestra de color) se arrastra a otra zona para copiarle los ajustes;
         // con clic derecho, copiar y pegar

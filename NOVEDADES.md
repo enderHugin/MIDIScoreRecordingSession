@@ -1,6 +1,10 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.68.0 — 2026-12-17
+- **Tamaños de partida con las proporciones de Midisoft.** Medidos en capturas de Recording Session 1.x y Studio 4: un botón de la paleta es casi como uno de la barra (0,9 veces su ancho) y cada columna del mezclador, unas dos veces. Ahora se parte de botones superiores 100 %, paleta 115 % y mezclador 120 %. Ver › Aspecto › «Tamaños de partida» los pone de golpe; en Temas › Colores de las zonas, doble clic en el tamaño de una zona la devuelve al suyo. Si ya habías cambiado los tamaños, se quedan como los tenías hasta que lo pidas.
+- **Contador de LEDs más aprovechado:** «Compás», «Tiempo» y «Tick» van debajo del panel, fuera y en pequeño (como en Studio 4), cada uno bajo sus cifras; las cifras ocupan todo el panel (bastante más grandes) y el contador es algo más estrecho, con más sitio para la velocidad.
+
 ## 0.67.0 — 2026-12-17
 - **El tempo tocado, escrito en la partitura.** Cuando una obra lleva el tempo de una interpretación (de Música › Tempo de una grabación, de una transcripción o de un MIDI tocado), sus cambios suenan pero antes no se veían. Ahora se leen y se escriben encima de la primera pista: «rit.» (o «poco rit.», «molto rit.») donde empieza a frenar, «accel.» donde aprieta, «a tempo» donde vuelve, un calderón donde un pulso se alarga más del doble y «♩ ≈ 96» al empezar cada sección con un tempo distinto. Van en cursiva y algo más suaves que lo escrito, para que se distingan. Ver › «Indicaciones del tempo tocado» las quita.
 - **Vúmetro de la pista elegida, sonando lo grabado:** se quedaba apagado (en el vals, la mano derecha). Ahora se mueve con sus notas, como las demás.
