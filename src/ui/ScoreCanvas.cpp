@@ -737,6 +737,8 @@ void ScoreCanvas::paint (juce::Graphics& g)
                 paintProgramChanges (g, i, firstTick, lastTick);
             paintMarks (g, i, firstTick, lastTick);
             paintLyrics (g, i, firstTick, lastTick);
+            if (i == 0)
+                paintTempoMarks (g, firstTick, lastTick);
 
             // Cursor de escritura
             if (i == project.currentTrack && ! printing)
@@ -1025,6 +1027,55 @@ juce::Rectangle<float> ScoreCanvas::programBounds (int trackIndex, const MidiEve
     const auto text = programName ? programName (e.data1) : juce::String (e.data1);
     const float w = juce::GlyphArrangement::getStringWidth (f, text) + sp * 1.6f;
     return { xForTick (e.tick), pos.lineY (4) - sp * 1.3f - f.getHeight(), w, f.getHeight() + 2.0f };
+}
+
+juce::Rectangle<float> ScoreCanvas::tempoMarkBounds (int tick, double bpm) const
+{
+    const auto pos = staffPos (0, 0);
+    const juce::Font f (juce::FontOptions (juce::jmax (9.0f, sp * 1.35f), juce::Font::bold));
+    const float w = sp * 1.4f + juce::GlyphArrangement::getStringWidth (f, " = " + juce::String (juce::roundToInt (bpm)));
+    const float h = sp * 2.6f;
+    return { xForTick (tick) + (tick == 0 ? sp * 0.5f : 0.0f), pos.lineY (4) - sp * 1.6f - h - f.getHeight() * 0.9f, w, h };
+}
+
+void ScoreCanvas::paintTempoMarks (juce::Graphics& g, int firstTick, int lastTick)
+{
+    const auto& song = project.song;
+    bool anyWritten = false;
+    for (auto& [t, c] : song.tempoChanges) anyWritten = anyWritten || c.written;
+    if (! anyWritten || song.tracks.empty())
+        return; // sin cambios escritos, como siempre (el tempo está en la barra)
+    const juce::Font f (juce::FontOptions (juce::jmax (9.0f, sp * 1.35f), juce::Font::bold));
+    auto draw = [&] (int tick, double bpm)
+    {
+        if (tick < firstTick - kPPQ * 8 || tick > lastTick) return;
+        const auto r = tempoMarkBounds (tick, bpm);
+        const bool hot = hoverTempoTick == tick;
+        g.setColour (hot ? colours.accent : colours.ink);
+        // La negra (con su plica) y « = 120»
+        music.draw (g, glyph::noteQuarter, r.getX(), r.getBottom() - sp * 0.4f, sp * 0.9f);
+        g.setFont (f);
+        g.drawText (" = " + juce::String (juce::roundToInt (bpm)), r.withTrimmedLeft (sp * 1.3f).withTrimmedBottom (sp * 0.1f),
+                    juce::Justification::bottomLeft, false);
+    };
+    draw (0, song.tempo);
+    for (auto& [t, c] : song.tempoChanges)
+        if (c.written)
+            draw (t, c.bpm);
+}
+
+int ScoreCanvas::tempoMarkAt (juce::Point<float> p) const
+{
+    const auto& song = project.song;
+    if (song.tracks.empty()) return -1;
+    for (auto& [t, c] : song.tempoChanges)
+        if (c.written && tempoMarkBounds (t, c.bpm).expanded (3.0f).contains (p))
+            return t;
+    bool anyWritten = false;
+    for (auto& [t, c] : song.tempoChanges) anyWritten = anyWritten || c.written;
+    if (anyWritten && tempoMarkBounds (0, song.tempo).expanded (3.0f).contains (p))
+        return 0;
+    return -1;
 }
 
 void ScoreCanvas::paintProgramChanges (juce::Graphics& g, int trackIndex, int firstTick, int lastTick)
@@ -1747,6 +1798,11 @@ juce::MouseCursor ScoreCanvas::getMouseCursor()
 void ScoreCanvas::mouseDoubleClick (const juce::MouseEvent& e)
 {
     if (readOnly) return;
+    if (const int tempoTick = tempoMarkAt (e.position); tempoTick >= 0 && onTempoMark)
+    {
+        onTempoMark (tempoTick);
+        return;
+    }
     // Doble toque con el puntero de precisión: donde está el puntero, no donde está el dedo
     if (! aimForwarding && touchAid.mode != TouchAid::Off && e.source.isTouch())
     {
@@ -2892,6 +2948,11 @@ void ScoreCanvas::mouseMove (const juce::MouseEvent& e)
         if (mh.markId != hoverMark)
         {
             hoverMark = mh.markId;
+            repaint();
+        }
+        if (const int tt = tempoMarkAt (e.position); tt != hoverTempoTick)
+        {
+            hoverTempoTick = tt;
             repaint();
         }
         // Nota bajo el ratón: en rojo, para saber cuál se va a tocar

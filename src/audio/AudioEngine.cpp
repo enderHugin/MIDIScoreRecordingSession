@@ -1,5 +1,6 @@
 // AudioEngine.cpp
 #include "AudioEngine.h"
+#include <limits>
 #include "StreamAudio.h"
 #include "../util/AppLog.h"
 #include "AudioInput.h"
@@ -365,8 +366,25 @@ void AudioEngine::updateSequence (const Song& song)
         prepared.push_back (std::move (p));
     }
 
+    // El mapa de tempo, en ticks de la interpretación: el tempo al empezar cada trozo y sus cambios dentro
+    std::vector<std::pair<double, double>> newTempo;
+    if (segments.empty())
+    {
+        newTempo.push_back ({ 0.0, song.tempo });
+        for (auto& [t, c] : song.tempoChanges)
+            newTempo.push_back ({ (double) t, c.bpm });
+    }
+    for (auto& seg : segments)
+    {
+        newTempo.push_back ({ (double) seg.perfStart, song.tempoAt (seg.scoreStart) });
+        for (auto it = song.tempoChanges.upper_bound (seg.scoreStart); it != song.tempoChanges.end() && it->first < seg.scoreEnd; ++it)
+            newTempo.push_back ({ (double) (seg.perfStart + it->first - seg.scoreStart), it->second.bpm });
+    }
+    std::stable_sort (newTempo.begin(), newTempo.end(), [] (const auto& a, const auto& b) { return a.first < b.first; });
+
     const juce::ScopedLock sl (lock);
     tempo = song.tempo;
+    perfTempo = std::move (newTempo);
     {
         const juce::SpinLock::ScopedLockType sl2 (segmentLock);
         playSegments = segments;
@@ -947,12 +965,64 @@ void AudioEngine::audioDeviceStopped()
             fx.processor->releaseResources();
 }
 
-void AudioEngine::renderMetronome (float* const* outputs, int numOutputs, int numSamples, double startTick, double ticksPerSample)
+double AudioEngine::bpmAtPerf (double p) const noexcept
 {
+    if (perfTempo.empty()) return tempo;
+    auto it = std::upper_bound (perfTempo.begin(), perfTempo.end(), p, [] (double v, const auto& e) { return v < e.first; });
+    return it == perfTempo.begin() ? perfTempo.front().second : std::prev (it)->second; // antes del principio (la cuenta), el primero
+}
+
+double AudioEngine::nextTempoChangeAfter (double p) const noexcept
+{
+    auto it = std::upper_bound (perfTempo.begin(), perfTempo.end(), p, [] (double v, const auto& e) { return v < e.first; });
+    return it == perfTempo.end() ? std::numeric_limits<double>::max() : it->first;
+}
+
+double AudioEngine::ticksPerSampleAt (double p) const noexcept
+{
+    return juce::jmax (1.0, bpmAtPerf (p)) * tempoScale.load() * kPPQ / (60.0 * sampleRate);
+}
+
+double AudioEngine::advanceTicks (double p, double samples) const noexcept
+{
+    for (int guard = 0; samples > 0.0 && guard < 100000; ++guard)
+    {
+        const double tps = ticksPerSampleAt (p), next = nextTempoChangeAfter (p);
+        const double need = (next - p) / tps;
+        if (need >= samples)
+            return p + samples * tps;
+        p = next;
+        samples -= need;
+    }
+    return p;
+}
+
+double AudioEngine::samplesBetween (double a, double b) const noexcept
+{
+    double samples = 0.0;
+    for (int guard = 0; a < b && guard < 100000; ++guard)
+    {
+        const double next = juce::jmin (b, nextTempoChangeAfter (a));
+        samples += (next - a) / ticksPerSampleAt (a);
+        a = next;
+    }
+    return samples;
+}
+
+void AudioEngine::renderMetronome (float* const* outputs, int numOutputs, int numSamples, double startTick)
+{
+    // Muestra a muestra, con el tempo que toque (puede cambiar a mitad del bloque)
+    double t1 = startTick, ticksPerSample = ticksPerSampleAt (startTick), nextChange = nextTempoChangeAfter (startTick);
     for (int i = 0; i < numSamples; ++i)
     {
-        const double t0 = startTick + i * ticksPerSample;
-        const double t1 = t0 + ticksPerSample;
+        const double t0 = t1;
+        t1 = t0 + ticksPerSample;
+        if (t1 >= nextChange)
+        {
+            t1 = advanceTicks (t0, 1.0);
+            ticksPerSample = ticksPerSampleAt (t1);
+            nextChange = nextTempoChangeAfter (t1);
+        }
         bool click = false, downbeat = false;
         if (t1 <= 0.0 || clicks.empty())
         {
@@ -1027,9 +1097,8 @@ void AudioEngine::processBlock (float* const* outputs, int numOutputs, int numSa
     chorusBus.clear (0, numSamples);
 
     const bool isPlaying = playing.load();
-    const double ticksPerSample = tempo * tempoScale.load() * kPPQ / (60.0 * sampleRate);
     const double startTick = playTick;
-    double stopTick = startTick + numSamples * ticksPerSample;
+    double stopTick = advanceTicks (startTick, numSamples); // con el mapa de tempo (puede cambiar a mitad)
     // Bucle: lo que caiga después del final no se toca; el siguiente bloque empieza en el principio
     const double loopA = loopStartPerf.load(), loopB = loopEndPerf.load();
     const bool loopWraps = isPlaying && ! offline && loopB > loopA && startTick < loopB && stopTick >= loopB;
@@ -1071,7 +1140,7 @@ void AudioEngine::processBlock (float* const* outputs, int numOutputs, int numSa
                 // Pista silenciada: no se envían notas nuevas (sí los finales de nota)
                 if (! slot.audible && slot.output != nullptr && it->message.isNoteOn())
                     continue;
-                const int offset = juce::jlimit (0, numSamples - 1, (int) ((it->tick - startTick) / ticksPerSample));
+                const int offset = juce::jlimit (0, numSamples - 1, (int) samplesBetween (startTick, it->tick));
                 trackMidi.addEvent (it->message, offset);
             }
         }
@@ -1189,7 +1258,7 @@ void AudioEngine::processBlock (float* const* outputs, int numOutputs, int numSa
         mixRender (outputs, numOutputs, numSamples, startTick);
 
     if (isPlaying && metronome.load() && ! offline)
-        renderMetronome (outputs, numOutputs, numSamples, startTick, ticksPerSample);
+        renderMetronome (outputs, numOutputs, numSamples, startTick);
 
     const float master = masterVolume.load();
     for (int ch = 0; ch < juce::jmin (2, numOutputs); ++ch)

@@ -17,6 +17,7 @@
 #include "QrCode.h"
 #include "UnsureReview.h"
 #include "PianoTranscriber.h"
+#include "../transcribe/TempoFit.h"
 #include "WebDownload.h"
 #if JUCE_WASM
  #include <emscripten.h>
@@ -420,6 +421,12 @@ MainComponent::MainComponent()
     juce::LookAndFeel::setDefaultLookAndFeel (&look);
 
     auto* props = settings.getUserSettings();
+    // La marca de «sesión abierta» que dejó la vez anterior, leída antes de nada: abrir una obra con
+    // plugins (al arrancar con un archivo) escribe la suya enseguida, y al comprobar si hay algo que
+    // recuperar parecía que la vez anterior se había cerrado de golpe cargando ese plugin
+    previousMarkerExisted = stateFile ("sesion-abierta.json").existsAsFile();
+    if (previousMarkerExisted)
+        previousMarker = juce::JSON::parse (stateFile ("sesion-abierta.json"));
     auto audioState = props->getXmlValue ("audioState");
     applog::init (stateFile ("registro.log").getParentDirectory());
     engine.initialise (audioState.get());
@@ -627,6 +634,7 @@ MainComponent::MainComponent()
     canvas.addTrackMenuItems = [this] (juce::PopupMenu& m, int i) { addTrackMenuItems (m, i); };
     canvas.onTrackMenuItem = [this] (int r, int i) { trackMenuChosen (r, i); };
     canvas.onEmptyPaperDoubleClick = [this] { dialogTrackInsert(); }; // pista nueva, al final
+    canvas.onTempoMark = [this] (int tick) { if (listeningMode) offerUnlock ([this, tick] { dialogTempoAt (tick); }); else dialogTempoAt (tick); };
     canvas.onScoreZoomChanged = [this] (double z)
     {
         saveOptions(); layoutTracks(); ruler.repaint();
@@ -1008,12 +1016,13 @@ void MainComponent::checkRecoveryAtStartup (bool restartedAfterCrash)
         applog::write ("Sesión de un enlace: sin recuperar nada (aparte de la de siempre)");
         return;
     }
-    if (! markerFile.existsAsFile())
+    juce::ignoreUnused (markerFile);
+    if (! previousMarkerExisted)
     {
         writeSessionMarker();
         return;
     }
-    const auto marker = juce::JSON::parse (markerFile);
+    const auto marker = previousMarker; // la de la vez anterior (no la que acaba de escribir esta)
     juce::StringArray crashedLoading;
     if (auto* arr = marker.getProperty ("loading", {}).getArray())
         for (auto& v : *arr)
@@ -5778,9 +5787,40 @@ void MainComponent::dialogLyricFont()
 
 void MainComponent::dialogTempo()
 {
+    dialogTempoAt (project.cursorTick);
+}
+
+void MainComponent::dialogTempoAt (int tick)
+{
+    // El tempo de la obra (el del principio) o un cambio desde el cursor (o desde la marca ♩ = ...)
+    const auto& song = project.song;
+    tick = juce::jmax (0, tick);
+    const bool hereIsChange = song.tempoChanges.count (tick) > 0;
+    const auto where = song.formatPosition (tick);
     auto f = std::make_unique<Form>();
-    f->addNumber ("tempo", "Negras por minuto:", 10, 400, project.song.tempo);
-    Form::show (std::move (f), "Tempo", [this] (Form& form) { project.setTempo (form.getDouble ("tempo")); });
+    juce::StringArray places { txt ("Toda la obra (el tempo del principio)") };
+    if (tick > 0)
+        places.add (txt ("Desde aquí (") + where + txt ("): cambio de tempo"));
+    if (hereIsChange)
+        places.add (txt ("Quitar el cambio de tempo de aquí (") + where + ")");
+    f->addCombo ("where", "Dónde:", places, tick > 0 ? 1 : 0);
+    f->addNumber ("tempo", "Negras por minuto:", 10, 400, tick > 0 ? song.tempoAt (tick) : song.tempo);
+    if (! song.tempoChanges.empty())
+    {
+        int hidden = 0;
+        for (auto& [t, c] : song.tempoChanges) hidden += c.written ? 0 : 1;
+        f->addNote (txt ("La obra tiene ") + juce::String ((int) song.tempoChanges.size()) + txt (" cambios de tempo")
+                    + (hidden > 0 ? txt (" (") + juce::String (hidden) + txt (" de la interpretación, que no se ven en la partitura: el rubato)") : juce::String())
+                    + txt (". Los escritos se ven como ♩ = ... encima de la partitura; doble clic en uno para cambiarlo."));
+    }
+    Form::show (std::move (f), "Tempo", [this, tick] (Form& form)
+    {
+        const int where = form.getInt ("where");
+        const double bpm = form.getDouble ("tempo");
+        if (where == 0) project.setTempoAt (0, bpm);
+        else if (where == 1 && tick > 0) project.setTempoAt (tick, bpm);
+        else project.removeTempoChange (tick);
+    });
 }
 
 void MainComponent::dialogScaleVelocity()
@@ -7687,6 +7727,9 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdTimeSignature, "Compás...", "Ctrl+G");
             item (cmdKeySignature, "Armadura...", "Ctrl+K");
             item (cmdTempo, "Tempo...", "Ctrl+E");
+           #if ! JUCE_MAC
+            item (cmdTempoFromRecording, "Tempo de una grabación (rubato)...");
+           #endif
             m.addSeparator();
             item (cmdScaleVelocity, "Escalar velocidad...", modern ? "Ctrl+Mayús+V" : "Ctrl+V");
             item (cmdTranspose, "Transportar...", "Ctrl+T");
@@ -7708,7 +7751,9 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             notInBrowser ("Buscar actualizaciones...", "la versión web es siempre la última: recarga la página");
            #else
             item (cmdUpdates, "Buscar actualizaciones...");
-            item (cmdShowLog, "Registro (para encontrar fallos)...");
+            // El registro, solo si se ha destapado (Acerca de › Ctrl+Alt+Mayús+F12, con o sin la tecla Windows)
+            if (settings.getUserSettings()->getBoolValue ("registroVisible", false))
+                item (cmdShowLog, "Registro (para encontrar fallos)...");
            #endif
             m.addSeparator();
             item (cmdKofi, "Invítame a un café en Ko-fi");
@@ -7802,6 +7847,35 @@ void MainComponent::invoke (int command)
             settings.getUserSettings()->setValue ("sonarAlApuntar", canvas.soundOnAim);
             break;
         case cmdExportMidi:   exportMidiDialog(); break;
+        case cmdTempoFromRecording:
+            // La obra ya está escrita: de una grabación, solo cómo se toca en el tiempo (el rubato)
+            transcribe::startForTempo (this, settings, stateFile ("x").getParentDirectory(),
+                [safe = juce::Component::SafePointer<MainComponent> (this)] (const std::vector<transkun::Note>& notes, const juce::File& audio) -> juce::String
+                {
+                    if (safe == nullptr) return {};
+                    tempofit::Result r;
+                    juce::String error;
+                    if (! tempofit::fit (safe->project.song, notes, r, error))
+                        return txt ("No se pudo: ") + error;
+                    safe->project.checkpoint();
+                    tempofit::apply (safe->project.song, r);
+                    safe->project.notifyChanged();
+                    safe->engine.setTempoScale (safe->project.song.playbackScale);
+                    safe->transport.setTempoScale (safe->project.song.playbackScale);
+                    applog::write ("Tempo de una grabación: " + juce::String (r.anchors) + " de " + juce::String (r.scoreEvents) + " acordes");
+                    safe->statusNotice = txt ("Tempo de «") + audio.getFileNameWithoutExtension() + txt ("»: ")
+                                       + juce::String ((int) r.changes.size()) + txt (" cambios (")
+                                       + juce::String (juce::roundToInt (100.0 * r.anchors / juce::jmax (1, r.scoreEvents)))
+                                       + txt (" % de los acordes emparejados). Cada nota cae donde en la grabación (con un tempo fijo se iría ")
+                                       + juce::String (r.fixedError, 1) + txt (" s de media). Deshacer lo quita");
+                    safe->statusNoticeUntil = juce::Time::getMillisecondCounter() + 15000;
+                    safe->updateStatus();
+                    return juce::String (r.anchors) + txt (" de ") + juce::String (r.scoreEvents) + txt (" acordes de la partitura emparejados con la grabación; ")
+                         + juce::String ((int) r.changes.size()) + txt (" cambios de tempo (no se ven en la partitura: suenan).\n")
+                         + txt ("Ahora cada nota cae donde la tocó el intérprete. Con un tempo fijo se habría ido ")
+                         + juce::String (r.fixedError, 1) + txt (" s de media.\nSi no te gusta: Edición › Deshacer.");
+                });
+            break;
         case cmdTranscribePiano:
             transcribe::start (this, settings, stateFile ("x").getParentDirectory(),
                                juce::String (project.song.timeSigNum) + "/" + juce::String (project.song.timeSigDen),
@@ -7950,28 +8024,83 @@ void MainComponent::invoke (int command)
             applog::write ("Se abre el registro");
             applog::file().revealToUser();
             break;
-        case cmdAbout:
-        {
-            auto options = juce::MessageBoxOptions()
-                               .withIconType (juce::MessageBoxIconType::InfoIcon)
-                               .withTitle ("MIDI Score Recording Session " JUCE_APPLICATION_VERSION_STRING)
-                               .withMessage (txt ("Secuenciador MIDI con partitura, inspirado en los clásicos Midisoft\n"
-                                                  "Recording Session y Studio.\n\n"
-                                                  "MIDI Score Recording Session es gratis y sin anuncios. Si te resulta útil, puedes invitarme a un café.\n\n"
-                                                  "Notación: fuente Bravura (SIL Open Font License). Audio y plugins: JUCE. MP3: shine (LGPL)."))
-                               .withButton (txt ("Invítame a un café en Ko-fi"))
-                               .withButton ("Cerrar")
-                               .withAssociatedComponent (this);
-            juce::AlertWindow::showAsync (options, [] (int result)
-            {
-                if (result == 1)
-                    juce::URL ("https://ko-fi.com/jaimeluisolguinmesina").launchInDefaultBrowser();
-            });
-            break;
-        }
+        case cmdAbout: showAbout(); break;
         default: break;
     }
     focusScore();
+}
+
+namespace
+{
+/** Ctrl+Alt+Mayús+F12 (con o sin la tecla Windows, que el sistema no siempre deja ver): el atajo
+    secreto de todos los programas. */
+bool isSecretKey (const juce::KeyPress& k)
+{
+    const auto m = k.getModifiers();
+    return k.getKeyCode() == juce::KeyPress::F12Key && m.isCtrlDown() && m.isShiftDown() && m.isAltDown();
+}
+
+/** «Acerca de», que con el atajo secreto destapa lo oculto: el registro y las actualizaciones sin avisos. */
+class AboutWindow : public juce::AlertWindow
+{
+public:
+    AboutWindow (const juce::String& title, const juce::String& message)
+        : juce::AlertWindow (title, message, juce::MessageBoxIconType::InfoIcon) {}
+    std::function<void()> onSecret;
+    bool keyPressed (const juce::KeyPress& k) override
+    {
+        if (isSecretKey (k))
+        {
+            if (onSecret) onSecret();
+            return true;
+        }
+        return juce::AlertWindow::keyPressed (k);
+    }
+};
+} // namespace
+
+void MainComponent::showAbout()
+{
+    auto* box = new AboutWindow ("MIDI Score Recording Session " JUCE_APPLICATION_VERSION_STRING,
+                                 txt ("Secuenciador MIDI con partitura, inspirado en los clásicos Midisoft\n"
+                                      "Recording Session y Studio.\n\n"
+                                      "MIDI Score Recording Session es gratis y sin anuncios. Si te resulta útil, puedes invitarme a un café.\n\n"
+                                      "Notación: fuente Bravura (SIL Open Font License). Audio y plugins: JUCE. MP3: shine (LGPL)."));
+    box->addButton (txt ("Invítame a un café en Ko-fi"), 1);
+    box->addButton (txt ("Cerrar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    auto addHidden = [this, box]
+    {
+       #if ! JUCE_WASM
+        box->addButton (txt ("Registro..."), 2);
+        box->addButton (txt ("Actualizaciones sin avisos..."), 3);
+       #endif
+        juce::ignoreUnused (box);
+    };
+    if (settings.getUserSettings()->getBoolValue ("registroVisible", false))
+        addHidden();
+    box->onSecret = [this, box, addHidden]
+    {
+        if (settings.getUserSettings()->getBoolValue ("registroVisible", false))
+            return;
+        settings.getUserSettings()->setValue ("registroVisible", true); // y en Ayuda, desde ahora
+        settings.saveIfNeeded();
+        applog::write ("Destapado el registro (Acerca de)");
+        addHidden();
+        box->setSize (box->getWidth(), box->getHeight()); // vuelve a colocar los botones
+        menuItemsChanged();
+    };
+    box->setAlwaysOnTop (true);
+    juce::Component::SafePointer<MainComponent> safe (this);
+    box->enterModalState (true, juce::ModalCallbackFunction::create ([safe] (int result)
+    {
+        if (safe == nullptr) return;
+        if (result == 1)
+            juce::URL ("https://ko-fi.com/jaimeluisolguinmesina").launchInDefaultBrowser();
+        else if (result == 2)
+            safe->invoke (cmdShowLog);
+        else if (result == 3)
+            safe->updates->secret();
+    }), true);
 }
 
 bool MainComponent::keyPressed (const juce::KeyPress& k)
@@ -7980,7 +8109,7 @@ bool MainComponent::keyPressed (const juce::KeyPress& k)
     const int code = k.getKeyCode();
 
     // Atajo secreto de las actualizaciones (el mismo en todos los programas; no se puede cambiar)
-    if (code == juce::KeyPress::F12Key && mods.isCtrlDown() && mods.isShiftDown() && mods.isAltDown())
+    if (isSecretKey (k))
     {
         updates->secret();
         return true;

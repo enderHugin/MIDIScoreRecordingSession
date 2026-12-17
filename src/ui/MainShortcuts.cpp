@@ -167,6 +167,7 @@ void MainComponent::registerShortcuts()
     cmd (music, "musica.compas", cmdTimeSignature, "Comp\xc3\xa1s...", { key ('G', ctrl) });
     cmd (music, "musica.armadura", cmdKeySignature, "Armadura...", { key ('K', ctrl) });
     cmd (music, "musica.tempo", cmdTempo, "Tempo...", { key ('E', ctrl) });
+    cmd (music, "musica.tempo_grabacion", cmdTempoFromRecording, "Tempo de una grabación (rubato)...");
     cmd (music, "musica.escalar_velocidad", cmdScaleVelocity, "Escalar velocidad...");
     cmd (music, "musica.articulacion", cmdArticulation, "Articulaci\xc3\xb3n (men\xc3\xba)...");
     cmd (music, "musica.legato", cmdSlur, "Ligadura de expresi\xc3\xb3n (legato) sobre la selecci\xc3\xb3n", { key ('L', shift) });

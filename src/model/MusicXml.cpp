@@ -132,6 +132,8 @@ bool importMusicXml (const juce::File& file, Song& s, juce::String& error)
     {
         int divisions = 1, m = 0;
         bool keySet = false, tempoSet = false;
+        struct TempoAt { int measure; double frac; double bpm; }; // frac: negras desde el principio del compás
+        std::vector<TempoAt> tempos;
         for (auto* meas : parts[0]->getChildWithTagNameIterator ("measure"))
         {
             int pos = 0, maxPos = 0;
@@ -163,9 +165,13 @@ bool importMusicXml (const juce::File& file, Song& s, juce::String& error)
                 else if (e->hasTagName ("direction") || e->hasTagName ("sound"))
                 {
                     auto* snd = e->hasTagName ("sound") ? e : e->getChildByName ("sound");
-                    if (snd != nullptr && snd->hasAttribute ("tempo") && ! tempoSet)
+                    if (snd != nullptr && snd->hasAttribute ("tempo"))
                     {
-                        s.tempo = juce::jlimit (20.0, 400.0, snd->getDoubleAttribute ("tempo"));
+                        const double bpm = juce::jlimit (20.0, 400.0, snd->getDoubleAttribute ("tempo"));
+                        if (! tempoSet && m == 0 && pos == 0)
+                            s.tempo = bpm;
+                        else
+                            tempos.push_back ({ m, (double) pos / juce::jmax (1, divisions), bpm }); // cambio de tempo a mitad
                         tempoSet = true;
                     }
                 }
@@ -177,6 +183,13 @@ bool importMusicXml (const juce::File& file, Song& s, juce::String& error)
                 pickupShift = juce::jmax (0, s.measureLength (0) - len);
             }
             ++m;
+        }
+        // Los cambios de tempo, ya con los compases puestos (la anacrusa va al final de su compás)
+        for (auto& t : tempos)
+        {
+            const int tick = s.measureStart (t.measure) + juce::roundToInt (t.frac * kPPQ) + (t.measure == 0 ? pickupShift : 0);
+            if (tick > 0 && std::abs (s.tempoAt (tick) - t.bpm) > 0.01)
+                s.tempoChanges[tick] = { t.bpm, true };
         }
     }
 

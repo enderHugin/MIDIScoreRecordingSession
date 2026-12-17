@@ -329,6 +329,20 @@ private:
         }
         if (threadShouldExit()) return;
 
+        if (options.forTempo)
+        {
+            // Solo el tempo: las notas, a quien lo pidió (que las empareja con la partitura)
+            post ([notes] (TranscribeView& v)
+            {
+                v.setStatus (txt ("Emparejando la grabación con la partitura..."), 0.97);
+                const auto summary = v.options.forTempo ? v.options.forTempo (notes) : juce::String();
+                v.setStatus (txt ("Listo"), 1.0);
+                v.addLine (summary);
+                v.finished();
+            });
+            return;
+        }
+
         postStatus (txt ("Separando las manos, buscando el pulso y colocando los compases..."), 0.93);
         arrange::Options ao;
         ao.key = options.key;
@@ -363,16 +377,19 @@ private:
                                    + (res.tripletBeats > 0 ? ", " + juce::String (res.tripletBeats) + txt (" pulsos en tresillos") : juce::String())
                                    + ", " + juce::String (juce::roundToInt (res.fixedBpm)) + txt (" pulsos/min");
         const auto total = (juce::Time::getMillisecondCounterHiRes() - t0) / 1000.0;
-        post ([fixed, base, summary, total] (TranscribeView& v)
+        // Se abre el del tempo de la grabación: las mismas notas que el de tempo fijo, pero cada pulso a
+        // su hora (el programa ya entiende los cambios de tempo): suena con el rubato del intérprete
+        const juce::File variable (base + ".mid");
+        post ([fixed, variable, base, summary, total] (TranscribeView& v)
         {
             v.setStatus (txt ("Listo: ") + summary, 1.0);
             v.addLine ("");
-            v.addLine (txt ("Abierto: ") + fixed.getFullPathName() + txt (" (tempo fijo, para la partitura)"));
-            v.addLine (txt ("Con el tempo de la grabación: ") + base + ".mid");
+            v.addLine (txt ("Abierto: ") + variable.getFullPathName() + txt (" (con el tempo de la grabación: suena con su rubato)"));
+            v.addLine (txt ("Con tempo fijo: ") + fixed.getFullPathName());
             v.addLine (txt ("Sin cuantizar: ") + base + txt ("_crudo.mid (elígelo en este mismo menú para repetir el ajuste con otro compás o tonalidad, en segundos)"));
             v.addLine (txt ("Tiempo total: ") + juce::String (juce::roundToInt (total)) + " s");
             v.finished();
-            if (v.openMidi) v.openMidi (fixed);
+            if (v.openMidi) v.openMidi (variable);
         });
     }
 
@@ -402,7 +419,8 @@ class TranscribeWindow : public style::RoundedWindow<juce::DocumentWindow>
 {
 public:
     TranscribeWindow (Options o, const juce::File& stateDir, std::function<void (const juce::File&)> open)
-        : RoundedWindow (txt ("Transcribir grabación de piano"), style::windowBackground(), juce::DocumentWindow::closeButton)
+        : RoundedWindow (o.forTempo ? txt ("Tempo de una grabación (rubato)") : txt ("Transcribir grabación de piano"),
+                         style::windowBackground(), juce::DocumentWindow::closeButton)
     {
         setUsingNativeTitleBar (false); // barra propia, con el tema
         setContentOwned (new TranscribeView (std::move (o), stateDir, std::move (open)), true);
@@ -542,6 +560,41 @@ void start (juce::Component* parent, juce::ApplicationProperties& settings, cons
                 {
                     askOptions (parent.getComponent(), settings, stateDir, file, defaultTimeSig, openMidi);
                 });
+        });
+}
+void startForTempo (juce::Component* parent, juce::ApplicationProperties& settings, const juce::File& stateDir,
+                    std::function<juce::String (const std::vector<transkun::Note>&, const juce::File& audio)> done)
+{
+    if (window != nullptr)
+    {
+        window->toFront (true);
+        return;
+    }
+   #if JUCE_MAC
+    juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Tempo de una grabación"),
+                                            txt ("En Mac todavía no está: llegará en una próxima versión."));
+    return;
+   #endif
+    juce::ignoreUnused (parent);
+    auto* props = settings.getUserSettings();
+    chooser = std::make_unique<juce::FileChooser> (txt ("Grabación de esta obra (el tempo con que se toca)"),
+        juce::File (props->getValue ("transcribeFolder", props->getValue ("lastFolder"))),
+        "*.mp3;*.wav;*.flac;*.ogg;*.oga;*.aif;*.aiff;*_crudo.mid");
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+        [props, stateDir, done = std::move (done)] (const juce::FileChooser& fc)
+        {
+            const auto file = fc.getResult();
+            if (! file.existsAsFile()) return;
+           #if ! JUCE_WASM
+            props->setValue ("transcribeFolder", file.getParentDirectory().getFullPathName());
+           #endif
+            juce::MessageManager::callAsync ([stateDir, file, done]
+            {
+                Options o;
+                o.audio = file;
+                o.forTempo = [done, file] (const std::vector<transkun::Note>& notes) { return done (notes, file); };
+                window = std::make_unique<TranscribeWindow> (o, stateDir, nullptr);
+            });
         });
 }
 } // namespace ss::transcribe

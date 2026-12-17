@@ -40,6 +40,8 @@ public:
     /** Modo escucha (con readOnly): se navega como siempre (rueda: desplazar y zoom; clic: llevar ahí
         la reproducción), pero nada se cambia. */
     bool listenOnly = false;
+    /** Doble clic en un cambio de tempo (♩ = 120): editarlo. */
+    std::function<void (int tick)> onTempoMark;
     std::function<void (int tick)> onListenClick;
     /** Pantalla táctil: puntero desplazado o lupa (o nada: el dedo actúa donde toca). */
     TouchAid touchAid;
@@ -198,6 +200,10 @@ private:
     void paintBarlines (juce::Graphics&, int trackIndex, int firstTick, int lastTick);
     void paintClefChanges (juce::Graphics&, int trackIndex, int firstTick, int lastTick);
     void paintProgramChanges (juce::Graphics&, int trackIndex, int firstTick, int lastTick);
+    /** Los cambios de tempo escritos (♩ = 120), encima de la primera pista. */
+    void paintTempoMarks (juce::Graphics&, int firstTick, int lastTick);
+    juce::Rectangle<float> tempoMarkBounds (int tick, double bpm) const;
+    int tempoMarkAt (juce::Point<float> p) const; // el tick del cambio de tempo bajo el puntero, o -1
     void paintMeterChanges (juce::Graphics&, int trackIndex, int firstTick, int lastTick);
     void paintKeySignature (juce::Graphics&, const StaffPos&, float x, float step);
     void paintTimeSig (juce::Graphics&, const StaffPos&, TimeSig ts, float x);
@@ -381,6 +387,7 @@ private:
 
     int hoverTrack = -1, hoverStaff = 0, hoverStep = 0, hoverTick = 0;
     uint32_t hoverMark = 0;
+    int hoverTempoTick = -1;
     uint32_t hoverNote = 0;                     // nota bajo el ratón: se ve en rojo
     struct Remote
     {

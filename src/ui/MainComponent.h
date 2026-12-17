@@ -99,7 +99,7 @@ private:
         cmdTrackInsert, cmdTrackDelete, cmdTrackMove, cmdTrackCopy, cmdTrackCombine, cmdTrackRechannel, cmdTrackSplit,
         cmdTrackSettings, cmdOpenEditor,
         // Música
-        cmdInsertMeasure, cmdDeleteMeasure, cmdClef, cmdTimeSignature, cmdKeySignature, cmdTempo,
+        cmdInsertMeasure, cmdDeleteMeasure, cmdClef, cmdTimeSignature, cmdKeySignature, cmdTempo, cmdTempoFromRecording,
         cmdScaleVelocity, cmdTranspose, cmdQuantize, cmdLyrics, cmdFullLyrics, cmdLyricFont, cmdArticulation, cmdSlur, cmdGliss,
         // Ayuda
         cmdHelp, cmdReference, cmdUpdates, cmdKofi, cmdAbout, cmdShowLog,
@@ -403,6 +403,8 @@ private:
     void dialogTimeSignature();
     void dialogKeySignature();
     void dialogTempo();
+    void showAbout();
+    void dialogTempoAt (int tick);
     void dialogLyricFont();
     void dialogFullLyrics (int trackIndex, int tick);
     int lyricStartTick() const;
@@ -532,6 +534,8 @@ private:
     std::vector<Track::InsertEffect> masterInsertCache;
     void songForAutosave (Song& copy, bool full);
     bool sessionMarkerActive = false;
+    bool previousMarkerExisted = false;   // la marca de la vez anterior, leída al arrancar
+    juce::var previousMarker;
     /** Abierta por un enlace (?obra=...): una sesión aparte, que no se recupera ni toca la de siempre
         (ni la marca de sesión abierta, ni los guardados automáticos, ni el tema ni las opciones). */
     bool ephemeralSession = false;

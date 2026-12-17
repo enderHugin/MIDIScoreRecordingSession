@@ -318,7 +318,7 @@ bool MainComponent::blockedWhileListening (int command)
         case cmdCut: case cmdPaste: case cmdDelete: case cmdPasteAsk: case cmdPasteOver: case cmdPasteNew: case cmdReviewUnsure:
         case cmdTrackInsert: case cmdTrackDelete: case cmdTrackMove: case cmdTrackCopy: case cmdTrackCombine: case cmdTrackRechannel:
         case cmdTrackSplit: case cmdTrackSettings: case cmdOpenEditor: case cmdInstrumentChooser:
-        case cmdInsertMeasure: case cmdDeleteMeasure: case cmdClef: case cmdTimeSignature: case cmdKeySignature: case cmdTempo:
+        case cmdInsertMeasure: case cmdDeleteMeasure: case cmdClef: case cmdTimeSignature: case cmdKeySignature: case cmdTempo: case cmdTempoFromRecording:
         case cmdScaleVelocity: case cmdTranspose: case cmdQuantize: case cmdLyrics: case cmdFullLyrics: case cmdLyricFont:
         case cmdArticulation: case cmdSlur: case cmdGliss: case cmdAutoOctaveClefs:
             break;

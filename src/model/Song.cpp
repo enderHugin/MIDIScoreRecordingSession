@@ -409,6 +409,20 @@ int Song::nearestBarline (int tick) const noexcept
     const int a = measureStart (m), b = measureStart (m + 1);
     return tick - a <= b - tick ? m : m + 1;
 }
+double Song::secondsAt (int tick) const noexcept
+{
+    double seconds = 0.0, bpm = tempo;
+    int from = 0;
+    for (auto& [t, c] : tempoChanges)
+    {
+        if (t >= tick) break;
+        seconds += (t - from) * 60.0 / (bpm * kPPQ);
+        from = t;
+        bpm = c.bpm;
+    }
+    return seconds + (tick - from) * 60.0 / (bpm * kPPQ);
+}
+
 double RenderedSound::sampleAt (double tick) const noexcept
 {
     if (ticks.empty())
@@ -452,6 +466,7 @@ juce::String soundSignature (const Song& song, const std::vector<uint32_t>& trac
 {
     Hasher x;
     x.f (song.tempo);
+    for (auto& [t, c] : song.tempoChanges) { x.i (t); x.f (c.bpm); }
     x.f (song.playbackScale);
     for (auto& [m, b] : song.barlines) { x.i (m); x.i ((int) b); }
     for (auto& [m, ts] : song.meterChanges) { x.i (m); x.i (ts.num); x.i (ts.den); }

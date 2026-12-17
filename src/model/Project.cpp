@@ -1238,6 +1238,36 @@ void Project::setTempo (double bpm)
     notifyChanged();
 }
 
+void Project::setTempoAt (int tick, double bpm)
+{
+    bpm = juce::jlimit (10.0, 400.0, bpm);
+    checkpoint();
+    if (tick <= 0)
+        song.tempo = bpm;
+    else
+    {
+        song.tempoChanges.erase (tick);
+        if (std::abs (song.tempoAt (tick) - bpm) > 0.01)
+            song.tempoChanges[tick] = { bpm, true };
+    }
+    // Un cambio que ya no cambia nada (igual que el de antes), fuera
+    double before = song.tempo;
+    for (auto it = song.tempoChanges.begin(); it != song.tempoChanges.end();)
+    {
+        if (std::abs (it->second.bpm - before) < 0.01) it = song.tempoChanges.erase (it);
+        else { before = it->second.bpm; ++it; }
+    }
+    notifyChanged();
+}
+
+void Project::removeTempoChange (int tick)
+{
+    if (song.tempoChanges.count (tick) == 0) return;
+    checkpoint();
+    song.tempoChanges.erase (tick);
+    notifyChanged();
+}
+
 std::vector<Note*> Project::notesInScope (Scope scope)
 {
     std::vector<Note*> result;

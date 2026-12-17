@@ -596,11 +596,16 @@ void TransportBar::setTempoScale (double scale)
 {
     tempoScale.setValue (scale * 100.0, juce::dontSendNotification);
     tempoPercent.setText (juce::String (juce::roundToInt (scale * 100.0)) + "%", juce::dontSendNotification);
-    tempoValue.setText ("Tempo " + juce::String (juce::roundToInt (project.song.tempo * scale)), juce::dontSendNotification);
+    tempoValue.setText ("Tempo " + juce::String (juce::roundToInt (project.song.tempoAt (shownTick) * scale)), juce::dontSendNotification);
 }
 
 void TransportBar::setPosition (double ticks)
 {
+    // «Tempo ...»: el de donde va la reproducción (con un mapa de tempo, cambia)
+    shownTick = (int) std::floor (juce::jmax (0.0, ticks));
+    const auto tempoText = "Tempo " + juce::String (juce::roundToInt (project.song.tempoAt (shownTick) * tempoScale.getValue() / 100.0));
+    if (tempoText != tempoValue.getText())
+        tempoValue.setText (tempoText, juce::dontSendNotification);
     const auto text = project.song.formatPosition ((int) std::floor (ticks));
     if (text != counter->text)
     {

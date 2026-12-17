@@ -19,6 +19,7 @@
 #include "audio/BasicSynth.h"
 #include "audio/AudioExport.h"
 #include "audio/RenderedPlayback.h"
+#include "transcribe/TempoFit.h"
 #include "audio/GmMap.h"
 #include "ui/ScorePrint.h"
 #include "model/Hyphenation.h"
@@ -230,6 +231,72 @@ int main (int argc, char** argv)
         check (back.renderedValid(), "sonido grabado: cambiar el nombre no lo invalida");
         if (! back.tracks[0].notes.empty()) back.tracks[0].notes[0].pitch += 1;
         check (! back.renderedValid(), "sonido grabado: cambiar una nota lo invalida");
+    }
+
+    {
+        // Mapa de tempo: segundos, MIDI de ida y vuelta (todos los cambios), sesión
+        auto check = [] (bool ok, const std::string& what) { std::cout << what << ": " << (ok ? "ok" : "FALLO") << std::endl; };
+        Song s;
+        s.tempo = 60.0;                                   // negra = 1 s
+        s.tempoChanges[kPPQ * 4] = { 120.0, true };       // desde el 5.º pulso, negra = 0,5 s
+        s.tempoChanges[kPPQ * 8] = { 30.0, false };       // y luego negra = 2 s
+        check (std::abs (s.secondsAt (kPPQ * 4) - 4.0) < 1e-9 && std::abs (s.secondsAt (kPPQ * 6) - 5.0) < 1e-9
+                   && std::abs (s.secondsAt (kPPQ * 9) - 8.0) < 1e-9, "mapa de tempo: segundos");
+        check (std::abs (s.tempoAt (kPPQ * 4 - 1) - 60.0) < 1e-9 && std::abs (s.tempoAt (kPPQ * 4) - 120.0) < 1e-9, "mapa de tempo: tempo en cada tick");
+        auto& t = s.addTrack ("p", Clef::Treble);
+        for (int i = 0; i < 12; ++i) { Note n; n.start = i * kPPQ; n.length = kPPQ / 2; n.pitch = 60 + i; t.notes.push_back (n); }
+        const auto mid = juce::File::createTempFile (".mid"), ses = juce::File::createTempFile (".session");
+        juce::String err;
+        Song m, back;
+        const bool okMidi = io::exportMidi (s, mid, err) && io::importMidi (mid, m, err);
+        check (okMidi && std::abs (m.tempo - 60.0) < 0.01 && m.tempoChanges.size() == 2 && m.tempoChanges.count (kPPQ * 8) == 1
+                   && std::abs (m.tempoChanges[kPPQ * 8].bpm - 30.0) < 0.01, "mapa de tempo: MIDI de ida y vuelta");
+        const bool okSes = io::saveProject (s, ses, err) && io::loadProject (ses, back, err);
+        check (okSes && back.tempoChanges.size() == 2 && ! back.tempoChanges[kPPQ * 8].written && back.tempoChanges[kPPQ * 4].written,
+               "mapa de tempo: en la sesión (con lo que se ve y lo que no)");
+        mid.deleteFile(); ses.deleteFile();
+        // Un MIDI de verdad (MSRS_MIDI): su mapa de tempo
+        const juce::File real (juce::SystemStats::getEnvironmentVariable ("MSRS_MIDI", {}));
+        if (real.existsAsFile())
+        {
+            Song r;
+            if (io::importMidi (real, r, err))
+            {
+                std::cout << "MIDI " << real.getFileName() << ": tempo " << r.tempo << ", " << r.tempoChanges.size() << " cambios, "
+                          << r.secondsAt (r.endTick()) << " s" << std::endl;
+                for (auto& [tk, c] : r.tempoChanges)
+                    std::cout << "  " << r.formatPosition (tk) << " -> " << c.bpm << (c.written ? "" : " (no se ve)") << std::endl;
+                const juce::File out (juce::SystemStats::getEnvironmentVariable ("MSRS_MIDI_SESION", {}));
+                if (out != juce::File())
+                {
+                    r.keepRendered = true;
+                    io::saveProject (r, out, err);
+                }
+            }
+        }
+    }
+
+    if (auto* fitSession = std::getenv ("MSRS_TEMPOFIT_SESION"))
+    {
+        // El tempo de una grabación (sus notas transcritas, en JSON [inicio, fin, altura, velocidad]) sobre una partitura
+        Song song;
+        juce::String err;
+        std::vector<transkun::Note> rec;
+        if (auto v = juce::JSON::parse (juce::File (juce::String (std::getenv ("MSRS_TEMPOFIT_NOTAS"))).loadFileAsString()); v.isArray())
+            for (auto& x : *v.getArray())
+                rec.push_back ({ (double) x[0], (double) x[1], (int) x[2], (int) x[3] });
+        tempofit::Result fr;
+        const bool ok = io::loadProject (juce::File (juce::String (fitSession)), song, err) && tempofit::fit (song, rec, fr, err);
+        std::cout << "tempo de la grabación: " << (ok ? "ok" : "FALLO") << " " << err << " acordes " << fr.scoreEvents << " / "
+                  << fr.recordingEvents << ", emparejados " << fr.anchors << ", " << fr.changes.size() << " cambios, " << fr.seconds
+                  << " s; con tempo fijo se desviaría " << fr.fixedError << " s" << std::endl;
+        if (ok)
+        {
+            tempofit::apply (song, fr);
+            std::cout << "  dura " << song.secondsAt (song.endTick()) << " s (tempo al empezar " << song.tempo << ")" << std::endl;
+            if (auto* out = std::getenv ("MSRS_TEMPOFIT_SALIDA"))
+                io::saveProject (song, juce::File (juce::String (out)), err);
+        }
     }
 
     {

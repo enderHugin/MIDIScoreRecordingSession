@@ -259,6 +259,19 @@ juce::String soundSignature (const struct Song& song, const std::vector<uint32_t
 struct Song
 {
     double tempo = 100.0;
+    /** Cambios de tempo a lo largo de la obra (el mapa de tempo): desde ese tick, esas negras por
+        minuto; antes del primero, `tempo`. Los «escritos» se ven en la partitura (♩ = 120); los de
+        la interpretación (el rubato de una grabación: uno por pulso), no: solo suenan. */
+    struct TempoChange { double bpm = 100.0; bool written = true; };
+    std::map<int, TempoChange> tempoChanges;
+    /** Negras por minuto en ese tick (sin la velocidad de la barra). */
+    double tempoAt (int tick) const noexcept
+    {
+        auto it = tempoChanges.upper_bound (tick);
+        return it == tempoChanges.begin() ? tempo : std::prev (it)->second.bpm;
+    }
+    /** Segundos desde el principio de la partitura hasta ese tick (sin repeticiones ni la barra). */
+    double secondsAt (int tick) const noexcept;
     /** La velocidad de reproducción de la barra (1 = 100 %): se guarda con la obra, para que al abrirla
         suene (y la barra diga «Tempo ...») como se dejó. */
     double playbackScale = 1.0;

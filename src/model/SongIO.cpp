@@ -30,6 +30,13 @@ bool saveProject (const Song& song, const juce::File& file, juce::String& error)
     juce::XmlElement root (kRootTag);
     root.setAttribute ("version", 1);
     root.setAttribute ("tempo", song.tempo);
+    for (auto& [t, c] : song.tempoChanges)
+    {
+        auto* xt = root.createNewChildElement ("TempoChange");
+        xt->setAttribute ("tick", t);
+        xt->setAttribute ("bpm", c.bpm);
+        if (! c.written) xt->setAttribute ("written", false);
+    }
     if (std::abs (song.playbackScale - 1.0) > 1e-9)
         root.setAttribute ("playbackScale", song.playbackScale);
     root.setAttribute ("timeSigNum", song.timeSigNum);
@@ -230,6 +237,14 @@ bool loadProject (const juce::File& file, Song& song, juce::String& error)
     s.timeSigDen = root->getIntAttribute ("timeSigDen", 4);
     s.keyFifths = root->getIntAttribute ("keyFifths", 0);
     const double scale = (double) kPPQ / root->getIntAttribute ("ppq", kPPQ);
+    for (auto* xt : root->getChildWithTagNameIterator ("TempoChange"))
+    {
+        Song::TempoChange c;
+        c.bpm = juce::jlimit (5.0, 600.0, xt->getDoubleAttribute ("bpm", s.tempo));
+        c.written = xt->getBoolAttribute ("written", true);
+        const int tick = juce::roundToInt (xt->getIntAttribute ("tick") * scale);
+        if (tick > 0) s.tempoChanges[tick] = c;
+    }
     if (root->hasAttribute ("loopStart") && root->hasAttribute ("loopEnd"))
     {
         s.loopStart = juce::roundToInt (root->getIntAttribute ("loopStart") * scale);
@@ -417,6 +432,8 @@ bool exportMidi (const Song& song, const juce::File& file, juce::String& error)
 
     juce::MidiMessageSequence conductor;
     conductor.addEvent (juce::MidiMessage::tempoMetaEvent (juce::roundToInt (60000000.0 / song.tempo)), 0);
+    for (auto& [tick, c] : song.tempoChanges)
+        conductor.addEvent (juce::MidiMessage::tempoMetaEvent (juce::roundToInt (60000000.0 / c.bpm)), tick);
     conductor.addEvent (juce::MidiMessage::timeSignatureMetaEvent (song.timeSigNum, song.timeSigDen), 0);
     for (auto& [measure, ts] : song.meterChanges)
         conductor.addEvent (juce::MidiMessage::timeSignatureMetaEvent (ts.num, ts.den), song.measureStart (measure));
@@ -715,6 +732,32 @@ void glissEvents (const Track& t, const Note& n, int channel, const std::functio
     add (to, juce::MidiMessage::pitchWheel (channel, 8192)); // la nota siguiente, ya sin desviar
 }
 
+/** Los cambios de tempo de un MIDI, al mapa de tempo de la obra. Si son pocos (indicaciones de la
+    partitura), se ven todos; si son muchos (una interpretación con rubato), suenan pero no se ven. */
+void applyMidiTempos (Song& s, std::vector<std::pair<int, double>> tempos)
+{
+    s.tempoChanges.clear();
+    if (tempos.empty())
+        return; // el del MIDI sin tempo: 120 (lo que dice la norma), o lo que hubiera
+    std::stable_sort (tempos.begin(), tempos.end(), [] (const auto& a, const auto& b) { return a.first < b.first; });
+    // Si el primero no está al principio, antes va el de la norma (120)
+    s.tempo = tempos.front().first <= 0 ? juce::jlimit (5.0, 600.0, tempos.front().second) : 120.0;
+    double last = s.tempo;
+    for (auto& [tick, bpm] : tempos)
+    {
+        if (tick <= 0) { s.tempo = juce::jlimit (5.0, 600.0, bpm); last = s.tempo; continue; }
+        if (std::abs (bpm - last) < 0.01) continue;
+        s.tempoChanges[tick] = { juce::jlimit (5.0, 600.0, bpm), true };
+        last = bpm;
+    }
+    // Pocos: indicaciones de la partitura (se ven). Muchos (uno o más por compás): una interpretación,
+    // con su rubato: suenan, pero no se escriben (llenarían la partitura de ♩ = ...)
+    const bool sparse = (int) s.tempoChanges.size() <= juce::jmax (4, s.numMeasures() / 4);
+    if (! sparse)
+        for (auto& [tick, c] : s.tempoChanges)
+            c.written = false;
+}
+
 bool importMidi (const juce::File& file, Song& song, juce::String& error)
 {
     juce::FileInputStream in (file);
@@ -734,7 +777,8 @@ bool importMidi (const juce::File& file, Song& song, juce::String& error)
     const double scale = (double) kPPQ / format;
 
     Song s;
-    bool haveTempo = false, haveTimeSig = false, haveKey = false;
+    bool haveTimeSig = false, haveKey = false;
+    std::vector<std::pair<int, double>> tempos; // todos los cambios de tempo (tick, negras por minuto)
 
     // Letra: eventos de letra (FF 05); en los karaoke (.kar), los de texto (FF 01)
     bool karaoke = file.hasFileExtension ("kar");
@@ -764,10 +808,10 @@ bool importMidi (const juce::File& file, Song& song, juce::String& error)
             const auto& m = seq.getEventPointer (e)->message;
             const double time = m.getTimeStamp();
 
-            if (m.isTempoMetaEvent() && ! haveTempo)
+            if (m.isTempoMetaEvent())
             {
-                s.tempo = 60.0 / m.getTempoSecondsPerQuarterNote();
-                haveTempo = true;
+                if (m.getTempoSecondsPerQuarterNote() > 0.0)
+                    tempos.push_back ({ juce::roundToInt (time * scale), 60.0 / m.getTempoSecondsPerQuarterNote() });
             }
             else if (m.isTimeSignatureMetaEvent() && (! haveTimeSig || time * scale < 1.0))
             {
@@ -923,6 +967,9 @@ bool importMidi (const juce::File& file, Song& song, juce::String& error)
     // Pasajes muy agudos o muy graves: claves 8va / 8vb, para que no queden tantas notas fuera del pentagrama
     for (auto& t : s.tracks)
         chooseOctaveClefs (s, t);
+
+    // El mapa de tempo: el primero (si es al principio) es el de la obra; los demás, cambios
+    applyMidiTempos (s, tempos);
 
     song = std::move (s);
     return true;

@@ -32,6 +32,7 @@ public:
     };
     void refresh (const State& state);
     void setPosition (double ticks);
+    int shownTick = 0; // dónde va (para «Tempo ...» con un mapa de tempo)
     void setTempoScale (double scale);
     void resized() override;
     /** La obra abierta está en tu nube: «Guardar» lo indica (y lo dice su ayuda). */

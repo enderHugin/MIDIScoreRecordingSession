@@ -221,7 +221,7 @@ private:
     juce::MidiOutput* openOutput (const juce::String& identifier);
     void processBlock (float* const* outputs, int numOutputs, int numSamples);
     void prepareAll();
-    void renderMetronome (float* const* outputs, int numOutputs, int numSamples, double startTick, double ticksPerSample);
+    void renderMetronome (float* const* outputs, int numOutputs, int numSamples, double startTick);
 
     PluginManager& plugins;
     juce::CriticalSection lock;
@@ -233,6 +233,16 @@ private:
     double sampleRate = 44100.0;
     int blockSize = 512;
     double tempo = 100.0;
+    /** El mapa de tempo en ticks de la interpretación (con las repeticiones desarrolladas): desde cada
+        tick, esas negras por minuto. Nunca vacío al tocar. */
+    std::vector<std::pair<double, double>> perfTempo;
+    double bpmAtPerf (double perfTick) const noexcept;
+    double nextTempoChangeAfter (double perfTick) const noexcept;
+    double ticksPerSampleAt (double perfTick) const noexcept;
+    /** Dónde se llega desde perfTick tras esas muestras (cruzando los cambios de tempo). */
+    double advanceTicks (double perfTick, double samples) const noexcept;
+    /** Muestras de a hasta b (b >= a). */
+    double samplesBetween (double a, double b) const noexcept;
     double endTick = 0.0;
     int loopScoreStart = 0, loopScoreEnd = 0;
     std::atomic<double> loopStartPerf { 0.0 }, loopEndPerf { 0.0 };

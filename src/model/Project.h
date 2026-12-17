@@ -203,6 +203,9 @@ public:
     int clefSegmentStart (int trackIndex, int staff, int measure) const;
     void setKeySignature (int fifths);
     void setTempo (double bpm);
+    /** Cambio de tempo desde ese tick (en 0: el de la obra). Si queda igual que el de antes, se quita. */
+    void setTempoAt (int tick, double bpm);
+    void removeTempoChange (int tick);
     std::vector<Note*> notesInScope (Scope scope);
     void scaleVelocity (Scope scope, int percent, int add);
     void transpose (Scope scope, int semitones);
