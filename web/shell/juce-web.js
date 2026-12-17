@@ -1300,8 +1300,14 @@ window.Module = Module;
     FS.syncfs (true, () => { Module.removeRunDependency ('idbfs'); });
   });
 
+  // Abierta por un enlace a una obra (?obra=...): una sesión aparte, de solo mirar y escuchar. No se
+  // guarda nada en el almacén del navegador, que es de la sesión de siempre (y quizá de otra pestaña
+  // abierta): ni la marca de «sesión abierta», ni guardados automáticos, ni opciones. Lo que se guarde
+  // a mano va a tu equipo (descarga o el archivo que elijas), igual que siempre.
+  const linkSession = /[?&](obra|file)=/.test (location.search);
   let syncing = false;
   function persist () {
+    if (linkSession) return;
     if (syncing || ! Module.FS) return;
     syncing = true;
     Module.FS.syncfs (false, () => { syncing = false; });

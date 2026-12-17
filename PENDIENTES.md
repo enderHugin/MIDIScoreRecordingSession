@@ -7,6 +7,11 @@ Estados: **hecho** (y en qué versión) · **a medias** (y qué falta) · **sin 
 
 ## Abierto
 
+- **Enlace y «Recuperar el trabajo»** (17/12 12:05): al abrir un enlace saltaba recuperar/descartar. **Hecho** (0.64.0): la pestaña del enlace es una sesión aparte, sin recuperar ni guardar nada en el navegador.
+- **En directo: desde qué aparato emite** (17/12 12:08). **Hecho** (0.64.0).
+- **Abrir mis obras y Explorar, en una sola** (17/12 12:17). **Hecho** (0.64.0): «Explorar obras publicadas», con lo tuyo primero y sus botones solo en lo tuyo.
+- **Pestañas a la vez en la web** (visto al arreglar lo del enlace): dos pestañas normales del programa comparten el almacén del navegador y cada una lo guarda con lo suyo cada 4 s; la que lleva más tiempo abierta podría borrar lo que guardó la otra (guardados automáticos, temas). **Pendiente** de decidir (avisar de que ya hay otra pestaña, o que solo una guarde).
+
 - **Tema por defecto** (17/12 01:31): elegir un tema que se pone al abrir sin una sesión (al importar un .mid o al empezar de cero). **Hecho** (0.63.0): clic derecho en la lista de Temas o Ver › Aspecto.
 - **Editor de teclas (piano roll) al estilo Nuendo.** **Pendiente.**
 - **Correo/mensaje a Raymond Bily (Midisoft)**: ofrecí reescribirlo como mensaje corto para LinkedIn. **Pendiente** de que me digas.

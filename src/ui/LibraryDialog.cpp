@@ -427,6 +427,10 @@ void LibraryDialog::updateButtons()
                                     : txt ("Sin cuenta: puedes abrir y ver (solo lectura)"), juce::dontSendNotification);
     connect.setButtonText (lib.canWrite() ? txt ("Cuenta...") : txt ("Conectar..."));
     const auto* e = selectedFile();
+    // Crear carpeta, renombrar y borrar: solo en lo tuyo (en lo de otros ni aparecen: se ve de quién es)
+    newFolder.setVisible (mine());
+    renameButton.setVisible (mine());
+    removeButton.setVisible (mine());
     newFolder.setEnabled (mine() && busy == 0);
     renameButton.setEnabled (mine() && busy == 0 && (e != nullptr || folder.isNotEmpty()));
     removeButton.setEnabled (mine() && busy == 0 && (e != nullptr || (folder.isNotEmpty() && folderIsEmpty (folder))));
@@ -438,10 +442,13 @@ void LibraryDialog::updateButtons()
     linkButton.setEnabled (e != nullptr && library::categoryOfFile (e->name()) == library::Category::Music);
     const auto what = category == library::Category::Music ? txt ("Música") : category == library::Category::Themes ? txt ("Temas") : txt ("Instrumentos");
     filesHead.setText (user.isEmpty() ? what
-                       : user == lib.me ? what + txt (" de tu espacio en Social")
+                       : user == lib.me ? what + txt (" tuya (puedes renombrar, borrar y organizar en carpetas)")
                                         : what + txt (" de ") + user + txt (" (de otro: solo abrir y valorar)"), juce::dontSendNotification);
     const bool canRate = lib.canWrite() && e != nullptr && e->owner != lib.me && busy == 0;
     stars->setEnabled (canRate);
+    // Las tuyas no se valoran: ni aparece (se ve que son tuyas); en las de otros, sí
+    stars->setVisible (! mine());
+    starsLabel.setVisible (! mine());
     const auto it = e != nullptr ? myRatings.find (e->key()) : myRatings.end();
     stars->value = it != myRatings.end() ? it->second : 0;
     stars->repaint();
@@ -463,6 +470,12 @@ void LibraryDialog::loadUsers()
         if (safe == nullptr) return;
         --safe->busy;
         safe->users = found;
+        // Lo tuyo, el primero (con su aro y «tú»): una sola lista para lo tuyo y lo de otros
+        if (safe->lib.me.isNotEmpty() && safe->users.contains (safe->lib.me))
+        {
+            safe->users.removeString (safe->lib.me);
+            safe->users.insert (0, safe->lib.me);
+        }
         // Los temas sin dueño, al final (solo para abrir temas)
         if (safe->mode == Mode::Open && safe->category == library::Category::Themes && ! found.isEmpty())
             safe->users.add (library::limboUser);
@@ -589,7 +602,7 @@ void LibraryDialog::showCategory (library::Category c)
     const bool open = mode == Mode::Open;
     title.setText (c == library::Category::Themes ? (open ? txt ("Abrir un tema de Social") : txt ("Publicar el tema en Social"))
                  : c == library::Category::Instruments ? (open ? txt ("Abrir un instrumento de Social") : txt ("Publicar el instrumento en Social"))
-                                                       : (open ? txt ("Abrir música de Social") : txt ("Guardar música en Social")),
+                                                       : (open ? txt ("Obras publicadas (las tuyas y las de otros)") : txt ("Publicar esta obra")),
                    juce::dontSendNotification);
     if (c != category)
         stopPreview(); // al cambiar de clase, todo como estaba (tema y sonido)

@@ -1,5 +1,8 @@
 // SettingsSync.cpp
 #include "SettingsSync.h"
+#if JUCE_WASM
+ #include <emscripten.h>
+#endif
 #include "Style.h"
 #include "WebRequest.h"
 #include "../model/Song.h" // txt
@@ -53,11 +56,32 @@ juce::String SettingsSync::deviceId()
 juce::String SettingsSync::deviceName()
 {
    #if JUCE_WASM
-    return txt ("la web");
+    // En la web: qué aparato y qué navegador («iPad, en la web (Safari)»)
+    static const juce::String name = []
+    {
+        char* s = (char*) EM_ASM_PTR ({
+            const ua = navigator.userAgent || '';
+            const touchMac = /Macintosh/.test (ua) && navigator.maxTouchPoints > 1;
+            const what = /iPad/.test (ua) || touchMac ? 'iPad' : /iPhone/.test (ua) ? 'iPhone'
+                       : /Android/.test (ua) ? (/Mobile/.test (ua) ? 'Android (móvil)' : 'Android (tableta)')
+                       : /CrOS/.test (ua) ? 'Chromebook' : /Windows/.test (ua) ? 'Windows'
+                       : /Macintosh/.test (ua) ? 'Mac' : /Linux/.test (ua) ? 'Linux' : 'navegador';
+            const has = (t) => ua.indexOf (t) >= 0; /* (sin barras dobles: el preprocesador las tomaría por un comentario) */
+            const browser = has ("Edg/") ? "Edge" : has ("OPR/") ? "Opera" : has ("Firefox/") ? "Firefox"
+                          : has ("CriOS") || has ("Chrome/") ? "Chrome" : has ("Safari/") ? "Safari" : "";
+            return stringToNewUTF8 (what + ', en la web' + (browser ? ' (' + browser + ')' : ''));
+        });
+        const auto text = juce::String::fromUTF8 (s);
+        free (s);
+        return text;
+    }();
+    return name;
    #elif JUCE_WINDOWS
     return juce::SystemStats::getComputerName() + " (Windows)";
+   #elif JUCE_MAC
+    return juce::SystemStats::getComputerName() + " (Mac)";
    #else
-    return juce::SystemStats::getComputerName();
+    return juce::SystemStats::getComputerName() + " (Linux)";
    #endif
 }
 

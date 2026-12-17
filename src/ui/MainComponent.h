@@ -532,6 +532,9 @@ private:
     std::vector<Track::InsertEffect> masterInsertCache;
     void songForAutosave (Song& copy, bool full);
     bool sessionMarkerActive = false;
+    /** Abierta por un enlace (?obra=...): una sesión aparte, que no se recupera ni toca la de siempre
+        (ni la marca de sesión abierta, ni los guardados automáticos, ni el tema ni las opciones). */
+    bool ephemeralSession = false;
     bool recoveryPending = true; // hasta comprobar al arrancar si hay algo que recuperar
     static MainComponent* instance;
     juce::TooltipWindow tooltips { this, 600 };

@@ -143,6 +143,7 @@ void LiveDialog::paintListBoxItem (int row, juce::Graphics& g, int w, int h, boo
     g.setFont (juce::FontOptions (15.0f, juce::Font::bold));
     g.drawText ((p.name.isNotEmpty() ? p.name : txt ("(sin nombre)")) + (me ? txt (" (tú, aquí)")
                                                                                     : meElsewhere ? txt (" (tú, en ") + (p.device.isNotEmpty() ? p.device : txt ("otro dispositivo")) + ")"
+                                                                                                  : p.device.isNotEmpty() ? txt (" (desde ") + p.device + ")"
                                                                                                   : juce::String()), 30, 2, w - 140, h / 2,
                 juce::Justification::bottomLeft, true);
     g.setFont (juce::FontOptions (13.0f));

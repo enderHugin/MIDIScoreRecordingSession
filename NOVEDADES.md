@@ -1,6 +1,11 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.64.0 — 2026-12-17
+- **Un enlace abre una sesión aparte.** Al abrir el enlace de una obra ya no sale «Recuperar el trabajo» (ni se mezcla con lo que estuvieras haciendo en otra pestaña): esa pestaña es solo para mirar y escuchar, no deja nada que recuperar ni toca tu sesión de siempre (sus guardados automáticos, tu tema y tus opciones siguen como estaban). Lo que guardes a mano desde ella va a tu equipo, como siempre. Si había algo que recuperar, se ofrece la próxima vez que abras el programa sin enlace.
+- **En directo, desde qué aparato emite cada uno.** Al mirar a alguien, la ventana dice «Mirando a Ana · desde iPad, en la web (Safari)» (o el nombre del PC con Windows, Mac o Linux); también en la lista de quién emite y en el menú del ojo. Se dice aunque no hayas conectado la cuenta.
+- **Una sola entrada para las obras publicadas:** Archivo › Nube / Social › «Explorar obras publicadas (las tuyas y las de otros)». Tú vas el primero de la lista (con tu aro y «tú»); en lo tuyo están Nueva carpeta, Renombrar y Eliminar; en lo de otros, esos botones ni aparecen y sí la valoración (las tuyas no se valoran).
+
 ## 0.63.0 — 2026-12-17
 - **Su sonido grabado: la obra suena en cualquier equipo como en el tuyo.** Al publicar una sesión (Archivo › Nube / Social › Publicar esta obra) está marcado «Con su sonido grabado»: la obra se graba con tus instrumentos y efectos (Pianoteq, HALion, lo que uses) y va dentro de la sesión, en MP3, con marcas de tiempo. Quien la abre (también por el enlace, en la web o en un iPad, sin tus plugins) pulsa el Play de siempre y oye exactamente eso, cada nota en su momento con la partitura. También con Archivo › «Guardar con su sonido grabado»: al guardar, si algo cambió, se vuelve a grabar (en una pieza de 3½ minutos, unos segundos).
 - **Modo escucha, con un candado en la barra de estado.** Las obras de otros con su sonido grabado se abren con el candado cerrado: te mueves por la partitura con normalidad (rueda, zoom, clic para llevar ahí la reproducción) y suena lo grabado. Las pistas se ven como siempre (sus medidores se mueven con sus notas), pero tocarlas, o cualquier cambio, ofrece abrir el candado.

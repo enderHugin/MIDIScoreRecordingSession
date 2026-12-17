@@ -699,11 +699,12 @@ MainComponent::MainComponent()
     };
     registerShortcuts();
     setupLive();
-    // Un enlace a una obra publicada (?obra=dueño/ruta&reproducir=1): abrirla
+    // Un enlace a una obra publicada (?obra=dueño/ruta&reproducir=1): abrirla, en una sesión aparte
     {
         library::Entry linked;
         bool autoplay = false;
-        if (library::linkedWork (linked, autoplay))
+        ephemeralSession = library::linkedWork (linked, autoplay);
+        if (ephemeralSession)
             juce::Timer::callAfterDelay (900, [safe = juce::Component::SafePointer<MainComponent> (this), linked, autoplay]
             {
                 if (safe != nullptr) safe->openLinkedWork (linked, autoplay);
@@ -860,6 +861,8 @@ juce::File MainComponent::stateFile (const char* name) const
 
 void MainComponent::writeSessionMarker()
 {
+    if (ephemeralSession)
+        return; // la sesión de un enlace no se recupera: la marca es de la sesión de siempre
     auto* o = new juce::DynamicObject();
     o->setProperty ("original", project.file.getFullPathName());
     o->setProperty ("dirty", project.dirty);
@@ -933,6 +936,8 @@ void MainComponent::autosaveIfNeeded()
     // Se guarda en cuanto se hace un cambio (con un segundo de margen, para no guardar a cada paso de
     // un arrastre); si los cambios no paran, al menos cada 10 segundos. Y cada medio minuto se mira si
     // hay que rehacer la marca de sesión.
+    if (ephemeralSession)
+        return; // no pisar el guardado automático de la sesión de siempre
     const auto now = juce::Time::getMillisecondCounter();
     const bool pending = project.dirty && changeCount != autosavedChangeCount;
     if (! pending)
@@ -964,6 +969,13 @@ void MainComponent::emergencySave (std::function<void()> afterNotesSaved)
     // 1) Lo imprescindible (las notas), que es seguro. 2) Lo que pida quien llama (volver a abrirse).
     // 3) Intentar también el estado de los plugins, en otro archivo (si eso fallara, lo anterior ya está hecho).
     auto* self = instance;
+    if (self != nullptr && self->ephemeralSession)
+    {
+        // La sesión de un enlace no deja nada que recuperar (ni pisa lo de la sesión de siempre)
+        if (afterNotesSaved)
+            afterNotesSaved();
+        return;
+    }
     if (self != nullptr)
     {
         // Las notas y los sonidos del sintetizador interno (seguro); los plugins, como en el último guardado
@@ -989,6 +1001,13 @@ void MainComponent::checkRecoveryAtStartup (bool restartedAfterCrash)
 {
     const auto markerFile = stateFile ("sesion-abierta.json");
     recoveryPending = false;
+    // Abierta por un enlace: sesión aparte; lo que haya que recuperar se ofrece la próxima vez que
+    // se abra el programa sin enlace
+    if (ephemeralSession)
+    {
+        applog::write ("Sesión de un enlace: sin recuperar nada (aparte de la de siempre)");
+        return;
+    }
     if (! markerFile.existsAsFile())
     {
         writeSessionMarker();
@@ -1648,11 +1667,15 @@ MainComponent::~MainComponent()
     themeEditor = nullptr;
     themeWindow.reset();
     reviewWindow.reset();
-    // Cierre normal: ya no hace falta recuperar nada
-    stateFile ("sesion-abierta.json").deleteFile();
-    clearAutosaves();
+    // Cierre normal: ya no hace falta recuperar nada (la sesión de un enlace no toca la de siempre)
+    if (! ephemeralSession)
+    {
+        stateFile ("sesion-abierta.json").deleteFile();
+        clearAutosaves();
+    }
     instance = nullptr;
-    saveOptions();
+    if (! ephemeralSession)
+        saveOptions();
     project.removeChangeListener (this);
     hScroll.removeListener (this);
     editorWindows.clear();
@@ -2361,7 +2384,8 @@ void MainComponent::showWatchersMenu()
             ids.push_back (id);
             const auto label = me ? (p.device.isNotEmpty() ? p.device : txt ("otro aparato"))
                                   : (p.name.isNotEmpty() ? p.name : txt ("(sin nombre)"))
-                                    + (p.title.isNotEmpty() ? juce::String (" - ") + p.title : juce::String());
+                                    + (p.title.isNotEmpty() ? juce::String (" - ") + p.title : juce::String())
+                                    + (p.device.isNotEmpty() ? txt (" (desde ") + p.device + ")" : juce::String());
             (me ? mine : others).push_back ({ 100 + (int) ids.size() - 1, label });
         }
         if (! mine.empty())
@@ -2591,7 +2615,13 @@ extern "C" EMSCRIPTEN_KEEPALIVE void scoresession_watchClosed (const char* id)
 void MainComponent::watchUser (const juce::String& id)
 {
     juce::String name = id;
-    if (auto p = live.people().find (id); p != live.people().end()) name = p->second.name;
+    if (auto p = live.people().find (id); p != live.people().end())
+    {
+        name = p->second.name;
+        // Desde qué aparato emite («Mirando a Ana · desde iPad, en la web (Safari)»)
+        if (p->second.device.isNotEmpty())
+            name << txt (" · desde ") << p->second.device;
+    }
    #if JUCE_WASM
     // En la web lo enseña el navegador (encima de todo), con la imagen y el sonido que llegan
     webLiveOwner = this;
@@ -3020,7 +3050,8 @@ void MainComponent::applyDefaultTheme()
         return;
     theme = t;
     applyTheme();
-    theme.saveTo (stateFile ("tema.json"), false, themeImagesFolder());
+    if (! ephemeralSession)
+        theme.saveTo (stateFile ("tema.json"), false, themeImagesFolder());
     if (themeEditor != nullptr) themeEditor->repaint();
 }
 
@@ -3829,8 +3860,9 @@ void MainComponent::timerCallback()
         sendLiveScore();
     autosaveIfNeeded();
     // En directo: con qué cuenta de Social y desde qué aparato (para verte a ti mismo como tú en los demás)
-    if (settingsSync != nullptr && ++accountTicks % 150 == 0)
-        live.setAccount (settingsSync->account(), SettingsSync::deviceName());
+    // (el aparato, siempre: quien te mira ve desde dónde emites, aunque no hayas conectado la cuenta)
+    if (++accountTicks % 150 == 1)
+        live.setAccount (settingsSync != nullptr ? settingsSync->account() : juce::String(), SettingsSync::deviceName());
    #if JUCE_WINDOWS
     // Las ventanas que se abren (paleta, diálogos, avisos...): por encima de la principal, pero no de otras aplicaciones
     if (renderCheckTicks % 6 == 0)
@@ -6017,7 +6049,8 @@ void MainComponent::openFile (const juce::File& file)
         {
             theme = Theme::fromVar (v, themeImagesFolder());
             applyTheme();
-            theme.saveTo (stateFile ("tema.json"), false, themeImagesFolder());
+            if (! ephemeralSession) // la de un enlace se ve con su tema, pero el tuyo no cambia
+                theme.saveTo (stateFile ("tema.json"), false, themeImagesFolder());
         }
     }
     // Y la disposición con la que se guardó (con la misma opción que el tema)
@@ -7417,8 +7450,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
                 // Nube / Social: lo tuyo en la nube y lo que es con los demás, cada cosa con su entrada
                 juce::PopupMenu cloud;
                 target = &cloud;
-                item (cmdLibraryMine, "Abrir una de mis obras publicadas...");
-                item (cmdLibraryOpen, "Explorar obras de otros...");
+                item (cmdLibraryOpen, "Explorar obras publicadas (las tuyas y las de otros)...");
                 item (cmdLibrarySave, "Publicar esta obra...");
                 target->addSeparator();
                 item (cmdLiveShare, "Emitir en directo (quien mire ve y oye el programa)", "", true, live.isSharing());
@@ -7729,7 +7761,7 @@ void MainComponent::invoke (int command)
         case cmdImportMidi:   openDialog(); break;
         case cmdSave:         save(); break;
         case cmdSaveAs:       saveAs(); break;
-        case cmdLibraryOpen:  showLibrary (false, 2); break;
+        case cmdLibraryOpen:  showLibrary (false, 1); break; // las tuyas primero (arriba de la lista)
         case cmdLibraryMine:  showLibrary (false, 1); break;
         case cmdCloudAccount: showCloudAccount(); break;
         case cmdKeepRendered:
