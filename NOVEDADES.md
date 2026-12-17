@@ -1,6 +1,9 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.62.1 — 2026-12-17
+- **El enlace para escuchar una obra ya la abre en la web.** Decía «No se pudo abrir la obra del enlace: no hay conexión con GitHub»: la descarga llevaba unas cabeceras que el servidor de GitHub rechaza cuando las pide una página web. Ahora va sin ellas.
+
 ## 0.62.0 — 2026-12-17
 - **Enlace para escuchar una obra publicada.** En «Explorar obras» (o al publicarla) hay «Copiar enlace»; también en Archivo › Nube / Social › «Copiar enlace para escuchar esta obra». Quien lo abre ve la obra en la web del programa, sin instalar nada, con un botón grande «Escuchar» (el navegador pide un toque antes de sonar). Al publicar una obra, el enlace queda ya copiado. (Por ahora suena con los sonidos de quien la abre; lo siguiente es que suene grabada, como en tu equipo.)
 - **Texturas sin juntas:** las maderas estiradas (palisandro, roble, caoba, ébano, cerezo) dejaban una raya vertical en cada repetición. Ya encajan pieza con pieza; una prueba lo comprueba en todas las texturas.

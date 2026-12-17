@@ -166,7 +166,9 @@ void Client::download (const Entry& e, const juce::File& dest, std::function<voi
     const bool viaApi = token.isNotEmpty() && e.sha.isNotEmpty();
     const auto url = viaApi ? api + "/repos/" + e.owner + "/" + repoName + "/git/blobs/" + e.sha
                             : raw + "/" + e.owner + "/" + repoName + "/HEAD/" + encodePath (e.path);
-    auto h = headers();
+    // Por raw, sin cabeceras: con la de la cuenta (o la de la versión de la API) el navegador pregunta
+    // antes (CORS) y raw.githubusercontent.com lo rechaza: «No hay conexión con GitHub» en la web
+    auto h = viaApi ? headers() : juce::StringPairArray();
     if (viaApi)
         h.set ("Accept", "application/vnd.github.raw+json");
     web::request ("GET", url, h, {}, [dest, done] (web::Response r)
