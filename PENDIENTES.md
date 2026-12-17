@@ -7,6 +7,20 @@ Estados: **hecho** (y en qué versión) · **a medias** (y qué falta) · **sin 
 
 ## Abierto
 
+- **Sonido (e imagen) a la tele: AllShare/DLNA, Chromecast, AirPlay** (17/12 15:57, «usar el altavoz de la tele»). **Pendiente**, por este orden: DLNA desde el programa en Windows (solo sonido, sin registrar nada); Chromecast con el receptor de Google (solo sonido); Chromecast con receptor propio = el visor remoto (WebRTC, imagen y sonido casi sin retraso): hace falta dar de alta una app en Google Cast (5 US$ una vez, a tu nombre) — **lo decides tú**; AirPlay (solo sonido) después. Los streams a la tele llevan uno o varios segundos de retraso: el cursor se retrasaría lo mismo; para tocar en directo no sirve. Mientras: Chrome › Enviar pestaña (web) o Win+K (Miracast).
+- **Lista del 17/12 16:30:**
+  - **Tamaño por defecto de mezclador, botonera y paleta, con las proporciones de los originales.** **Pendiente** (0.68.0).
+  - **Contador de LEDs: las etiquetas de abajo ocupan mucho y dejan el panel medio vacío.** **Pendiente** (0.68.0).
+  - **¿Están las paletas como en Recording Session 1.x / Studio 4?** Revisado con capturas de los originales: respondido (ver el mensaje de las 0.67/0.68).
+  - **¿Hemos trabajado ya en el piano roll?** No: sigue **pendiente** (abajo, «Editor de teclas al estilo Nuendo»).
+- **Lista del 17/12 15:52** (con el vals sonando en tema oscuro):
+  - ¿La transcripción audio→partitura respeta las variaciones de tempo? Respondido (0.67.0): sí, con el tempo pulso a pulso desde 0.65; en rit. muy marcados puede ganar o perder un pulso; para una obra cuya partitura ya está bien, lo exacto es Música › Tempo de una grabación.
+  - ¿Cómo se ven en la partitura? **Hecho** (0.67.0): rit., poco/molto rit., accel., a tempo, calderones y «♩ ≈ N» de cada sección, leídos del tempo tocado (en cursiva y más suaves que lo escrito). Ver › «Indicaciones del tempo tocado» los quita.
+  - **Mano derecha sin vúmetro abajo.** **Hecho** (0.67.0): la pista elegida, sonando lo grabado, se quedaba apagada.
+  - **Color de la nota que suena (siempre rojo), editable en el tema.** **Hecho** (0.67.0): Temas › Partitura y fondo › «Al sonar»: nota que suena y línea de reproducción.
+  - **Degradado que deja ver la textura (no solo blanco) y zoom de cada textura.** **Hecho** (0.67.0): en las piezas (Relieve y forma) y en el papel (Partitura y fondo). **Sin comprobar** en Windows (dibujo por la tarjeta).
+  - **Los cambios en el tema no habilitan «Actualizar».** **Hecho** (0.67.0): al abrir Temas no quedaba elegido el tema en uso, y «Actualizar» solo se encendía con uno elegido en la lista.
+
 - **Cambios de tempo** (17/12 12:56: Berk no sonaba bien). **Hecho** (0.65.0): mapa de tempo completo.
 - **Rubato de una grabación sobre una partitura** (el vals «robótico»). **Hecho** (0.65.0): Música › Tempo de una grabación. **Pendiente**: rehacer su sonido grabado con Pianoteq (volver a publicarlo desde el PC).
 - **Registro oculto, en Acerca de con Ctrl+Alt+Win+Mayús+F12** (17/12 12:58). **Hecho** (0.65.0). El atajo de las actualizaciones «no parece funcionar bien»: **sin comprobar** en Windows (ahora vale con o sin Win; también desde Acerca de).

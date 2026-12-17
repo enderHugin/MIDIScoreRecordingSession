@@ -282,7 +282,7 @@ bool UnsureReview::keyPressed (const juce::KeyPress& k)
 
 void UnsureReview::paint (juce::Graphics& g)
 {
-    style::fillSurface (g, style::windowFace());
+    style::fillSurface (g, style::windowFace(), getLocalBounds());
 }
 
 void UnsureReview::resized()

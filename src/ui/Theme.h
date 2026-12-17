@@ -34,10 +34,23 @@ struct Theme
     int paperTexture = 0;                 // textura del papel de la partitura (como las de la forma; 0 = ninguna)
     float paperTextureAmount = 0.3f;
     bool paperTextureInvert = false;
+    float paperTextureScale = 1.0f;       // su zoom
+    juce::Colour paperTextureFrom { 0xffffffff }, paperTextureTo { 0xffffffff }; // lo que deja ver donde aclara (degradado)
+    int paperTextureGradient = 0;         // dirección del degradado (como la de las piezas)
+    /** La textura del papel, junta (para pintarla). */
+    style::TextureLook paperLook() const
+    {
+        style::TextureLook l;
+        l.kind = paperTexture; l.amount = paperTextureAmount; l.invert = paperTextureInvert; l.scale = paperTextureScale;
+        l.from = paperTextureFrom; l.to = paperTextureTo; l.gradient = paperTextureGradient;
+        return l;
+    }
     juce::String textureFile;             // imagen de la textura propia (en la carpeta de imágenes)
     juce::Colour staff { 0xff505050 };    // partitura: pentagrama, barras de compás
     juce::Colour notes { 0xff000000 };    // partitura: notas, silencios, claves y demás símbolos
     juce::Colour text { 0xff000000 };     // partitura: nombres de pista y letra
+    juce::Colour sounding { 0xffd3202c }; // partitura: la nota que suena al reproducir (el «karaoke»)
+    juce::Colour playhead { 0xffd3202c }; // partitura: la línea de la reproducción
     juce::Colour selection { 0xff000080 };  // acento: lo elegido (filas de listas, menús, pista elegida)
     juce::Colour active { 0xff00e0e8 };     // acento: botón activo de la paleta
     juce::String imageFile;               // imagen tras la partitura (en la carpeta de imágenes)

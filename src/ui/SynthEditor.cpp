@@ -220,7 +220,7 @@ void SynthEditor::refreshKnobs()
 
 void SynthEditor::paint (juce::Graphics& g)
 {
-    style::fillSurface (g, style::windowFace());
+    style::fillSurface (g, style::windowFace(), getLocalBounds());
     // Recuadros de cada grupo
     g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
     for (int i = 0; i < (int) groups.size(); ++i)

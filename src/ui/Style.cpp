@@ -1,6 +1,8 @@
 // Style.cpp
 #include "Style.h"
 #include <unordered_map>
+#include <tuple>
+#include <cmath>
 #include <map>
 #include <functional>
 
@@ -748,8 +750,9 @@ void rubberShape (juce::Graphics& g, const juce::Path& shape, juce::Rectangle<fl
     // Textura de la superficie (encima del color, debajo del brillo)
     if (currentShape.texture > 0 && currentShape.textureAmount > 0.01f)
     {
-        g.setTiledImageFill (textureImage (currentShape.texture, currentShape.textureInvert), 0, 0, juce::jlimit (0.0f, 1.0f, currentShape.textureAmount));
-        g.fillPath (shape);
+        juce::Graphics::ScopedSaveState clip (g);
+        g.reduceClipRegion (shape);
+        drawTexture (g, shape.getBounds(), shapeTexture());
     }
 
     if (pressed)
@@ -1116,6 +1119,7 @@ float windowRadius() { return rounded (6.0f); }
 namespace
 {
 juce::Image customTexture, customTextureInverted;
+int customTextureVersion = 0;
 
 juce::Image invertedTexture (const juce::Image& src)
 {
@@ -1135,6 +1139,7 @@ void setCustomTexture (const juce::Image& source)
 {
     customTexture = {};
     customTextureInverted = {};
+    ++customTextureVersion;
     if (! source.isValid())
         return;
     // A lo sumo 256 de lado (se repite como mosaico); por su luz: lo más claro que la media aclara
@@ -1176,6 +1181,130 @@ const juce::Image& textureImage (int kind, bool invert)
     if (! img.isValid())
         img = invertedTexture (textureImageCached (kind));
     return img;
+}
+
+namespace
+{
+/** La textura partida en dos máscaras (lo que aclara y lo que oscurece), ya con su zoom: se repiten sin
+    costura (al cambiar el tamaño se lee dando la vuelta por los bordes). */
+struct TextureMasks { juce::Image light, dark; };
+
+const TextureMasks& textureMasks (int kind, bool invert, float scale)
+{
+    static std::map<std::tuple<int, bool, int, int>, TextureMasks> cache;
+    const int s100 = juce::roundToInt (juce::jlimit (0.25f, 4.0f, scale) * 100.0f);
+    const auto key = std::make_tuple (kind, invert, s100, kind == Shape::customTexture ? customTextureVersion : 0);
+    if (auto it = cache.find (key); it != cache.end())
+        return it->second;
+    if (cache.size() > 24)
+        cache.clear();
+    auto& out = cache[key];
+    const auto& src = textureImage (kind, invert);
+    if (! src.isValid())
+        return out;
+    const int sw = src.getWidth(), sh = src.getHeight();
+    std::vector<float> L ((size_t) (sw * sh)), D ((size_t) (sw * sh));
+    {
+        const juce::Image::BitmapData bd (src, juce::Image::BitmapData::readOnly);
+        for (int y = 0; y < sh; ++y)
+            for (int x = 0; x < sw; ++x)
+            {
+                const auto c = bd.getPixelColour (x, y);
+                const float a = c.getFloatAlpha();
+                (c.getBrightness() > 0.5f ? L : D)[(size_t) (y * sw + x)] = a;
+            }
+    }
+    const float s = (float) s100 / 100.0f;
+    const int w = juce::jmax (4, juce::roundToInt ((float) sw * s)), h = juce::jmax (4, juce::roundToInt ((float) sh * s));
+    const float fx = (float) sw / (float) w, fy = (float) sh / (float) h;
+    const int ss = juce::jlimit (1, 4, (int) std::ceil (juce::jmax (fx, fy))); // al reducir: varias muestras por píxel
+    auto sample = [sw, sh] (const std::vector<float>& m, float u, float v)
+    {
+        const float fu = std::floor (u), fv = std::floor (v);
+        const int x0 = ((int) fu % sw + sw) % sw, y0 = ((int) fv % sh + sh) % sh;
+        const int x1 = (x0 + 1) % sw, y1 = (y0 + 1) % sh;
+        const float tx = u - fu, ty = v - fv;
+        auto at = [&m, sw] (int x, int y) { return m[(size_t) (y * sw + x)]; };
+        return (at (x0, y0) * (1 - tx) + at (x1, y0) * tx) * (1 - ty) + (at (x0, y1) * (1 - tx) + at (x1, y1) * tx) * ty;
+    };
+    out.light = juce::Image (juce::Image::SingleChannel, w, h, true);
+    out.dark = juce::Image (juce::Image::SingleChannel, w, h, true);
+    juce::Image::BitmapData lb (out.light, juce::Image::BitmapData::writeOnly), db (out.dark, juce::Image::BitmapData::writeOnly);
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x)
+        {
+            float l = 0, d = 0;
+            for (int j = 0; j < ss; ++j)
+                for (int i = 0; i < ss; ++i)
+                {
+                    const float u = ((float) x + ((float) i + 0.5f) / (float) ss) * fx - 0.5f;
+                    const float v = ((float) y + ((float) j + 0.5f) / (float) ss) * fy - 0.5f;
+                    l += sample (L, u, v);
+                    d += sample (D, u, v);
+                }
+            const float n = (float) (ss * ss);
+            *lb.getPixelPointer (x, y) = (juce::uint8) juce::jlimit (0, 255, juce::roundToInt (l / n * 255.0f));
+            *db.getPixelPointer (x, y) = (juce::uint8) juce::jlimit (0, 255, juce::roundToInt (d / n * 255.0f));
+        }
+    return out;
+}
+} // namespace
+
+TextureLook shapeTexture()
+{
+    TextureLook t;
+    t.kind = currentShape.texture;
+    t.amount = currentShape.textureAmount;
+    t.invert = currentShape.textureInvert;
+    t.scale = currentShape.textureScale;
+    t.from = currentShape.textureFrom;
+    t.to = currentShape.textureTo;
+    t.gradient = currentShape.textureGradient;
+    return t;
+}
+
+void drawTexture (juce::Graphics& g, juce::Rectangle<float> area, const TextureLook& t, float factor)
+{
+    const float amount = juce::jlimit (0.0f, 1.0f, t.amount * factor);
+    if (t.kind <= 0 || amount <= 0.01f || area.isEmpty())
+        return;
+    const auto& m = textureMasks (t.kind, t.invert, t.scale);
+    if (! m.light.isValid())
+        return;
+    juce::Graphics::ScopedSaveState save (g);
+    g.reduceClipRegion (area.getSmallestIntegerContainer());
+    const auto clip = g.getClipBounds();
+    if (clip.isEmpty())
+        return;
+    const int tw = m.light.getWidth(), th = m.light.getHeight();
+    auto floorTo = [] (int v, int step) { return (v >= 0 ? v / step : -((-v + step - 1) / step)) * step; };
+    const int x0 = floorTo (clip.getX(), tw), y0 = floorTo (clip.getY(), th);
+    auto tiles = [&] (const juce::Image& img)
+    {
+        for (int y = y0; y < clip.getBottom(); y += th)
+            for (int x = x0; x < clip.getRight(); x += tw)
+                g.drawImageAt (img, x, y, true); // la máscara, rellena con el color (o el degradado) de ahora
+    };
+    // Lo que oscurece: negro, como siempre
+    g.setColour (juce::Colours::black.withAlpha (amount));
+    tiles (m.dark);
+    // Lo que aclara: el degradado del tema (blanco si no se ha cambiado)
+    const auto a = t.from.withMultipliedAlpha (amount), b = t.to.withMultipliedAlpha (amount);
+    if (t.from == t.to)
+        g.setColour (a);
+    else
+    {
+        const auto r = area;
+        switch (t.gradient)
+        {
+            case 1:  g.setGradientFill (juce::ColourGradient (a, r.getX(), r.getCentreY(), b, r.getRight(), r.getCentreY(), false)); break;
+            case 2:  g.setGradientFill (juce::ColourGradient (a, r.getX(), r.getY(), b, r.getRight(), r.getBottom(), false)); break;
+            case 3:  g.setGradientFill (juce::ColourGradient (a, r.getX(), r.getBottom(), b, r.getRight(), r.getY(), false)); break;
+            case 4:  g.setGradientFill (juce::ColourGradient (a, r.getCentreX(), r.getCentreY(), b, r.getX(), r.getY(), true)); break;
+            default: g.setGradientFill (juce::ColourGradient (a, r.getCentreX(), r.getY(), b, r.getCentreX(), r.getBottom(), false)); break;
+        }
+    }
+    tiles (m.light);
 }
 
 void drawSocialIcon (juce::Graphics& g, juce::Rectangle<float> area, juce::Colour colour)
@@ -1229,15 +1358,13 @@ void SocialButton::paintButton (juce::Graphics& g, bool over, bool down)
     g.drawText (text, juce::Rectangle<float> (x, r.getY(), r.getRight() - x, r.getHeight()), juce::Justification::centredLeft, true);
 }
 
-void fillSurface (juce::Graphics& g, juce::Colour colour)
+void fillSurface (juce::Graphics& g, juce::Colour colour, juce::Rectangle<int> area)
 {
     g.fillAll (colour);
-    // La textura, también en los fondos (no solo en las piezas), con algo menos de fuerza
+    // La textura, también en los fondos (no solo en las piezas), con algo menos de fuerza; el degradado,
+    // a lo largo de todo el fondo (area; si no se da, lo que se repinta)
     if (relief() && currentShape.texture > 0 && currentShape.textureAmount > 0.01f)
-    {
-        g.setTiledImageFill (textureImage (currentShape.texture, currentShape.textureInvert), 0, 0, juce::jlimit (0.0f, 1.0f, currentShape.textureAmount * 0.8f));
-        g.fillAll();
-    }
+        drawTexture (g, (area.isEmpty() ? g.getClipBounds() : area).toFloat(), shapeTexture(), 0.8f);
 }
 
 bool roundedWindow (const juce::Component& window)
@@ -1387,10 +1514,7 @@ void panel (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour base, bool
             break;
     }
     if (textured && currentShape.texture > 0 && currentShape.textureAmount > 0.01f)
-    {
-        g.setTiledImageFill (textureImage (currentShape.texture, currentShape.textureInvert), 0, 0, juce::jlimit (0.0f, 1.0f, currentShape.textureAmount));
-        g.fillRect (r);
-    }
+        drawTexture (g, r, shapeTexture());
 }
 
 void ledUncached (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour colour, bool lit)

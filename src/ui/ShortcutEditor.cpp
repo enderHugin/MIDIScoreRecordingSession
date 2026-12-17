@@ -415,7 +415,7 @@ ShortcutEditor::~ShortcutEditor()
 
 void ShortcutEditor::paint (juce::Graphics& g)
 {
-    style::fillSurface (g, style::windowFace());
+    style::fillSurface (g, style::windowFace(), getLocalBounds());
 }
 
 void ShortcutEditor::resized()

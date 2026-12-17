@@ -4,6 +4,7 @@
 #include <map>
 #include "../model/Project.h"
 #include "../model/Notation.h"
+#include "../model/Agogics.h"
 #include "MusicFont.h"
 #include "Shortcuts.h"
 #include "Style.h"
@@ -105,6 +106,7 @@ public:
         juce::Colour accent  { 0xff0a5fd0 };  // selección y cursor
         juce::Colour play    { 0xffd3202c };
         juce::Colour sounding{ 0xffd3202c };
+        juce::Colour warn    { 0xffd3202c };  // lo que no se puede (soltar algo donde no cabe)
         juce::Colour faint   { 0x12000000 };
         juce::Colour cut     { 0x3300a0c0 };
     };
@@ -324,11 +326,11 @@ private:
     juce::Rectangle<int> scaledFor;
     float backgroundOpacity = 0.35f;
     int backgroundMode = 0;
-    int paperTexture = 0;
-    float paperTextureAmount = 0.0f;
-    bool paperTextureInvert = false;
+    style::TextureLook paperTexture;
+    /** Lo que se ve de la partitura (en la ventana con desplazamiento vertical): ahí van la imagen y el degradado de la textura. */
+    juce::Rectangle<int> viewArea() const;
 public:
-    void setPaperTexture (int kind, float amount, bool invert) { paperTexture = kind; paperTextureAmount = amount; paperTextureInvert = invert; repaint(); }
+    void setPaperTexture (const style::TextureLook& t) { if (! (t == paperTexture)) { paperTexture = t; repaint(); } }
 private:
     juce::Colour rowColour() const;
 public:
@@ -388,6 +390,8 @@ private:
     int hoverTrack = -1, hoverStaff = 0, hoverStep = 0, hoverTick = 0;
     uint32_t hoverMark = 0;
     int hoverTempoTick = -1;
+    juce::int64 agogicsFor = 0;                 // de qué mapa de tempo son (su huella)
+    std::vector<agogics::Mark> agogicMarks;
     uint32_t hoverNote = 0;                     // nota bajo el ratón: se ve en rojo
     struct Remote
     {

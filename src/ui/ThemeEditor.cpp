@@ -139,6 +139,78 @@ private:
 };
 
 //==============================================================================
+/** Zoom de una textura y el degradado que deja ver donde aclara (dos colores y la dirección). */
+class ThemeEditor::TextureExtras : public juce::Component
+{
+public:
+    TextureExtras (float& s, juce::Colour& f, juce::Colour& t, int& d, std::function<void()> onChange)
+        : scale (s), from (f), to (t), direction (d), changed (std::move (onChange)),
+          fromSwatch ([this] { return from; }, [this] (juce::Colour c) { from = c; changed(); }),
+          toSwatch ([this] { return to; }, [this] (juce::Colour c) { to = c; changed(); })
+    {
+        zoomLabel.setText (txt ("Zoom"), juce::dontSendNotification);
+        zoom.setSliderStyle (juce::Slider::LinearHorizontal);
+        zoom.setTextBoxStyle (juce::Slider::TextBoxRight, false, 52, 20);
+        zoom.setRange (25.0, 400.0, 1.0);
+        zoom.setSkewFactorFromMidPoint (100.0);
+        zoom.setTextValueSuffix ("%");
+        zoom.setDoubleClickReturnValue (true, 100.0);
+        zoom.setTooltip (txt ("El tamaño de la textura: 100% = a su tamaño (doble clic: 100%)"));
+        zoom.onValueChange = [this] { if (! quiet) { scale = (float) zoom.getValue() / 100.0f; changed(); } };
+        lightLabel.setText (txt ("Deja ver"), juce::dontSendNotification);
+        lightLabel.setTooltip (txt ("El color de lo que aclara la textura: un degradado de un color a otro (blanco y blanco: como siempre)"));
+        arrow.setText (juce::String::fromUTF8 ("\xe2\x86\x92"), juce::dontSendNotification);
+        arrow.setJustificationType (juce::Justification::centred);
+        arrow.setFont (juce::FontOptions (18.0f));
+        fromSwatch.setTooltip (txt ("Clic: el color con que empieza el degradado"));
+        toSwatch.setTooltip (txt ("Clic: el color con que acaba el degradado"));
+        way.addItemList ({ txt ("De arriba abajo"), txt ("De izquierda a derecha"), txt ("En diagonal, hacia abajo"),
+                           txt ("En diagonal, hacia arriba"), txt ("Del centro afuera") }, 1);
+        way.setTooltip (txt ("Hacia dónde va el degradado (en cada botón o panel; en el papel, a lo largo de lo que se ve)"));
+        way.onChange = [this] { if (! quiet) { direction = way.getSelectedItemIndex(); changed(); } };
+        for (auto* c : std::initializer_list<juce::Component*> { &zoomLabel, &zoom, &lightLabel, &fromSwatch, &arrow, &toSwatch, &way })
+            addAndMakeVisible (c);
+        refresh();
+    }
+    void refresh()
+    {
+        const juce::ScopedValueSetter<bool> svs (quiet, true);
+        zoom.setValue (scale * 100.0, juce::dontSendNotification);
+        way.setSelectedItemIndex (juce::jlimit (0, 4, direction), juce::dontSendNotification);
+        way.setEnabled (from != to);
+        fromSwatch.repaint();
+        toSwatch.repaint();
+    }
+    /** labelWidth: lo que ocupan las etiquetas de la izquierda en esa página (para que se alinee). */
+    void layout (int labelWidth) { labelW = labelWidth; resized(); }
+    void resized() override
+    {
+        auto r = getLocalBounds();
+        zoomLabel.setBounds (r.removeFromLeft (labelW));
+        zoom.setBounds (r.removeFromLeft (juce::jmin (200, r.getWidth() / 3)).reduced (0, 5));
+        r.removeFromLeft (16);
+        lightLabel.setBounds (r.removeFromLeft (70));
+        fromSwatch.setBounds (r.removeFromLeft (40).reduced (2, 4));
+        arrow.setBounds (r.removeFromLeft (20));
+        toSwatch.setBounds (r.removeFromLeft (40).reduced (2, 4));
+        r.removeFromLeft (8);
+        way.setBounds (r.removeFromLeft (juce::jmin (190, r.getWidth())).reduced (0, 3));
+    }
+
+private:
+    float& scale;
+    juce::Colour& from;
+    juce::Colour& to;
+    int& direction;
+    std::function<void()> changed;
+    bool quiet = false;
+    int labelW = 130;
+    juce::Label zoomLabel, lightLabel, arrow;
+    juce::Slider zoom;
+    Swatch fromSwatch, toSwatch;
+    juce::ComboBox way;
+};
+
 ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFolder, std::function<void()> change,
                           std::function<void()> preview)
     : theme (t), folder (std::move (themesFolder)), images (std::move (imagesFolder)), onChange (std::move (change)),
@@ -556,6 +628,12 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
     paperTextureImageButton.setButtonText (txt ("Imagen..."));
     paperTextureImageButton.setTooltip (txt ("La imagen de la textura propia (la misma para botones y papel)"));
     paperTextureImageButton.onClick = [this] { chooseTextureImage ([this] (bool chosen) { if (chosen) { theme.paperTexture = style::Shape::customTexture; } changed(); }); };
+    shapeExtras = std::make_unique<TextureExtras> (theme.shape.textureScale, theme.shape.textureFrom, theme.shape.textureTo,
+                                                   theme.shape.textureGradient, [this] { changed(); shapeExtras->refresh(); });
+    paperExtras = std::make_unique<TextureExtras> (theme.paperTextureScale, theme.paperTextureFrom, theme.paperTextureTo,
+                                                   theme.paperTextureGradient, [this] { changed(); paperExtras->refresh(); });
+    addChildComponent (*shapeExtras);
+    addChildComponent (*paperExtras);
     // El contador de la barra (display de LEDs): su tono, e invertido
     ledLabel.setText (txt ("Contador (LEDs):"), juce::dontSendNotification);
     ledHue.setSliderStyle (juce::Slider::LinearHorizontal);
@@ -644,6 +722,13 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
     addAndMakeVisible (*staffSwatch);
     addAndMakeVisible (*notesSwatch);
     addAndMakeVisible (*textSwatch);
+    soundingSwatch = std::make_unique<Swatch> ([this] { return theme.sounding; }, [this] (juce::Colour c) { theme.sounding = c; changed(); });
+    playheadSwatch = std::make_unique<Swatch> ([this] { return theme.playhead; }, [this] (juce::Colour c) { theme.playhead = c; changed(); });
+    addAndMakeVisible (*soundingSwatch);
+    addAndMakeVisible (*playheadSwatch);
+    plain (playingLabel, txt ("Al sonar"));
+    plain (soundingLabel, txt ("Nota que suena"));
+    plain (playheadLabel, txt ("Línea de reproducción"));
     selectionSwatch = std::make_unique<Swatch> ([this] { return theme.selection; }, [this] (juce::Colour c) { theme.selection = c; changed(); });
     activeSwatch = std::make_unique<Swatch> ([this] { return theme.active; }, [this] (juce::Colour c) { theme.active = c; changed(); });
     addAndMakeVisible (*selectionSwatch);
@@ -687,14 +772,16 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
         for (auto* c : std::initializer_list<juce::Component*> { &reliefToggle, &shapeTitle, &volumeStyleLabel, &volumeStyleBox,
                                                                  &glossStyleLabel, &glossStyleBox, &textureLabel, &textureBox,
                                                                  &textureAmountLabel, &textureAmount, &textureInvert, &textureImageButton,
-                                                                 &ledLabel, &ledHue, &ledInvert })
+                                                                 &ledLabel, &ledHue, &ledInvert, shapeExtras.get() })
             p1.push_back (c);
         for (size_t i = 0; i < shapeSliders.size(); ++i) { p1.push_back (&shapeLabels[i]); p1.push_back (&shapeSliders[i]); }
         auto& p2 = pages[2];
         for (auto* c : std::initializer_list<juce::Component*> { &backTitle, &windowLabel, windowSwatch.get(), &paperLabel, paperSwatch.get(),
                                                                  &paperTextureLabel, &paperTextureBox, &paperTextureAmountLabel, &paperTextureAmount, &paperTextureInvert, &paperTextureImageButton,
+                                                                 paperExtras.get(),
                                                                  &scoreLabel, &staffLabel, staffSwatch.get(), &notesLabel, notesSwatch.get(),
                                                                  &textLabel, textSwatch.get(), &accentLabel, &selectionLabel, selectionSwatch.get(),
+                                                                 &playingLabel, &soundingLabel, soundingSwatch.get(), &playheadLabel, playheadSwatch.get(),
                                                                  &activeLabel, activeSwatch.get(), &imageLabel, &chooseImageButton, &clearImage,
                                                                  &imageName, &opacityLabel, &opacity, &modeLabel, &mode })
             p2.push_back (c);
@@ -709,6 +796,23 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
     }
 
     fillList();
+    // El tema que se está usando, ya elegido en la lista (si es uno tuyo o de fábrica): así, al cambiarlo,
+    // «Actualizar» lo guarda (antes no había ninguno elegido y había que pulsarlo primero en la lista)
+    {
+        int row = -1;
+        for (int i = 0; i < saved.size() && row < 0; ++i)
+            if (saved[i].getFileNameWithoutExtension() == theme.name)
+                row = rowOfSaved (i);
+        for (int i = 0; i < (int) Theme::builtIns().size() && row < 0; ++i)
+            if (Theme::builtIns()[(size_t) i].name == theme.name)
+                row = rowOfBuiltIn (i);
+        if (row >= 0)
+        {
+            selectQuietly (row);
+            previewedRow = row;
+            remove.setEnabled (savedIndexOf (row) >= 0);
+        }
+    }
     refreshControls();
     entryTheme = theme;
     showPage (0);
@@ -747,7 +851,7 @@ ThemeEditor::~ThemeEditor()
 
 void ThemeEditor::paint (juce::Graphics& g)
 {
-    style::fillSurface (g, style::windowFace());
+    style::fillSurface (g, style::windowFace(), getLocalBounds());
     // Muestra del color de cada zona, sobre el gris de siempre
     if (page == 3)
         paintTrackPreview (g);
@@ -1024,6 +1128,8 @@ void ThemeEditor::resized()
         line.removeFromLeft (134);
         textureInvert.setBounds (line.removeFromLeft (110));
         textureImageButton.setBounds (line.removeFromLeft (100).reduced (0, 3));
+        shapeExtras->setBounds (p.removeFromTop (30));
+        shapeExtras->layout (130);
         p.removeFromTop (6);
         line = p.removeFromTop (30);
         half = line.removeFromLeft (line.getWidth() / 2);
@@ -1053,6 +1159,8 @@ void ThemeEditor::resized()
         paperLine2.removeFromLeft (150);
         paperTextureInvert.setBounds (paperLine2.removeFromLeft (110));
         paperTextureImageButton.setBounds (paperLine2.removeFromLeft (100).reduced (0, 3));
+        paperExtras->setBounds (p.removeFromTop (30));
+        paperExtras->layout (150);
         auto scoreLine = p.removeFromTop (32);
         scoreLabel.setBounds (scoreLine.removeFromLeft (90));
         staffLabel.setBounds (scoreLine.removeFromLeft (90));
@@ -1063,6 +1171,13 @@ void ThemeEditor::resized()
         scoreLine.removeFromLeft (20);
         textLabel.setBounds (scoreLine.removeFromLeft (110));
         textSwatch->setBounds (scoreLine.removeFromLeft (50).reduced (2, 4));
+        auto playingLine = p.removeFromTop (32);
+        playingLabel.setBounds (playingLine.removeFromLeft (90));
+        soundingLabel.setBounds (playingLine.removeFromLeft (110));
+        soundingSwatch->setBounds (playingLine.removeFromLeft (50).reduced (2, 4));
+        // (sin hueco: así «Línea de reproducción» queda debajo de «Notas y símbolos»)
+        playheadLabel.setBounds (playingLine.removeFromLeft (125));
+        playheadSwatch->setBounds (playingLine.removeFromLeft (50).reduced (2, 4));
         auto accentLine = p.removeFromTop (32);
         accentLabel.setBounds (accentLine.removeFromLeft (90));
         selectionLabel.setBounds (accentLine.removeFromLeft (90));
@@ -1213,6 +1328,8 @@ void ThemeEditor::refreshControls()
     ledHue.setValue (theme.ledHue, juce::dontSendNotification);
     ledInvert.setToggleState (theme.ledInvert, juce::dontSendNotification);
     paperTextureInvert.setToggleState (theme.paperTextureInvert, juce::dontSendNotification);
+    if (shapeExtras) shapeExtras->refresh();
+    if (paperExtras) paperExtras->refresh();
     showSpotControls();
     iconSet.setSelectedItemIndex (theme.icons.set, juce::dontSendNotification);
     iconLabels.setToggleState (theme.icons.labels, juce::dontSendNotification);

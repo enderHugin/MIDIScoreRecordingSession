@@ -40,13 +40,20 @@ struct Shape
     int texture = 0;
     float textureAmount = 0.5f;
     bool textureInvert = false; // lo claro oscurece y lo oscuro aclara
+    float textureScale = 1.0f;  // zoom de la textura (1 = a su tamaño; 0,25..4)
+    /** Lo que deja ver la textura donde aclara: un degradado (de un color a otro; blanco y blanco = como siempre)
+        y su dirección: 0 de arriba abajo, 1 de izquierda a derecha, 2 en diagonal ↘, 3 en diagonal ↗, 4 del centro afuera. */
+    juce::Colour textureFrom { 0xffffffff }, textureTo { 0xffffffff };
+    int textureGradient = 0;
     bool operator== (const Shape& o) const noexcept
     {
         return roundness == o.roundness && gloss == o.gloss && hardness == o.hardness && shadow == o.shadow && depth == o.depth
             && volumeStyle == o.volumeStyle && glossStyle == o.glossStyle
             && spotSize == o.spotSize && spotAnchor == o.spotAnchor && spotX == o.spotX && spotY == o.spotY
             && bevelWidth == o.bevelWidth && bevelOpacity == o.bevelOpacity && bevelFade == o.bevelFade
-            && texture == o.texture && textureAmount == o.textureAmount && textureInvert == o.textureInvert;
+            && texture == o.texture && textureAmount == o.textureAmount && textureInvert == o.textureInvert
+            && textureScale == o.textureScale && textureFrom == o.textureFrom && textureTo == o.textureTo
+            && textureGradient == o.textureGradient;
     }
     static constexpr int numTextures = 39;
     static constexpr int customTexture = 38; // la última: la propia (en los temas se guarda por nombre)
@@ -166,7 +173,28 @@ float windowRadius();
 /** Ventanas del programa por encima de la principal, sin taparse sobre otras aplicaciones:
     en Windows, la principal es su "dueña"; en Linux y macOS, "siempre encima" (como antes). */
 /** Un fondo (de ventana, de paleta...) de un color, con la textura del tema encima si la hay. */
-void fillSurface (juce::Graphics& g, juce::Colour colour);
+void fillSurface (juce::Graphics& g, juce::Colour colour, juce::Rectangle<int> area = {});
+
+/** Una textura y cómo se ve: cuál, cuánto, invertida, su zoom y el degradado que deja ver donde aclara. */
+struct TextureLook
+{
+    int kind = 0;
+    float amount = 0.0f;
+    bool invert = false;
+    float scale = 1.0f;
+    juce::Colour from { 0xffffffff }, to { 0xffffffff };
+    int gradient = 0;
+    bool operator== (const TextureLook& o) const noexcept
+    {
+        return kind == o.kind && amount == o.amount && invert == o.invert && scale == o.scale && from == o.from && to == o.to
+            && gradient == o.gradient;
+    }
+};
+/** La de los botones y paneles (la del tema). */
+TextureLook shapeTexture();
+/** Pinta la textura sobre area (con su degradado a lo largo de area), dentro del recorte actual;
+    factor: más o menos fuerte que su cantidad. */
+void drawTexture (juce::Graphics& g, juce::Rectangle<float> area, const TextureLook& look, float factor = 1.0f);
 
 /** «Social»: todo lo que es relacionarse con los demás (abrir y publicar obras, temas e instrumentos
     de otros usuarios; componer en directo y ver a otros). Un mismo color y un mismo signo: tres

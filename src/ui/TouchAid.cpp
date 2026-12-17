@@ -166,7 +166,7 @@ void TouchAidEditor::apply()
 
 void TouchAidEditor::paint (juce::Graphics& g)
 {
-    style::fillSurface (g, style::windowFace());
+    style::fillSurface (g, style::windowFace(), getLocalBounds());
     if (! previewArea.isEmpty())
         paintPreview (g, previewArea.toFloat());
 }

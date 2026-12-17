@@ -112,6 +112,12 @@ juce::var Theme::toVar (bool embedImage, const juce::File& imagesDir) const
         form->setProperty ("textura", style::textureId (shape.texture));
         form->setProperty ("texturaCantidad", juce::roundToInt (shape.textureAmount * 100.0f));
         form->setProperty ("texturaInvertida", shape.textureInvert);
+        form->setProperty ("texturaZoom", juce::roundToInt (shape.textureScale * 100.0f));
+        auto* gr = new juce::DynamicObject();
+        gr->setProperty ("desde", "#" + shape.textureFrom.toDisplayString (false));
+        gr->setProperty ("hasta", "#" + shape.textureTo.toDisplayString (false));
+        gr->setProperty ("direccion", shape.textureGradient);
+        form->setProperty ("texturaDegradado", juce::var (gr));
     }
     root->setProperty ("forma", juce::var (form));
     auto* ic = new juce::DynamicObject();
@@ -142,6 +148,12 @@ juce::var Theme::toVar (bool embedImage, const juce::File& imagesDir) const
         root->setProperty ("texturaPapel", style::textureId (paperTexture));
         root->setProperty ("texturaPapelCantidad", juce::roundToInt (paperTextureAmount * 100.0f));
         root->setProperty ("texturaPapelInvertida", paperTextureInvert);
+        root->setProperty ("texturaPapelZoom", juce::roundToInt (paperTextureScale * 100.0f));
+        auto* gr = new juce::DynamicObject();
+        gr->setProperty ("desde", "#" + paperTextureFrom.toDisplayString (false));
+        gr->setProperty ("hasta", "#" + paperTextureTo.toDisplayString (false));
+        gr->setProperty ("direccion", paperTextureGradient);
+        root->setProperty ("texturaPapelDegradado", juce::var (gr));
     }
     {
         auto* acc = new juce::DynamicObject();
@@ -153,6 +165,8 @@ juce::var Theme::toVar (bool embedImage, const juce::File& imagesDir) const
         auto* score = new juce::DynamicObject();
         score->setProperty ("pentagrama", "#" + staff.toDisplayString (false));
         score->setProperty ("notas", "#" + notes.toDisplayString (false));
+        score->setProperty ("suena", "#" + sounding.toDisplayString (false));
+        score->setProperty ("reproduccion", "#" + playhead.toDisplayString (false));
         score->setProperty ("texto", "#" + text.toDisplayString (false));
         root->setProperty ("partitura", juce::var (score));
     }
@@ -187,6 +201,24 @@ juce::var Theme::toVar (bool embedImage, const juce::File& imagesDir) const
         root->setProperty ("disposicion", layout);
     return juce::var (root);
 }
+
+namespace
+{
+/** El degradado de una textura: {"desde": "#RRGGBB", "hasta": "#RRGGBB", "direccion": 0..4} (sin él, blanco y blanco). */
+void readTextureGradient (const juce::var& o, juce::Colour& from, juce::Colour& to, int& direction)
+{
+    if (! o.isObject())
+        return;
+    auto c = [&o] (const char* key, juce::Colour fallback)
+    {
+        const auto s = o.getProperty (key, {}).toString().trimCharactersAtStart ("#");
+        return s.length() == 6 ? juce::Colour::fromString ("ff" + s) : fallback;
+    };
+    from = c ("desde", from);
+    to = c ("hasta", to);
+    direction = juce::jlimit (0, 4, (int) o.getProperty ("direccion", 0));
+}
+} // namespace
 
 Theme Theme::fromVar (const juce::var& v, const juce::File& imagesDir)
 {
@@ -260,6 +292,8 @@ Theme Theme::fromVar (const juce::var& v, const juce::File& imagesDir)
             if (tex == style::textureId (i)) t.shape.texture = i;
         t.shape.textureAmount = pct ("texturaCantidad", 0.5f, 0.0f, 1.0f);
         t.shape.textureInvert = (bool) form.getProperty ("texturaInvertida", false);
+        t.shape.textureScale = pct ("texturaZoom", 1.0f, 0.25f, 4.0f);
+        readTextureGradient (form.getProperty ("texturaDegradado", {}), t.shape.textureFrom, t.shape.textureTo, t.shape.textureGradient);
     }
     if (const auto tracks = v["pistasConColor"]; tracks.isObject())
     {
@@ -295,6 +329,8 @@ Theme Theme::fromVar (const juce::var& v, const juce::File& imagesDir)
             if (tex == style::textureId (i)) t.paperTexture = i;
         t.paperTextureAmount = juce::jlimit (0.0f, 1.0f, (float) (double) v.getProperty ("texturaPapelCantidad", 30) / 100.0f);
         t.paperTextureInvert = (bool) v.getProperty ("texturaPapelInvertida", false);
+        t.paperTextureScale = juce::jlimit (0.25f, 4.0f, (float) (double) v.getProperty ("texturaPapelZoom", 100) / 100.0f);
+        readTextureGradient (v.getProperty ("texturaPapelDegradado", {}), t.paperTextureFrom, t.paperTextureTo, t.paperTextureGradient);
     }
     if (const auto acc = v["acentos"]; acc.isObject())
     {
@@ -315,6 +351,8 @@ Theme Theme::fromVar (const juce::var& v, const juce::File& imagesDir)
         };
         t.staff = sc ("pentagrama", t.staff);
         t.notes = sc ("notas", t.notes);
+        t.sounding = sc ("suena", t.sounding);
+        t.playhead = sc ("reproduccion", t.playhead);
         t.text = sc ("texto", t.text);
     }
     if (const auto tex = v["texturaImagen"]; tex.isObject())

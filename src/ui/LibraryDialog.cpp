@@ -339,7 +339,7 @@ void LibraryDialog::start()
 
 void LibraryDialog::paint (juce::Graphics& g)
 {
-    style::fillSurface (g, style::windowFace());
+    style::fillSurface (g, style::windowFace(), getLocalBounds());
 }
 
 void LibraryDialog::resized()

@@ -429,7 +429,7 @@ struct SyncPanel : juce::Component, private juce::Timer
         startTimer (1000);
     }
     void timerCallback() override { if (! sync.status().isEmpty() && status.getText() != txt ("Sincronizando...")) status.setText (sync.status(), juce::dontSendNotification); }
-    void paint (juce::Graphics& g) override { style::fillSurface (g, style::windowFace()); }
+    void paint (juce::Graphics& g) override { style::fillSurface (g, style::windowFace(), getLocalBounds()); }
     void resized() override
     {
         auto r = getLocalBounds().reduced (14);

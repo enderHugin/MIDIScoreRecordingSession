@@ -269,7 +269,7 @@ void Palette::refresh()
 void Palette::paint (juce::Graphics& g)
 {
     const style::TintScope scope (*this);
-    style::fillSurface (g, style::bg (buttonColour));
+    style::fillSurface (g, style::bg (buttonColour), getLocalBounds());
     if (! docked)
         return;
     // Asa: arrastrarla (o doble clic) suelta la paleta
@@ -524,7 +524,7 @@ void StepEntryPanel::refresh()
 void StepEntryPanel::paint (juce::Graphics& g)
 {
     const style::TintScope scope (*this);
-    style::fillSurface (g, style::bg (juce::Colour (0xffd4d0c8)));
+    style::fillSurface (g, style::bg (juce::Colour (0xffd4d0c8)), getLocalBounds());
     g.setColour (style::bg (juce::Colour (0xff808080)));
     g.setFont (juce::FontOptions (12.0f));
     auto group = [&] (juce::Rectangle<int> r, const juce::String& title)

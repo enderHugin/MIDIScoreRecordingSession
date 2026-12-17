@@ -1056,7 +1056,7 @@ void SampleEditor::exportWav()
 
 void SampleEditor::paint (juce::Graphics& g)
 {
-    style::fillSurface (g, style::windowFace());
+    style::fillSurface (g, style::windowFace(), getLocalBounds());
     g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
     const juce::String titles[] = { txt ("Muestra: dónde suena y sus bucles"), txt ("Altura y teclas"), txt ("Envolvente (volumen en el tiempo)") };
     const juce::Rectangle<int> boxes[] = { sampleBox, editBox, envBox };

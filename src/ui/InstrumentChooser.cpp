@@ -256,7 +256,7 @@ void InstrumentChooser::returnKeyPressed (int row)
 
 void InstrumentChooser::paint (juce::Graphics& g)
 {
-    style::fillSurface (g, style::windowFace());
+    style::fillSurface (g, style::windowFace(), getLocalBounds());
     // La marca de color de cada tipo, junto a su botón
     for (int i = 0; i < kindButtons.size(); ++i)
     {

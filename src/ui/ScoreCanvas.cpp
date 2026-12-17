@@ -589,9 +589,7 @@ void ScoreCanvas::paintBackdrop (juce::Graphics& g, juce::Rectangle<int> area, b
     if (backgroundImage.isValid() && backgroundOpacity > 0.0f)
     {
         // La imagen ocupa lo que se ve de la partitura y no se mueve al desplazar en vertical
-        auto view = getLocalBounds();
-        if (auto* vp = findParentComponentOfClass<juce::Viewport>())
-            view = vp->getViewArea();
+        const auto view = viewArea();
         if (view != scaledFor || ! scaledBackground.isValid())
         {
             scaledFor = view;
@@ -626,12 +624,22 @@ void ScoreCanvas::paintBackdrop (juce::Graphics& g, juce::Rectangle<int> area, b
     {
         g.setColour (rowColour());
         g.fillRect (area);
-    }    if (paperTexture > 0 && paperTextureAmount > 0.01f)
-    {
-        // Textura propia del papel, encima de todo el fondo (también de la franja de la pista)
-        g.setTiledImageFill (style::textureImage (paperTexture, paperTextureInvert), 0, 0, juce::jlimit (0.0f, 1.0f, paperTextureAmount));
-        g.fillRect (area);
     }
+    if (paperTexture.kind > 0 && paperTexture.amount > 0.01f)
+    {
+        // Textura propia del papel, encima de todo el fondo (también de la franja de la pista); su degradado,
+        // a lo largo de lo que se ve
+        juce::Graphics::ScopedSaveState save (g);
+        g.reduceClipRegion (area);
+        style::drawTexture (g, viewArea().toFloat(), paperTexture);
+    }
+}
+
+juce::Rectangle<int> ScoreCanvas::viewArea() const
+{
+    if (auto* vp = findParentComponentOfClass<juce::Viewport>())
+        return vp->getViewArea();
+    return getLocalBounds();
 }
 
 void ScoreCanvas::paint (juce::Graphics& g)
@@ -666,10 +674,11 @@ void ScoreCanvas::paint (juce::Graphics& g)
         {
             g.setColour (rowColour());
             g.fillRect (row);
-            if (paperTexture > 0 && paperTextureAmount > 0.01f) // la textura del papel, también en la franja
+            if (paperTexture.kind > 0 && paperTexture.amount > 0.01f) // la textura del papel, también en la franja
             {
-                g.setTiledImageFill (style::textureImage (paperTexture, paperTextureInvert), 0, 0, juce::jlimit (0.0f, 1.0f, paperTextureAmount));
-                g.fillRect (row);
+                juce::Graphics::ScopedSaveState save (g);
+                g.reduceClipRegion (row);
+                style::drawTexture (g, viewArea().toFloat(), paperTexture);
             }
         }
 
@@ -931,7 +940,7 @@ void ScoreCanvas::paintGlissDrag (juce::Graphics& g)
             g.fillEllipse (juce::Rectangle<float> (sp * 1.3f, sp).withCentre ({ xForTick (d.tick) + sp * 0.6f, to.y }));
         }
     }
-    const auto c = d.ok ? colours.accent : colours.play;
+    const auto c = d.ok ? colours.accent : colours.warn; // (no se puede soltar ahí: rojo, sea cual sea el tema)
     g.setColour (c);
     juce::Path line;
     line.startNewSubPath (from);
@@ -1035,33 +1044,77 @@ juce::Rectangle<float> ScoreCanvas::tempoMarkBounds (int tick, double bpm) const
     const juce::Font f (juce::FontOptions (juce::jmax (9.0f, sp * 1.35f), juce::Font::bold));
     const float w = sp * 1.4f + juce::GlyphArrangement::getStringWidth (f, " = " + juce::String (juce::roundToInt (bpm)));
     const float h = sp * 2.6f;
-    return { xForTick (tick) + (tick == 0 ? sp * 0.5f : 0.0f), pos.lineY (4) - sp * 1.6f - h - f.getHeight() * 0.9f, w, h };
+    // El del principio, a la derecha del nombre de la pista (antes se montaba encima)
+    const float x = tick == 0 ? juce::jmax (xForTick (0) + sp * 0.5f, labelHitArea (0).getRight() + sp * 0.8f) : xForTick (tick);
+    return { x, pos.lineY (4) - sp * 1.6f - h - f.getHeight() * 0.9f, w, h };
 }
 
 void ScoreCanvas::paintTempoMarks (juce::Graphics& g, int firstTick, int lastTick)
 {
     const auto& song = project.song;
+    if (song.tracks.empty())
+        return;
     bool anyWritten = false;
     for (auto& [t, c] : song.tempoChanges) anyWritten = anyWritten || c.written;
-    if (! anyWritten || song.tracks.empty())
-        return; // sin cambios escritos, como siempre (el tempo está en la barra)
     const juce::Font f (juce::FontOptions (juce::jmax (9.0f, sp * 1.35f), juce::Font::bold));
-    auto draw = [&] (int tick, double bpm)
+    auto draw = [&] (int tick, double bpm, bool approx, juce::Colour colour)
     {
         if (tick < firstTick - kPPQ * 8 || tick > lastTick) return;
         const auto r = tempoMarkBounds (tick, bpm);
-        const bool hot = hoverTempoTick == tick;
-        g.setColour (hot ? colours.accent : colours.ink);
-        // La negra (con su plica) y « = 120»
+        const bool hot = ! approx && hoverTempoTick == tick;
+        g.setColour (hot ? colours.accent : colour);
+        // La negra (con su plica) y « = 120» (« ≈ 96» si es el de una sección de la interpretación)
         music.draw (g, glyph::noteQuarter, r.getX(), r.getBottom() - sp * 0.4f, sp * 0.9f);
         g.setFont (f);
-        g.drawText (" = " + juce::String (juce::roundToInt (bpm)), r.withTrimmedLeft (sp * 1.3f).withTrimmedBottom (sp * 0.1f),
-                    juce::Justification::bottomLeft, false);
+        g.drawText ((approx ? juce::String::fromUTF8 (" \xe2\x89\x88 ") : juce::String (" = ")) + juce::String (juce::roundToInt (bpm)),
+                    r.withTrimmedLeft (sp * 1.3f).withTrimmedBottom (sp * 0.1f), juce::Justification::bottomLeft, false);
     };
-    draw (0, song.tempo);
-    for (auto& [t, c] : song.tempoChanges)
-        if (c.written)
-            draw (t, c.bpm);
+    if (anyWritten) // sin cambios escritos, como siempre (el tempo está en la barra)
+    {
+        draw (0, song.tempo, false, colours.ink);
+        for (auto& [t, c] : song.tempoChanges)
+            if (c.written)
+                draw (t, c.bpm, false, colours.ink);
+    }
+
+    // Lo que se lee en el tempo tocado (los cambios ocultos): rit., accel., a tempo, calderones y el tempo de
+    // cada sección. En cursiva y algo más suave que lo escrito, para que se distinga.
+    if (! project.options.showAgogics)
+        return;
+    if (const auto sig = agogics::signature (song); sig != agogicsFor)
+    {
+        agogicsFor = sig;
+        agogicMarks = agogics::fromTempoMap (song);
+    }
+    if (agogicMarks.empty())
+        return;
+    const auto soft = colours.ink.withMultipliedAlpha (0.75f);
+    const juce::Font fi (juce::FontOptions (juce::jmax (12.0f, sp * 1.6f), juce::Font::italic | juce::Font::bold));
+    // A la altura de los «♩ = N» (por encima de las notas agudas, en lo posible)
+    const float baseline = tempoMarkBounds (kPPQ, song.tempo).getBottom() - sp * 0.1f;
+    for (auto& m : agogicMarks)
+    {
+        if (m.tick < firstTick - kPPQ * 8 || m.tick > lastTick) continue;
+        const float x = xForTick (m.tick);
+        switch (m.kind)
+        {
+            case agogics::Mark::Tempo:
+                draw (m.tick, m.bpm, true, soft);
+                break;
+            case agogics::Mark::Fermata:
+                g.setColour (soft);
+                music.draw (g, glyph::fermataAbove, x - sp * 0.2f, baseline, sp);
+                break;
+            default:
+            {
+                g.setColour (soft);
+                g.setFont (fi);
+                const float w = juce::GlyphArrangement::getStringWidth (fi, m.text) + 2.0f;
+                g.drawText (m.text, juce::Rectangle<float> (x, baseline - fi.getHeight(), w, fi.getHeight()), juce::Justification::bottomLeft, false);
+                break;
+            }
+        }
+    }
 }
 
 int ScoreCanvas::tempoMarkAt (juce::Point<float> p) const

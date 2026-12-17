@@ -71,6 +71,8 @@ public:
 
 private:
     class Swatch;
+    class TextureExtras;
+    std::unique_ptr<TextureExtras> shapeExtras, paperExtras; // zoom y degradado de cada textura (piezas y papel)
     class LinkButton;
     struct ZoneRow
     {
@@ -171,7 +173,9 @@ private:
     void startRename (int row);
     void finishRename (bool commit);
     juce::Slider paperTextureAmount;
-    std::unique_ptr<Swatch> windowSwatch, paperSwatch, iconSwatch, staffSwatch, notesSwatch, textSwatch, selectionSwatch, activeSwatch;
+    std::unique_ptr<Swatch> windowSwatch, paperSwatch, iconSwatch, staffSwatch, notesSwatch, textSwatch, selectionSwatch, activeSwatch,
+                            soundingSwatch, playheadSwatch;
+    juce::Label playingLabel, soundingLabel, playheadLabel;
     juce::Label accentLabel, selectionLabel, activeLabel;
     juce::Label iconsLabel;
     juce::ComboBox iconSet;

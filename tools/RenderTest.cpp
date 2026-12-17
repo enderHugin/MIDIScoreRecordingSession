@@ -22,6 +22,7 @@
 #include "transcribe/TempoFit.h"
 #include "audio/SoundFromRecording.h"
 #include "model/MusicXml.h"
+#include "model/Agogics.h"
 #include "audio/GmMap.h"
 #include "ui/ScorePrint.h"
 #include "model/Hyphenation.h"
@@ -257,6 +258,44 @@ int main (int argc, char** argv)
         check (okSes && back.tempoChanges.size() == 2 && ! back.tempoChanges[kPPQ * 8].written && back.tempoChanges[kPPQ * 4].written,
                "mapa de tempo: en la sesión (con lo que se ve y lo que no)");
         mid.deleteFile(); ses.deleteFile();
+        {
+            // Lo que se lee en el tempo tocado: 40 compases de 3/4 a ♩=120 con rubato pequeño (oculto); rit. en
+            // los compases 9-10 (hasta ♩=70), a tempo en el 11; un calderón en el 16 (pulso 1, el triple); desde
+            // el 24, otro tempo (♩=90)
+            Song a;
+            a.tempo = 120.0;
+            a.timeSigNum = 3; a.timeSigDen = 4;
+            auto& tr = a.addTrack ("p", Clef::Treble);
+            const int bar = kPPQ * 3;
+            for (int i = 0; i < 40 * 3; ++i) { Note n; n.start = i * kPPQ; n.length = kPPQ; n.pitch = 60 + i % 12; tr.notes.push_back (n); }
+            juce::Random rnd (7);
+            for (int i = 0; i < 40 * 3; ++i)
+            {
+                const int m = i / 3;
+                double bpm = (m >= 23 ? 90.0 : 120.0) * (1.0 + (rnd.nextDouble() - 0.5) * 0.08);
+                if (m == 8) bpm = 120.0 - (i % 3 + 1) * 12.0;
+                if (m == 9) bpm = 80.0 - (i % 3) * 5.0;
+                if (m == 15 && i % 3 == 0) bpm = 40.0;
+                a.tempoChanges[i * kPPQ] = { bpm, false };
+            }
+            const auto marks = agogics::fromTempoMap (a);
+            auto has = [&] (agogics::Mark::Kind k, int fromBar, int toBar, double bpm = 0.0)
+            {
+                for (auto& mk : marks)
+                    if (mk.kind == k && mk.tick >= fromBar * bar && mk.tick < (toBar + 1) * bar
+                        && (bpm <= 0.0 || std::abs (mk.bpm - bpm) < bpm * 0.08))
+                        return true;
+                return false;
+            };
+            check (has (agogics::Mark::Rit, 7, 8) && has (agogics::Mark::ATempo, 10, 11) && has (agogics::Mark::Fermata, 15, 15)
+                       && has (agogics::Mark::Tempo, 0, 0, 120.0) && has (agogics::Mark::Tempo, 21, 24, 90.0) && marks.size() <= 7,
+                   "tempo tocado: rit., a tempo, calderón y secciones (" + std::to_string (marks.size()) + " indicaciones)");
+            Song plain;
+            plain.tempo = 100.0;
+            plain.addTrack ("p", Clef::Treble).notes.push_back ({});
+            plain.tempoChanges[kPPQ * 8] = { 120.0, true };
+            check (agogics::fromTempoMap (plain).empty(), "tempo tocado: con solo cambios escritos, nada");
+        }
         // Un MIDI de verdad (MSRS_MIDI): su mapa de tempo
         const juce::File real (juce::SystemStats::getEnvironmentVariable ("MSRS_MIDI", {}));
         if (real.existsAsFile())
@@ -345,6 +384,24 @@ int main (int argc, char** argv)
         for (size_t k = 0; k < map.size(); k += 200)
             std::cout << "  partitura " << map[k].first << " s -> audio " << map[k].second << " (" << (map[k].second - map[k].first) << ")" << std::endl;
     }
+    if (auto* agoSession = std::getenv ("MSRS_AGOGICAS"))
+    {
+        // Las indicaciones que se leen en el tempo de la interpretación (rit., a tempo, calderones...)
+        Song song;
+        juce::String err;
+        if (! io::loadProject (juce::File (juce::String (agoSession)), song, err))
+            std::cout << "agógica: FALLO " << err << std::endl;
+        else
+        {
+            const auto marks = agogics::fromTempoMap (song);
+            std::cout << "agógica: " << marks.size() << " indicaciones, " << song.tempoChanges.size() << " cambios de tempo" << std::endl;
+            static const char* kinds[] = { "tempo", "rit", "accel", "a tempo", "calderón" };
+            for (auto& m : marks)
+                std::cout << "  compás " << song.measureAt (m.tick) + 1 << " pulso " << (m.tick - song.measureStart (song.measureAt (m.tick))) / song.beatAt (m.tick) + 1
+                          << ": " << kinds[m.kind] << " " << m.text << (m.kind == agogics::Mark::Tempo ? " ≈" + juce::String (juce::roundToInt (m.bpm)) : juce::String())
+                          << std::endl;
+        }
+    }
     if (auto* fitSession = std::getenv ("MSRS_TEMPOFIT_SESION"))
     {
         // El tempo de una grabación (sus notas transcritas, en JSON [inicio, fin, altura, velocidad]) sobre una partitura
@@ -394,6 +451,44 @@ int main (int argc, char** argv)
             if (! ok || juce::SystemStats::getEnvironmentVariable ("MSRS_JUNTAS", {}).isNotEmpty())
                 std::cout << "textura " << k << " " << style::textureId (k) << " sin juntas: " << (ok ? "ok" : "FALLO")
                           << " (borde " << edgeX << "/" << inX << ", " << edgeY << "/" << inY << ")" << std::endl;
+        }
+        // Con zoom (y uno que no da un tamaño exacto): tampoco se notan las juntas; y el degradado se ve
+        for (int k : { 3, 14, 30 })
+            for (float zoom : { 0.37f, 1.0f, 2.3f })
+            {
+                juce::Image img (juce::Image::RGB, 700, 300, true);
+                juce::Graphics g (img);
+                g.fillAll (juce::Colour (0xff808080));
+                style::TextureLook look;
+                look.kind = k; look.amount = 1.0f; look.scale = zoom;
+                style::drawTexture (g, img.getBounds().toFloat(), look);
+                const int tw = juce::jmax (4, juce::roundToInt ((float) style::textureImage (k).getWidth() * zoom));
+                std::vector<double> col (700, 0.0);
+                for (int x = 0; x < 699; ++x)
+                    for (int y = 0; y < 300; ++y)
+                        col[(size_t) x] += std::abs (img.getPixelAt (x + 1, y).getBrightness() - img.getPixelAt (x, y).getBrightness());
+                double inner = 0, edge = 0;
+                for (int x = 0; x < 699; ++x)
+                    if ((x + 1) % tw == 0) edge = std::max (edge, col[(size_t) x]); else inner = std::max (inner, col[(size_t) x]);
+                const bool ok = edge <= inner * 1.15 + 0.5;
+                if (! ok)
+                    std::cout << "textura " << style::textureId (k) << " con zoom " << zoom << " sin juntas: FALLO (borde " << edge << "/" << inner << ")" << std::endl;
+            }
+        {
+            juce::Image img (juce::Image::RGB, 300, 300, true);
+            juce::Graphics g (img);
+            g.fillAll (juce::Colours::black);
+            style::TextureLook look;
+            look.kind = 14; look.amount = 1.0f; look.from = juce::Colours::red; look.to = juce::Colours::blue; look.gradient = 0;
+            style::drawTexture (g, img.getBounds().toFloat(), look);
+            double rTop = 0, bTop = 0, rBottom = 0, bBottom = 0;
+            for (int y = 0; y < 60; ++y)
+                for (int x = 0; x < 300; ++x)
+                {
+                    const auto t = img.getPixelAt (x, y), b = img.getPixelAt (x, 299 - y);
+                    rTop += t.getRed(); bTop += t.getBlue(); rBottom += b.getRed(); bBottom += b.getBlue();
+                }
+            std::cout << "textura: degradado (rojo arriba, azul abajo): " << (rTop > bTop * 3 && bBottom > rBottom * 3 ? "ok" : "FALLO") << std::endl;
         }
     }
 

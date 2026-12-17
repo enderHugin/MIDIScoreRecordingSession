@@ -1,6 +1,13 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.67.0 — 2026-12-17
+- **El tempo tocado, escrito en la partitura.** Cuando una obra lleva el tempo de una interpretación (de Música › Tempo de una grabación, de una transcripción o de un MIDI tocado), sus cambios suenan pero antes no se veían. Ahora se leen y se escriben encima de la primera pista: «rit.» (o «poco rit.», «molto rit.») donde empieza a frenar, «accel.» donde aprieta, «a tempo» donde vuelve, un calderón donde un pulso se alarga más del doble y «♩ ≈ 96» al empezar cada sección con un tempo distinto. Van en cursiva y algo más suaves que lo escrito, para que se distingan. Ver › «Indicaciones del tempo tocado» las quita.
+- **Vúmetro de la pista elegida, sonando lo grabado:** se quedaba apagado (en el vals, la mano derecha). Ahora se mueve con sus notas, como las demás.
+- **El color de la nota que suena** (y el de la línea de la reproducción) ya no es siempre rojo: Temas › Partitura y fondo › «Al sonar».
+- **Texturas con degradado y zoom.** Lo que deja ver la textura donde aclara puede ser un degradado de dos colores (de arriba abajo, de izquierda a derecha, en diagonal o del centro afuera) en vez de blanco; y cada textura tiene su zoom (del 25 % al 400 %). En las piezas (Relieve y forma) y en el papel de la partitura (Partitura y fondo), por separado.
+- **«Actualizar» en Temas:** al abrir Temas, el tema en uso no quedaba elegido en la lista y «Actualizar» no se encendía al cambiarlo. Ahora sale elegido y cualquier cambio enciende «Actualizar».
+
 ## 0.66.0 — 2026-12-17
 - **Una grabación como su sonido:** Archivo › «Su sonido: una grabación de la obra (MP3 de MuseScore, de un intérprete...)». La grabación va dentro de la sesión y suena de la mano de la partitura, nota a nota; al compartirla o publicarla, quien la abre oye esa grabación (con el candado del modo escucha, como el sonido grabado). Dos casos:
   - **Sigue la partitura** (la exportó MuseScore, Sibelius, Finale... con el mismo tempo): se compara su armonía con la de la partitura (cada décima de segundo) y sus ataques; si va a la par, se coloca al centésimo; si se separa en algunos sitios, por partes. Cualquier instrumentación.

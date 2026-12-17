@@ -234,7 +234,7 @@ void FileAssociationsPanel::refresh()
 
 void FileAssociationsPanel::paint (juce::Graphics& g)
 {
-    style::fillSurface (g, style::windowFace());
+    style::fillSurface (g, style::windowFace(), getLocalBounds());
 }
 
 void FileAssociationsPanel::resized()

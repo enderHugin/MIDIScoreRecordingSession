@@ -31,6 +31,7 @@ struct Options
     bool leadIn = false;
     bool followNotes = true;
     bool showMeters = true;
+    bool showAgogics = true; // rit., a tempo, calderones... leídos del tempo de la interpretación
     /** Ctrl+X / Ctrl+C / Ctrl+V cortan, copian y pegan (como hoy en Windows). Desactivado: los atajos de
         Midisoft (Ctrl+X salir, Ctrl+C clave, Ctrl+V escalar velocidad; Mayús+Supr, Ctrl+Insert, Mayús+Insert). */
     bool modernClipboardKeys = true;

@@ -1156,20 +1156,25 @@ void AudioEngine::processBlock (float* const* outputs, int numOutputs, int numSa
             }
         }
 
-        // Suena en lo grabado: aquí, nada (salvo apagar lo que sonara al empezar a cubrirla)
-        if (slot.covered && ! offline && slot.trackId != live && ! slot.needsAllNotesOff && trackMidi.isEmpty())
+        // Suena en lo grabado: su medidor se mueve igual, con sus notas (como si sonara aquí). También
+        // si es la pista elegida (la que se toca con el teclado): antes esa se quedaba apagada.
+        float coveredLevel = 0.0f;
+        if (slot.covered && ! offline)
         {
-            // Su medidor se mueve igual, con sus notas (como si sonara aquí)
-            float level = slot.peak.load() * 0.85f;
+            coveredLevel = slot.peak.load() * 0.85f;
             if (isPlaying && slot.audible && ! slot.events.empty())
             {
                 auto it = std::lower_bound (slot.events.begin(), slot.events.end(), startTick,
                                             [] (const Event& e, double t) { return e.tick < t; });
                 for (; it != slot.events.end() && it->tick < stopTick; ++it)
                     if (it->message.isNoteOn())
-                        level = juce::jmax (level, it->message.getFloatVelocity() * slot.volume * 0.8f);
+                        coveredLevel = juce::jmax (coveredLevel, it->message.getFloatVelocity() * slot.volume * 0.8f);
             }
-            slot.peak.store (level);
+        }
+        // Aquí, nada (salvo apagar lo que sonara al empezar a cubrirla)
+        if (slot.covered && ! offline && slot.trackId != live && ! slot.needsAllNotesOff && trackMidi.isEmpty())
+        {
+            slot.peak.store (coveredLevel);
             continue;
         }
 
@@ -1187,12 +1192,16 @@ void AudioEngine::processBlock (float* const* outputs, int numOutputs, int numSa
         {
             if (! trackMidi.isEmpty() && ! offline)
                 slot.output->sendBlockOfMessages (trackMidi, juce::Time::getMillisecondCounterHiRes() + blockMs, sampleRate);
-            slot.peak.store (0.0f);
+            slot.peak.store (coveredLevel);
             continue;
         }
 
         if (slot.processor == nullptr)
+        {
+            if (slot.covered && ! offline)
+                slot.peak.store (coveredLevel);
             continue;
+        }
 
         auto& proc = *slot.processor;
         int numChannels = juce::jlimit (1, scratch.getNumChannels(),
@@ -1238,7 +1247,7 @@ void AudioEngine::processBlock (float* const* outputs, int numOutputs, int numSa
                 juce::FloatVectorOperations::addWithMultiply (chorusBus.getWritePointer (ch), data, gains[ch] * slot.chorusSend, numSamples);
             peak = juce::jmax (peak, buffer.getMagnitude (src, 0, numSamples) * gains[ch]);
         }
-        slot.peak.store (juce::jmax (peak, slot.peak.load() * 0.85f));
+        slot.peak.store (juce::jmax (peak, coveredLevel, slot.peak.load() * 0.85f));
     }
 
     // Efectos generales (reverb y chorus, como los mandos "Reverb" y "Chorus" del mezclador)

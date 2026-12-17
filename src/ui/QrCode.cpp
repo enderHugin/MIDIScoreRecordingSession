@@ -63,7 +63,7 @@ struct QrPanel : juce::Component
     }
     void paint (juce::Graphics& g) override
     {
-        style::fillSurface (g, style::windowFace());
+        style::fillSurface (g, style::windowFace(), getLocalBounds());
         g.drawImageAt (image, (getWidth() - image.getWidth()) / 2, 12);
     }
     void resized() override

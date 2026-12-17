@@ -208,7 +208,7 @@ void MainComponent::ClassicLook::fillResizableWindowBackground (juce::Graphics& 
     juce::Path shape;
     shape.addRoundedRectangle (all, style::windowRadius());
     g.reduceClipRegion (shape);
-    style::fillSurface (g, window.getBackgroundColour().withAlpha (1.0f));
+    style::fillSurface (g, window.getBackgroundColour().withAlpha (1.0f), juce::Rectangle<int> (w, h));
     // La barra de título, de borde a borde y desde arriba del todo: sin esquinas sueltas entre la curva y la barra
     if (auto* doc = dynamic_cast<juce::DocumentWindow*> (&window); doc != nullptr && doc->getTitleBarHeight() > 0 && ! doc->isUsingNativeTitleBar())
         paintTitleBand (g, all.withHeight ((float) (border.getTop() + doc->getTitleBarHeight())), style::windowTitle (doc->isActiveWindow()));
@@ -1731,6 +1731,7 @@ void MainComponent::loadOptionsFromSettings()
     o.leadIn = props->getBoolValue ("leadIn", o.leadIn);
     o.followNotes = props->getBoolValue ("followNotes", o.followNotes);
     o.showMeters = props->getBoolValue ("showMeters", o.showMeters);
+    o.showAgogics = props->getBoolValue ("showAgogics", o.showAgogics);
     o.modernClipboardKeys = props->getBoolValue ("modernClipboardKeys", o.modernClipboardKeys);
     o.ownInstrumentOnChannel1 = props->getBoolValue ("ownInstrumentOnChannel1", o.ownInstrumentOnChannel1);
     toolbarZoom = props->getDoubleValue ("toolbarZoom", 1.0);
@@ -1788,6 +1789,7 @@ void MainComponent::saveOptions()
     props->setValue ("leadIn", o.leadIn);
     props->setValue ("followNotes", o.followNotes);
     props->setValue ("showMeters", o.showMeters);
+    props->setValue ("showAgogics", o.showAgogics);
     props->setValue ("modernClipboardKeys", o.modernClipboardKeys);
     props->setValue ("toolbarZoom", toolbarZoom);
     props->setValue ("mixerZoom", mixerZoom);
@@ -1919,8 +1921,10 @@ void MainComponent::applyTheme()
                                                    : juce::Image();
     }
     canvas.setBackground (theme.paper, loadedImage, theme.imageOpacity, theme.imageMode);
-    canvas.setPaperTexture (theme.paperTexture, theme.paperTextureAmount, theme.paperTextureInvert);
+    canvas.setPaperTexture (theme.paperLook());
     canvas.setScoreColours (theme.staff, theme.notes, theme.text);
+    canvas.colours.sounding = theme.sounding; // la nota que suena y la línea de la reproducción, del tema
+    canvas.colours.play = theme.playhead;
     canvas.setSelectionColour (theme.selection);
     repaint();
 }
@@ -3264,7 +3268,7 @@ void MainComponent::showThemeEditor()
     editor->refreshZooms();
     editor->loadAvatar = [this] (const juce::String& login, std::function<void (juce::Image)> done) { themeShareClient.avatar (login, done); };
     editor->applyLayout = [this] (const juce::var& v) { applyLayout (v); };
-    editor->setSize (980, 590); // pestañas: la más alta es la de las zonas (una fila por zona)
+    editor->setSize (980, 622); // pestañas: la más alta es la de las zonas (una fila por zona)
 
     auto window = std::make_unique<ThemeWindow>();
     editor->onClose = [this]
@@ -7632,6 +7636,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addSeparator();
             item (cmdFollowNotes, "Seguir las notas en la partitura", "", true, o.followNotes);
             item (cmdShowMeters, "Vúmetros", "", true, o.showMeters);
+            item (cmdShowAgogics, "Indicaciones del tempo tocado (rit., a tempo, calderones)", "", true, o.showAgogics);
             m.addSeparator();
             item (cmdFullScreen, "Pantalla completa", "F11");
             item (cmdCompactToolbar, "Barra de botones encogida (solo iconos)", "", true, toolbarCompact);
@@ -7948,6 +7953,7 @@ void MainComponent::invoke (int command)
         case cmdLeadIn:       toggle (o.leadIn); break;
         case cmdFollowNotes:  toggle (o.followNotes); break;
         case cmdShowMeters:   toggle (o.showMeters); break;
+        case cmdShowAgogics:  toggle (o.showAgogics); canvas.repaint(); break;
         case cmdRelief:
             // El relieve es del tema: se cambia en el tema actual
             theme.relief = ! theme.relief;
