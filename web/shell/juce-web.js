@@ -1320,6 +1320,7 @@ window.Module = Module;
     Module.juceMidiStart();
     const loading = document.getElementById ('cargando');
     if (loading) loading.remove();
+    try { sessionStorage.removeItem ('msrsLimpiado'); } catch (e) {} // arrancó bien: si otra vez falla, se vuelve a limpiar
   };
 
   Module.print = (t) => console.log (t);

@@ -56,6 +56,8 @@ set(SHELL_FILES juce-web.js juce-web.css coi-serviceworker.js manifest.json)
 add_custom_command(TARGET MIDIScoreRecordingSession POST_BUILD
     COMMAND ${CMAKE_COMMAND} -DIN=${CMAKE_CURRENT_SOURCE_DIR}/shell/index.html -DOUT=$<TARGET_FILE_DIR:MIDIScoreRecordingSession>/index.html
             -DVERSION=${APP_VERSION} -DWASM=$<TARGET_FILE_DIR:MIDIScoreRecordingSession>/MIDIScoreRecordingSession.wasm
+            -DJS=$<TARGET_FILE_DIR:MIDIScoreRecordingSession>/MIDIScoreRecordingSession.js
+            "-DEXTRA=${CMAKE_CURRENT_SOURCE_DIR}/shell/juce-web.js\;${CMAKE_CURRENT_SOURCE_DIR}/shell/juce-web.css\;$<TARGET_FILE_DIR:MIDIScoreRecordingSession>/MIDIScoreRecordingSession.worker.js"
             -P ${CMAKE_CURRENT_SOURCE_DIR}/stamp_version.cmake)
 foreach(f ${SHELL_FILES})
     add_custom_command(TARGET MIDIScoreRecordingSession POST_BUILD

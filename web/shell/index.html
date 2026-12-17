@@ -72,10 +72,21 @@
       if (! e || e.querySelector ('button')) return;
       const b = document.createElement ('button');
       b.textContent = 'Reintentar';
-      b.onclick = () => { sessionStorage.removeItem ('coiRecargado'); location.reload(); };
+      // Fuera también la copia guardada de la aplicación: si tenía archivos de dos versiones
+      // mezclados, así se baja todo otra vez, de la misma
+      b.onclick = () => window.msrsArreglar();
       e.appendChild (b);
     };
     window.juceStartupError = (msg) => {
+      // Un .js y un .wasm que no son de la misma compilación (se publicó otra mientras se descargaba):
+      // se borra la copia guardada y se recarga sola, una vez; si vuelve a pasar, se dice
+      if ((String (msg).includes (window.msrsMezcla) || /WebAssembly\.Table|ASM_CONSTS|LinkError|is not a function/.test (String (msg)))
+          && ! sessionStorage.getItem ('msrsLimpiado')) {
+        sessionStorage.setItem ('msrsLimpiado', '1');
+        say ('Arreglando la copia guardada de la aplicación (la página se recargará sola)\u2026');
+        window.msrsArreglar();
+        return;
+      }
       // Con falta de memoria, qué se pudo reservar y qué hacer
       const mem = window.Module && window.Module.juceMaxMemoryMB ? 'Memoria reservada: hasta ' + window.Module.juceMaxMemoryMB + ' MB'
                                                                  : 'No se pudo reservar memoria compartida';
@@ -86,6 +97,26 @@
       retry();
     };
     window.addEventListener ('error', (e) => { if (document.getElementById ('cargando')) window.juceStartupError (String (e.message || e)); });
+
+    // La huella de esta compilación: el .js y el .wasm que se usen tienen que ser exactamente estos.
+    // Si la copia guardada tiene otros (bajados a medias en una visita y completados en otra, cuando
+    // la web ya era de otra versión), no se arranca con ellos: se borra la copia y se baja otra vez.
+    const huellas = { js: '__JSSHA__', wasm: '__WASMSHA__' };
+    window.msrsMismo = async (bytes, cual, tam) => {
+      if (tam > 0 && bytes.byteLength !== tam) return false;
+      const h = huellas[cual];
+      if (! h || h.length !== 64 || ! (window.crypto && crypto.subtle)) return true;
+      try {
+        const d = new Uint8Array (await crypto.subtle.digest ('SHA-256', bytes));
+        return Array.from (d, (x) => x.toString (16).padStart (2, '0')).join ('') === h;
+      } catch (e) { return true; }
+    };
+    window.msrsMezcla = 'la copia guardada de la aplicación no es de esta versión';
+    window.msrsArreglar = async () => {
+      sessionStorage.removeItem ('coiRecargado');
+      try { if (window.caches) await caches.delete ('msrs-app'); } catch (e) {}
+      location.reload();
+    };
     window.addEventListener ('unhandledrejection', (e) => { if (document.getElementById ('cargando')) window.juceStartupError (String (e.reason)); });
 
     window.Module = {
@@ -124,7 +155,10 @@
             for (const c of chunks) { bytes.set (c, at); at += c.length; }
             return bytes;
           })
-          .then ((bytes) => {
+          .then (async (bytes) => {
+            // No es el de esta compilación (una copia mezclada): mejor no arrancar con él
+            if (! await window.msrsMismo (bytes, 'wasm', total))
+              throw new Error (window.msrsMezcla + ' (MIDIScoreRecordingSession.wasm: ' + bytes.length + ' bytes, se esperaban ' + total + ')');
             if (bar) bar.style.width = '100%';
             window.juceProgressAt = Date.now();
             say ('Preparando la aplicación\u2026');
@@ -144,7 +178,7 @@
         const d = document.createElement ('div');
         d.id = 'aviso-version';
         d.className = 'sin-juce';
-        d.append ('Versión ' + e.data.version + ' lista: se usará la próxima vez que abras. ');
+        d.append ('Versión ' + String (e.data.version).split ('-')[0] + ' lista: se usará la próxima vez que abras. ');
         const now = document.createElement ('button');
         now.textContent = 'Usar ahora';
         now.onclick = () => location.reload();
@@ -222,10 +256,21 @@
 <script>
   if (! window.juceNoStart) {
     const start = () => {
-      const s = document.createElement ('script');
-      s.src = 'MIDIScoreRecordingSession.js?v=__WEBVERSION__';
-      s.onerror = () => window.juceStartupError ('no se pudo descargar MIDIScoreRecordingSession.js');
-      document.body.appendChild (s);
+      const url = 'MIDIScoreRecordingSession.js?v=__WEBVERSION__';
+      const inject = () => {
+        const s = document.createElement ('script');
+        s.src = url;
+        s.onerror = () => window.juceStartupError ('no se pudo descargar MIDIScoreRecordingSession.js');
+        document.body.appendChild (s);
+      };
+      // El .js guardado tiene que ser el de esta compilación; si no, se limpia la copia y se baja otra vez
+      const expected = __JSBYTES__;
+      if (! expected) { inject(); return; }
+      fetch (url).then ((r) => r.arrayBuffer()).then (async (b) => {
+        if (! await window.msrsMismo (b, 'js', expected))
+          window.juceStartupError (window.msrsMezcla + ' (MIDIScoreRecordingSession.js: ' + b.byteLength + ' bytes, se esperaban ' + expected + ')');
+        else inject();
+      }, inject);
     };
     // Antes, las fuentes de las letras (las dibuja el navegador): Arial del sistema o Liberation.
     // Si tardan o fallan, se arranca igual (las letras que falten las dibuja JUCE).

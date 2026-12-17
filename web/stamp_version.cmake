@@ -2,7 +2,40 @@
 # Copia index.html poniendo la versión en las direcciones de los scripts (?v=...), para que el
 # navegador no mezcle archivos de una versión con los de otra que tenga en caché.
 file(READ "${IN}" content)
-string(REPLACE "__WEBVERSION__" "${VERSION}" content "${content}")
+# Cada compilación con su propia clave (aunque la versión sea la misma): la versión y un trozo de la
+# huella de lo que se descarga (.wasm, .js, juce-web...). La página lleva además la huella completa
+# del .js y del .wasm, para comprobar que lo que tiene guardado es exactamente eso.
+set(build "${VERSION}")
+set(wasmSha "")
+set(jsSha "")
+if(DEFINED WASM AND EXISTS "${WASM}")
+    file(SHA256 "${WASM}" wasmSha)
+endif()
+if(DEFINED JS AND EXISTS "${JS}")
+    file(SHA256 "${JS}" jsSha)
+endif()
+set(all "${wasmSha}${jsSha}")
+foreach(extra ${EXTRA})
+    if(EXISTS "${extra}")
+        file(SHA256 "${extra}" h)
+        string(APPEND all "${h}")
+    endif()
+endforeach()
+if(NOT all STREQUAL "")
+    string(SHA256 buildHash "${all}")
+    string(SUBSTRING "${buildHash}" 0 8 buildHash)
+    set(build "${VERSION}-${buildHash}")
+endif()
+string(REPLACE "__WASMSHA__" "${wasmSha}" content "${content}")
+string(REPLACE "__JSSHA__" "${jsSha}" content "${content}")
+string(REPLACE "__WEBVERSION__" "${build}" content "${content}")
+string(REPLACE "__APPVERSION__" "${VERSION}" content "${content}")
+# El tamaño exacto del .js: para comprobar que el .js y el .wasm guardados son de esta compilación
+set(jsBytes 0)
+if(DEFINED JS AND EXISTS "${JS}")
+    file(SIZE "${JS}" jsBytes)
+endif()
+string(REPLACE "__JSBYTES__" "${jsBytes}" content "${content}")
 # El tamaño de la aplicación, para la barra de la primera descarga
 set(bytes 12000000)
 if(DEFINED WASM AND EXISTS "${WASM}")

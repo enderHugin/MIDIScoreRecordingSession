@@ -1,6 +1,9 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.71.1 — 2026-12-17
+- **La web no arrancaba («WebAssembly.Table.get(): Argument 0 must be convertible to a valid number»).** La copia que el navegador guarda de la aplicación tenía mezcladas dos versiones: la página de una versión vieja (la 0.63.0, de una visita en la que la descarga se quedó a medias) y, bajo su nombre, el programa de la 0.71.0, que se bajó hoy para completarla. Ahora cada versión lleva la huella exacta (SHA-256) de sus archivos y su propia clave por compilación: si lo guardado no coincide, no se usa, y la página de ahora y la aplicación se bajan otra vez, solas. «Reintentar» también borra la copia guardada. Y la versión nueva se ve sin esperar a la caché de GitHub (hasta 10 minutos).
+
 ## 0.71.0 — 2026-12-17
 - **La paleta, como en Recording Session 1.x y en Studio 4:** la columna de figuras (redonda... semifusa, sostenido, bemol, becuadro, puntillo y tresillo) solo sale con la herramienta de nota; con la flecha y las demás, la paleta es más estrecha (herramientas y marcas). Los atajos de las figuras (1, 2, 4, 8..., +, -, =, punto, T) funcionan siempre. Si la prefieres con las figuras siempre: Ver › «Paleta: figuras siempre a la vista».
 - **Metrónomo con ajustes:** Opciones › Reproducción › «Metrónomo: cuándo, sonido y volumen...»: encenderlo, que suene solo al grabar (o también al reproducir), el sonido (clic, madera o suave), el volumen, el acento en el primer tiempo y el compás de entrada al grabar. Se oye al momento. Encenderlo y apagarlo sigue en Opciones › Reproducción › Metrónomo (Ctrl+M).
