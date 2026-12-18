@@ -253,6 +253,16 @@ void MainComponent::ClassicLook::drawTabButton (juce::TabBarButton& button, juce
     if (isMouseDown)
         base = base.darker (0.05f);
     const auto edge = style::windowFace().darker (0.45f);
+    // Con relieve, la elegida y su página pueden ser una sola pieza que dibuja la ventana (debajo):
+    // aquí, solo el nombre
+    const bool fused = front && style::relief() && button.getTabbedButtonBar().getProperties().getWithDefault ("piezaUnida", false);
+    if (fused)
+    {
+        g.setColour (style::readable (style::ink(), style::bg (base)));
+        g.setFont (juce::FontOptions (14.5f, juce::Font::bold));
+        g.drawText (button.getButtonText(), area.reduced (4.0f, 0.0f), juce::Justification::centred, true);
+        return;
+    }
     // La elegida pasa por encima de la raya hasta tocar la página
     const auto body = front ? area.withBottom (area.getBottom() + 1.0f) : area;
     if (style::relief())
@@ -279,7 +289,9 @@ void MainComponent::ClassicLook::drawTabButton (juce::TabBarButton& button, juce
 void MainComponent::ClassicLook::drawTabAreaBehindFrontButton (juce::TabbedButtonBar& bar, juce::Graphics& g, int w, int h)
 {
     const style::TintScope scope (tintFor (bar));
-    juce::ignoreUnused (bar);
+    // (con la pestaña elegida unida a su página, la raya es el borde de la pieza: la dibuja la ventana)
+    if (style::relief() && (bool) bar.getProperties().getWithDefault ("piezaUnida", false))
+        return;
     g.setColour (style::bg (style::face).darker (0.45f));
     g.drawHorizontalLine (h - 1, 0.0f, (float) w);
 }
@@ -354,11 +366,43 @@ void MainComponent::ClassicLook::drawButtonBackground (juce::Graphics& g, juce::
     const style::TintScope scope (tintFor (b));
     if (! style::relief())
     {
-        LookAndFeel_V4::drawButtonBackground (g, b, style::bg (background), highlighted, down);
+        // Como el de JUCE, pero con el «Redondeo» del tema (a 0, cuadrados; antes, siempre redondos)
+        const float corner = style::rounded (6.0f);
+        const auto bounds = b.getLocalBounds().toFloat().reduced (0.5f, 0.5f);
+        auto base = style::bg (background).withMultipliedSaturation (b.hasKeyboardFocus (true) ? 1.3f : 0.9f)
+                                          .withMultipliedAlpha (b.isEnabled() ? 1.0f : 0.5f);
+        if (down || highlighted)
+            base = base.contrasting (down ? 0.2f : 0.05f);
+        const bool l = b.isConnectedOnLeft(), r = b.isConnectedOnRight(), t = b.isConnectedOnTop(), bo = b.isConnectedOnBottom();
+        juce::Path path;
+        path.addRoundedRectangle (bounds.getX(), bounds.getY(), bounds.getWidth(), bounds.getHeight(), corner, corner,
+                                  ! (l || t), ! (r || t), ! (l || bo), ! (r || bo));
+        g.setColour (base);
+        g.fillPath (path);
+        g.setColour (b.findColour (juce::ComboBox::outlineColourId));
+        g.strokePath (path, juce::PathStrokeType (1.0f));
         return;
     }
     const auto base = b.getToggleState() ? background.darker (0.12f) : background;
     style::rubberBody (g, b.getLocalBounds().toFloat(), base, 5.0f, down, highlighted);
+}
+
+void MainComponent::ClassicLook::drawComboBox (juce::Graphics& g, int width, int height, bool, int, int, int, int, juce::ComboBox& box)
+{
+    // Como la de JUCE, con las esquinas del «Redondeo» del tema
+    const float corner = box.findParentComponentOfClass<juce::ChoicePropertyComponent>() != nullptr ? 0.0f : style::rounded (3.0f);
+    const juce::Rectangle<float> bounds (0.0f, 0.0f, (float) width, (float) height);
+    g.setColour (box.findColour (juce::ComboBox::backgroundColourId));
+    g.fillRoundedRectangle (bounds, corner);
+    g.setColour (box.findColour (juce::ComboBox::outlineColourId));
+    g.drawRoundedRectangle (bounds.reduced (0.5f, 0.5f), corner, 1.0f);
+    const juce::Rectangle<int> arrowZone (width - 30, 0, 20, height);
+    juce::Path path;
+    path.startNewSubPath ((float) arrowZone.getX() + 3.0f, (float) arrowZone.getCentreY() - 2.0f);
+    path.lineTo ((float) arrowZone.getCentreX(), (float) arrowZone.getCentreY() + 3.0f);
+    path.lineTo ((float) arrowZone.getRight() - 3.0f, (float) arrowZone.getCentreY() - 2.0f);
+    g.setColour (box.findColour (juce::ComboBox::arrowColourId).withAlpha (box.isEnabled() ? 0.9f : 0.2f));
+    g.strokePath (path, juce::PathStrokeType (2.0f));
 }
 
 void MainComponent::ClassicLook::drawMenuBarBackground (juce::Graphics& g, int width, int height, bool, juce::MenuBarComponent&)
@@ -432,6 +476,14 @@ MainComponent::MainComponent()
     auto audioState = props->getXmlValue ("audioState");
     applog::init (stateFile ("registro.log").getParentDirectory());
     engine.initialise (audioState.get());
+    // La salida guardada no está (otro aparato, la interfaz desconectada): una, la de menos latencia
+    if (juce::String chosen; engine.deviceManager.getCurrentAudioDevice() == nullptr && engine.ensureOutputDevice (chosen))
+    {
+        applog::write ("Sin la salida guardada: elegida sola " + chosen);
+        autoChosenOutput = chosen;
+        statusNotice = txt ("No estaba la salida de audio de antes: suena por ") + chosen;
+        statusNoticeUntil = juce::Time::getMillisecondCounter() + 9000;
+    }
     if (engine.deviceManager.getCurrentAudioDevice() == nullptr)
         applog::write ("Sin salida de audio al arrancar");
     audioinput::enable() = [this] (double& rate) { return engine.enableAudioInput (rate); }; // grabar muestras
@@ -1735,8 +1787,12 @@ MainComponent::~MainComponent()
     stepWindow.reset();
     paletteWindow.reset();
 
-    if (auto state = engine.deviceManager.createStateXml())
-        props->setValue ("audioState", state.get());
+    // La elegida sola (porque no estaba la tuya) no sustituye a la tuya: cuando vuelva a estar, es la que se abre
+    const auto setupNow = engine.deviceManager.getAudioDeviceSetup();
+    const bool onlyAuto = autoChosenOutput.isNotEmpty() && engine.deviceManager.getCurrentAudioDeviceType() + ": " + setupNow.outputDeviceName == autoChosenOutput;
+    if (! onlyAuto)
+        if (auto state = engine.deviceManager.createStateXml())
+            props->setValue ("audioState", state.get());
     settings.saveIfNeeded();
 
     engine.shutdown();
@@ -2384,6 +2440,7 @@ void MainComponent::setupLive()
         if (liveDialog != nullptr) liveDialog->peopleChanged();
         for (auto& [who, view] : watchViews)
             view->setPresent (live.people().find (who) != live.people().end());
+        refreshWatchSessions();
     };
     live.onArrived = [this] (const net::Live::Person& p)
     {
@@ -2391,6 +2448,13 @@ void MainComponent::setupLive()
             return; // eres tú en otro aparato: sin aviso
         if (! settings.getUserSettings()->getBoolValue ("directoAvisos", false)) return;
         const auto id = p.id;
+        // Ya emitía desde otro dispositivo: no es que haya empezado, es que también está en este
+        if (live.sessionsOf (p.account, p.name).size() > 1)
+        {
+            toast.show (p.name + txt (": también desde ") + (p.device.isNotEmpty() ? p.device : txt ("otro dispositivo")),
+                        txt ("Mirar"), [this, id] { watchUser (id); });
+            return;
+        }
         toast.show (p.name + txt (" ha empezado a compartir") + (p.title.isNotEmpty() ? txt (" «") + p.title + txt ("»") : juce::String()),
                     txt ("Mirar"), [this, id] { watchUser (id); });
     };
@@ -2538,43 +2602,95 @@ void MainComponent::showWatchersMenu()
             for (auto& [id, p] : live.watchers())
                 m.addItem (juce::PopupMenu::Item ("    " + p.name).setEnabled (false));
         }
-        // Tus otros aparatos (la misma cuenta) y los demás que emiten: pulsar = mirar
+        // Tus otros aparatos (la misma cuenta) y los demás que emiten: pulsar = mirar. Quien emite
+        // desde varios dispositivos sale una vez, con «elegir automáticamente» y cada dispositivo
         std::vector<juce::String> ids;
-        std::vector<std::pair<int, juce::String>> mine, others;
+        std::vector<std::pair<int, juce::String>> mine;
+        std::map<juce::String, std::vector<net::Live::Person>> groups;
+        const auto myName = safe->settings.getUserSettings()->getValue ("directoNombre");
         for (auto& [id, p] : live.people())
         {
             if (id == live.myId() || ! p.sharing) continue;
             // Tuyo: la misma cuenta; o, si alguno de los dos no la dice (la web sin conectar, una
             // versión anterior), el mismo nombre que tu cuenta o que tu nombre aquí
-            const auto myName = safe->settings.getUserSettings()->getValue ("directoNombre");
             const bool me = (p.account.isNotEmpty() && p.account == live.myAccount)
                          || (p.name.isNotEmpty() && (p.name == live.myAccount || p.name == myName));
-            ids.push_back (id);
-            const auto label = me ? (p.device.isNotEmpty() ? p.device : txt ("otro aparato"))
-                                  : (p.name.isNotEmpty() ? p.name : txt ("(sin nombre)"))
-                                    + (p.title.isNotEmpty() ? juce::String (" - ") + p.title : juce::String())
-                                    + (p.device.isNotEmpty() ? txt (" (desde ") + p.device + ")" : juce::String());
-            (me ? mine : others).push_back ({ 100 + (int) ids.size() - 1, label });
+            if (me)
+            {
+                ids.push_back (id);
+                mine.push_back ({ 100 + (int) ids.size() - 1, p.device.isNotEmpty() ? p.device : txt ("otro aparato") });
+            }
+            else
+                groups[p.account.isNotEmpty() ? "a:" + p.account : "n:" + p.name + (p.name.isEmpty() ? id : juce::String())].push_back (p);
         }
         if (! mine.empty())
         {
             heading (txt ("Ya estás emitiendo desde (pulsa para mirar):"));
             for (auto& [id, label] : mine) m.addItem (id, label);
         }
-        if (! others.empty())
+        // (los ids del 10000 en adelante: un dispositivo elegido a mano, que quita lo automático)
+        std::vector<juce::String> picked;
+        if (! groups.empty())
         {
             heading (txt ("Otros que emiten ahora (pulsa para mirar):"));
-            for (auto& [id, label] : others) m.addItem (id, label);
+            std::vector<std::vector<net::Live::Person>> sorted;
+            for (auto& [key, g] : groups)
+            {
+                std::stable_sort (g.begin(), g.end(), [] (const auto& a, const auto& b)
+                {
+                    return juce::jmax (a.active, a.since) > juce::jmax (b.active, b.since);
+                });
+                sorted.push_back (g);
+            }
+            std::sort (sorted.begin(), sorted.end(), [] (const auto& a, const auto& b) { return a[0].name.compareNatural (b[0].name) < 0; });
+            const bool autoPick = safe->followSessions();
+            // Primero quien emite desde un solo sitio; después, cada uno de los que emiten desde
+            // varios con su apartado: elegir automáticamente, o uno de sus dispositivos
+            for (auto& g : sorted)
+            {
+                if (g.size() != 1) continue;
+                const auto& p = g[0];
+                ids.push_back (p.id);
+                m.addItem (100 + (int) ids.size() - 1, (p.name.isNotEmpty() ? p.name : txt ("(sin nombre)"))
+                                                     + (p.title.isNotEmpty() ? juce::String (" - ") + p.title : juce::String())
+                                                     + (p.device.isNotEmpty() ? txt (" (desde ") + p.device + ")" : juce::String()));
+            }
+            for (auto& g : sorted)
+            {
+                if (g.size() == 1) continue;
+                const auto& p = g[0];
+                heading ((p.name.isNotEmpty() ? p.name : txt ("(sin nombre)")) + txt (", desde ") + juce::String ((int) g.size()) + txt (" dispositivos:"));
+                // (pulsarlo pone lo automático: el que ha usado lo último, y salta solo de uno a otro)
+                ids.push_back (p.id);
+                m.addItem (juce::PopupMenu::Item (txt ("Elegir automáticamente (el que esté usando)"))
+                               .setID (20000 + (int) ids.size() - 1).setTicked (autoPick));
+                for (auto& d : g)
+                {
+                    picked.push_back (d.id);
+                    m.addItem (10000 + (int) picked.size() - 1, (d.device.isNotEmpty() ? d.device : txt ("(dispositivo sin nombre)"))
+                                                                  + (d.title.isNotEmpty() ? juce::String (" - ") + d.title : juce::String()));
+                }
+            }
         }
         else
             heading (live.isSharing() || ! mine.empty() ? txt ("Solo estás emitiendo tú") : txt ("Nadie emite ahora"));
         m.addSeparator();
         m.addItem (2, txt ("Nombre, avisos y más..."));
-        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&safe->liveBadge), [safe, ids, wasListening] (int r)
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&safe->liveBadge), [safe, ids, picked, wasListening] (int r)
         {
             if (safe == nullptr) return;
             if (r == 1) safe->setLiveSharing (! safe->live.isSharing());
             else if (r == 2) safe->showLiveWindow();
+            else if (r >= 20000 && r - 20000 < (int) ids.size())
+            {
+                safe->setFollowSessions (true);
+                safe->watchUser (ids[(size_t) (r - 20000)]);
+            }
+            else if (r >= 10000 && r - 10000 < (int) picked.size())
+            {
+                safe->setFollowSessions (false); // elegido a mano: ese, sin saltar solo a otro
+                safe->watchUser (picked[(size_t) (r - 10000)]);
+            }
             else if (r >= 100 && r - 100 < (int) ids.size()) safe->watchUser (ids[(size_t) (r - 100)]);
             else if (! wasListening && safe->liveDialog == nullptr && safe->watchViews.empty()
                      && ! safe->settings.getUserSettings()->getBoolValue ("directoAvisos", false))
@@ -2737,6 +2853,8 @@ void MainComponent::showLiveWindow()
             safe->watchUser (id); // sigue conectado mientras se mira (al cerrar lo de mirar, se suelta)
         });
     };
+    host.autoPick = [this] { return followSessions(); };
+    host.setAutoPick = [this] (bool on) { setFollowSessions (on); };
     host.account = [this] { return settingsSync != nullptr ? settingsSync->account() : juce::String(); };
     host.openAccount = [this]
     {
@@ -2804,8 +2922,20 @@ void MainComponent::webSignal (const juce::String& to, const juce::String& json)
 void MainComponent::webWatchClosed (const juce::String& id)
 {
     live.unwatch (id);
+    watchedWho.erase (id);
+    if (id != webWatchingId)
+        return; // (era la de antes de saltar a otra sesión suya: se sigue mirando)
+    webWatchingId = {};
     if (liveDialog == nullptr && ! settings.getUserSettings()->getBoolValue ("directoAvisos", false))
         live.setListening (false);
+}
+extern "C" EMSCRIPTEN_KEEPALIVE void scoresession_watchChoose (const char* id)
+{
+    if (auto* m = webLiveOwner.getComponent()) m->webChooseSession (juce::String::fromUTF8 (id));
+}
+extern "C" EMSCRIPTEN_KEEPALIVE void scoresession_watchFollow (int on)
+{
+    if (auto* m = webLiveOwner.getComponent()) m->setFollowSessions (on != 0);
 }
 extern "C" EMSCRIPTEN_KEEPALIVE void scoresession_liveSignal (const char* to, const char* json)
 {
@@ -2817,9 +2947,94 @@ extern "C" EMSCRIPTEN_KEEPALIVE void scoresession_watchClosed (const char* id)
 }
 #endif
 
+bool MainComponent::followSessions()
+{
+    return settings.getUserSettings()->getBoolValue ("directoSeguir", true);
+}
+
+void MainComponent::setFollowSessions (bool on)
+{
+    settings.getUserSettings()->setValue ("directoSeguir", on);
+    refreshWatchSessions();
+}
+
+void MainComponent::refreshWatchSessions()
+{
+    const bool follow = followSessions();
+    std::vector<std::pair<juce::String, juce::String>> jumps;
+    auto check = [&] (const juce::String& who, const std::vector<net::Live::Person>& sessions)
+    {
+        // Seguirle: si en otra sesión suya ha hecho algo después (o la que se miraba ya no está), allí
+        if (! follow || sessions.empty() || sessions[0].id == who)
+            return;
+        const auto cur = live.people().find (who);
+        if (cur == live.people().end() || sessions[0].active > cur->second.active)
+            jumps.push_back ({ who, sessions[0].id });
+    };
+   #if JUCE_WASM
+    if (webWatchingId.isEmpty()) return;
+    const auto& w = watchedWho[webWatchingId];
+    const auto sessions = live.sessionsOf (w.account, w.name);
+    juce::Array<juce::var> list;
+    for (auto& p : sessions)
+    {
+        auto* o = new juce::DynamicObject();
+        o->setProperty ("id", p.id);
+        o->setProperty ("etiqueta", p.device.isNotEmpty() ? p.device : txt ("(dispositivo sin nombre)"));
+        list.add (juce::var (o));
+    }
+    auto* o = new juce::DynamicObject();
+    o->setProperty ("lista", list);
+    o->setProperty ("actual", webWatchingId);
+    o->setProperty ("seguir", follow);
+    const auto json = juce::JSON::toString (juce::var (o), true);
+    EM_ASM ({ if (window.msrsVisor && window.msrsVisor.sesiones) window.msrsVisor.sesiones (UTF8ToString ($0)); }, json.toRawUTF8());
+    check (webWatchingId, sessions);
+   #else
+    for (auto& [who, view] : watchViews)
+    {
+        const auto& w = watchedWho[who];
+        const auto sessions = live.sessionsOf (w.account, w.name);
+        view->setSessions (sessions, who, follow);
+        check (who, sessions);
+    }
+   #endif
+    for (auto& [from, to] : jumps)
+        switchWatch (from, to);
+}
+
+void MainComponent::switchWatch (const juce::String& from, const juce::String& to)
+{
+    if (from == to) return;
+    applog::write ("En directo: de la sesión " + from + " a " + to);
+    watchedWho[to] = watchedWho[from];
+   #if JUCE_WASM
+    webWatchingId = to; // (al cerrarse la de antes, no se deja de escuchar)
+    watchUser (to);
+   #else
+    auto it = watchWindows.find (from);
+    if (it == watchWindows.end()) return;
+    const auto bounds = it->second->getBounds();
+    auto old = std::move (it->second);
+    watchWindows.erase (it);
+    watchViews.erase (from);
+    watchedWho.erase (from);
+    live.unwatch (from);
+    watchUser (to);
+    if (auto w = watchWindows.find (to); w != watchWindows.end())
+        w->second->setBounds (bounds);
+    // La de antes, fuera (después: esto puede venir de su propia lista de sesiones)
+    old->setVisible (false);
+    juce::MessageManager::callAsync ([w = old.release()] { delete w; });
+   #endif
+}
+
 void MainComponent::watchUser (const juce::String& id)
 {
     juce::String name = id;
+    live.setListening (true); // (para ver también sus otras sesiones, si comparte desde más de un sitio)
+    if (auto p = live.people().find (id); p != live.people().end() && watchedWho.count (id) == 0)
+        watchedWho[id] = { p->second.account, p->second.name };
     if (auto p = live.people().find (id); p != live.people().end())
     {
         name = p->second.name;
@@ -2830,9 +3045,11 @@ void MainComponent::watchUser (const juce::String& id)
    #if JUCE_WASM
     // En la web lo enseña el navegador (encima de todo), con la imagen y el sonido que llegan
     webLiveOwner = this;
+    webWatchingId = id;
     live.watch (id);
     EM_ASM ({ if (window.msrsVisor) window.msrsVisor.abrir (UTF8ToString ($0), UTF8ToString ($1)); },
             id.toRawUTF8(), name.toRawUTF8());
+    refreshWatchSessions();
    #else
     if (auto it = watchWindows.find (id); it != watchWindows.end())
     {
@@ -2844,9 +3061,21 @@ void MainComponent::watchUser (const juce::String& id)
     // Grande: casi como la ventana del programa (se puede achicar)
     view->setSize (juce::jmax (700, getWidth() - 40), juce::jmax (420, getHeight() - 60));
     auto window = std::make_unique<PlainWindow> (txt ("Mirando a ") + name);
+    view->onChooseSession = [this, id] (const juce::String& other)
+    {
+        // Elegida a mano: se deja de seguirle solo (si no, volvería enseguida a la otra)
+        settings.getUserSettings()->setValue ("directoSeguir", false);
+        juce::MessageManager::callAsync ([this, id, other] { switchWatch (id, other); });
+    };
+    view->onFollowChanged = [this] (bool on)
+    {
+        settings.getUserSettings()->setValue ("directoSeguir", on);
+        juce::MessageManager::callAsync ([this] { refreshWatchSessions(); });
+    };
     window->onClose = [this, id]
     {
         watchViews.erase (id);
+        watchedWho.erase (id);
         live.unwatch (id);
         if (watchViews.empty() && liveDialog == nullptr && ! settings.getUserSettings()->getBoolValue ("directoAvisos", false))
             live.setListening (false);
@@ -2860,6 +3089,7 @@ void MainComponent::watchUser (const juce::String& id)
     window->setVisible (true);
     watchViews[id] = view;
     watchWindows[id] = std::move (window);
+    refreshWatchSessions();
    #endif
 }
 
@@ -4139,6 +4369,22 @@ void MainComponent::timerCallback()
     // (el aparato, siempre: quien te mira ve desde dónde emites, aunque no hayas conectado la cuenta)
     if (++accountTicks % 150 == 1)
         live.setAccount (settingsSync != nullptr ? settingsSync->account() : juce::String(), SettingsSync::deviceName());
+    // Compartiendo: ¿has hecho algo aquí? (un clic o un toque, un cambio en la obra, el teclado MIDI, dar
+    // a Reproducir): quien te mira puede seguirte de una sesión tuya a otra (PC, iPad...)
+    if (live.isSharing())
+    {
+        juce::int64 lastDown = 0;
+        for (auto& src : juce::Desktop::getInstance().getMouseSources())
+            lastDown = juce::jmax (lastDown, src.getLastMouseDownTime().toMilliseconds());
+        const auto midi = engine.midiActivity.in.load();
+        if (lastDown != activitySeen.mouse || changeCount != activitySeen.change || midi != activitySeen.midi || engine.isPlaying() != activitySeen.playing)
+        {
+            const bool first = activitySeen.mouse == -1;
+            activitySeen = { lastDown, changeCount, midi, engine.isPlaying() };
+            if (! first)
+                live.markActive();
+        }
+    }
    #if JUCE_WINDOWS
     // Las ventanas que se abren (paleta, diálogos, avisos...): por encima de la principal, pero no de otras aplicaciones
     if (renderCheckTicks % 6 == 0)
@@ -4372,6 +4618,15 @@ void MainComponent::startPlayback()
         }
     }
     applog::doing ("Reproducir desde " + juce::String (project.playTick));
+    if (juce::String chosen; engine.deviceManager.getCurrentAudioDevice() == nullptr && engine.ensureOutputDevice (chosen))
+    {
+        // La que había ya no está (se desconectó): suena por otra, la de menos latencia, y se dice
+        applog::write ("Sin salida de audio al reproducir: elegida sola " + chosen);
+        autoChosenOutput = chosen;
+        statusNotice = txt ("No había salida de audio: suena por ") + chosen;
+        statusNoticeUntil = juce::Time::getMillisecondCounter() + 9000;
+        updateStatus();
+    }
     if (engine.deviceManager.getCurrentAudioDevice() == nullptr)
     {
         // Sin salida de audio no suena nada (ni avanza): decirlo, en vez de no hacer nada

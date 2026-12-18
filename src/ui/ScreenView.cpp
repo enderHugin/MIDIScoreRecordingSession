@@ -21,6 +21,70 @@ ScreenView::ScreenView (net::Live& live, const juce::String& sharerId, const juc
         problem = isProblem;
         repaint();
     };
+    // Si comparte desde más de un sitio (la misma cuenta en el PC y en el iPad): cuál mirar, y seguirle
+    addChildComponent (sessionBox);
+    addChildComponent (followToggle);
+    // (su texto se pinta aparte, en blanco: sobre el fondo oscuro, el del tema no se leía)
+    followToggle.onClick = [this] { if (onFollowChanged) onFollowChanged (followToggle.getToggleState()); };
+    sessionBox.onChange = [this]
+    {
+        const int i = sessionBox.getSelectedItemIndex();
+        if (i >= 0 && i < sessionIds.size() && onChooseSession) onChooseSession (sessionIds[i]);
+    };
+}
+
+void ScreenView::setSessions (const std::vector<net::Live::Person>& sessions, const juce::String& current, bool follow)
+{
+    const bool several = sessions.size() > 1;
+    juce::StringArray ids, labels;
+    for (auto& p : sessions)
+    {
+        ids.add (p.id);
+        labels.add (p.device.isNotEmpty() ? p.device : juce::String::fromUTF8 ("(dispositivo sin nombre)"));
+    }
+    if (ids != sessionIds || sessionBox.getNumItems() != labels.size())
+    {
+        sessionIds = ids;
+        sessionBox.clear (juce::dontSendNotification);
+        for (int i = 0; i < labels.size(); ++i)
+            sessionBox.addItem (labels[i], i + 1);
+    }
+    sessionBox.setSelectedItemIndex (juce::jmax (0, sessionIds.indexOf (current)), juce::dontSendNotification);
+    followToggle.setToggleState (follow, juce::dontSendNotification);
+    if (several != sessionBox.isVisible())
+    {
+        sessionBox.setVisible (several);
+        followToggle.setVisible (several);
+        resized();
+        repaint();
+    }
+}
+
+juce::Rectangle<int> ScreenView::videoArea() const
+{
+    auto r = getLocalBounds();
+    if (sessionBox.isVisible())
+        r.removeFromTop (36);
+    return r;
+}
+
+void ScreenView::mouseUp (const juce::MouseEvent& e)
+{
+    // El texto de «Elegir automáticamente» también lo cambia
+    if (followToggle.isVisible() && followText.contains (e.getPosition()))
+    {
+        followToggle.setToggleState (! followToggle.getToggleState(), juce::dontSendNotification);
+        if (onFollowChanged) onFollowChanged (followToggle.getToggleState());
+    }
+}
+
+void ScreenView::resized()
+{
+    auto top = getLocalBounds().removeFromTop (36).reduced (8, 5);
+    sessionBox.setBounds (top.removeFromLeft (juce::jmin (360, top.getWidth() / 2)));
+    top.removeFromLeft (12);
+    followToggle.setBounds (top.removeFromLeft (26));
+    followText = top;
 }
 
 ScreenView::~ScreenView() = default;
@@ -38,7 +102,13 @@ void ScreenView::setPresent (bool present)
 void ScreenView::paint (juce::Graphics& g)
 {
     g.fillAll (juce::Colour (0xff202124));
-    auto area = getLocalBounds().toFloat();
+    if (followToggle.isVisible())
+    {
+        g.setColour (juce::Colours::white);
+        g.setFont (juce::FontOptions (14.0f));
+        g.drawText (juce::String::fromUTF8 ("Elegir automáticamente (el que esté usando)"), followText, juce::Justification::centredLeft, true);
+    }
+    auto area = videoArea().toFloat();
     if (image.isValid())
     {
         // Entera y sin deformar, lo más grande que quepa

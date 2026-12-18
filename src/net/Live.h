@@ -25,6 +25,7 @@ public:
         juce::String id, name, title;
         juce::String account, device;      // su cuenta de Social (GitHub) y en qué aparato está
         juce::int64 since = 0, seen = 0;   // ms
+        juce::int64 active = 0;            // la última vez que hizo algo ahí (ms; 0 = no lo dice)
         bool sharing = false;
     };
 
@@ -68,6 +69,14 @@ public:
     void watch (const juce::String& id);
     void unwatch (const juce::String& id);
 
+    /** Quien comparte acaba de hacer algo (ratón, teclado, una orden, tocar el teclado MIDI): se dice
+        enseguida (como mucho cada 2,5 s), para que quien le mira pueda saltar a esta sesión si tiene
+        varias abiertas (la misma cuenta en el PC y en el iPad, p. ej.). */
+    void markActive();
+    /** Las sesiones que comparte una persona (por su cuenta; o por su nombre, si no la dice), de la
+        más reciente a la más antigua por lo último que hizo en cada una. */
+    std::vector<Person> sessionsOf (const juce::String& account, const juce::String& name) const;
+
     const std::map<juce::String, Person>& people() const noexcept { return everyone; }
     const juce::String& myId() const noexcept { return me; }
 
@@ -93,7 +102,8 @@ private:
     juce::MemoryBlock pendingScore, lastScore;
     bool scoreDirty = false;
     juce::uint32 lastScoreSent = 0, lastPresence = 0, listenSince = 0;
-    juce::int64 sharingSince = 0;
+    juce::int64 sharingSince = 0, myActive = 0;
+    juce::uint32 lastActiveSent = 0;
     juce::String pendingGesture, lastGesture;
     juce::uint32 lastGestureSent = 0, lastHeartbeat = 0;
     std::map<juce::String, Person> watchingMe;

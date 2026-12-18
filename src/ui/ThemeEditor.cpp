@@ -132,7 +132,9 @@ public:
 class ThemeEditor::Tabs : public juce::TabbedButtonBar
 {
 public:
-    explicit Tabs (ThemeEditor& e) : juce::TabbedButtonBar (TabsAtTop), editor (e) {}
+    // Con relieve, la pestaña elegida y su página son una sola pieza: la dibuja el editor (debajo),
+    // y la pestaña solo pone su nombre
+    explicit Tabs (ThemeEditor& e) : juce::TabbedButtonBar (TabsAtTop), editor (e) { getProperties().set ("piezaUnida", true); }
     void currentTabChanged (int index, const juce::String&) override { editor.showPage (index); }
 private:
     ThemeEditor& editor;
@@ -857,6 +859,7 @@ ThemeEditor::~ThemeEditor()
 void ThemeEditor::paint (juce::Graphics& g)
 {
     style::fillSurface (g, style::windowFace(), getLocalBounds());
+    paintTabPage (g);
     // Muestra del color de cada zona, sobre el gris de siempre
     if (page == 3)
         paintTrackPreview (g);
@@ -869,6 +872,55 @@ void ThemeEditor::paint (juce::Graphics& g)
         g.setColour (juce::Colour (0xff707070));
         g.drawRoundedRectangle (r, 3.0f, 1.0f);
     }
+}
+
+void ThemeEditor::paintTabPage (juce::Graphics& g)
+{
+    // Con relieve: la pestaña elegida y su página (hasta la explicación de abajo), una sola pieza,
+    // con el volumen, el bisel, la textura y el brillo de los botones repartidos por toda ella (el
+    // reflejo baja de la pestaña a la página, en vez de acabarse en la pestaña)
+    if (! style::relief() || tabs == nullptr)
+        return;
+    auto* front = tabs->getTabButton (tabs->getCurrentTabIndex());
+    if (front == nullptr)
+        return;
+    const style::TintScope scope (*tabs);
+    const auto tab = front->getActiveArea().toFloat() + (front->getPosition() + tabs->getPosition()).toFloat();
+    const float L = (float) tabs->getX() + 0.5f, R = (float) tabs->getRight() - 0.5f;
+    const float T = (float) tabs->getBottom() - 0.5f, B = (float) hint.getBottom() + 4.0f;
+    const float tl = juce::jmax (L, tab.getX() + 0.5f), tr = juce::jmin (R, tab.getRight() - 0.5f), tt = tab.getY() + 1.5f;
+    const float r = juce::jmin (style::rounded (5.0f), (tr - tl) * 0.5f, (T - tt) * 0.9f);
+    // El contorno de las dos juntas, de una vez (una sola forma: el borde no cruza por dentro)
+    juce::Path piece;
+    piece.startNewSubPath (L, B - r);
+    if (tl - L < r)
+        piece.lineTo (L, tt + r);                     // la pestaña está en el borde: sube recto
+    else
+    {
+        piece.lineTo (L, T + r);
+        piece.quadraticTo (L, T, L + r, T);
+        piece.lineTo (tl, T);
+        piece.lineTo (tl, tt + r);
+    }
+    const float x0 = tl - L < r ? L : tl;
+    piece.quadraticTo (x0, tt, x0 + r, tt);
+    const float x1 = R - tr < r ? R : tr;
+    piece.lineTo (x1 - r, tt);
+    piece.quadraticTo (x1, tt, x1, tt + r);
+    if (R - tr >= r)
+    {
+        piece.lineTo (tr, T);
+        piece.lineTo (R - r, T);
+        piece.quadraticTo (R, T, R, T + r);
+    }
+    piece.lineTo (R, B - r);
+    piece.quadraticTo (R, B, R - r, B);
+    piece.lineTo (L + r, B);
+    piece.quadraticTo (L, B, L, B - r);
+    piece.closeSubPath();
+    style::rubberPiece (g, piece, front->findColour (juce::TextButton::buttonColourId), 5.0f);
+    g.setColour (style::windowFace().darker (0.45f));
+    g.strokePath (piece, juce::PathStrokeType (1.2f));
 }
 
 int ThemeEditor::zoneAt (juce::Point<int> p) const
@@ -2264,6 +2316,12 @@ void ThemeEditor::showSpotControls()
         c->setVisible (spot);
     // Las líneas del bisel, solo con el volumen «Bisel»
     const bool bevel = theme.shape.volumeStyle == 3 && page == 1;
+    // Con bisel, el relieve lo dan el grosor y la opacidad del borde: el «Volumen» solo dice cuánto
+    // se hunde la pieza al pulsarla (antes seguía llamándose «Volumen» y parecía no hacer nada)
+    shapeLabels[4].setText (theme.shape.volumeStyle == 3 ? txt ("Hundido al pulsar") : txt ("Volumen"), juce::dontSendNotification);
+    shapeSliders[4].setTooltip (theme.shape.volumeStyle == 3
+        ? txt ("Con «Bisel», el relieve lo dan el grosor y la opacidad del borde; esto dice cuánto se oscurece y se hunde la pieza al pulsarla (0 = nada; 200 = el doble)")
+        : txt ("Cuánto volumen tienen las piezas (0 = plano; 200 = el doble); cómo es, en «Tipo de volumen»"));
     for (juce::Component* c : { (juce::Component*) &bevelWidth, (juce::Component*) &bevelOpacity, (juce::Component*) &bevelFade,
                                 (juce::Component*) &bevelWidthLabel, (juce::Component*) &bevelOpacityLabel, (juce::Component*) &bevelFadeLabel })
         c->setVisible (bevel);

@@ -160,6 +160,54 @@ void AudioEngine::initialise (const juce::XmlElement* savedState)
     deviceManager.addAudioCallback (this);
 }
 
+bool AudioEngine::ensureOutputDevice (juce::String& chosen)
+{
+    chosen = {};
+    if (deviceManager.getCurrentAudioDevice() != nullptr)
+        return true;
+   #if JUCE_WASM
+    return false;
+   #else
+    // Por latencia: lo primero, lo que menos tarda en sonar (y sin quitarle el sonido a otros programas)
+    const juce::StringArray order { "ASIO", "Windows Audio (Low Latency Mode)", "Windows Audio", "DirectSound",
+                                    "Windows Audio (Exclusive Mode)", "CoreAudio", "JACK", "ALSA" };
+    std::vector<juce::AudioIODeviceType*> types;
+    for (auto* t : deviceManager.getAvailableDeviceTypes())
+        types.push_back (t);
+    auto rank = [&order] (juce::AudioIODeviceType* t) { const int i = order.indexOf (t->getTypeName()); return i < 0 ? 100 : i; };
+    std::stable_sort (types.begin(), types.end(), [&rank] (auto* a, auto* b) { return rank (a) < rank (b); });
+    for (auto* type : types)
+    {
+        type->scanForDevices();
+        const auto names = type->getDeviceNames (false);
+        if (names.isEmpty())
+            continue;
+        const int first = juce::jmax (0, type->getDefaultDeviceIndex (false));
+        for (int k = 0; k < names.size(); ++k)
+        {
+            const auto name = names[(first + k) % names.size()];
+            deviceManager.setCurrentAudioDeviceType (type->getTypeName(), true);
+            auto setup = deviceManager.getAudioDeviceSetup();
+            setup.outputDeviceName = name;
+            setup.useDefaultOutputChannels = true;
+            if (type->getTypeName() != "ASIO")
+            {
+                setup.inputDeviceName = {};
+                setup.inputChannels.clear();
+                setup.useDefaultInputChannels = false;
+            }
+            const auto error = deviceManager.setAudioDeviceSetup (setup, true);
+            if (error.isEmpty() && deviceManager.getCurrentAudioDevice() != nullptr)
+            {
+                chosen = type->getTypeName() + ": " + name;
+                return true;
+            }
+        }
+    }
+    return false;
+   #endif
+}
+
 void AudioEngine::enableNewMidiInputs()
 {
     for (auto& d : juce::MidiInput::getAvailableDevices())

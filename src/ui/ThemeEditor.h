@@ -66,6 +66,7 @@ public:
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
+    void paintTabPage (juce::Graphics&);
     void paintOverChildren (juce::Graphics&) override;
     void paint (juce::Graphics&) override;
 

@@ -63,6 +63,14 @@ LiveDialog::LiveDialog (net::Live& l, Host h) : live (l), host (std::move (h))
     notify.onClick = [this] { if (host.setNotify) host.setNotify (notify.getToggleState()); };
     addAndMakeVisible (notify);
 
+    autoPick.setButtonText (txt ("Elegir automáticamente el dispositivo (el que esté usando)"));
+    autoPick.setTooltip (txt ("Si alguien emite desde varios dispositivos a la vez (el PC y el iPad, p. ej.): "
+                              "ver siempre aquel en el que ha hecho algo lo último, saltando solo de uno a otro. "
+                              "Si eliges un dispositivo de la lista, se quita."));
+    autoPick.setToggleState (host.autoPick && host.autoPick(), juce::dontSendNotification);
+    autoPick.onClick = [this] { if (host.setAutoPick) host.setAutoPick (autoPick.getToggleState()); list.repaint(); };
+    addAndMakeVisible (autoPick);
+
     list.setModel (this);
     list.setRowHeight (40);
     list.setColour (juce::ListBox::backgroundColourId, juce::Colours::white);
@@ -84,11 +92,48 @@ LiveDialog::~LiveDialog()
 
 void LiveDialog::peopleChanged()
 {
-    rows.clear();
+    // Una entrada por persona: la misma cuenta (o, sin cuenta, el mismo nombre) desde varios
+    // dispositivos va junta, y debajo cada dispositivo con su nombre
+    std::map<juce::String, std::vector<net::Live::Person>> groups;
     for (auto& [id, p] : live.people())
-        rows.push_back (p);
-    std::sort (rows.begin(), rows.end(), [] (const auto& a, const auto& b) { return a.name.compareNatural (b.name) < 0; });
+        groups[p.account.isNotEmpty() ? "a:" + p.account : "n:" + p.name + (p.name.isEmpty() ? id : juce::String())].push_back (p);
+    std::vector<std::vector<net::Live::Person>> sorted;
+    for (auto& [key, g] : groups)
+    {
+        std::stable_sort (g.begin(), g.end(), [] (const auto& a, const auto& b)
+        {
+            return juce::jmax (a.active, a.since) > juce::jmax (b.active, b.since);
+        });
+        sorted.push_back (g);
+    }
+    std::sort (sorted.begin(), sorted.end(), [] (const auto& a, const auto& b) { return a[0].name.compareNatural (b[0].name) < 0; });
+    // Lo que estaba elegido sigue elegido (aunque cambie el orden)
+    const int sel = list.getSelectedRow();
+    const auto selId = sel >= 0 && sel < (int) rows.size() ? rows[(size_t) sel].p.id + juce::String ((int) rows[(size_t) sel].kind) : juce::String();
+    rows.clear();
+    peopleCount = (int) sorted.size();
+    for (auto& g : sorted)
+    {
+        if (g.size() == 1)
+        {
+            rows.push_back ({ Row::single, g[0], 1 });
+            continue;
+        }
+        // La persona: con el dispositivo que no es este (si eres tú en varios) y que ha usado lo último
+        auto head = g[0];
+        for (auto& p : g)
+            if (p.id != live.myId()) { head = p; break; }
+        rows.push_back ({ Row::person, head, (int) g.size() });
+        for (auto& p : g)
+            rows.push_back ({ Row::device, p, 1 });
+    }
     list.updateContent();
+    int keep = -1;
+    for (size_t i = 0; i < rows.size(); ++i)
+        if (selId.isNotEmpty() && rows[i].p.id + juce::String ((int) rows[i].kind) == selId)
+            keep = (int) i;
+    if (keep >= 0) list.selectRow (keep, true, true);
+    else list.deselectAllRows();
     list.repaint();
     selectedRowsChanged (list.getSelectedRow());
 }
@@ -98,7 +143,8 @@ void LiveDialog::timerCallback()
     const auto acc = host.account ? host.account() : juce::String();
     accountLabel.setText (acc.isNotEmpty() ? txt ("Tu cuenta: ") + acc : txt ("Sin cuenta: puedes mirar y abrir, no publicar"), juce::dontSendNotification);
     accountButton.setButtonText (acc.isNotEmpty() ? txt ("Cuenta...") : txt ("Conectar..."));
-    status.setText (live.isConnected() ? txt ("Conectado. ") + juce::String ((int) rows.size()) + txt (" compartiendo.")
+    autoPick.setToggleState (host.autoPick && host.autoPick(), juce::dontSendNotification);
+    status.setText (live.isConnected() ? txt ("Conectado. ") + juce::String (peopleCount) + txt (" compartiendo.")
                                        : txt ("Conectando con el servidor de mensajes..."), juce::dontSendNotification);
     list.repaint();
 }
@@ -123,7 +169,9 @@ void LiveDialog::resized()
     auto bottom = r.removeFromBottom (30);
     watchButton.setBounds (bottom.removeFromRight (110));
     status.setBounds (bottom);
-    r.removeFromBottom (8);
+    r.removeFromBottom (6);
+    autoPick.setBounds (r.removeFromBottom (26));
+    r.removeFromBottom (4);
     listHead.setBounds (r.removeFromTop (22));
     list.setBounds (r);
 }
@@ -131,31 +179,66 @@ void LiveDialog::resized()
 void LiveDialog::paintListBoxItem (int row, juce::Graphics& g, int w, int h, bool selected)
 {
     if (row < 0 || row >= (int) rows.size()) return;
-    const auto& p = rows[(size_t) row];
+    const auto& r = rows[(size_t) row];
+    const auto& p = r.p;
     const bool me = p.id == live.myId();
     // La misma cuenta en otro aparato (la web, el móvil...): también eres tú
-    const bool meElsewhere = ! me && p.account.isNotEmpty() && p.account == live.myAccount;
+    const bool mine = p.account.isNotEmpty() && p.account == live.myAccount;
+    const bool meElsewhere = ! me && mine;
     if (selected) g.fillAll (style::selectionColour());
+    const auto ink = selected ? juce::Colours::white : juce::Colours::black;
+    const auto soft = selected ? juce::Colours::white.withAlpha (0.8f) : juce::Colour (0xff505050);
+    const auto who = p.name.isNotEmpty() ? p.name : txt ("(sin nombre)");
+    const auto device = p.device.isNotEmpty() ? p.device : txt ("(dispositivo sin nombre)");
+    const auto title = p.title.isNotEmpty() ? txt ("«") + p.title + txt ("»") : txt ("(obra sin título)");
+    if (r.kind == Row::device)
+    {
+        // Uno de sus dispositivos, debajo de su nombre: el punto, más pequeño y más adentro
+        int head = row;
+        while (head > 0 && rows[(size_t) head].kind != Row::person) --head;
+        const bool latest = ! me && rows[(size_t) head].p.id == p.id;   // en el que ha hecho algo lo último
+        g.setColour (juce::Colour (0xff2fb34a));
+        g.fillEllipse (34.0f, (float) h * 0.5f - 4.0f, 8.0f, 8.0f);
+        g.setColour (ink);
+        g.setFont (juce::FontOptions (14.0f, juce::Font::bold));
+        g.drawText (device + (me ? txt (" (este, aquí)") : juce::String()), 50, 2, w - 160, h / 2, juce::Justification::bottomLeft, true);
+        g.setFont (juce::FontOptions (13.0f));
+        g.setColour (soft);
+        g.drawText (title, 50, h / 2, w - 160, h / 2 - 2, juce::Justification::topLeft, true);
+        g.drawText (latest ? txt ("el último usado") : ago (juce::jmax (p.active, p.since)), w - 120, 0, 112, h, juce::Justification::centredRight);
+        return;
+    }
     // Un punto verde: en directo
     g.setColour (juce::Colour (0xff2fb34a));
     g.fillEllipse (10.0f, (float) h * 0.5f - 5.0f, 10.0f, 10.0f);
-    g.setColour (selected ? juce::Colours::white : juce::Colours::black);
+    g.setColour (ink);
     g.setFont (juce::FontOptions (15.0f, juce::Font::bold));
-    g.drawText ((p.name.isNotEmpty() ? p.name : txt ("(sin nombre)")) + (me ? txt (" (tú, aquí)")
-                                                                                    : meElsewhere ? txt (" (tú, en ") + (p.device.isNotEmpty() ? p.device : txt ("otro dispositivo")) + ")"
-                                                                                                  : p.device.isNotEmpty() ? txt (" (desde ") + p.device + ")"
-                                                                                                  : juce::String()), 30, 2, w - 140, h / 2,
+    if (r.kind == Row::person)
+    {
+        g.drawText (who + (mine ? txt (" (tú)") : juce::String()) + txt (" · desde ") + juce::String (r.count) + txt (" dispositivos"),
+                    30, 2, w - 140, h / 2, juce::Justification::bottomLeft, true);
+        g.setFont (juce::FontOptions (13.0f));
+        g.setColour (soft);
+        g.drawText (host.autoPick && host.autoPick() ? txt ("Se ve el que esté usando: ahora, ") + device
+                                                     : txt ("Elige debajo cuál ver"),
+                    30, h / 2, w - 140, h / 2 - 2, juce::Justification::topLeft, true);
+        return;
+    }
+    g.drawText (who + (me ? txt (" (tú, aquí)")
+                          : meElsewhere ? txt (" (tú, en ") + device + ")"
+                          : p.device.isNotEmpty() ? txt (" (desde ") + p.device + ")"
+                          : juce::String()), 30, 2, w - 140, h / 2,
                 juce::Justification::bottomLeft, true);
     g.setFont (juce::FontOptions (13.0f));
-    g.setColour (selected ? juce::Colours::white.withAlpha (0.8f) : juce::Colour (0xff505050));
-    g.drawText (p.title.isNotEmpty() ? txt ("«") + p.title + txt ("»") : txt ("(obra sin título)"), 30, h / 2, w - 140, h / 2 - 2,
-                juce::Justification::topLeft, true);
+    g.setColour (soft);
+    g.drawText (title, 30, h / 2, w - 140, h / 2 - 2, juce::Justification::topLeft, true);
     g.drawText (ago (p.since), w - 110, 0, 102, h, juce::Justification::centredRight);
 }
 
 void LiveDialog::selectedRowsChanged (int row)
 {
-    watchButton.setEnabled (row >= 0 && row < (int) rows.size());
+    // (este mismo programa no se puede mirar)
+    watchButton.setEnabled (row >= 0 && row < (int) rows.size() && rows[(size_t) row].p.id != live.myId());
 }
 
 void LiveDialog::listBoxItemDoubleClicked (int, const juce::MouseEvent&) { watchSelected(); }
@@ -163,8 +246,16 @@ void LiveDialog::listBoxItemDoubleClicked (int, const juce::MouseEvent&) { watch
 void LiveDialog::watchSelected()
 {
     const int row = list.getSelectedRow();
-    if (row >= 0 && row < (int) rows.size() && host.watch)
-        host.watch (rows[(size_t) row].id);
+    if (row < 0 || row >= (int) rows.size() || ! host.watch) return;
+    const auto& r = rows[(size_t) row];
+    if (r.p.id == live.myId()) return;
+    // Un dispositivo elegido: ese (y ya no salta solo a otro); su nombre: el que esté usando
+    if (r.kind == Row::device && host.setAutoPick)
+    {
+        host.setAutoPick (false);
+        autoPick.setToggleState (false, juce::dontSendNotification);
+    }
+    host.watch (r.p.id);
 }
 
 //==============================================================================

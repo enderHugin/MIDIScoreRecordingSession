@@ -955,8 +955,11 @@ window.Module = Module;
   function ensureAudio () {
     if (audioCtx && audioCtx.state !== 'running') audioCtx.resume().catch (() => {});
   }
-  window.addEventListener ('pointerdown', ensureAudio, true);
-  window.addEventListener ('keydown', ensureAudio, true);
+  // En el móvil (Android, iPad), tocar la pantalla solo cuenta como gesto para el navegador al SOLTAR
+  // el dedo: con solo pointerdown, el primer toque en Reproducir no encendía el sonido (se quedaba el
+  // botón hundido sin avanzar) y había que tocar otra vez
+  for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'])
+    window.addEventListener (ev, ensureAudio, true);
 
   //============================================================================
   // Archivos
@@ -1616,7 +1619,7 @@ window.Module = Module;
   // Mirar a alguien en directo: su ventana (trozos JPEG que cambian), su ratón y su sonido llegan
   // directamente de su aparato (WebRTC). Ver src/net/ScreenShare.h para el formato.
   window.msrsVisor = (() => {
-    let state = null;
+    let state = null, sharedAudio = null;
     const signal = (to, obj) => Module.ccall ('scoresession_liveSignal', null, ['string', 'string'], [to, JSON.stringify (obj)]);
 
     function close (tell) {
@@ -1625,7 +1628,7 @@ window.Module = Module;
       state = null;
       try { if (tell) signal (s.id, { t: 'adios' }); } catch (e) {}
       try { s.pc && s.pc.close(); } catch (e) {}
-      try { s.audio && s.audio.close(); } catch (e) {}
+      // (el sonido no se cierra: se usa para la siguiente)
       clearTimeout (s.timeout);
       window.removeEventListener ('resize', s.layout);
       s.root.remove();
@@ -1741,7 +1744,10 @@ window.Module = Module;
         const root = document.createElement ('div');
         root.id = 'visor-directo';
         root.className = 'sin-juce';
-        root.innerHTML = '<div class="visor-barra"><span></span><button title="Cerrar">✕</button></div>'
+        root.innerHTML = '<div class="visor-barra"><span></span>'
+                       + '<select class="visor-sesiones" style="display:none;margin:0 10px;max-width:40%;font-size:14px"></select>'
+                       + '<label class="visor-seguir" style="display:none;font-size:13px;white-space:nowrap;margin-right:10px"><input type="checkbox"> Elegir automáticamente (el que esté usando)</label>'
+                       + '<button title="Cerrar">✕</button></div>'
                        + '<div class="visor-area"><canvas></canvas>'
                        + '<svg class="visor-raton" width="16" height="22" viewBox="0 0 16 22"><path d="M1 1 L1 18 L5.5 14 L8.5 21 L11.5 19.6 L8.6 13 L14 13 Z" fill="#fff" stroke="#000" stroke-width="1.2"/><circle class="visor-punto" cx="1" cy="1" r="7" fill="rgba(216,30,30,.8)"/></svg>'
                        + '<div class="visor-estado"></div><button class="visor-sonido">Pulsa para oír</button></div>';
@@ -1757,7 +1763,8 @@ window.Module = Module;
         root.querySelector ('.visor-barra button').onclick = () => close (true);
         // El sonido (el navegador solo lo deja empezar tras un toque)
         const soundButton = root.querySelector ('.visor-sonido');
-        try { s.audio = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {}
+        // (el mismo para todas: al saltar a otra sesión suya no hace falta volver a tocar para oír)
+        try { s.audio = sharedAudio || (sharedAudio = new (window.AudioContext || window.webkitAudioContext)()); } catch (e) {}
         const checkSound = () => { soundButton.style.display = s.audio && s.audio.state !== 'running' ? 'block' : 'none'; };
         soundButton.onclick = () => { s.audio && s.audio.resume().then (checkSound); };
         if (s.audio) s.audio.resume().then (checkSound, checkSound);
@@ -1778,6 +1785,32 @@ window.Module = Module;
           else state.pending.push (c);
         }
         else if (m.t === 'adios') setStatus ('Ha dejado de compartir.', true);
+      },
+      // Si comparte desde más de un sitio a la vez (la misma cuenta en el PC y en el iPad): cuál de sus
+      // sesiones mirar, y si se le sigue solo a la última en que ha hecho algo
+      sesiones (json) {
+        if (! state) return;
+        let d;
+        try { d = JSON.parse (json); } catch (e) { return; }
+        const sel = state.root.querySelector ('.visor-sesiones'), lab = state.root.querySelector ('.visor-seguir');
+        const several = d.lista && d.lista.length > 1;
+        sel.style.display = several ? 'inline-block' : 'none';
+        lab.style.display = several ? 'inline-block' : 'none';
+        const key = JSON.stringify (d.lista);
+        if (sel.dataset.key !== key) {
+          sel.dataset.key = key;
+          sel.innerHTML = '';
+          for (const p of d.lista || []) {
+            const o = document.createElement ('option');
+            o.value = p.id; o.textContent = p.etiqueta;
+            sel.appendChild (o);
+          }
+        }
+        sel.value = d.actual;
+        sel.onchange = () => Module.ccall ('scoresession_watchChoose', null, ['string'], [sel.value]);
+        const box = lab.querySelector ('input');
+        box.checked = !! d.seguir;
+        box.onchange = () => Module.ccall ('scoresession_watchFollow', null, ['number'], [box.checked ? 1 : 0]);
       },
       cerrar () { close (true); },
       estado () { return state && state.pc ? state.pc.connectionState + '/' + state.pc.iceConnectionState + '/' + state.pc.signalingState : 'sin conexión'; }

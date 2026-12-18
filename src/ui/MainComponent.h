@@ -131,6 +131,9 @@ private:
         // Con "Aspecto con relieve": botones con degradado y deslizadores con carril y mando metálico
         void drawButtonBackground (juce::Graphics&, juce::Button&, const juce::Colour& background,
                                    bool highlighted, bool down) override;
+        // Listas desplegables: con el «Redondeo» del tema (con relieve o sin él)
+        void drawComboBox (juce::Graphics&, int width, int height, bool isButtonDown, int buttonX, int buttonY,
+                           int buttonW, int buttonH, juce::ComboBox&) override;
         void drawLinearSlider (juce::Graphics&, int x, int y, int width, int height, float sliderPos, float minSliderPos,
                                float maxSliderPos, juce::Slider::SliderStyle, juce::Slider&) override;
         void drawMenuBarBackground (juce::Graphics&, int width, int height, bool isMouseOverBar, juce::MenuBarComponent&) override;
@@ -363,6 +366,23 @@ private:
 public:
     void webSignal (const juce::String& to, const juce::String& json);   // la web (mirar con el navegador)
     void webWatchClosed (const juce::String& id);
+    // Mirar a alguien que comparte desde más de un sitio a la vez (la misma cuenta en el PC y el iPad):
+    // cuál de sus sesiones, y seguirle sola a la última en que ha hecho algo
+    struct Watched { juce::String account, name; };
+    std::map<juce::String, Watched> watchedWho;   // id de la sesión que se mira → de quién es
+    juce::String webWatchingId;
+    void refreshWatchSessions();
+    void switchWatch (const juce::String& from, const juce::String& to);
+    bool followSessions();
+public:
+    void webChooseSession (const juce::String& id)
+    {
+        // Elegida a mano: se deja de seguirle solo (si no, volvería enseguida a la otra)
+        settings.getUserSettings()->setValue ("directoSeguir", false);
+        if (webWatchingId.isNotEmpty() && id != webWatchingId) switchWatch (webWatchingId, id);
+    }
+    void setFollowSessions (bool on);
+private:
 private:
     bool liveScoreDue = false;
     LiveBadge liveBadge;                        // «● EN DIRECTO» y cuántos miran
@@ -582,6 +602,8 @@ private:
     /** Abierta por un enlace (?obra=...): una sesión aparte, que no se recupera ni toca la de siempre
         (ni la marca de sesión abierta, ni los guardados automáticos, ni el tema ni las opciones). */
     bool ephemeralSession = false;
+    juce::String autoChosenOutput;
+    struct { juce::int64 mouse = -1; int change = 0; int midi = 0; bool playing = false; } activitySeen; // para «hizo algo aquí» (En directo) // la salida de audio elegida sola (la tuya no estaba): no se guarda como tuya
     /** El tema que se ve es el que trae la obra abierta (tal cual: su huella), y su disposición: lo que
         llega de tus otros dispositivos (sincronizar) no los cambia mientras siga abierta. */
     juce::String songThemeShown;

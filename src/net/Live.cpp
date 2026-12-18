@@ -201,9 +201,40 @@ void Live::publishPresence()
     o->setProperty ("hora", juce::Time::currentTimeMillis());
     if (myAccount.isNotEmpty()) o->setProperty ("cuenta", myAccount);
     if (myDevice.isNotEmpty()) o->setProperty ("dispositivo", myDevice);
+    if (myActive > 0) o->setProperty ("activo", myActive);
     const auto json = juce::JSON::toString (juce::var (o), true);
     mqtt.publish (prefix + juce::String ("conectados/") + me, juce::MemoryBlock (json.toRawUTF8(), json.getNumBytesAsUTF8()), true);
     lastPresence = juce::Time::getMillisecondCounter();
+}
+
+void Live::markActive()
+{
+    myActive = juce::Time::currentTimeMillis();
+    if (! sharing || ! mqtt.isConnected())
+        return;
+    const auto now = juce::Time::getMillisecondCounter();
+    if (now - lastActiveSent > 2500)
+    {
+        lastActiveSent = now;
+        publishPresence();
+    }
+}
+
+std::vector<Live::Person> Live::sessionsOf (const juce::String& account, const juce::String& name) const
+{
+    std::vector<Person> out;
+    for (auto& [other, p] : everyone)
+    {
+        if (! p.sharing || other == me) continue;
+        const bool same = account.isNotEmpty() ? p.account == account
+                                               : (p.account.isEmpty() && name.isNotEmpty() && p.name == name);
+        if (same) out.push_back (p);
+    }
+    std::stable_sort (out.begin(), out.end(), [] (const Person& a, const Person& b)
+    {
+        return juce::jmax (a.active, a.since) > juce::jmax (b.active, b.since);
+    });
+    return out;
 }
 
 void Live::timerCallback()
@@ -273,6 +304,7 @@ void Live::message (const juce::String& topic, const juce::MemoryBlock& payload)
         p.account = v.getProperty ("cuenta", {}).toString().substring (0, 60);
         p.device = v.getProperty ("dispositivo", {}).toString().substring (0, 60);
         p.since = (juce::int64) v.getProperty ("desde", 0);
+        p.active = (juce::int64) v.getProperty ("activo", 0);
         const auto hora = (juce::int64) v.getProperty ("hora", 0);
         p.seen = hora > 0 ? juce::jmin (hora, juce::Time::currentTimeMillis()) : juce::Time::currentTimeMillis();
         p.sharing = true;

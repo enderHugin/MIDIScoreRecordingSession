@@ -300,6 +300,8 @@ void knob (juce::Graphics& g, juce::Rectangle<float> r, float angle);
 void lcd (juce::Graphics& g, juce::Rectangle<float> r);
 /** Pieza de goma sin bordes dibujados (sombra blanda, volumen y brillo). Devuelve el cuerpo, para centrar encima. */
 juce::Rectangle<float> rubberBody (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour fill, float radius, bool pressed, bool hover);
+/** Una pieza de goma con la forma dada (sin sombra fuera): la pestaña elegida y su página, juntas. */
+void rubberPiece (juce::Graphics& g, const juce::Path& shape, juce::Colour fill, float radius);
 /** Rectángulo donde centrar el icono de un botón de herramienta con relieve. */
 juce::Rectangle<float> toolIconArea (juce::Rectangle<float> r, bool pressed);
 /** Números de display de 7 segmentos, con los segmentos apagados en sombra y resplandor (dígitos y ':'). */

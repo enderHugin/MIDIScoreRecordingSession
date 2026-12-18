@@ -704,7 +704,7 @@ void rubberShape (juce::Graphics& g, const juce::Path& shape, juce::Rectangle<fl
                                        : vertical (body, base.darker (0.16f * d), base.brighter (0.14f * d)));
             break;
         case 3: // bisel: plano; los bordes se dibujan después
-            g.setColour (pressed ? base.darker (0.06f * d) : base);
+            g.setColour (pressed ? base.darker (0.15f * d) : base);
             break;
         default: // degradado: más claro arriba, más oscuro abajo; pulsado, al revés
             g.setGradientFill (pressed ? vertical (body, base.darker (0.20f * d), base.darker (0.02f))
@@ -1342,7 +1342,7 @@ void SocialButton::paintButton (juce::Graphics& g, bool over, bool down)
     lf.drawButtonBackground (g, *this, findColour (juce::TextButton::buttonColourId), over, down);
     auto r = getLocalBounds().toFloat().reduced (2.0f);
     g.setColour (juce::Colour (socialColour).withAlpha (isEnabled() ? 0.8f : 0.3f));
-    g.drawRoundedRectangle (r, juce::jmin (6.0f, r.getHeight() * 0.3f), 1.4f);
+    g.drawRoundedRectangle (r, juce::jmin (rounded (6.0f), r.getHeight() * 0.3f), 1.4f);   // con el «Redondeo» del tema
     const float iconSide = juce::jmin (r.getHeight() - 6.0f, 22.0f);
     const auto text = getButtonText();
     const auto font = lf.getTextButtonFont (*this, getHeight());
@@ -1657,6 +1657,13 @@ void lcd (juce::Graphics& g, juce::Rectangle<float> r)
 juce::Rectangle<float> rubberBody (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour fill, float radius, bool pressed, bool hover)
 {
     return rubber (g, r, bg (fill), radius, pressed, hover);
+}
+
+void rubberPiece (juce::Graphics& g, const juce::Path& shape, juce::Colour fill, float radius)
+{
+    // Una pieza de forma cualquiera (la pestaña elegida unida a su página): volumen, bisel, textura
+    // y brillo repartidos por la pieza entera, como si fuera un solo botón
+    rubberShape (g, shape, shape.getBounds(), rounded (radius), bg (fill), false, false);
 }
 
 juce::Rectangle<float> toolIconArea (juce::Rectangle<float> r, bool pressed)

@@ -20,6 +20,9 @@ public:
         std::function<void (bool)> setNotify;
         std::function<void (bool)> setSharing;
         std::function<void (const juce::String& id)> watch;
+        // Si alguien emite desde varios dispositivos: mirar el que esté usando (salta solo) o uno elegido
+        std::function<bool()> autoPick;
+        std::function<void (bool)> setAutoPick;
         // Social: tu cuenta, tus obras y tus ajustes (todo lo que es con los demás, en un sitio)
         std::function<juce::String()> account;          // la cuenta conectada (vacía: ninguna)
         std::function<void()> openAccount, openMusic, publishMusic, syncSettings;
@@ -33,10 +36,19 @@ public:
 private:
     net::Live& live;
     Host host;
-    std::vector<net::Live::Person> rows;
+    /** Una fila: alguien que emite desde un sitio; o alguien que emite desde varios (y debajo, una
+        fila por dispositivo). */
+    struct Row
+    {
+        enum Kind { single, person, device } kind = single;
+        net::Live::Person p;              // (person: el que ha hecho algo más recientemente)
+        int count = 1;                    // (person: cuántos dispositivos)
+    };
+    std::vector<Row> rows;
+    int peopleCount = 0;
     juce::Label nameLabel, status, note, listHead;
     juce::TextEditor name;
-    juce::ToggleButton share, notify;
+    juce::ToggleButton share, notify, autoPick;
     juce::ListBox list;
     juce::Label accountLabel, worksHead, liveHead;
     juce::TextButton accountButton, openMusicButton, publishButton, syncButton;

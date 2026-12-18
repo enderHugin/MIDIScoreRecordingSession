@@ -45,6 +45,10 @@ private:
     std::unique_ptr<juce::AudioIODevice> recordDevice;
 public:
 
+    /** Si no hay salida de audio (la guardada no está: otro aparato, una interfaz desconectada), elige
+        una sola, la de menos latencia que se pueda abrir (ASIO, Windows Audio de baja latencia, Windows
+        Audio, DirectSound...). Devuelve si hay salida; en chosen, cuál se eligió (vacío si ya había). */
+    bool ensureOutputDevice (juce::String& chosen);
     void initialise (const juce::XmlElement* savedState);
     void shutdown();
 

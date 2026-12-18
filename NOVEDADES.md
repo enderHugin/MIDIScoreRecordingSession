@@ -1,6 +1,16 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.73.0 — 2026-12-18
+- **Web en el móvil: el primer toque en Reproducir ya suena.** En Android (y en el iPad), el navegador solo cuenta un toque como gesto al soltar el dedo, y el sonido se encendía al apoyarlo: el primer toque dejaba el botón hundido sin avanzar y había que tocar otra vez. Ahora se enciende también al soltar.
+- **Sin salida de audio, se elige una sola.** Si la salida guardada no está (otro aparato, la interfaz desconectada), al arrancar o al dar a Reproducir se abre la de menos latencia que haya: ASIO, Windows Audio (baja latencia), Windows Audio, DirectSound... y se dice abajo por cuál suena. No sustituye a la tuya: cuando vuelva a estar, es la que se abre.
+- **En directo, quien emite desde varios dispositivos a la vez sale una sola vez** (p. ej. «Ana», con su PC y su iPad). En la lista de «En directo» va su nombre y, debajo, cada dispositivo con su nombre: eliges cuál ver, o marcas **«Elegir automáticamente»** y se ve siempre aquel en el que ha hecho algo lo último (un clic o un toque, un cambio en la obra, tocar el teclado MIDI, dar a Reproducir), saltando solo de uno a otro. Lo mismo en el menú del ojo de abajo y arriba en la ventana de mirar. Elegir un dispositivo a mano quita lo automático.
+- **Mezclador: el borde redondeado de la derecha de cada pista ya no se corta.**
+- **Temas:**
+  - Los botones y las listas desplegables de las ventanas siguen el «Redondeo» del tema también sin relieve (a 0, cuadrados; antes siempre salían redondeados).
+  - Con «Bisel» como tipo de volumen, el control «Volumen» pasa a llamarse **«Hundido al pulsar»**, que es lo único que cambia ahí (el relieve del bisel lo dan su grosor y su opacidad). Antes parecía no hacer nada. Ahora el hundido se nota más.
+  - La pestaña elegida y su página son **una sola pieza**: el volumen, el bisel, la textura y el brillo (p. ej. el reflejo en diagonal) siguen de la pestaña a la página, en vez de acabarse en la pestaña.
+
 ## 0.72.3 — 2026-12-18
 - **A la tele (Chromecast): no salía el icono.** Lo miré en tu Chrome: sí encontraba tu Chromecast, pero el script de Google esconde el icono mientras busca y no lo volvía a enseñar. Ahora la página lo vuelve a poner en cuanto hay un Chromecast en la red, y además tiene un botón «Elegir la tele» que abre la misma lista de Chrome (por si el icono vuelve a faltar).
 - La lista de direcciones de tu PC (abajo en esa página, y en el panel del programa) ya no incluye las de multidifusión (224.x...), que Windows daba como si fueran del PC.
