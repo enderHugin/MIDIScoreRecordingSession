@@ -550,6 +550,17 @@ window["__onGCastApiAvailable"] = function(ok){
                    autoJoinPolicy: chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED });
   document.getElementById("lanzador").style.display = "inline-block";
   estado.textContent = "Pulsa el icono y elige la tele.";
+  // El icono solo sale si Chrome encuentra algún Chromecast en la red: si no, se dice (y qué hacer)
+  var verEstado = function(cs){
+    if (cs === cast.framework.CastState.NO_DEVICES_AVAILABLE)
+      estado.innerHTML = "Chrome no encuentra ning\u00fan Chromecast en tu red, por eso no sale el icono. "
+        + "Si la tele no es Chromecast ni Google TV (Samsung, LG...), no lo usa: cierra esta p\u00e1gina y elige la tele en la lista de DLNA del programa. "
+        + "Si s\u00ed lo es, tiene que estar encendida y en la misma wifi que este PC.";
+    else if (cs === cast.framework.CastState.NOT_CONNECTED)
+      estado.textContent = "Pulsa el icono y elige la tele.";
+  };
+  verEstado(ctx.getCastState());
+  ctx.addEventListener(cast.framework.CastContextEventType.CAST_STATE_CHANGED, function(ev){ verEstado(ev.castState); });
   ctx.addEventListener(cast.framework.CastContextEventType.SESSION_STATE_CHANGED, function(ev){
     var st = ev.sessionState;
     if (st === cast.framework.SessionState.SESSION_ENDED) { estado.textContent = "La tele ya no escucha."; if (informando) clearInterval(informando); return; }

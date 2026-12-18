@@ -1,6 +1,15 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.72.0 — 2026-12-18
+- **Escuchar en Explorar, sin esperar a bajarla entera.** Al elegir una obra, empieza a bajarse en segundo plano (precarga); al darle a Escuchar, suena en cuanto hay unos segundos de su grabación, y el resto sigue llegando mientras suena. Si la conexión va lenta, espera lo justo para no cortarse (calcula a qué velocidad llega), y si aun así se le acaba, se para un momento y sigue exactamente donde iba. Si la conexión se queda parada, la descarga sigue desde donde se cortó.
+- **Barra de progreso en Explorar:** lo bajado, lo que ya puede sonar y por dónde va («0:32 / 3:28 · su sonido grabado · bajado 45 %»).
+- **Mientras suena, la ventana enseña esa obra:** su partitura, con su tema y el cursor siguiendo lo que suena, en el sitio de la tuya (solo para mirar). Al parar, vuelve la tuya tal como estaba. Lo que se ve, lo que suena y el tema son de la misma obra.
+- **El tema y la partitura, lo primero del .session:** al guardar, su tema va al principio y la grabación al final, así quien la escucha desde Explorar la ve con su tema desde el primer momento. Las publicadas antes tienen el tema al final: se pide aparte el último trozo para tenerlo enseguida (o vuelve a publicarlas).
+- **Corregido:** al escuchar desde Explorar una obra con su sonido grabado sonaban también sus instrumentos (en el mismo equipo en que se grabó, casi igual: sonaba el doble de fuerte; en otro, mezclado con sonidos distintos).
+- **A la tele:** la página de Chromecast dice cuándo Chrome no encuentra ningún Chromecast en la red (por eso no sale el icono) y qué hacer.
+- Por dentro: el MP3 de la grabación se lee a trozos (minimp3, dominio público), comprobado igual muestra a muestra que al abrir la obra, también con las grabaciones de MuseScore.
+
 ## 0.71.2 — 2026-12-18
 - **«Escuchar» en Explorar suena con su sonido grabado.** Una obra publicada con su sonido grabado (el de tu PC al grabarla, o una grabación de fuera) se oye con él, como al abrirla con su enlace, y no con los instrumentos del equipo en el que la escuchas. Si esa versión no lo lleva, lo dice abajo («esta versión no lleva su sonido grabado»).
 - **Ya no suena a la vez la obra abierta.** Al escuchar otra sin abrirla (o lo que reproduce alguien a quien miras en directo), sonaban también las notas de la obra abierta, o su sonido grabado, siguiendo la posición de la otra. Ahora callan, y al parar todo vuelve como estaba. Comprobado midiendo lo que sale por la salida de audio: solo la grabación de la obra que se escucha.
