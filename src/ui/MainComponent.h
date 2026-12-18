@@ -582,6 +582,11 @@ private:
     /** Abierta por un enlace (?obra=...): una sesión aparte, que no se recupera ni toca la de siempre
         (ni la marca de sesión abierta, ni los guardados automáticos, ni el tema ni las opciones). */
     bool ephemeralSession = false;
+    /** El tema que se ve es el que trae la obra abierta (tal cual: su huella), y su disposición: lo que
+        llega de tus otros dispositivos (sincronizar) no los cambia mientras siga abierta. */
+    juce::String songThemeShown;
+    bool songLayoutShown = false;
+    juce::String themeSignature() const;
     bool recoveryPending = true; // hasta comprobar al arrancar si hay algo que recuperar
     static MainComponent* instance;
     juce::TooltipWindow tooltips { this, 600 };

@@ -1,6 +1,10 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.72.1 — 2026-12-18
+- **Corregido: al abrir el enlace de una obra, a veces se quedaba tu tema en vez del suyo.** La sincronización con tus otros dispositivos empieza a los 3 segundos de arrancar, y la obra del enlace tarda lo que tarde en bajar: si la obra llegaba antes, la sincronización le ponía tu tema encima (y lo mismo con la barra, el mezclador y el tamaño de la partitura). Ahora, mientras la obra que tiene su propio tema siga abierta con él, lo que llega de tus otros dispositivos se guarda como lo tuyo, pero no se le pone encima. Si cambias el tema a mano o abres otra cosa, vuelve a aplicarse como siempre.
+- Abrir un enlace ya no cambia la disposición guardada como tuya (barra, mezclador, tamaños), igual que ya pasaba con el tema: antes se guardaba y se sincronizaba con tus otros dispositivos.
+
 ## 0.72.0 — 2026-12-18
 - **Escuchar en Explorar, sin esperar a bajarla entera.** Al elegir una obra, empieza a bajarse en segundo plano (precarga); al darle a Escuchar, suena en cuanto hay unos segundos de su grabación, y el resto sigue llegando mientras suena. Si la conexión va lenta, espera lo justo para no cortarse (calcula a qué velocidad llega), y si aun así se le acaba, se para un momento y sigue exactamente donde iba. Si la conexión se queda parada, la descarga sigue desde donde se cortó.
 - **Barra de progreso en Explorar:** lo bajado, lo que ya puede sonar y por dónde va («0:32 / 3:28 · su sonido grabado · bajado 45 %»).

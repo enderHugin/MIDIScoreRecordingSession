@@ -1777,13 +1777,23 @@ void MainComponent::applySyncedSettings()
     // Traído de otro dispositivo: tema, opciones, tamaños y atajos, como al arrancar
     auto* props = settings.getUserSettings();
     loadOptionsFromSettings();
-    toolbarCompact = props->getBoolValue ("toolbarCompact", toolbarCompact);
-    mixerCompact = props->getBoolValue ("mixerCompact", mixerCompact);
-    MixerStrip::compact = mixerCompact;
-    transport.setCompact (toolbarCompact);
-    canvas.setScoreZoom (props->getDoubleValue ("scoreZoom", canvas.scoreZoom));
-    showMixer = props->getBoolValue ("showMixer", showMixer);
-    if (themeEditor == nullptr && previewSavedTheme == nullptr) // con la ventana de temas abierta, se deja para luego
+    // La disposición de la obra abierta (barra, mezclador, tamaño de la partitura), igual: se queda
+    if (! songLayoutShown)
+    {
+        toolbarCompact = props->getBoolValue ("toolbarCompact", toolbarCompact);
+        mixerCompact = props->getBoolValue ("mixerCompact", mixerCompact);
+        MixerStrip::compact = mixerCompact;
+        transport.setCompact (toolbarCompact);
+        canvas.setScoreZoom (props->getDoubleValue ("scoreZoom", canvas.scoreZoom));
+        showMixer = props->getBoolValue ("showMixer", showMixer);
+    }
+    // El tema traído es el tuyo: se ve ya, salvo si lo que se ve es el de la obra abierta (el de un
+    // enlace, p. ej.: la sincronización podía llegar después de abrirla y ponerle el tuyo encima). Queda
+    // guardado como el tuyo, y sale al abrir otra cosa sin tema.
+    const bool songOwnsTheme = songThemeShown.isNotEmpty() && songThemeShown == themeSignature();
+    if (songOwnsTheme)
+        applog::write ("Sincronizar: tu tema llega, pero la obra abierta sigue con el suyo");
+    if (themeEditor == nullptr && previewSavedTheme == nullptr && ! songOwnsTheme) // con la ventana de temas abierta, se deja para luego
     {
         Theme t;
         if (Theme::loadFrom (stateFile ("tema.json"), themeImagesFolder(), t))
@@ -1799,6 +1809,11 @@ void MainComponent::applySyncedSettings()
     layoutTracks();
     resized();
     menuItemsChanged();
+}
+
+juce::String MainComponent::themeSignature() const
+{
+    return juce::String::toHexString (juce::JSON::toString (theme.toVar (false, themeImagesFolder()), true).hashCode64());
 }
 
 void MainComponent::updateMetronome()
@@ -2962,7 +2977,8 @@ void MainComponent::applyLayout (const juce::var& v)
         setPaletteFloating ((bool) v["paletaFlotante"]);
     fitPaletteWindow();
     paletteHolder.resized();
-    saveOptions();
+    if (! ephemeralSession) // la de un enlace se ve así, pero lo tuyo (y lo de tus otros dispositivos) no cambia
+        saveOptions();
     resized();
     menuItemsChanged();
 }
@@ -6279,6 +6295,8 @@ void MainComponent::newProject()
         insertWindows.clear();
         project.newSong();
         resetRenderedSoundState();
+        songThemeShown = {}; // de cero: lo de tus otros dispositivos ya se puede ver
+        songLayoutShown = false;
         applyDefaultTheme(); // de cero: con el tema por defecto (si hay uno elegido)
         engine.syncTracks (project.song);
         engine.clearMasterInserts();
@@ -6338,6 +6356,8 @@ void MainComponent::openFile (const juce::File& file)
     if (isMidi || isXml)
         applyDefaultTheme();
     // El tema con el que se guardó la obra (si la opción está activada)
+    songThemeShown = {};
+    songLayoutShown = false;
     if (songTheme.isNotEmpty() && settings.getUserSettings()->getBoolValue ("useSongTheme", true))
     {
         const auto v = juce::JSON::parse (songTheme);
@@ -6347,11 +6367,15 @@ void MainComponent::openFile (const juce::File& file)
             applyTheme();
             if (! ephemeralSession) // la de un enlace se ve con su tema, pero el tuyo no cambia
                 theme.saveTo (stateFile ("tema.json"), false, themeImagesFolder());
+            songThemeShown = themeSignature(); // (lo que llegue luego de tus otros dispositivos no lo tapa)
         }
     }
     // Y la disposición con la que se guardó (con la misma opción que el tema)
     if (songLayout.isNotEmpty() && settings.getUserSettings()->getBoolValue ("useSongTheme", true))
+    {
         applyLayout (juce::JSON::parse (songLayout));
+        songLayoutShown = true;
+    }
     settings.getUserSettings()->setValue ("lastFolder", file.getParentDirectory().getFullPathName());
     focusScore();
     importedFrom = isMidi || isXml ? file : juce::File();
