@@ -2654,7 +2654,19 @@ bool MainComponent::startGuestPlayback (const Song& s, double tick, std::shared_
     if (! guestPlaying)
         guestSavedTempoScale = engine.getTempoScale();
     engine.syncTracks (both);
-    loadGuestInstruments (g);
+    // Sus instrumentos, solo los de las pistas que no cubre su sonido grabado (cargar un Pianoteq que no
+    // va a sonar tardaba segundos y hacía parecer que no reaccionaba)
+    if (render != nullptr && render->source != nullptr)
+    {
+        Song needed = g;
+        const auto& covered = render->source->tracks;
+        needed.tracks.erase (std::remove_if (needed.tracks.begin(), needed.tracks.end(), [&covered] (const Track& t)
+                                 { return std::find (covered.begin(), covered.end(), t.id) != covered.end(); }),
+                             needed.tracks.end());
+        loadGuestInstruments (needed);
+    }
+    else
+        loadGuestInstruments (g);
     engine.updateSequence (guestSequence (g));
     // Lo grabado de la obra abierta no suena encima de la otra (iba con la posición del motor, que
     // ahora es la de la otra); suena lo grabado de la otra, si lo lleva. Al parar, vuelve lo de antes.
@@ -7113,6 +7125,14 @@ void MainComponent::uploadCloudWork (bool retried)
             safe->cloudPending = true;
             applog::write ("Nube: no se pudo guardar " + path + " (" + err + ")");
             notice (txt ("Guardado en este equipo; tu nube se actualizará en cuanto se pueda"));
+        }, [safe, notice] (juce::int64 sent, juce::int64 total)
+        {
+            // Una obra con su sonido grabado son varios MB: cuánto va, abajo
+            if (safe == nullptr) return;
+            if (total > 0 && sent < total)
+                notice (txt ("Subiendo a tu nube... ") + juce::String (juce::roundToInt (100.0 * (double) sent / (double) total)) + " %");
+            else if (total > 0)
+                notice (txt ("Subido; GitHub lo está guardando..."));
         });
     });
 }

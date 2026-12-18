@@ -218,7 +218,7 @@ void Client::ensureRepo (std::function<void (bool, juce::String)> done)
 }
 
 void Client::upload (const juce::String& path, const juce::MemoryBlock& data, const juce::String& sha, const juce::String& message,
-                     std::function<void (bool, juce::String, juce::String)> done)
+                     std::function<void (bool, juce::String, juce::String)> done, web::Progress progress)
 {
     auto* o = new juce::DynamicObject();
     o->setProperty ("message", message);
@@ -231,7 +231,7 @@ void Client::upload (const juce::String& path, const juce::MemoryBlock& data, co
     {
         if (! r.ok()) { done (false, {}, errorText (r)); return; }
         done (true, r.json().getProperty ("content", {}).getProperty ("sha", {}).toString(), {});
-    });
+    }, std::move (progress));
 }
 
 void Client::readText (const juce::String& owner, const juce::String& path, std::function<void (bool, juce::String, juce::String)> done)

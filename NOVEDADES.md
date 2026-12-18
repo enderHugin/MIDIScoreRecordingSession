@@ -1,6 +1,11 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.72.2 — 2026-12-18
+- **Barra de progreso al publicar.** Una obra con su sonido grabado son varios MB: al publicarla (o volver a publicarla, por ejemplo tras cambiarle el tema) se ve cuánto se ha subido («Subiendo... 40 % (3,8 de 9,5 MB)»). Al guardar una obra de tu nube, lo mismo abajo, en la barra de estado.
+- **En Explorar, hacer clic en otra obra mientras suena una la pone a sonar** (como en un reproductor), y la barra dice de cuál es y cómo va mientras llega. Antes se paraba la que sonaba y no pasaba nada más.
+- **Escuchar sin abrir ya no carga los instrumentos que cubre su sonido grabado.** Cargar un Pianoteq que no iba a sonar tardaba segundos y parecía que no reaccionaba.
+
 ## 0.72.1 — 2026-12-18
 - **Corregido: al abrir el enlace de una obra, a veces se quedaba tu tema en vez del suyo.** La sincronización con tus otros dispositivos empieza a los 3 segundos de arrancar, y la obra del enlace tarda lo que tarde en bajar: si la obra llegaba antes, la sincronización le ponía tu tema encima (y lo mismo con la barra, el mezclador y el tamaño de la partitura). Ahora, mientras la obra que tiene su propio tema siga abierta con él, lo que llega de tus otros dispositivos se guarda como lo tuyo, pero no se le pone encima. Si cambias el tema a mano o abres otra cosa, vuelve a aplicarse como siempre.
 - Abrir un enlace ya no cambia la disposición guardada como tuya (barra, mezclador, tamaños), igual que ya pasaba con el tema: antes se guardaba y se sincronizaba con tus otros dispositivos.

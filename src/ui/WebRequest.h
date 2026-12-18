@@ -19,8 +19,10 @@ struct Response
 
 /** Una petición HTTP (GET, POST, PUT, DELETE...) a cualquier dirección, sin bloquear: 'done' llega en
     el hilo de mensajes. En la web, con fetch del navegador; en el escritorio, en un hilo aparte. */
+/** progress (si se da): cuánto del cuerpo se ha enviado ya y cuánto es (para una barra al subir). */
+using Progress = std::function<void (juce::int64 sent, juce::int64 total)>;
 void request (const juce::String& method, const juce::String& url, const juce::StringPairArray& headers,
-              const juce::MemoryBlock& body, std::function<void (Response)> done);
+              const juce::MemoryBlock& body, std::function<void (Response)> done, Progress progress = {});
 
 /** Una descarga que se entrega a trozos mientras llega (Escuchar en Explorar: empieza a sonar antes de
     acabar de bajar). onData: lo nuevo, y el tamaño total (-1 si no se sabe); onEnd: al acabar (status 0:

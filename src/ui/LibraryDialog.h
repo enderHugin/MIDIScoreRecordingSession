@@ -121,6 +121,7 @@ private:
     std::unique_ptr<PreviewBar> previewBar;
     int prepareToken = 0;
     void prepareSelected();
+    void showUpload (const juce::String& path, juce::int64 sent, juce::int64 total);
     bool streams (const library::Entry&) const;
 public:
     /** Abrir la obra elegida (la que suena sin abrir, p. ej.). */

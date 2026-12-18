@@ -70,7 +70,7 @@ public:
     void ensureRepo (std::function<void (bool ok, juce::String error)> done);
     /** Sube o reemplaza (sha del que había, si lo había) un archivo en el repositorio propio. */
     void upload (const juce::String& path, const juce::MemoryBlock& data, const juce::String& sha, const juce::String& message,
-                 std::function<void (bool ok, juce::String newSha, juce::String error)> done);
+                 std::function<void (bool ok, juce::String newSha, juce::String error)> done, web::Progress progress = {});
     void remove (const juce::String& path, const juce::String& sha, std::function<void (bool ok, juce::String error)> done);
     /** Un archivo pequeño (texto): el propio por la API (al día y con su sha), el de otros tal cual. */
     void readText (const juce::String& owner, const juce::String& path, std::function<void (bool found, juce::String text, juce::String sha)> done);

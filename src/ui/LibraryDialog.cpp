@@ -423,6 +423,7 @@ void LibraryDialog::resized()
         auto row = r.removeFromBottom (22);
         withSound.setBounds (row.removeFromRight (300));
         status.setBounds (row);
+        previewBar->setBounds (row); // al subir: cuánto va, en el sitio del texto
     }
     r.removeFromBottom (8);
 
@@ -1003,6 +1004,7 @@ void LibraryDialog::doSaveNow()
                               [safe, path] (bool done, juce::String, juce::String err)
             {
                 if (safe == nullptr) return;
+                safe->showUpload ({}, 0, 0);
                 --safe->busy;
                 if (! done) { safe->setStatus (txt ("No se pudo guardar. ") + err, true); safe->updateButtons(); return; }
                 // Una obra: el enlace para escucharla, ya copiado
@@ -1015,6 +1017,9 @@ void LibraryDialog::doSaveNow()
                 else
                     safe->setStatus (txt ("Guardado en tu espacio en Social: ") + path);
                 safe->loadFiles();
+            }, [safe, path] (juce::int64 sent, juce::int64 total)
+            {
+                if (safe != nullptr) safe->showUpload (path, sent, total);
             });
         });
     };
@@ -1273,17 +1278,46 @@ void LibraryDialog::fetch (const library::Entry& e, std::function<void (bool, ju
     });
 }
 
+void LibraryDialog::showUpload (const juce::String& path, juce::int64 sent, juce::int64 total)
+{
+    // Cuánto se ha subido (una obra con su sonido grabado son varios MB): la barra, en el sitio del texto
+    if (path.isEmpty() || total <= 0)
+    {
+        previewBar->info = {};
+        previewBar->setVisible (false);
+        status.setVisible (true);
+        return;
+    }
+    auto mb = [] (juce::int64 b) { return juce::String ((double) b / (1024.0 * 1024.0), 1).replaceCharacter ('.', ','); };
+    const double f = juce::jlimit (0.0, 1.0, (double) sent / (double) total);
+    previewBar->info.active = true;
+    previewBar->info.loaded = previewBar->info.buffered = previewBar->info.played = f;
+    previewBar->info.text = (sent >= total ? txt ("Subido; GitHub lo está guardando...") : txt ("Subiendo... ") + juce::String (juce::roundToInt (f * 100.0)) + " %")
+                            + " (" + mb (sent) + txt (" de ") + mb (total) + " MB)";
+    status.setVisible (false);
+    previewBar->setVisible (true);
+    previewBar->repaint();
+}
+
 void LibraryDialog::selectionChangedForPreview()
 {
     if (mode != Mode::Open)
         return;
-    // Otra cosa elegida: deja de sonar lo que sonaba
+    // Otra cosa elegida: deja de sonar lo que sonaba; si es otra obra, suena esa (como en un reproductor:
+    // se está escuchando, y la barra dice cómo va mientras llega)
+    const bool wasPlaying = playing;
     if (playing)
     {
         playing = false;
         if (host.endPreview) host.endPreview();
         playButton.setButtonText (txt ("Escuchar"));
         updateButtons();
+    }
+    const auto* chosen = selectedFile();
+    if (wasPlaying && chosen != nullptr && library::categoryOfFile (chosen->path) == library::Category::Music)
+    {
+        togglePlay();
+        return;
     }
     // Una obra (.session): se empieza a bajar ya (precarga), para que al darle a Escuchar suene antes
     prepareSelected();

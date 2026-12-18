@@ -216,6 +216,8 @@ LibraryDialog::PreviewInfo MainComponent::previewInfo()
     info.active = true;
     info.loaded = load.loadedFraction();
     info.text = previewStateText();
+    if (previewPhase != PreviewPhase::playing) // (de cuál: puede no ser la que acaba de sonar)
+        info.text = txt ("«") + load.entry.name() + txt ("»: ") + info.text;
     if (load.failed())
         return info;
     const double total = load.totalSeconds();

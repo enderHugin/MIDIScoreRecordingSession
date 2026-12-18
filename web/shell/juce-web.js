@@ -1180,6 +1180,39 @@ window.Module = Module;
     }
     Module.ccall ('scoresession_httpDone', null, ['number', 'number'], [id, status]);
   };
+  // Lo mismo, diciendo cuánto se ha subido (para la barra al publicar): con XMLHttpRequest, que lo dice
+  Module.juceHttpUp = function (id, method, url, headersJson, bodyPath, respPath) {
+    const xhr = new XMLHttpRequest();
+    const finish = (status) => {
+      try {
+        const data = xhr.response ? new Uint8Array (xhr.response) : new Uint8Array (0);
+        const dir = respPath.substring (0, respPath.lastIndexOf ('/'));
+        try { Module.FS.mkdirTree (dir); } catch (e) {}
+        Module.FS.writeFile (respPath, data);
+      } catch (e) {}
+      Module.ccall ('scoresession_httpDone', null, ['number', 'number'], [id, status]);
+    };
+    try {
+      xhr.open (method, url);
+      xhr.responseType = 'arraybuffer';
+      const h = JSON.parse (headersJson || '{}');
+      for (const k in h) { try { xhr.setRequestHeader (k, h[k]); } catch (e) {} }
+      let last = 0;
+      xhr.upload.onprogress = (ev) => {
+        const now = performance.now();
+        if (now - last > 100 || ev.loaded === ev.total) {
+          last = now;
+          Module.ccall ('scoresession_httpProgress', null, ['number', 'number', 'number'], [id, ev.loaded, ev.lengthComputable ? ev.total : -1]);
+        }
+      };
+      xhr.onload = () => finish (xhr.status);
+      xhr.onerror = () => { console.warn ('peticion', method, url); finish (0); };
+      xhr.send (bodyPath ? Module.FS.readFile (bodyPath) : null);
+    } catch (e) {
+      console.warn ('peticion', method, url, e);
+      finish (0);
+    }
+  };
   // Una descarga que se entrega a trozos (Escuchar en Explorar: suena antes de acabar de bajar). Lo que
   // llega se va añadiendo a un archivo en memoria, y se avisa de hasta dónde hay.
   Module.juceStreams = {};
