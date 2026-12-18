@@ -19,6 +19,7 @@
 #include "audio/BasicSynth.h"
 #include "audio/AudioExport.h"
 #include "audio/RenderedPlayback.h"
+#include "audio/RenderStream.h"
 #include "transcribe/TempoFit.h"
 #include "audio/SoundFromRecording.h"
 #include "model/MusicXml.h"
@@ -209,6 +210,70 @@ int main (int argc, char** argv)
                 // 12 muestras: un cuarto de milisegundo (el cambio de frecuencia retrasa un poquito)
                 check (encoded && pb != nullptr && std::abs (best - want) <= 12,
                        "sonido grabado a tiempo (" + std::to_string ((int) rate) + " Hz, tarjeta a " + std::to_string ((int) device) + ")");
+            }
+        }
+        // Escuchar en Explorar: el MP3 decodificado a trozos mientras llega suena igual (y a la vez) que entero
+        {
+            juce::Random rnd (7);
+            for (double rate : { 48000.0, 44100.0 })
+            {
+                const int n = (int) rate * 3;
+                std::vector<float> l ((size_t) n), r ((size_t) n);
+                for (int i = 0; i < n; ++i)
+                {
+                    const double t = i / rate;
+                    l[(size_t) i] = (float) (0.3 * std::sin (t * 2.0 * juce::MathConstants<double>::pi * 440.0) + 0.15 * std::sin (t * 2.0 * juce::MathConstants<double>::pi * 1234.5));
+                    r[(size_t) i] = (float) (0.3 * std::sin (t * 2.0 * juce::MathConstants<double>::pi * (660.0 + 200.0 * t)));
+                }
+                for (int i = 0; i < 40; ++i) l[(size_t) (60000 + i)] += (i % 2 ? -0.5f : 0.5f);
+                auto src = std::make_shared<RenderedSound>();
+                juce::String encError;
+                rendered::encode (l.data(), r.data(), n, rate, src->mp3, encError);
+                src->sampleRate = rate;
+                src->delay = rendered::mp3Delay();
+                src->block = 512;
+                src->ticks.assign ((size_t) (n + 511) / 512, 0.0);
+                for (double device : { rate, rate > 46000.0 ? 44100.0 : 48000.0 })
+                {
+                    auto whole = rendered::decode (src, device);
+                    auto meta = std::make_shared<RenderedSound> (*src);
+                    meta->mp3.reset();
+                    rendered::StreamDecoder sd (meta, device);
+                    const auto* bytes = static_cast<const uint8_t*> (src->mp3.getData());
+                    for (size_t at = 0; at < src->mp3.getSize();)
+                    {
+                        const size_t k = juce::jmin (src->mp3.getSize() - at, (size_t) (300 + rnd.nextInt (9000)));
+                        sd.add (bytes + at, k);
+                        at += k;
+                        if (rnd.nextInt (4) == 0) juce::Thread::sleep (1);
+                    }
+                    sd.finish();
+                    for (int w = 0; w < 1000 && ! sd.complete(); ++w) juce::Thread::sleep (10);
+                    const auto pb = sd.playback();
+                    int bestOff = 99999;
+                    double bestErr = 1.0e300, energy = 0.0;
+                    const juce::int64 from = 8000, len = 40000;
+                    const bool enough = whole != nullptr && sd.complete() && (juce::int64) whole->frames.size() / 2 > from + len + 3000
+                                        && pb->framesReady() > from + len + 3000;
+                    if (enough)
+                    {
+                        for (juce::int64 i = from; i < from + len; ++i) energy += std::pow ((double) whole->frames[(size_t) i * 2], 2.0);
+                        for (int off = -2000; off <= 2000; ++off)
+                        {
+                            double err = 0.0;
+                            for (juce::int64 i = from; i < from + len && err < bestErr; i += 3)
+                                err += std::pow ((double) whole->frames[(size_t) i * 2] - (double) pb->frames[(size_t) (i + off) * 2], 2.0);
+                            if (err < bestErr) { bestErr = err; bestOff = off; }
+                        }
+                    }
+                    const double rel = enough ? std::sqrt (bestErr * 3.0 / juce::jmax (1.0, energy)) : 1.0;
+                    const auto lenDiff = enough ? (juce::int64) whole->frames.size() / 2 - pb->framesReady() : 0;
+                    if (juce::SystemStats::getEnvironmentVariable ("MSRS_JUNTAS", {}).isNotEmpty() || bestOff != 0 || rel > 0.01)
+                        std::cout << "mp3 a trozos " << rate << " -> " << device << ": desfase " << bestOff << ", diferencia " << rel
+                                  << ", largo entero-trozos " << lenDiff << std::endl;
+                    check (enough && bestOff == 0 && rel < 0.01 && std::abs (lenDiff) < 2000,
+                           "sonido grabado a trozos, igual que entero (" + std::to_string ((int) rate) + " Hz, tarjeta a " + std::to_string ((int) device) + ")");
+                }
             }
         }
         // La huella de lo que suena sobrevive a guardar y abrir; cambiar una nota la cambia; el nombre, no
@@ -495,6 +560,36 @@ int main (int argc, char** argv)
         else
             std::cout << "sonido: " << song.rendered->mp3.getSize() << " bytes de MP3, " << juce::String (song.rendered->seconds(), 1) << " s, "
                       << (song.rendered->external ? "de fuera" : "de los instrumentos") << ", " << (song.renderedValid() ? "vale" : "NO VALE") << std::endl;
+        if (std::getenv ("MSRS_SONIDO_TROZOS") != nullptr && song.rendered != nullptr)
+        {
+            // Su MP3 a trozos (Escuchar en Explorar) contra entero (al abrirla): mismo sitio, mismo sonido
+            for (double device : { 44100.0, 48000.0 })
+            {
+                auto whole = rendered::decode (song.rendered, device);
+                auto meta = std::make_shared<RenderedSound> (*song.rendered);
+                meta->mp3.reset();
+                rendered::StreamDecoder sd (meta, device);
+                const auto* bytes = static_cast<const uint8_t*> (song.rendered->mp3.getData());
+                for (size_t at = 0; at < song.rendered->mp3.getSize(); at += 7001)
+                    sd.add (bytes + at, juce::jmin ((size_t) 7001, song.rendered->mp3.getSize() - at));
+                sd.finish();
+                for (int w = 0; w < 6000 && ! sd.complete(); ++w) juce::Thread::sleep (10);
+                const auto pb = sd.playback();
+                int bestOff = 99999;
+                double bestErr = 1.0e300, energy = 0.0;
+                const juce::int64 from = (juce::int64) (device * 20), len = (juce::int64) device;
+                for (juce::int64 i = from; i < from + len; ++i) energy += std::pow ((double) whole->frames[(size_t) i * 2], 2.0);
+                for (int off = -3000; off <= 3000; ++off)
+                {
+                    double err = 0.0;
+                    for (juce::int64 i = from; i < from + len && err < bestErr; i += 3)
+                        err += std::pow ((double) whole->frames[(size_t) i * 2] - (double) pb->frames[(size_t) (i + off) * 2], 2.0);
+                    if (err < bestErr) { bestErr = err; bestOff = off; }
+                }
+                std::cout << "trozos, tarjeta a " << device << ": desfase " << bestOff << ", diferencia " << std::sqrt (bestErr * 3.0 / juce::jmax (1.0, energy))
+                          << ", largo entero " << whole->frames.size() / 2 << " trozos " << pb->framesReady() << std::endl;
+            }
+        }
         if (auto* mp3Out = std::getenv ("MSRS_SONIDO_MP3"); mp3Out != nullptr && song.rendered != nullptr)
             juce::File (juce::String::fromUTF8 (mp3Out)).replaceWithData (song.rendered->mp3.getData(), song.rendered->mp3.getSize());
     }

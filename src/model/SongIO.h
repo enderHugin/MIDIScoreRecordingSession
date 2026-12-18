@@ -8,6 +8,10 @@ namespace ss::io
 {
 bool saveProject (const Song& song, const juce::File& file, juce::String& error);
 bool loadProject (const juce::File& file, Song& song, juce::String& error);
+/** Lo mismo, de un XML ya leído (p. ej., el principio de un .session que aún se está bajando). */
+bool loadProjectXml (const juce::XmlElement* root, Song& song, juce::String& error);
+/** El elemento <Render> (sonido grabado): sus datos y marcas de tiempo, y su MP3 si withAudio. */
+std::shared_ptr<RenderedSound> readRender (const juce::XmlElement& render, bool withAudio);
 bool exportMidi (const Song& song, const juce::File& file, juce::String& error);
 bool importMidi (const juce::File& file, Song& song, juce::String& error);
 

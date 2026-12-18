@@ -1374,7 +1374,7 @@ void AudioEngine::mixRender (float* const* outputs, int numOutputs, int numSampl
     const double expected = r.frameAt (startTick);
     if (std::abs (renderPos - expected) > sampleRate * 0.02)
         renderPos = expected;
-    const auto total = (juce::int64) (r.frames.size() / 2);
+    const auto total = r.framesReady(); // lo que aún no ha llegado, calla
     const auto first = (juce::int64) std::llround (renderPos);
     const float k = r.level / 32768.0f;
     for (int ch = 0; ch < juce::jmin (2, numOutputs); ++ch)

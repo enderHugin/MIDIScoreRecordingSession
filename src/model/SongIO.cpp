@@ -180,7 +180,22 @@ bool saveProject (const Song& song, const juce::File& file, juce::String& error)
 
     if (song.keepRendered)
         root.setAttribute ("keepRendered", true);
-    // Su sonido grabado: solo si sigue valiendo (si la obra cambió, ya no es su sonido)
+    if (song.themeJson.isNotEmpty())
+        root.createNewChildElement ("Theme")->addTextElement (song.themeJson);
+    if (song.layoutJson.isNotEmpty())
+        root.createNewChildElement ("Layout")->addTextElement (song.layoutJson);
+    if (song.lyricFontName.isNotEmpty() || song.lyricFontSize != 100 || song.lyricBold || song.lyricItalic)
+    {
+        auto* xf = root.createNewChildElement ("LyricFont");
+        xf->setAttribute ("name", song.lyricFontName);
+        xf->setAttribute ("size", song.lyricFontSize);
+        xf->setAttribute ("bold", song.lyricBold);
+        xf->setAttribute ("italic", song.lyricItalic);
+    }
+
+    // Su sonido grabado, lo último: solo si sigue valiendo (si la obra cambió, ya no es su sonido). Al
+    // final, para que quien la baja poco a poco (Escuchar en Explorar) tenga antes la partitura y el
+    // tema, y la grabación pueda sonar mientras sigue llegando (las marcas de tiempo, antes que el sonido)
     if (song.renderedValid())
     {
         const auto& r = *song.rendered;
@@ -199,19 +214,6 @@ bool saveProject (const Song& song, const juce::File& file, juce::String& error)
         xr->createNewChildElement ("Audio")->addTextElement (r.mp3.toBase64Encoding());
     }
 
-    if (song.themeJson.isNotEmpty())
-        root.createNewChildElement ("Theme")->addTextElement (song.themeJson);
-    if (song.layoutJson.isNotEmpty())
-        root.createNewChildElement ("Layout")->addTextElement (song.layoutJson);
-    if (song.lyricFontName.isNotEmpty() || song.lyricFontSize != 100 || song.lyricBold || song.lyricItalic)
-    {
-        auto* xf = root.createNewChildElement ("LyricFont");
-        xf->setAttribute ("name", song.lyricFontName);
-        xf->setAttribute ("size", song.lyricFontSize);
-        xf->setAttribute ("bold", song.lyricBold);
-        xf->setAttribute ("italic", song.lyricItalic);
-    }
-
     if (! root.writeTo (file))
     {
         error = "No se pudo escribir " + file.getFullPathName();
@@ -223,6 +225,34 @@ bool saveProject (const Song& song, const juce::File& file, juce::String& error)
 bool loadProject (const juce::File& file, Song& song, juce::String& error)
 {
     auto root = juce::parseXML (file);
+    return loadProjectXml (root.get(), song, error);
+}
+
+std::shared_ptr<RenderedSound> readRender (const juce::XmlElement& xr, bool withAudio)
+{
+    auto r = std::make_shared<RenderedSound>();
+    r->sampleRate = xr.getDoubleAttribute ("rate", 48000.0);
+    r->block = juce::jmax (1, xr.getIntAttribute ("block", 512));
+    r->gain = (float) xr.getDoubleAttribute ("gain", 1.0);
+    r->delay = xr.getIntAttribute ("delay", 0);
+    r->external = xr.getBoolAttribute ("external", false);
+    r->signature = xr.getStringAttribute ("signature");
+    for (auto& id : juce::StringArray::fromTokens (xr.getStringAttribute ("tracks"), " ", {}))
+        r->tracks.push_back ((uint32_t) id.getLargeIntValue());
+    juce::MemoryBlock ticks;
+    if (auto* xt = xr.getChildByName ("Ticks"))
+        ticks.fromBase64Encoding (xt->getAllSubText().trim());
+    r->ticks.resize (ticks.getSize() / sizeof (double));
+    if (! r->ticks.empty())
+        memcpy (r->ticks.data(), ticks.getData(), r->ticks.size() * sizeof (double));
+    if (withAudio)
+        if (auto* xa = xr.getChildByName ("Audio"))
+            r->mp3.fromBase64Encoding (xa->getAllSubText().trim());
+    return r;
+}
+
+bool loadProjectXml (const juce::XmlElement* root, Song& song, juce::String& error)
+{
     // Nombres anteriores del programa (ScoreSession, ScoreRecordingSession): sus proyectos se siguen abriendo.
     if (root == nullptr || ! (root->hasTagName (kRootTag) || root->hasTagName ("ScoreSession")
                               || root->hasTagName ("ScoreRecordingSession")))
@@ -380,23 +410,7 @@ bool loadProject (const juce::File& file, Song& song, juce::String& error)
     s.keepRendered = root->getBoolAttribute ("keepRendered", false);
     if (auto* xr = root->getChildByName ("Render"))
     {
-        auto r = std::make_shared<RenderedSound>();
-        r->sampleRate = xr->getDoubleAttribute ("rate", 48000.0);
-        r->block = juce::jmax (1, xr->getIntAttribute ("block", 512));
-        r->gain = (float) xr->getDoubleAttribute ("gain", 1.0);
-        r->delay = xr->getIntAttribute ("delay", 0);
-        r->external = xr->getBoolAttribute ("external", false);
-        r->signature = xr->getStringAttribute ("signature");
-        for (auto& id : juce::StringArray::fromTokens (xr->getStringAttribute ("tracks"), " ", {}))
-            r->tracks.push_back ((uint32_t) id.getLargeIntValue());
-        juce::MemoryBlock ticks;
-        if (auto* xt = xr->getChildByName ("Ticks"))
-            ticks.fromBase64Encoding (xt->getAllSubText().trim());
-        r->ticks.resize (ticks.getSize() / sizeof (double));
-        if (! r->ticks.empty())
-            memcpy (r->ticks.data(), ticks.getData(), r->ticks.size() * sizeof (double));
-        if (auto* xa = xr->getChildByName ("Audio"))
-            r->mp3.fromBase64Encoding (xa->getAllSubText().trim());
+        auto r = readRender (*xr, true);
         if (! r->ticks.empty() && r->mp3.getSize() > 0)
             s.rendered = std::move (r);
     }

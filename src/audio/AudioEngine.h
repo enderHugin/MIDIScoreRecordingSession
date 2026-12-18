@@ -175,6 +175,15 @@ public:
         std::vector<int16_t> frames;     // estéreo intercalado
         double rate = 48000.0;           // frecuencia de frames (la de la tarjeta al prepararlo)
         float level = 1.0f;              // devuelve lo que se bajó al grabarlo
+        /** Mientras se baja (Escuchar en Explorar): cuántas muestras de frames hay ya (el resto, aún en
+            camino, calla). -1: todas. */
+        std::atomic<juce::int64> ready { -1 };
+        juce::int64 framesReady() const noexcept
+        {
+            const auto n = ready.load (std::memory_order_acquire);
+            const auto all = (juce::int64) (frames.size() / 2);
+            return n < 0 ? all : juce::jmin (n, all);
+        }
         /** Muestra de frames para un tick de reproducción. */
         double frameAt (double tick) const noexcept
         {
