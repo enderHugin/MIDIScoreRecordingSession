@@ -835,6 +835,16 @@ void AudioEngine::play (int fromTick, int leadInTicks)
     playing.store (true);
 }
 
+void AudioEngine::playFromPerf (double perfTick)
+{
+    const juce::ScopedLock sl (lock);
+    playTick = perfTick;
+    position.store (playTick);
+    for (auto& s : slots)
+        s->setupPending = true;
+    playing.store (true);
+}
+
 void AudioEngine::setLoop (int scoreStart, int scoreEnd)
 {
     loopScoreStart = scoreStart;

@@ -1,5 +1,6 @@
 // WebRequest.cpp
 #include "WebRequest.h"
+#include "../util/AppLog.h"
 #include <juce_events/juce_events.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <map>
@@ -58,6 +59,92 @@ void request (const juce::String& method, const juce::String& url, const juce::S
             bodyFile.getFullPathName().toRawUTF8(),
             exchangeDir().getChildFile (juce::String (id) + ".resp").getFullPathName().toRawUTF8());
 }
+struct DownloadAccess
+{
+    static int& id (Download& d) { return d.id; }
+};
+
+namespace
+{
+struct Streaming
+{
+    std::weak_ptr<Download> owner;
+    juce::File file;
+    juce::int64 readSoFar = 0;
+};
+std::map<int, Streaming>& streams()
+{
+    static std::map<int, Streaming> s;
+    return s;
+}
+} // namespace
+
+extern "C" EMSCRIPTEN_KEEPALIVE void scoresession_streamData (int id, double got, double total)
+{
+    auto it = streams().find (id);
+    if (it == streams().end())
+        return;
+    auto d = it->second.owner.lock();
+    if (d == nullptr || d->cancelled())
+        return;
+    const auto upTo = (juce::int64) got;
+    if (upTo <= it->second.readSoFar)
+        return;
+    juce::FileInputStream in (it->second.file);
+    if (! in.openedOk() || ! in.setPosition (it->second.readSoFar))
+        return;
+    juce::MemoryBlock chunk ((size_t) (upTo - it->second.readSoFar));
+    const int n = in.read (chunk.getData(), (int) chunk.getSize());
+    if (n <= 0)
+        return;
+    it->second.readSoFar += n;
+    if (d->onData)
+        d->onData (static_cast<const char*> (chunk.getData()), (size_t) n, (juce::int64) total);
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE void scoresession_streamEnd (int id, int status)
+{
+    auto it = streams().find (id);
+    if (it == streams().end())
+        return;
+    auto d = it->second.owner.lock();
+    it->second.file.deleteFile();
+    streams().erase (it);
+    if (d != nullptr && ! d->cancelled() && d->onEnd)
+        d->onEnd (status);
+}
+
+void Download::cancel()
+{
+    if (stopped.exchange (true))
+        return;
+    EM_ASM ({ if (Module.juceHttpStreamCancel) Module.juceHttpStreamCancel ($0); }, id);
+}
+
+Download::~Download() { cancel(); }
+
+std::shared_ptr<Download> download (const juce::String& url, const juce::StringPairArray& headers)
+{
+    exchangeDir().createDirectory();
+    auto d = std::make_shared<Download>();
+    const int id = nextRequest++;
+    DownloadAccess::id (*d) = id;
+    const auto file = exchangeDir().getChildFile (juce::String (id) + ".stream");
+    streams()[id] = { d, file, 0 };
+    auto* h = new juce::DynamicObject();
+    for (auto& k : headers.getAllKeys())
+        h->setProperty (k, headers[k]);
+    const auto headersJson = juce::JSON::toString (juce::var (h), true);
+    // Empieza en el siguiente ciclo: así da tiempo a poner onData y onEnd
+    juce::MessageManager::callAsync ([id, u = url, headersJson, path = file.getFullPathName()]
+    {
+        if (streams().count (id) == 0) return;
+        EM_ASM ({ Module.juceHttpStream ($0, UTF8ToString ($1), UTF8ToString ($2), UTF8ToString ($3)); },
+                id, u.toRawUTF8(), headersJson.toRawUTF8(), path.toRawUTF8());
+    });
+    return d;
+}
+
 namespace
 {
 std::function<void (juce::String)>& clipboardWaiting()
@@ -151,6 +238,123 @@ void request (const juce::String& method, const juce::String& url, const juce::S
               const juce::MemoryBlock& body, std::function<void (Response)> done)
 {
     (new RequestThread (method, url, headers, body, std::move (done)))->startThread();
+}
+
+namespace
+{
+/** Baja a trozos en su hilo; cada trozo (o cada poco) pasa al hilo de mensajes. */
+class DownloadThread final : public juce::Thread
+{
+public:
+    DownloadThread (std::weak_ptr<Download> d, juce::String u, juce::StringPairArray h)
+        : juce::Thread ("descarga"), owner (std::move (d)), url (std::move (u)), headers (std::move (h)) {}
+
+    void run() override
+    {
+        int status = 0, finalStatus = 0;
+        juce::int64 total = -1, received = 0;
+        // Si se corta a medias (una conexión que se queda parada), se sigue desde donde iba (unas veces)
+        for (int attempt = 0; attempt < 6 && ! gone() && ! threadShouldExit(); ++attempt)
+        {
+            juce::StringArray lines;
+            for (auto& k : headers.getAllKeys())
+                lines.add (k + ": " + headers[k]);
+            if (received > 0)
+                lines.add ("Range: bytes=" + juce::String (received) + "-");
+            status = 0;
+            auto options = juce::URL::InputStreamOptions (juce::URL::ParameterHandling::inAddress)
+                               .withConnectionTimeoutMs (20000)
+                               .withNumRedirectsToFollow (5)
+                               .withExtraHeaders (lines.joinIntoString ("\r\n"))
+                               .withStatusCode (&status)
+                               .withProgressCallback ([this] (int, int) { return ! gone(); });
+            auto in = juce::URL (url).createInputStream (options);
+            if (in == nullptr)
+            {
+                if (received == 0) break;
+                juce::Thread::sleep (1000);
+                continue;
+            }
+            if (received > 0 && status != 206)
+            {
+                finalStatus = 0; // no sabe seguir desde ahí: cortada
+                break;
+            }
+            if (received == 0)
+            {
+                finalStatus = status;
+                total = in->getTotalLength();
+            }
+            juce::MemoryBlock pending;
+            auto lastSent = juce::Time::getMillisecondCounter();
+            std::vector<char> buf (32768);
+            while (! gone() && ! threadShouldExit())
+            {
+                const int n = in->read (buf.data(), (int) buf.size());
+                if (n > 0)
+                {
+                    pending.append (buf.data(), (size_t) n);
+                    received += n;
+                }
+                const bool end = n <= 0 || in->isExhausted();
+                const auto now = juce::Time::getMillisecondCounter();
+                if (pending.getSize() > 0 && (end || pending.getSize() >= 128 * 1024 || now - lastSent > 60))
+                {
+                    send (std::move (pending), total);
+                    pending = {};
+                    lastSent = now;
+                }
+                if (end)
+                    break;
+            }
+            if (total < 0 || received >= total || finalStatus < 200 || finalStatus >= 300)
+                break; // entera (o no se sabe cuánto era, o era un error)
+            applog::write ("Descarga cortada a medias: se sigue desde " + juce::String (received) + " de " + juce::String (total));
+        }
+        if (total > 0 && received < total)
+            finalStatus = 0; // a medias: no vale
+        status = finalStatus;
+        juce::MessageManager::callAsync ([w = owner, status, self = this]
+        {
+            if (auto d = w.lock(); d != nullptr && ! d->cancelled() && d->onEnd)
+                d->onEnd (status);
+            delete self;
+        });
+    }
+
+private:
+    std::weak_ptr<Download> owner;
+    juce::String url;
+    juce::StringPairArray headers;
+    bool gone() const
+    {
+        auto d = owner.lock();
+        return d == nullptr || d->cancelled();
+    }
+    void send (juce::MemoryBlock data, juce::int64 total)
+    {
+        juce::MessageManager::callAsync ([w = owner, data = std::move (data), total]
+        {
+            if (auto d = w.lock(); d != nullptr && ! d->cancelled() && d->onData)
+                d->onData (static_cast<const char*> (data.getData()), data.getSize(), total);
+        });
+    }
+};
+} // namespace
+
+void Download::cancel() { stopped = true; }
+Download::~Download() { stopped = true; }
+
+std::shared_ptr<Download> download (const juce::String& url, const juce::StringPairArray& headers)
+{
+    auto d = std::make_shared<Download>();
+    // Empieza en el siguiente ciclo: así da tiempo a poner onData y onEnd
+    juce::MessageManager::callAsync ([w = std::weak_ptr<Download> (d), url, headers]
+    {
+        if (auto dd = w.lock(); dd != nullptr && ! dd->cancelled())
+            (new DownloadThread (w, url, headers))->startThread();
+    });
+    return d;
 }
 #endif
 } // namespace ss::web

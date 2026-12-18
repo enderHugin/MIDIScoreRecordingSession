@@ -2,6 +2,8 @@
 #pragma once
 #include <juce_core/juce_core.h>
 #include <functional>
+#include <atomic>
+#include <memory>
 
 namespace ss::web
 {
@@ -19,6 +21,26 @@ struct Response
     el hilo de mensajes. En la web, con fetch del navegador; en el escritorio, en un hilo aparte. */
 void request (const juce::String& method, const juce::String& url, const juce::StringPairArray& headers,
               const juce::MemoryBlock& body, std::function<void (Response)> done);
+
+/** Una descarga que se entrega a trozos mientras llega (Escuchar en Explorar: empieza a sonar antes de
+    acabar de bajar). onData: lo nuevo, y el tamaño total (-1 si no se sabe); onEnd: al acabar (status 0:
+    no se pudo conectar). Ambos en el hilo de mensajes; después de cancel() ya no llega nada. */
+class Download
+{
+public:
+    std::function<void (const char* data, size_t size, juce::int64 total)> onData;
+    std::function<void (int status)> onEnd;
+    void cancel();
+    bool cancelled() const noexcept { return stopped.load(); }
+    ~Download();
+private:
+    friend std::shared_ptr<Download> download (const juce::String&, const juce::StringPairArray&);
+    friend struct DownloadAccess;
+    std::atomic<bool> stopped { false };
+    int id = 0;
+};
+/** Empieza a bajar url (GET). Pon onData y onEnd enseguida (los avisos llegan después, por el hilo de mensajes). */
+std::shared_ptr<Download> download (const juce::String& url, const juce::StringPairArray& headers);
 
 /** El texto del portapapeles. En la web (iPad, móvil) lo pide al navegador, que puede preguntar
     («Pegar»); hay que llamarlo desde un clic. 'done' llega en el hilo de mensajes. */

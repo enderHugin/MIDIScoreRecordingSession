@@ -85,6 +85,8 @@ public:
 
     // --- Transporte ---
     void play (int fromTick, int leadInTicks = 0);
+    /** Seguir exactamente desde una posición de la interpretación (con las repeticiones desarrolladas). */
+    void playFromPerf (double perfTick);
     /** Bucle (en ticks de la partitura): al llegar al final vuelve al principio. end <= start = sin bucle.
         Va aparte de las repeticiones de la partitura. */
     void setLoop (int scoreStart, int scoreEnd);

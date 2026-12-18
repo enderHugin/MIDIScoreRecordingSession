@@ -30,6 +30,20 @@ bool saveProject (const Song& song, const juce::File& file, juce::String& error)
     juce::XmlElement root (kRootTag);
     root.setAttribute ("version", 1);
     root.setAttribute ("tempo", song.tempo);
+    // Su tema y cómo se ve, lo primero: quien la baja poco a poco (Escuchar en Explorar) la ve con su
+    // tema desde el principio
+    if (song.themeJson.isNotEmpty())
+        root.createNewChildElement ("Theme")->addTextElement (song.themeJson);
+    if (song.layoutJson.isNotEmpty())
+        root.createNewChildElement ("Layout")->addTextElement (song.layoutJson);
+    if (song.lyricFontName.isNotEmpty() || song.lyricFontSize != 100 || song.lyricBold || song.lyricItalic)
+    {
+        auto* xf = root.createNewChildElement ("LyricFont");
+        xf->setAttribute ("name", song.lyricFontName);
+        xf->setAttribute ("size", song.lyricFontSize);
+        xf->setAttribute ("bold", song.lyricBold);
+        xf->setAttribute ("italic", song.lyricItalic);
+    }
     for (auto& [t, c] : song.tempoChanges)
     {
         auto* xt = root.createNewChildElement ("TempoChange");
@@ -180,18 +194,6 @@ bool saveProject (const Song& song, const juce::File& file, juce::String& error)
 
     if (song.keepRendered)
         root.setAttribute ("keepRendered", true);
-    if (song.themeJson.isNotEmpty())
-        root.createNewChildElement ("Theme")->addTextElement (song.themeJson);
-    if (song.layoutJson.isNotEmpty())
-        root.createNewChildElement ("Layout")->addTextElement (song.layoutJson);
-    if (song.lyricFontName.isNotEmpty() || song.lyricFontSize != 100 || song.lyricBold || song.lyricItalic)
-    {
-        auto* xf = root.createNewChildElement ("LyricFont");
-        xf->setAttribute ("name", song.lyricFontName);
-        xf->setAttribute ("size", song.lyricFontSize);
-        xf->setAttribute ("bold", song.lyricBold);
-        xf->setAttribute ("italic", song.lyricItalic);
-    }
 
     // Su sonido grabado, lo último: solo si sigue valiendo (si la obra cambió, ya no es su sonido). Al
     // final, para que quien la baja poco a poco (Escuchar en Explorar) tenga antes la partitura y el

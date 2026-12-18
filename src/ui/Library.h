@@ -62,6 +62,10 @@ public:
     /** Archivos y carpetas de un usuario (carpetas vacías: con un «.carpeta» dentro). */
     void listFiles (const juce::String& owner, std::function<void (std::vector<Entry> files, juce::StringArray folders, juce::String error)> done);
     void download (const Entry& e, const juce::File& dest, std::function<void (bool ok, juce::String error)> done);
+    /** Dónde y cómo pedir un archivo (lo que usa download), para bajarlo a trozos; y su dirección
+        pública (raw, sin cuenta: para pedir solo un trozo, p. ej. el final). */
+    void requestFor (const Entry& e, juce::String& url, juce::StringPairArray& headers) const;
+    juce::String publicUrl (const Entry& e) const;
     /** Crea el repositorio propio si no existe (con su tema y un LÉEME). */
     void ensureRepo (std::function<void (bool ok, juce::String error)> done);
     /** Sube o reemplaza (sha del que había, si lo había) un archivo en el repositorio propio. */

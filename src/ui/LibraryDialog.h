@@ -14,6 +14,16 @@ public:
     void connectDialog();   // la cuenta (conectar, ver el token, QR...)
     enum class Mode { Open, Save };
 
+    /** Cómo va lo que se escucha (o se precarga) sin abrir: para la barra de progreso. */
+    struct PreviewInfo
+    {
+        bool active = false;      // hay algo bajándose o sonando
+        double loaded = 0.0;      // de 0 a 1: lo bajado
+        double buffered = 0.0;    // de 0 a 1: lo que ya puede sonar
+        double played = 0.0;      // de 0 a 1: por dónde va
+        juce::String text;        // «0:32 / 3:28 · su sonido grabado», «Bajando... 45 %»...
+    };
+
     struct Host
     {
         std::function<juce::String()> loadToken;
@@ -35,6 +45,12 @@ public:
         std::function<bool (const juce::File&, juce::String& error)> previewPlay;
         std::function<bool()> previewSounding;
         std::function<void()> endPreview;
+        /** Una obra (.session) a trozos: prepare empieza a bajarla (al elegirla); listen la hace sonar en
+            cuanto se pueda, enseñando su partitura; info dice cómo va; file, la ya bajada entera (o nada). */
+        std::function<void (const library::Entry&, const juce::String& url, const juce::StringPairArray& headers, const juce::String& tailUrl)> previewPrepare;
+        std::function<bool (const library::Entry&, juce::String& state)> previewListen;
+        std::function<PreviewInfo()> previewInfo;
+        std::function<juce::File (const library::Entry&)> previewFile;
         /** Justo antes de open: de qué archivo del Escaparate viene, y quién es uno (vacío sin cuenta). */
         std::function<void (const library::Entry&, const juce::String& me)> openedEntry;
         /** Antes de guardar una sesión: con su sonido grabado (lo graba si hace falta); después, go. */
@@ -58,6 +74,7 @@ private:
     class FoldersModel;
     class FilesModel;
     class Stars;
+    class PreviewBar;
 
     Mode mode;
     Host host;
@@ -101,6 +118,14 @@ private:
     std::unique_ptr<FilesModel> filesModel;
     juce::ListBox usersList, foldersList, filesList;
     std::unique_ptr<Stars> stars;
+    std::unique_ptr<PreviewBar> previewBar;
+    int prepareToken = 0;
+    void prepareSelected();
+    bool streams (const library::Entry&) const;
+public:
+    /** Abrir la obra elegida (la que suena sin abrir, p. ej.). */
+    void openSelected() { doOpen(); }
+private:
 
     bool mine() const { return lib.canWrite() && user == lib.me; }
     const library::Entry* selectedFile() const;

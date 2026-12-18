@@ -180,6 +180,31 @@ private:
 };
 
 /** Cinco estrellas para valorar el archivo elegido (clic en la que ya está: quitar la valoración). */
+/** La barra de lo que se escucha sin abrir: lo bajado (claro), lo que ya puede sonar y por dónde va. */
+class LibraryDialog::PreviewBar : public juce::Component
+{
+public:
+    PreviewInfo info;
+    void paint (juce::Graphics& g) override
+    {
+        if (! info.active) return;
+        auto r = getLocalBounds().toFloat();
+        auto bar = r.removeFromLeft (r.getWidth() * 0.45f).reduced (0.0f, 4.0f);
+        const auto accent = style::selectionColour();
+        g.setColour (juce::Colours::black.withAlpha (0.12f));
+        g.fillRoundedRectangle (bar, 3.0f);
+        g.setColour (accent.withAlpha (0.25f));
+        g.fillRoundedRectangle (bar.withWidth (bar.getWidth() * (float) info.loaded), 3.0f);
+        g.setColour (accent.withAlpha (0.45f));
+        g.fillRoundedRectangle (bar.withWidth (bar.getWidth() * (float) info.buffered), 3.0f);
+        g.setColour (accent);
+        g.fillRoundedRectangle (bar.withWidth (bar.getWidth() * (float) info.played), 3.0f);
+        g.setColour (style::readable (juce::Colours::black, style::windowFace()));
+        g.setFont (juce::FontOptions (13.0f));
+        g.drawText (info.text, r.reduced (10.0f, 0.0f), juce::Justification::centredLeft, true);
+    }
+};
+
 class LibraryDialog::Stars : public juce::Component, public juce::SettableTooltipClient
 {
 public:
@@ -209,6 +234,8 @@ LibraryDialog::LibraryDialog (Mode m, Host h) : mode (m), host (std::move (h))
     foldersModel = std::make_unique<FoldersModel> (*this);
     filesModel = std::make_unique<FilesModel> (*this);
     stars = std::make_unique<Stars>();
+    previewBar = std::make_unique<PreviewBar>();
+    addChildComponent (*previewBar);
 
     auto label = [this] (juce::Label& l, const juce::String& text, bool bold = false, float size = 14.0f)
     {
@@ -353,6 +380,12 @@ void LibraryDialog::resized()
     r.removeFromTop (10);
 
     auto bottom = r.removeFromBottom (30);
+    if (mode == Mode::Open)
+    {
+        // La barra de lo que se escucha sin abrir (bajado, listo, por dónde va), sobre los botones
+        r.removeFromBottom (4);
+        previewBar->setBounds (r.removeFromBottom (20));
+    }
     cancel.setBounds (bottom.removeFromRight (100));
     bottom.removeFromRight (8);
     action.setBounds (bottom.removeFromRight (120));
@@ -887,6 +920,17 @@ void LibraryDialog::doOpen()
         }));
         return;
     }
+    if (host.previewFile)
+        if (const auto f = host.previewFile (*e); f.existsAsFile())
+        {
+            // Ya está bajada entera (se estaba escuchando o precargando): sin bajarla otra vez
+            if (host.openedEntry) host.openedEntry (*e, lib.me);
+            auto open = host.open;
+            stopPreview();
+            if (host.close) host.close();
+            if (open) open (f);
+            return;
+        }
     ++busy;
     updateButtons();
     setStatus (txt ("Descargando ") + e->name() + "...");
@@ -1241,6 +1285,8 @@ void LibraryDialog::selectionChangedForPreview()
         playButton.setButtonText (txt ("Escuchar"));
         updateButtons();
     }
+    // Una obra (.session): se empieza a bajar ya (precarga), para que al darle a Escuchar suene antes
+    prepareSelected();
     // Un tema: se pone al momento (con un poco de espera, para que recorrer la lista con las
     // flechas no descargue cada uno de los que se pasan)
     const auto* e = selectedFile();
@@ -1262,6 +1308,31 @@ void LibraryDialog::selectionChangedForPreview()
     });
 }
 
+bool LibraryDialog::streams (const library::Entry& e) const
+{
+    return e.path.endsWithIgnoreCase (".session") && host.previewPrepare && host.previewListen;
+}
+
+void LibraryDialog::prepareSelected()
+{
+    const auto* e = selectedFile();
+    if (e == nullptr || ! streams (*e))
+        return;
+    // Con un poco de espera: recorrer la lista con las flechas no baja cada una de las que se pasan
+    const int token = ++prepareToken;
+    const auto entry = *e;
+    juce::Component::SafePointer<LibraryDialog> safe (this);
+    juce::Timer::callAfterDelay (350, [safe, token, entry]
+    {
+        if (safe == nullptr || token != safe->prepareToken) return;
+        juce::String url;
+        juce::StringPairArray headers;
+        safe->lib.requestFor (entry, url, headers);
+        safe->host.previewPrepare (entry, url, headers, safe->lib.publicUrl (entry));
+        if (! safe->isTimerRunning()) safe->startTimer (150); // la barra: cómo va la precarga
+    });
+}
+
 void LibraryDialog::togglePlay()
 {
     if (playing)
@@ -1270,6 +1341,26 @@ void LibraryDialog::togglePlay()
         return;
     }
     const auto* e = selectedFile();
+    if (e != nullptr && streams (*e))
+    {
+        // A trozos: suena en cuanto hay bastante (y se ve su partitura con su tema)
+        ++prepareToken; // (la precarga con espera, ya no: se pide ahora)
+        juce::String url, state;
+        juce::StringPairArray headers;
+        lib.requestFor (*e, url, headers);
+        host.previewPrepare (*e, url, headers, lib.publicUrl (*e));
+        if (! host.previewListen (*e, state))
+        {
+            setStatus (state.isNotEmpty() ? state : txt ("No se puede escuchar."), true);
+            return;
+        }
+        playing = true;
+        playButton.setButtonText (juce::String::fromUTF8 ("\xe2\x96\xa0 ") + txt ("Parar"));
+        setStatus ({}); // cómo va, en la barra
+        updateButtons();
+        startTimer (150);
+        return;
+    }
     if (e == nullptr || ! host.previewPlay) return;
     const int token = ++previewToken;
     ++busy;
@@ -1300,7 +1391,6 @@ void LibraryDialog::togglePlay()
 void LibraryDialog::stopPreview()
 {
     ++previewToken; // lo que se estuviera descargando para probar, ya no
-    stopTimer();
     playing = false;
     if (host.endPreview) host.endPreview();
     playButton.setButtonText (txt ("Escuchar"));
@@ -1309,6 +1399,22 @@ void LibraryDialog::stopPreview()
 
 void LibraryDialog::timerCallback()
 {
+    // La barra: lo bajado, lo listo para sonar y por dónde va
+    if (host.previewInfo)
+    {
+        const auto info = host.previewInfo();
+        if (info.active != previewBar->info.active || info.text != previewBar->info.text || std::abs (info.played - previewBar->info.played) > 0.001
+            || std::abs (info.loaded - previewBar->info.loaded) > 0.001 || std::abs (info.buffered - previewBar->info.buffered) > 0.001)
+        {
+            previewBar->info = info;
+            previewBar->setVisible (info.active);
+            previewBar->repaint();
+        }
+        if (! info.active && ! playing)
+            stopTimer();
+    }
+    else if (! playing)
+        stopTimer();
     // Terminó de sonar sola: el botón vuelve a «Escuchar» (y el tema de una sesión, al de antes)
     if (playing && host.previewSounding && ! host.previewSounding())
         stopPreview();

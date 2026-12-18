@@ -160,17 +160,28 @@ void Client::listFiles (const juce::String& owner, std::function<void (std::vect
     });
 }
 
-void Client::download (const Entry& e, const juce::File& dest, std::function<void (bool, juce::String)> done)
+void Client::requestFor (const Entry& e, juce::String& url, juce::StringPairArray& h) const
 {
     // Con cuenta, por la API (exacto al momento); sin ella, por raw (sin límite de consultas)
     const bool viaApi = token.isNotEmpty() && e.sha.isNotEmpty();
-    const auto url = viaApi ? api + "/repos/" + e.owner + "/" + repoName + "/git/blobs/" + e.sha
-                            : raw + "/" + e.owner + "/" + repoName + "/HEAD/" + encodePath (e.path);
+    url = viaApi ? api + "/repos/" + e.owner + "/" + repoName + "/git/blobs/" + e.sha : publicUrl (e);
     // Por raw, sin cabeceras: con la de la cuenta (o la de la versión de la API) el navegador pregunta
     // antes (CORS) y raw.githubusercontent.com lo rechaza: «No hay conexión con GitHub» en la web
-    auto h = viaApi ? headers() : juce::StringPairArray();
+    h = viaApi ? headers() : juce::StringPairArray();
     if (viaApi)
         h.set ("Accept", "application/vnd.github.raw+json");
+}
+
+juce::String Client::publicUrl (const Entry& e) const
+{
+    return raw + "/" + e.owner + "/" + repoName + "/HEAD/" + encodePath (e.path);
+}
+
+void Client::download (const Entry& e, const juce::File& dest, std::function<void (bool, juce::String)> done)
+{
+    juce::String url;
+    juce::StringPairArray h;
+    requestFor (e, url, h);
     web::request ("GET", url, h, {}, [dest, done] (web::Response r)
     {
         if (! r.ok() || r.data.getSize() == 0) { done (false, errorText (r)); return; }

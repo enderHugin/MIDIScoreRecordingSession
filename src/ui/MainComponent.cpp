@@ -2039,13 +2039,22 @@ void MainComponent::applyTheme()
         loadedImage = theme.imageFile.isNotEmpty() ? juce::ImageFileFormat::loadFrom (themeImagesFolder().getChildFile (theme.imageFile))
                                                    : juce::Image();
     }
-    canvas.setBackground (theme.paper, loadedImage, theme.imageOpacity, theme.imageMode);
-    canvas.setPaperTexture (theme.paperLook());
-    canvas.setScoreColours (theme.staff, theme.notes, theme.text);
-    canvas.colours.sounding = theme.sounding; // la nota que suena y la línea de la reproducción, del tema
-    canvas.colours.play = theme.playhead;
-    canvas.setSelectionColour (theme.selection);
+    styleCanvas (canvas);
+    if (previewView != nullptr)
+        styleCanvas (previewView->scoreCanvas()); // la que se escucha sin abrir: con su tema
     repaint();
+}
+
+void MainComponent::styleCanvas (ScoreCanvas& c)
+{
+    c.trackScoreLook = theme.trackScore;
+    c.setBackground (theme.paper, loadedImage, theme.imageOpacity, theme.imageMode);
+    c.setPaperTexture (theme.paperLook());
+    c.setScoreColours (theme.staff, theme.notes, theme.text);
+    c.colours.sounding = theme.sounding; // la nota que suena y la línea de la reproducción, del tema
+    c.colours.play = theme.playhead;
+    c.setSelectionColour (theme.selection);
+    c.repaint();
 }
 
 void MainComponent::applyMixerTint()
@@ -2257,15 +2266,22 @@ void MainComponent::showLibrary (bool save, int start)
         return juce::String (txt ("Sin título"));
     };
     host.tempFolder = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("msrs-biblioteca");
-    host.close = [this] { endPreview(); juce::MessageManager::callAsync ([this] { libraryWindow.reset(); }); };
+    host.close = [this] { endPreview(); previewLoad.reset(); juce::MessageManager::callAsync ([this] { libraryWindow.reset(); }); };
     host.previewTheme = [this] (const juce::File& f) { previewThemeFile (f); };
     host.previewPlay = [this] (const juce::File& f, juce::String& why) { return previewPlayFile (f, why); };
-    host.previewSounding = [this]
-    {
-        return previewSounding && (previewPreparing || (guestPlaying && engine.isPlaying() && engine.positionTicks() < previewEndTick
-                                                         && engine.perfPositionTicks() < previewEndPerf));
-    };
+    host.previewSounding = [this] { return previewStillSounding(); };
     host.endPreview = [this] { endPreview(); };
+    host.previewPrepare = [this] (const library::Entry& e, const juce::String& url, const juce::StringPairArray& h, const juce::String& tail)
+    {
+        previewPrepareEntry (e, url, h, tail);
+    };
+    host.previewListen = [this] (const library::Entry& e, juce::String& state) { return previewListenEntry (e, state); };
+    host.previewInfo = [this] { return previewInfo(); };
+    host.previewFile = [this] (const library::Entry& e)
+    {
+        return previewLoad != nullptr && previewLoad->complete() && previewLoad->entry.owner == e.owner && previewLoad->entry.path == e.path
+                   && previewLoad->entry.sha == e.sha ? previewLoad->file() : juce::File();
+    };
     host.openedEntry = [this] (const library::Entry& e, const juce::String& me) { pendingOrigin = e; pendingOriginMe = me; };
 
     auto* dialog = new LibraryDialog (save ? LibraryDialog::Mode::Save : LibraryDialog::Mode::Open, std::move (host));
@@ -2278,9 +2294,10 @@ void MainComponent::showLibrary (bool save, int start)
     const auto area = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea;
     dialog->setSize (juce::jmin (960, area.getWidth() - 40), juce::jmin (560, area.getHeight() - 60));
     auto window = std::make_unique<LibraryWindow>();
-    window->onClose = [this] { endPreview(); juce::MessageManager::callAsync ([this] { libraryWindow.reset(); }); };
+    window->onClose = [this] { endPreview(); previewLoad.reset(); juce::MessageManager::callAsync ([this] { libraryWindow.reset(); }); };
     window->setUsingNativeTitleBar (false); // barra propia, con el tema
     window->setContentOwned (dialog, true);
+    libraryDialog = dialog;
     window->setResizable (true, false);
     window->setResizeLimits (720, 420, 2000, 1400);
     window->setCentrePosition (area.getCentre());
@@ -2556,7 +2573,7 @@ Song MainComponent::guestSong (const Song& s)
     // Sus pistas con otros números: el motor tiene a la vez las mías (con sus plugins) y las suyas
     Song g = s;
     for (auto& t : g.tracks)
-        t.id |= 0x40000000u;
+        t.id |= guestTrackFlag;
     return g;
 }
 
@@ -3089,7 +3106,7 @@ bool MainComponent::previewPlayFile (const juce::File& f, juce::String& why)
     {
         auto rec = std::make_shared<RenderedSound> (*song.rendered);
         for (auto& id : rec->tracks)
-            id |= 0x40000000u; // como guestSong
+            id |= guestTrackFlag; // como guestSong
         const double notesEnd = previewEndTick;
         previewEndTick = 1.0e18;
         previewEndPerf = rec->ticks.back();
@@ -3148,6 +3165,16 @@ void MainComponent::endPreview()
     if (previewDecodeCancel != nullptr) previewDecodeCancel->store (true); // lo que se preparaba, ya no
     previewDecodeCancel.reset();
     previewPreparing = false;
+    previewPhase = PreviewPhase::off;
+    previewThemeShown = {};
+    previewScoreShown = false;
+    if (previewView != nullptr)
+    {
+        // Fuera ya de la vista; se borra después (esto puede venir de su propio aviso de cada poco)
+        previewView->setVisible (false); // (su aviso de cada poco ya no hace nada: la prueba está parada)
+        juce::Component::SafePointer<juce::Component> v (previewView.release());
+        juce::MessageManager::callAsync ([v] { delete v.getComponent(); });
+    }
     if (previewSounding)
     {
         previewSounding = false;
@@ -3841,6 +3868,11 @@ void MainComponent::resized()
             lockBadge.setBounds (bar.removeFromRight (24));
         status.setBounds (bar);
     }
+
+    // Lo que se escucha sin abrir tapa la partitura y el mezclador de la tuya (que vuelven al parar)
+    previewArea = r;
+    if (previewView != nullptr)
+        previewView->setBounds (previewArea);
 
     mixerTitle = {};
     if (showMixer)

@@ -20,6 +20,7 @@
 #include "audio/AudioExport.h"
 #include "audio/RenderedPlayback.h"
 #include "audio/RenderStream.h"
+#include "model/SessionStream.h"
 #include "transcribe/TempoFit.h"
 #include "audio/SoundFromRecording.h"
 #include "model/MusicXml.h"
@@ -291,8 +292,47 @@ int main (int argc, char** argv)
         const auto f = juce::File::createTempFile (".session");
         juce::String ioError;
         Song back;
+        song.themeJson = "{\"nombre\": \"Tema de prueba <con> &amp; cosas\"}";
+        {
+            // Un MP3 de verdad (algo largo), para leerlo a trozos
+            juce::MemoryBlock big;
+            juce::Random rnd (3);
+            for (int i = 0; i < 300000; ++i) { const auto b = (uint8_t) rnd.nextInt (256); big.append (&b, 1); }
+            auto withBig = std::make_shared<RenderedSound> (*snd);
+            withBig->mp3 = big;
+            song.rendered = withBig;
+        }
         const bool io = io::saveProject (song, f, ioError) && io::loadProject (f, back, ioError);
+        {
+            // Escuchar en Explorar: el .session leído a trozos mientras llega (partitura y tema antes que el sonido)
+            juce::MemoryBlock all;
+            f.loadFileAsData (all);
+            io::SessionStream ss;
+            juce::MemoryBlock mp3;
+            juce::Random rnd (11);
+            bool scoreBeforeAudio = false;
+            size_t got = 0, themeAt = 0;
+            const auto* p = static_cast<const char*> (all.getData());
+            for (size_t at = 0; at < all.getSize();)
+            {
+                const size_t k = juce::jmin (all.getSize() - at, (size_t) (1 + rnd.nextInt (5000)));
+                const auto before = mp3.getSize();
+                const auto news = ss.add (p + at, k, [&mp3] (const void* d, size_t n) { mp3.append (d, n); });
+                if (news.score) scoreBeforeAudio = before == 0 && ss.score().themeJson == song.themeJson;
+                got += k;
+                if (themeAt == 0 && ss.themeJson().isNotEmpty()) themeAt = got;
+                at += k;
+            }
+            ss.finish ([&mp3] (const void* d, size_t n) { mp3.append (d, n); });
+            check (ss.hasScore() && ss.score().tracks.size() == song.tracks.size() && scoreBeforeAudio,
+                   "obra a trozos: la partitura y su tema llegan antes que el sonido");
+            check (ss.render() != nullptr && ss.renderValid() && ss.render()->ticks == song.rendered->ticks && mp3 == song.rendered->mp3,
+                   "obra a trozos: su sonido grabado, igual y válido");
+            check (ss.themeJson() == song.themeJson && themeAt > 0 && themeAt < (size_t) song.themeJson.getNumBytesAsUTF8() + 6000,
+                   "obra a trozos: su tema llega lo primero");
+        }
         f.deleteFile();
+        song.rendered = snd;
         check (io && back.rendered != nullptr && back.renderedValid(), "sonido grabado: sigue valiendo al guardar y abrir");
         check (back.rendered != nullptr && std::abs (back.rendered->sampleAt (15.0) - 768.0) < 0.01, "sonido grabado: marcas de tiempo");
         back.addTrack ("nueva", Clef::Treble).notes.push_back ({});
@@ -560,6 +600,27 @@ int main (int argc, char** argv)
         else
             std::cout << "sonido: " << song.rendered->mp3.getSize() << " bytes de MP3, " << juce::String (song.rendered->seconds(), 1) << " s, "
                       << (song.rendered->external ? "de fuera" : "de los instrumentos") << ", " << (song.renderedValid() ? "vale" : "NO VALE") << std::endl;
+        if (std::getenv ("MSRS_SONIDO_TROZOS") != nullptr)
+        {
+            // El archivo leído a trozos (como al escucharlo desde Explorar)
+            juce::MemoryBlock all;
+            juce::File (juce::String::fromUTF8 (soundSession)).loadFileAsData (all);
+            io::SessionStream ss;
+            juce::MemoryBlock mp3;
+            int scoreAt = -1, themeAt = -1, chunk = 0;
+            const auto* p = static_cast<const char*> (all.getData());
+            for (size_t at = 0; at < all.getSize(); at += 65536, ++chunk)
+            {
+                const auto news = ss.add (p + at, juce::jmin ((size_t) 65536, all.getSize() - at), [&mp3] (const void* d, size_t n) { mp3.append (d, n); });
+                if (news.score) scoreAt = chunk;
+                if (news.theme || (news.score && ss.score().themeJson.isNotEmpty())) themeAt = chunk;
+            }
+            ss.finish ([&mp3] (const void* d, size_t n) { mp3.append (d, n); });
+            std::cout << "a trozos: partitura en el trozo " << scoreAt << ", tema en el " << themeAt << " de " << chunk
+                      << ", sonido " << (ss.render() != nullptr ? (ss.renderValid() ? "válido" : "NO válido") : "no lleva")
+                      << ", MP3 " << (song.rendered != nullptr && mp3 == song.rendered->mp3 ? "igual" : "DISTINTO")
+                      << ", tema " << (ss.score().themeJson == song.themeJson ? "igual" : "DISTINTO") << std::endl;
+        }
         if (std::getenv ("MSRS_SONIDO_TROZOS") != nullptr && song.rendered != nullptr)
         {
             // Su MP3 a trozos (Escuchar en Explorar) contra entero (al abrirla): mismo sitio, mismo sonido
@@ -586,6 +647,7 @@ int main (int argc, char** argv)
                         err += std::pow ((double) whole->frames[(size_t) i * 2] - (double) pb->frames[(size_t) (i + off) * 2], 2.0);
                     if (err < bestErr) { bestErr = err; bestOff = off; }
                 }
+                std::cout << "nivel entero " << whole->level << " trozos " << pb->level << " ganancia " << song.rendered->gain << std::endl;
                 std::cout << "trozos, tarjeta a " << device << ": desfase " << bestOff << ", diferencia " << std::sqrt (bestErr * 3.0 / juce::jmax (1.0, energy))
                           << ", largo entero " << whole->frames.size() / 2 << " trozos " << pb->framesReady() << std::endl;
             }

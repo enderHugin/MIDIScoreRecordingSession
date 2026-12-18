@@ -8,6 +8,9 @@
 #include "Dialogs.h"
 #include "MusicFont.h"
 #include "LiveUI.h"
+#include "LibraryDialog.h"
+#include "PreviewStream.h"
+#include "PreviewView.h"
 #include "LockBadge.h"
 #include "ScreenView.h"
 #include "Palette.h"
@@ -259,6 +262,26 @@ private:
     void previewThemeFile (const juce::File&);
     bool previewPlayFile (const juce::File&, juce::String& error);
     void endPreview();
+    // Escuchar una obra de Explorar a trozos (PreviewUI.cpp): se precarga al elegirla, suena en cuanto
+    // hay bastante (y se espera si la descarga no llega) y, mientras, se ve su partitura con su tema
+    std::unique_ptr<PreviewStream> previewLoad;
+    std::unique_ptr<PreviewView> previewView;
+    enum class PreviewPhase { off, waiting, playing, buffering };
+    PreviewPhase previewPhase = PreviewPhase::off;
+    double previewResumeTick = 0.0, previewResumePerf = 0.0;
+    juce::String previewThemeShown;
+    bool previewScoreShown = false;
+    juce::String previewProblem;
+    juce::Rectangle<int> previewArea;
+    juce::Component::SafePointer<LibraryDialog> libraryDialog;
+    void previewPrepareEntry (const library::Entry&, const juce::String& url, const juce::StringPairArray& headers, const juce::String& tailUrl);
+    bool previewListenEntry (const library::Entry&, juce::String& state);
+    void previewTick();
+    void previewShowTheme (const juce::String& json);
+    bool previewStillSounding();
+    LibraryDialog::PreviewInfo previewInfo();
+    juce::String previewStateText();
+    void styleCanvas (ScoreCanvas&);
     void loadOptionsFromSettings();
     void applySyncedSettings();
     std::unique_ptr<SettingsSync> settingsSync;
@@ -357,6 +380,7 @@ private:
     bool startGuestPlayback (const Song&, double tick, std::shared_ptr<const AudioEngine::RenderPlayback> render = nullptr);
     void updateGuestSequence (const Song&);
     void stopGuestPlayback();
+    static constexpr uint32_t guestTrackFlag = 0x40000000u; // sus pistas, renumeradas (junto a las mías en el motor)
     static Song guestSong (const Song&);
     Song guestSequence (const Song& guest) const;
     void loadGuestInstruments (const Song&);

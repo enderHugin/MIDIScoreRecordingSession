@@ -1180,6 +1180,47 @@ window.Module = Module;
     }
     Module.ccall ('scoresession_httpDone', null, ['number', 'number'], [id, status]);
   };
+  // Una descarga que se entrega a trozos (Escuchar en Explorar: suena antes de acabar de bajar). Lo que
+  // llega se va añadiendo a un archivo en memoria, y se avisa de hasta dónde hay.
+  Module.juceStreams = {};
+  Module.juceHttpStream = async function (id, url, headersJson, path) {
+    const ctrl = new AbortController();
+    Module.juceStreams[id] = ctrl;
+    let status = 0, got = 0, sent = 0, last = 0, total = -1;
+    const tell = () => {
+      if (got > sent) { sent = got; last = performance.now(); Module.ccall ('scoresession_streamData', null, ['number', 'number', 'number'], [id, got, total]); }
+    };
+    try {
+      const res = await fetch (url, { headers: JSON.parse (headersJson || '{}'), cache: 'no-store', signal: ctrl.signal });
+      status = res.status;
+      total = +res.headers.get ('Content-Length') || -1;
+      const dir = path.substring (0, path.lastIndexOf ('/'));
+      try { Module.FS.mkdirTree (dir); } catch (e) {}
+      const out = Module.FS.open (path, 'w');
+      try {
+        if (res.body) {
+          const reader = res.body.getReader();
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            Module.FS.write (out, value, 0, value.length, got);
+            got += value.length;
+            if (got - sent > 131072 || performance.now() - last > 60) tell();
+          }
+        }
+      } finally { Module.FS.close (out); }
+      tell();
+    } catch (e) {
+      if (! (e && e.name === 'AbortError')) console.warn ('descarga', url, e);
+      if (! got) status = 0;
+    }
+    delete Module.juceStreams[id];
+    Module.ccall ('scoresession_streamEnd', null, ['number', 'number'], [id, status]);
+  };
+  Module.juceHttpStreamCancel = function (id) {
+    const c = Module.juceStreams[id];
+    if (c) c.abort();
+  };
   Module.juceFetchToFile = async function (url, path, id) {
     const report = (f) => Module.ccall ('scoresession_fetchProgress', null, ['number', 'number'], [id, f]);
     try {
