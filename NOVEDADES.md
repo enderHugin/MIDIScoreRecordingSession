@@ -1,6 +1,10 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.74.1 — 2026-12-18
+- **Mezclador: cada pista, una pieza entera, como el Master.** Con sus cuatro esquinas redondeadas, sus dos bordes y un poco de aire entre una y otra. Antes ocupaba la columna de arriba abajo y de lado a lado: las esquinas de abajo y el borde de la derecha se salían y se veían cortados.
+- **Ctrl+rueda = la duración, también fuera de las notas.** Sobre un regulador (< o >), lo alarga o lo acorta de pulso en pulso; sobre una ligadura de expresión, la lleva hasta la nota siguiente o la anterior. Antes, ahí Ctrl+rueda cambiaba el tamaño de la partitura.
+
 ## 0.74.0 — 2026-12-18
 - **El sonido a la tele, sin navegador.** En «Configuración › El sonido, a la tele», el programa busca solo, al abrir la ventana, los Chromecast (y las teles con Chromecast dentro) y las teles DLNA de tu wifi, y salen todos en una lista con su nombre («Salón (Chromecast)»). Eliges uno y pulsas «Mandar»: el programa habla directamente con el Chromecast, como lo haría Chrome, abre en la tele el receptor gratuito de Google y le da el sonido. No se abre ninguna página. Mientras suena, le pregunta por dónde va, para medir el retraso y que el cursor de la partitura vaya a la par. «Parar» cierra el receptor y la tele vuelve a su pantalla; también al salir del programa.
   - Si tu Chromecast no apareciera (otra red, un router que no deja buscar), sigue estando la página de antes en «Con el navegador...».

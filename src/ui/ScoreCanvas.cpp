@@ -3166,6 +3166,7 @@ ScoreCanvas::WheelHit ScoreCanvas::wheelTargetAt (juce::Point<float> p) const
         {
             if (m->type == Mark::Type::Dynamic) h.target = WheelTarget::Dynamic;
             else if (m->type == Mark::Type::Crescendo || m->type == Mark::Type::Decrescendo) h.target = WheelTarget::Hairpin;
+            else if (m->type == Mark::Type::Slur) h.target = WheelTarget::Slur;
             else return {};
             h.mark = mh;
             h.bounds = markBounds (mh.track, *m).expanded (3.0f);
@@ -3360,6 +3361,47 @@ void ScoreCanvas::doWheel (WheelAction a, const WheelHit& hit, int dir, const ju
                     project.changeMark (hit.mark.track, hit.mark.markId, m->type, juce::jlimit (0, kNumDynamics - 1, m->value + dir));
                 else
                     project.changeMark (hit.mark.track, hit.mark.markId, dir > 0 ? Mark::Type::Crescendo : Mark::Type::Decrescendo, m->value);
+            }
+            return;
+        case WheelAction::HairpinLength:
+        case WheelAction::SlurLength:
+            if (auto* m = project.findMark (hit.mark.track, hit.mark.markId))
+            {
+                // Su duración, como la figura de una nota: el regulador, de pulso en pulso (el del compás
+                // donde acaba); la ligadura de expresión, hasta la nota siguiente o la anterior
+                const int end = m->tick + m->value;
+                int newEnd = end;
+                if (a == WheelAction::HairpinLength)
+                {
+                    const auto ts = song.timeSigAt (measureOf (juce::jmax (m->tick, end - 1)));
+                    const int beat = juce::jmax (1, kPPQ * 4 / juce::jmax (1, ts.den));
+                    newEnd = dir > 0 ? (end / beat + 1) * beat : ((end - 1) / beat) * beat;
+                    if (newEnd - m->tick < beat) return; // al menos un pulso
+                }
+                else
+                {
+                    // Las notas de la pista (por dónde empiezan), sin repetir los acordes
+                    std::vector<int> starts;
+                    for (auto& n : song.tracks[(size_t) hit.mark.track].notes)
+                        if (n.start > m->tick && (starts.empty() || starts.back() != n.start))
+                            starts.push_back (n.start);
+                    std::sort (starts.begin(), starts.end());
+                    starts.erase (std::unique (starts.begin(), starts.end()), starts.end());
+                    if (dir > 0)
+                    {
+                        const auto it = std::upper_bound (starts.begin(), starts.end(), end);
+                        if (it == starts.end()) return;
+                        newEnd = *it;
+                    }
+                    else
+                    {
+                        const auto it = std::lower_bound (starts.begin(), starts.end(), end);
+                        if (it == starts.begin()) return; // ya llega a la nota siguiente a la primera
+                        newEnd = *std::prev (it);
+                    }
+                }
+                if (newEnd != end && newEnd > m->tick)
+                    project.changeMark (hit.mark.track, hit.mark.markId, m->type, newEnd - m->tick);
             }
             return;
         case WheelAction::ZoomZone:

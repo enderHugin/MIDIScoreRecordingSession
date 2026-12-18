@@ -7,6 +7,8 @@ Estados: **hecho** (y en qué versión) · **a medias** (y qué falta) · **sin 
 
 ## Abierto
 
+- **Mezclador: «¿estás arreglando lo del lado derecho de las pistas?»** (18/12 19:25, con captura: seguía viéndose cortado). La pieza llenaba la columna entera y, con el panel de detrás, las esquinas y el borde derecho no se veían. **Hecho** (0.74.1): cada pista, una pieza entera como el Master, con aire entre pistas.
+- **Rueda con modificadores: lo mismo en todos los símbolos** (18/12 19:34): «Ctrl+rueda sobre un símbolo determina su duración: en notas sí; ¿en silencios también, si cuadra?; sin duda en reguladores». **Hecho en parte** (0.74.1): Ctrl+rueda = duración en reguladores (de pulso en pulso) y en ligaduras de expresión (de nota en nota). **A decidir:** silencios (no son piezas sueltas: alargar uno es correr lo que viene detrás) y la revisión de coherencia propuesta (dinámicas con Mayús como la fuerza de las notas; tipo de clave con Alt en vez de Ctrl).
 - **Batería de preguntas sobre percusión, símbolos, interpretación y tempo** (18/12 19:08, «súper importante, quédate con cada detalle»). Cada una por separado:
   1. ¿Tipo de pentagrama para percusión?
   2. ¿Autodetección y aplicación para el canal 10?

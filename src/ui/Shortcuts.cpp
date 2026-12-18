@@ -48,6 +48,11 @@ const std::array<WheelDef, kNumWheelActions>& Shortcuts::wheelDefs()
           "desplazar a los lados", WheelTarget::Anywhere, Shift },
         { WheelAction::TrackHue,       "rueda.pista.tono", "Mezclador: tono del color de la pista (sobre el fondo de su franja)",
           "tono del color de la pista", WheelTarget::MixerStrip, Alt },
+        // Ctrl: la duración, en todo lo que dura (como la figura de las notas)
+        { WheelAction::HairpinLength,  "rueda.regulador.longitud", "Regulador: m\xc3\xa1s largo / m\xc3\xa1s corto (de pulso en pulso)",
+          "m\xc3\xa1s largo / m\xc3\xa1s corto (un pulso)", WheelTarget::Hairpin, Ctrl },
+        { WheelAction::SlurLength,     "rueda.ligadura.longitud", "Ligadura de expresi\xc3\xb3n: hasta la nota siguiente / la anterior",
+          "hasta la nota siguiente / la anterior", WheelTarget::Slur, Ctrl },
     } };
     return defs;
 }
