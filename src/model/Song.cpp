@@ -70,41 +70,63 @@ void Track::sortMarks()
     std::stable_sort (marks.begin(), marks.end(), [] (const Mark& a, const Mark& b) { return a.tick < b.tick; });
 }
 
-int Track::playedVelocity (const Note& n) const noexcept
+double Track::dynamicLevelAt (int tick) const noexcept
 {
-    // Última dinámica antes de la nota (si no hay ninguna, la velocidad escrita)
-    int level = -1;
+    // La última dinámica y el último regulador que han empezado hasta aquí (en el mismo tick, da igual
+    // en qué orden se pusieran: «pp<» es pp y desde ahí el regulador)
+    const Mark* lastDynamic = nullptr;
     const Mark* hairpin = nullptr;
     for (auto& m : marks)
     {
-        if (m.tick > n.start)
-            break;
-        if (m.type == Mark::Type::Dynamic)
-        {
-            level = juce::jlimit (0, kNumDynamics - 1, m.value);
-            hairpin = nullptr;
-        }
-        else if ((m.type == Mark::Type::Crescendo || m.type == Mark::Type::Decrescendo) && n.start < m.tick + m.value)
-            hairpin = &m;
+        if (m.tick > tick) break;
+        if (m.type == Mark::Type::Dynamic) lastDynamic = &m;
+        else if (m.type == Mark::Type::Crescendo || m.type == Mark::Type::Decrescendo) hairpin = &m;
     }
-    double factor = level >= 0 ? kDynamics[level].velocity / 64.0 : 1.0;
-
-    if (hairpin != nullptr)
+    auto levelOf = [] (const Mark& m) { return (double) kDynamics[juce::jlimit (0, kNumDynamics - 1, m.value)].velocity; };
+    // Manda el regulador si empezó con la última dinámica o después (si después hay otra dinámica, ya
+    // ha llegado: manda ella)
+    if (hairpin != nullptr && (lastDynamic == nullptr || hairpin->tick >= lastDynamic->tick))
     {
-        // Regulador: de la dinámica actual a la siguiente (o un escalón más/menos si no hay)
-        const bool up = hairpin->type == Mark::Type::Crescendo;
-        int target = juce::jlimit (0, kNumDynamics - 1, (level >= 0 ? level : 4) + (up ? 2 : -2));
+        // Desde la dinámica que había al empezar (si no hay ninguna, mf)
+        int fromIndex = -1;
         for (auto& m : marks)
-            if (m.type == Mark::Type::Dynamic && m.tick >= hairpin->tick + hairpin->value - kPPQ / 4)
-            {
-                target = m.value;
-                break;
-            }
-        const double from = level >= 0 ? kDynamics[level].velocity : kDynamics[4].velocity;
-        const double to = kDynamics[target].velocity;
-        const double t = juce::jlimit (0.0, 1.0, (double) (n.start - hairpin->tick) / juce::jmax (1, hairpin->value));
-        factor = (from + (to - from) * t) / 64.0;
+        {
+            if (m.tick > hairpin->tick) break;
+            if (m.type == Mark::Type::Dynamic) fromIndex = juce::jlimit (0, kNumDynamics - 1, m.value);
+        }
+        const double from = kDynamics[fromIndex >= 0 ? fromIndex : 4].velocity;
+        // Hasta la siguiente dinámica escrita (antes de que empiece otro regulador), si va en su sentido
+        const bool up = hairpin->type == Mark::Type::Crescendo;
+        const Mark* arrival = nullptr;
+        for (auto& m : marks)
+        {
+            if (m.tick <= hairpin->tick) continue;
+            if (m.type == Mark::Type::Dynamic) { arrival = &m; break; }
+            if (m.type == Mark::Type::Crescendo || m.type == Mark::Type::Decrescendo) break;
+        }
+        int rampEnd = hairpin->tick + juce::jmax (1, hairpin->value);
+        double to;
+        if (arrival != nullptr && (up ? levelOf (*arrival) > from : levelOf (*arrival) < from))
+        {
+            to = levelOf (*arrival);
+            rampEnd = juce::jmin (rampEnd, arrival->tick); // si está antes de que acabe, se llega en ella
+        }
+        else
+        {
+            // Sin llegada escrita (o en sentido contrario): dos escalones
+            to = kDynamics[juce::jlimit (0, kNumDynamics - 1, (fromIndex >= 0 ? fromIndex : 4) + (up ? 2 : -2))].velocity;
+        }
+        const double t = juce::jlimit (0.0, 1.0, (double) (tick - hairpin->tick) / juce::jmax (1, rampEnd - hairpin->tick));
+        return from + (to - from) * t; // y, acabado, se queda en lo alcanzado
     }
+    return lastDynamic != nullptr ? levelOf (*lastDynamic) : -1.0;
+}
+
+int Track::playedVelocity (const Note& n) const noexcept
+{
+    // La dinámica (con los reguladores) escala la velocidad escrita: 64 = tal cual
+    const double level = dynamicLevelAt (n.start);
+    double factor = level >= 0.0 ? level / 64.0 : 1.0;
     // Acento y marcato: más fuerte
     if ((n.articulation & art::Marcato) != 0) factor *= 1.35;
     else if ((n.articulation & art::Accent) != 0) factor *= 1.25;

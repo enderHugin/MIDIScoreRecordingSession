@@ -216,6 +216,10 @@ struct Track
     void setClefChange (int staff, int measure, Clef c); // si coincide con la clave anterior, se quita
     /** Velocidad con la que suena una nota, aplicando dinámicas y reguladores. */
     int playedVelocity (const Note& n) const noexcept;
+    /** El nivel de las dinámicas en ese punto (en la escala de kDynamics: 20 = ppp ... 122 = fff), con
+        los reguladores: de la dinámica donde empiezan a la siguiente escrita, y después se quedan en lo
+        alcanzado hasta la siguiente dinámica. -1 si la pista no tiene ni dinámicas ni reguladores. */
+    double dynamicLevelAt (int tick) const noexcept;
     /** Cuánto suena una nota: su "duración que suena", con articulaciones, ligadura de expresión y glissando. */
     int playedLength (const Note& n) const noexcept;
     /** Dentro de una ligadura de expresión (y no es su última nota): suena ligada a la siguiente. */

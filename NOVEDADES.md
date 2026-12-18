@@ -1,6 +1,15 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.74.3 — 2026-12-19
+- **Los reguladores ya suenan como se escriben.** Con «ppp < fff» (o «fff > ppp») el sonido va de una dinámica a la otra a lo largo del regulador. Fallaban tres cosas:
+  - Si el regulador se había puesto antes que la dinámica en el mismo sitio, no hacía nada.
+  - Al acabar el regulador, si la dinámica de llegada estaba más adelante, se volvía de golpe a la de antes: crecía, caía y saltaba.
+  - Si la dinámica de llegada estaba antes del final del regulador, se llegaba a ella de golpe.
+  Ahora se llega a la dinámica de llegada donde está, o al final del regulador, y luego se mantiene. Sin dinámica de llegada, sube o baja dos escalones y se queda ahí. Un «>» ya no sube aunque la dinámica siguiente sea más fuerte.
+- **Al pasar el ratón por una dinámica o un regulador, sin teclas, las notas de la pista se ven con la fuerza con que suenan** (como con Alt).
+- **Un regulador que empieza en una dinámica («pp<») se dibuja después de ella**, y si acaba en una, antes de ella. Antes se montaba encima.
+
 ## 0.74.2 — 2026-12-18
 - **Dinámicas: con Alt sobre una dinámica (o un regulador), las notas se ven con la fuerza con que suenan.** Igual que con Mayús sobre las notas (más transparentes cuanto más suaves), pero con lo que pone su dinámica: al pasar de pp a f con Alt+rueda, se ve cómo cambian. Además, si un regulador empieza donde una dinámica («pp<»), la dinámica ya no queda tapada: el ratón la coge a ella.
 - **El «♩≈ N» del tempo tocado es el resultado, no una indicación.** Ahora aparece, fundido, al pasar el ratón por la palabra que lleva a él (rit., accel., a tempo, el calderón) o por su sitio, y se va al quitarlo. En Ver se puede elegir verlo siempre, así o nunca.

@@ -7,6 +7,10 @@ Estados: **hecho** (y en qué versión) · **a medias** (y qué falta) · **sin 
 
 ## Abierto
 
+- **«Los reguladores no funcionan aun cuando se escribe ppp y fff a un lado y a otro»** (19/12 00:36; con captura y el MP3: «se dibujan bastante bien, pero no suenan como deben»; «¿otra condición de carrera? estos símbolos deberían mandar sobre todo»). No era carrera: el cálculo. En el MP3, el crescendo subía (de -22 a -12 dB), la nota de después del regulador caía a ppp (-27) y el fff saltaba (-6). **Hecho** (0.74.3), con pruebas de seis casos. **«Que manden sobre todo»**: hoy la dinámica multiplica la fuerza escrita (64 = tal cual) y con notas tocadas fuerte se satura (f, ff y fff igual). **A decidir** cómo manda.
+- **«El color (transparencia) que sigue la fuerza debería verse al pasar el ratón por reguladores y dinámicas, no solo al cambiarlos»** (19/12 00:39). **Hecho** (0.74.3).
+- **«Mayús sobre notas sueltas, ¿debería tener en cuenta estos símbolos?»** (19/12 00:42). Respondido con propuesta; **a decidir**.
+- **«¿La reproducción tiene en cuenta tiempo fuerte, semifuerte, débil según la posición en el compás?»** (19/12 00:44). No. Propuesta (opcional, solo para notas escritas a mano); **a decidir**.
 - **Dinámicas con Alt (18/12 23:37):** «Mayús es para las notas; Alt es para modificar lo que es (ppp, pp, p, mf...)»: se queda como está. **«Durante el cambio de ppp, pp, p... con Alt debe verse el color de las notas igual que con Mayús+rueda sobre ellas»**: **Hecho** (0.74.2), con la fuerza con que suenan. Pregunta: ¿el mezclador cambia el volumen y los modificadores la velocity? Respondida (sí: el mezclador, la ganancia de la pista; con puertos MIDI, el CC7).
 - **Reguladores: ¿para qué sirven y si tienen que ir con ppp–fff** (18/12 23:45). Respondido. Fallos vistos al probar, para el trabajo de dinámicas: al acabar un regulador sin dinámica de llegada, el nivel vuelve al de antes (debería quedarse en el alcanzado); un «>» busca la dinámica siguiente aunque sea más fuerte; un regulador que empieza en una dinámica se dibuja encima de ella.
 - **Piano roll como el de Nuendo** (18/12 23:37: «¿cómo va el estudio?»). **Sin empezar.**

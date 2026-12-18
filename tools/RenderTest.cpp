@@ -1864,6 +1864,53 @@ int main (int argc, char** argv)
         std::cout << "juegos de iconos: " << (ok ? "ok" : "FALLO") << std::endl;
     }
 
+    // Reguladores entre dos dinámicas (ppp < fff): la fuerza con que suena cada nota
+    {
+        auto check = [] (bool ok, const char* what) { std::cout << what << ": " << (ok ? "ok" : "FALLO") << std::endl; };
+        auto scenario = [] (const char* name, std::vector<Mark> marks)
+        {
+            Song song;
+            auto& t = song.addTrack ("P", Clef::Treble);
+            for (int i = 0; i < 7; ++i)
+            {
+                Note n; n.id = song.newId(); n.start = i * kPPQ; n.length = kPPQ; n.pitch = 60; n.velocity = 80;
+                t.notes.push_back (n);
+            }
+            for (auto m : marks) { m.id = song.newId(); t.marks.push_back (m); }
+            t.sortMarks();
+            std::vector<int> v;
+            std::cout << "  " << name << ":";
+            for (auto& n : t.notes) { v.push_back (t.playedVelocity (n)); std::cout << " " << v.back(); }
+            std::cout << std::endl;
+            return v;
+        };
+        auto mk = [] (Mark::Type type, int tick, int value) { Mark m; m.type = type; m.tick = tick; m.value = value; return m; };
+        using T = Mark::Type;
+        auto rising = [] (const std::vector<int>& v, int from, int to)
+        {
+            for (int i = from; i < to; ++i) if (v[(size_t) i + 1] <= v[(size_t) i]) return false;
+            return true;
+        };
+        // ppp, el regulador hasta la nota 4 y fff en ella
+        const auto a = scenario ("ppp < fff", { mk (T::Dynamic, 0, 0), mk (T::Crescendo, 0, 4 * kPPQ), mk (T::Dynamic, 4 * kPPQ, 7) });
+        // Lo mismo, con el regulador puesto antes que la dinámica (mismo tick)
+        const auto b = scenario ("< ppp ... fff (regulador antes)", { mk (T::Crescendo, 0, 4 * kPPQ), mk (T::Dynamic, 0, 0), mk (T::Dynamic, 4 * kPPQ, 7) });
+        // fff debajo de la última nota del regulador (el regulador llega hasta el final de esa nota)
+        const auto c = scenario ("ppp < fff (fff dentro)", { mk (T::Dynamic, 0, 0), mk (T::Crescendo, 0, 4 * kPPQ), mk (T::Dynamic, 3 * kPPQ, 7) });
+        // Sin dinámica de llegada: después del regulador se queda en lo alcanzado
+        const auto d = scenario ("p < (sin llegada)", { mk (T::Dynamic, 0, 2), mk (T::Crescendo, 0, 3 * kPPQ) });
+        // fff > ppp
+        const auto e = scenario ("fff > ppp", { mk (T::Dynamic, 0, 7), mk (T::Decrescendo, 0, 4 * kPPQ), mk (T::Dynamic, 4 * kPPQ, 0) });
+        // fff de llegada un compás después del final del regulador: se llega al final del regulador y se mantiene
+        const auto f = scenario ("ppp < ... fff (más tarde)", { mk (T::Dynamic, 0, 0), mk (T::Crescendo, 0, 2 * kPPQ), mk (T::Dynamic, 5 * kPPQ, 7) });
+        check (rising (a, 0, 4) && a[4] == 127 && a[0] < 30, "regulador ppp < fff");
+        check (rising (b, 0, 4) && b[4] == 127 && b[0] < 30, "regulador ppp < fff (puesto antes que la dinámica)");
+        check (rising (c, 0, 3) && c[3] == 127 && c[0] < 30, "regulador ppp < fff (fff dentro del regulador)");
+        check (rising (d, 0, 3) && d[3] == d[4] && d[4] == d[6], "regulador sin llegada: se queda en lo alcanzado");
+        check (e[0] == 127 && e[4] < 30 && e[3] < e[1], "regulador fff > ppp");
+        check (rising (f, 0, 2) && f[2] == f[3] && f[3] == f[4] && f[2] > 120, "regulador: llega al acabar y se mantiene hasta la dinámica");
+    }
+
     juce::Image image (juce::Image::ARGB, canvas.getWidth(), canvas.getHeight(), true);
     {
         juce::Graphics g (image);

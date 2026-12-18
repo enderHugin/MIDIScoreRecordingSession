@@ -1313,7 +1313,19 @@ juce::Rectangle<float> ScoreCanvas::markBounds (int trackIndex, const Mark& m) c
         }
         case Mark::Type::Crescendo:
         case Mark::Type::Decrescendo:
-            return { x, base - sp * 1.5f, juce::jmax (sp, xForTick (m.tick + m.value) - x), sp * 1.6f };
+        {
+            // Si empieza donde una dinámica («pp<»), después de ella; si acaba en una, antes
+            float x0 = x, x1 = xForTick (m.tick + m.value);
+            for (auto& o : t.marks)
+                if (o.type == Mark::Type::Dynamic)
+                {
+                    if (o.tick == m.tick)
+                        x0 = juce::jmax (x0, x + music.width (glyph::dynamics[juce::jlimit (0, kNumDynamics - 1, o.value)], sp) + sp * 0.4f);
+                    else if (o.tick == m.tick + m.value)
+                        x1 = juce::jmin (x1, xForTick (o.tick) - sp * 0.4f);
+                }
+            return { x0, base - sp * 1.5f, juce::jmax (sp, x1 - x0), sp * 1.6f };
+        }
         case Mark::Type::Slur:
         {
             // Ligadura de expresión: un arco por encima de las notas que abarca (pentagrama de arriba)
@@ -3598,10 +3610,11 @@ bool ScoreCanvas::showingVelocity() const
 
 bool ScoreCanvas::showingDynamicsOf (int trackIndex) const
 {
-    if (! mouseInside || liveMods == 0 || drag != Drag::None)
+    // Con el ratón encima (sin teclas) o con la combinación que la cambia (Alt)
+    if (! mouseInside || drag != Drag::None)
         return false;
-    const bool dynamic = liveMods == keys().wheelMods (WheelAction::Dynamic);
-    const bool hairpin = liveMods == keys().wheelMods (WheelAction::Hairpin);
+    const bool dynamic = liveMods == 0 || liveMods == keys().wheelMods (WheelAction::Dynamic);
+    const bool hairpin = liveMods == 0 || liveMods == keys().wheelMods (WheelAction::Hairpin);
     if (! dynamic && ! hairpin)
         return false;
     const auto mh = markAt (hoverPos);
