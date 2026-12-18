@@ -1,6 +1,10 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.72.3 — 2026-12-18
+- **A la tele (Chromecast): no salía el icono.** Lo miré en tu Chrome: sí encontraba tu Chromecast, pero el script de Google esconde el icono mientras busca y no lo volvía a enseñar. Ahora la página lo vuelve a poner en cuanto hay un Chromecast en la red, y además tiene un botón «Elegir la tele» que abre la misma lista de Chrome (por si el icono vuelve a faltar).
+- La lista de direcciones de tu PC (abajo en esa página, y en el panel del programa) ya no incluye las de multidifusión (224.x...), que Windows daba como si fueran del PC.
+
 ## 0.72.2 — 2026-12-18
 - **Barra de progreso al publicar.** Una obra con su sonido grabado son varios MB: al publicarla (o volver a publicarla, por ejemplo tras cambiarle el tema) se ve cuánto se ha subido («Subiendo... 40 % (3,8 de 9,5 MB)»). Al guardar una obra de tu nube, lo mismo abajo, en la barra de estado.
 - **En Explorar, hacer clic en otra obra mientras suena una la pone a sonar** (como en un reproductor), y la barra dice de cuál es y cómo va mientras llega. Antes se paraba la que sonaba y no pasaba nada más.

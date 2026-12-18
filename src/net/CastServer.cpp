@@ -70,6 +70,8 @@ juce::StringArray localAddresses()
     {
         const auto s = ip.toString();
         if (s.startsWith ("127.") || s.startsWith ("169.254.") || s == "0.0.0.0") continue;
+        // (Windows también da las de multidifusión, 224.0.0.0-239.255.255.255: no son de este PC)
+        if (const int first = s.upToFirstOccurrenceOf (".", false, false).getIntValue(); first >= 224 && first <= 239) continue;
         if (s.startsWith ("192.168.")) a.add (s);
         else if (s.startsWith ("10.")) b.add (s);
         else if (s.startsWith ("172.")) c.add (s);
@@ -512,7 +514,9 @@ juce::String page (const juce::String& title, const juce::StringArray& hosts, in
 body{font-family:system-ui,Segoe UI,sans-serif;background:#1f1716;color:#f3ece6;margin:0;padding:32px;line-height:1.5}
 h1{font-size:22px;margin:0 0 6px}p{max-width:640px}
 .cast{display:flex;align-items:center;gap:14px;margin:22px 0}
-google-cast-launcher{display:none;width:44px;height:44px;cursor:pointer;--connected-color:#4fc3ff;--disconnected-color:#f3ece6}
+google-cast-launcher{width:44px;height:44px;cursor:pointer;--connected-color:#4fc3ff;--disconnected-color:#f3ece6}
+#elegir{display:none;font-size:15px;padding:8px 16px;border-radius:6px;border:1px solid #8a7a72;background:#3a2e2b;color:#f3ece6;cursor:pointer}
+#elegir:hover{background:#4a3c38}
 #estado{font-size:15px;color:#d8c9bd}#error{display:none;background:#4a1f24;border:1px solid #8a3038;border-radius:8px;padding:10px 14px;max-width:620px;color:#ffd9dc}
 #ayuda{display:none;background:#2d2422;border:1px solid #5a4743;border-radius:8px;padding:10px 14px;max-width:620px}
 select{font-size:14px;padding:3px 6px}small{color:#a99}
@@ -520,7 +524,7 @@ select{font-size:14px;padding:3px 6px}small{color:#a99}
 <h1>El sonido, a la tele</h1>
 <p>Pulsa el icono de Chromecast y elige la tele. Suena lo que suena en el programa (lo que sale por el master);
 mientras la tele escucha, el PC se calla. Puedes cerrar esta página cuando la tele ya suene.</p>
-<div class="cast"><google-cast-launcher id="lanzador"></google-cast-launcher><span id="estado">Cargando el icono de Chromecast&hellip;</span></div>
+<div class="cast"><google-cast-launcher id="lanzador" style="display:none"></google-cast-launcher><button id="elegir">Elegir la tele</button><span id="estado">Cargando el icono de Chromecast&hellip;</span></div>
 <div id="ayuda">No aparece el icono de Chromecast: abre esta misma dirección con <b>Chrome</b> o <b>Edge</b>, en este PC
 (hace falta internet para cargarlo). Firefox y Safari no lo traen.</div>
 <div id="error"></div>
@@ -548,19 +552,24 @@ window["__onGCastApiAvailable"] = function(ok){
   var ctx = cast.framework.CastContext.getInstance();
   ctx.setOptions({ receiverApplicationId: chrome.cast.media.DEFAULT_MEDIA_RECEIVER_APP_ID,
                    autoJoinPolicy: chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED });
-  document.getElementById("lanzador").style.display = "inline-block";
-  estado.textContent = "Pulsa el icono y elige la tele.";
-  // El icono solo sale si Chrome encuentra algún Chromecast en la red: si no, se dice (y qué hacer)
+  var lanzador = document.getElementById("lanzador"), elegir = document.getElementById("elegir");
+  // El botón propio abre la misma lista de Chrome (por si el icono no se ve: el script de Google lo
+  // esconde mientras busca y, en algunos Chrome, no lo vuelve a enseñar aunque ya haya encontrado la tele)
+  elegir.onclick = function(){ ctx.requestSession().catch(function(e){ if (e !== "cancel") fallo("No se pudo conectar con la tele (" + e + ")."); }); };
   var verEstado = function(cs){
-    if (cs === cast.framework.CastState.NO_DEVICES_AVAILABLE)
-      estado.innerHTML = "Chrome no encuentra ning\u00fan Chromecast en tu red, por eso no sale el icono. "
+    var hay = cs !== cast.framework.CastState.NO_DEVICES_AVAILABLE;
+    lanzador.style.display = hay ? "inline-block" : "none";
+    elegir.style.display = hay ? "inline-block" : "none";
+    if (!hay)
+      estado.innerHTML = "Chrome no encuentra ning\u00fan Chromecast en tu red (todav\u00eda: espera unos segundos). "
         + "Si la tele no es Chromecast ni Google TV (Samsung, LG...), no lo usa: cierra esta p\u00e1gina y elige la tele en la lista de DLNA del programa. "
         + "Si s\u00ed lo es, tiene que estar encendida y en la misma wifi que este PC.";
     else if (cs === cast.framework.CastState.NOT_CONNECTED)
-      estado.textContent = "Pulsa el icono y elige la tele.";
+      estado.textContent = "Pulsa el icono (o \u00abElegir la tele\u00bb) y elige el Chromecast.";
   };
   verEstado(ctx.getCastState());
   ctx.addEventListener(cast.framework.CastContextEventType.CAST_STATE_CHANGED, function(ev){ verEstado(ev.castState); });
+  setInterval(function(){ verEstado(ctx.getCastState()); }, 1500); // (y si el script de Google lo vuelve a esconder)
   ctx.addEventListener(cast.framework.CastContextEventType.SESSION_STATE_CHANGED, function(ev){
     var st = ev.sessionState;
     if (st === cast.framework.SessionState.SESSION_ENDED) { estado.textContent = "La tele ya no escucha."; if (informando) clearInterval(informando); return; }
