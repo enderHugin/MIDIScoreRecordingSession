@@ -1,6 +1,11 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.74.0 — 2026-12-18
+- **El sonido a la tele, sin navegador.** En «Configuración › El sonido, a la tele», el programa busca solo, al abrir la ventana, los Chromecast (y las teles con Chromecast dentro) y las teles DLNA de tu wifi, y salen todos en una lista con su nombre («Salón (Chromecast)»). Eliges uno y pulsas «Mandar»: el programa habla directamente con el Chromecast, como lo haría Chrome, abre en la tele el receptor gratuito de Google y le da el sonido. No se abre ninguna página. Mientras suena, le pregunta por dónde va, para medir el retraso y que el cursor de la partitura vaya a la par. «Parar» cierra el receptor y la tele vuelve a su pantalla; también al salir del programa.
+  - Si tu Chromecast no apareciera (otra red, un router que no deja buscar), sigue estando la página de antes en «Con el navegador...».
+  - En la web no se puede hablar así con la tele (el navegador no lo deja). Allí sigue siendo el menú de Chrome › Enviar › Enviar pestaña, que manda la imagen y el sonido.
+
 ## 0.73.0 — 2026-12-18
 - **Web en el móvil: el primer toque en Reproducir ya suena.** En Android (y en el iPad), el navegador solo cuenta un toque como gesto al soltar el dedo, y el sonido se encendía al apoyarlo: el primer toque dejaba el botón hundido sin avanzar y había que tocar otra vez. Ahora se enciende también al soltar.
 - **Sin salida de audio, se elige una sola.** Si la salida guardada no está (otro aparato, la interfaz desconectada), al arrancar o al dar a Reproducir se abre la de menos latencia que haya: ASIO, Windows Audio (baja latencia), Windows Audio, DirectSound... y se dice abajo por cuál suena. No sustituye a la tuya: cuando vuelva a estar, es la que se abre.

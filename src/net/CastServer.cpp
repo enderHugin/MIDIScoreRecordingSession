@@ -140,6 +140,7 @@ juce::String pageUrl() { return {}; }
 juce::String streamUrl (const juce::String&) { return {}; }
 int listeners() { return 0; }
 double measuredDelay() { return -1.0; }
+void receiverPosition (double) {}
 void setTitle (const juce::String&) {}
 std::vector<Renderer> findRenderers (int) { return {}; }
 bool playOn (const Renderer&, juce::String& error) { error = "No disponible en la web."; return false; }
@@ -636,6 +637,11 @@ juce::String streamUrl (const juce::String& host)
 }
 int listeners() { return listening.load(); }
 double measuredDelay() { return server != nullptr ? server->delay.load() : -1.0; }
+void receiverPosition (double seconds)
+{
+    const std::lock_guard<std::mutex> g (serverLock);
+    if (server != nullptr) server->reportPosition (seconds);
+}
 void setTitle (const juce::String& t)
 {
     if (server != nullptr && t.isNotEmpty()) server->title = t;

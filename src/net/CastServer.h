@@ -32,6 +32,8 @@ juce::String pageUrl();
 juce::String streamUrl (const juce::String& host = {});
 /** Cuántos están escuchando ahora (tele, DLNA...). */
 int listeners();
+/** Por dónde va la tele en el MP3 (segundos desde que empezó a escucharlo), para medir el retraso. */
+void receiverPosition (double seconds);
 /** Retraso medido de la tele (segundos; negativo si aún no se sabe). Solo Chromecast lo dice. */
 double measuredDelay();
 void setAlsoLocal (bool on);

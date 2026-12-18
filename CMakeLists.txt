@@ -125,7 +125,8 @@ set(MIDISCORERECSESSION_LIBS
     juce::juce_recommended_config_flags
     juce::juce_recommended_warning_flags)
 
-target_link_libraries(MIDIScoreRecordingSession PRIVATE ${MIDISCORERECSESSION_LIBS} LibDataChannel::LibDataChannelStatic juce::juce_recommended_lto_flags)
+# (Mbed TLS también para hablar con el Chromecast directamente, sin navegador)
+target_link_libraries(MIDIScoreRecordingSession PRIVATE ${MIDISCORERECSESSION_LIBS} LibDataChannel::LibDataChannelStatic mbedtls mbedx509 mbedcrypto juce::juce_recommended_lto_flags)
 
 # Herramienta de prueba: dibuja una partitura en un PNG sin abrir ventanas.
 option(MIDISCORERECSESSION_BUILD_TOOLS "Compilar herramientas de prueba" OFF)
