@@ -1822,6 +1822,7 @@ void MainComponent::loadOptionsFromSettings()
     o.followNotes = props->getBoolValue ("followNotes", o.followNotes);
     o.showMeters = props->getBoolValue ("showMeters", o.showMeters);
     o.showAgogics = props->getBoolValue ("showAgogics", o.showAgogics);
+    o.agogicTempo = juce::jlimit (0, 2, props->getIntValue ("agogicTempo", o.agogicTempo));
     o.paletteFiguresAlways = props->getBoolValue ("paletteFiguresAlways", o.paletteFiguresAlways);
     o.modernClipboardKeys = props->getBoolValue ("modernClipboardKeys", o.modernClipboardKeys);
     o.ownInstrumentOnChannel1 = props->getBoolValue ("ownInstrumentOnChannel1", o.ownInstrumentOnChannel1);
@@ -1981,6 +1982,7 @@ void MainComponent::saveOptions()
     props->setValue ("followNotes", o.followNotes);
     props->setValue ("showMeters", o.showMeters);
     props->setValue ("showAgogics", o.showAgogics);
+    props->setValue ("agogicTempo", o.agogicTempo);
     props->setValue ("paletteFiguresAlways", o.paletteFiguresAlways);
     props->setValue ("modernClipboardKeys", o.modernClipboardKeys);
     props->setValue ("toolbarZoom", toolbarZoom);
@@ -8582,6 +8584,10 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdFollowNotes, "Seguir las notas en la partitura", "", true, o.followNotes);
             item (cmdShowMeters, "Vúmetros", "", true, o.showMeters);
             item (cmdShowAgogics, "Indicaciones del tempo tocado (rit., a tempo, calderones)", "", true, o.showAgogics);
+            // El «♩≈ N» que resulta de cada sección (no es lo que se manda: es lo que sale)
+            item (cmdAgogicTempoHover,  "    \xe2\x99\xa9\xe2\x89\x88 del tempo tocado: al pasar el ratón por la palabra", "", o.showAgogics, o.agogicTempo == 1);
+            item (cmdAgogicTempoAlways, "    \xe2\x99\xa9\xe2\x89\x88 del tempo tocado: siempre", "", o.showAgogics, o.agogicTempo == 2);
+            item (cmdAgogicTempoNever,  "    \xe2\x99\xa9\xe2\x89\x88 del tempo tocado: nunca", "", o.showAgogics, o.agogicTempo == 0);
             m.addSeparator();
             item (cmdFullScreen, "Pantalla completa", "F11");
             item (cmdCompactToolbar, "Barra de botones encogida (solo iconos)", "", true, toolbarCompact);
@@ -8901,6 +8907,9 @@ void MainComponent::invoke (int command)
         case cmdFollowNotes:  toggle (o.followNotes); break;
         case cmdShowMeters:   toggle (o.showMeters); break;
         case cmdShowAgogics:  toggle (o.showAgogics); canvas.repaint(); break;
+        case cmdAgogicTempoAlways: o.agogicTempo = 2; saveOptions(); canvas.repaint(); break;
+        case cmdAgogicTempoHover:  o.agogicTempo = 1; saveOptions(); canvas.repaint(); break;
+        case cmdAgogicTempoNever:  o.agogicTempo = 0; saveOptions(); canvas.repaint(); break;
         case cmdDefaultSizes:
             // Los tres a su tamaño de partida (las proporciones de Midisoft); se guarda como cualquier tamaño
             toolbarZoom = DefaultSizes::toolbar;

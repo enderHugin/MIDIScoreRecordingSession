@@ -15,6 +15,7 @@ ScoreCanvas::ScoreCanvas (Project& p, const MusicFont& f) : project (p), music (
 {
     setWantsKeyboardFocus (true);
     setMouseClickGrabsKeyboardFocus (true);
+    agogicFade.owner = this;
 }
 
 void ScoreCanvas::configureForPrint (float spacing)
@@ -1099,8 +1100,15 @@ void ScoreCanvas::paintTempoMarks (juce::Graphics& g, int firstTick, int lastTic
         switch (m.kind)
         {
             case agogics::Mark::Tempo:
-                draw (m.tick, m.bpm, true, soft);
+            {
+                // Es el resultado (lo que mide el tempo tocado), no lo que se manda: siempre, nunca, o
+                // fundido al pasar el ratón por la palabra que lleva a él
+                const int mode = project.options.agogicTempo;
+                const float a = mode >= 2 ? 1.0f : mode <= 0 ? 0.0f : (agogicAlpha.count (m.tick) > 0 ? agogicAlpha.at (m.tick) : 0.0f);
+                if (a > 0.01f)
+                    draw (m.tick, m.bpm, true, soft.withMultipliedAlpha (a));
                 break;
+            }
             case agogics::Mark::Fermata:
                 g.setColour (soft);
                 music.draw (g, glyph::fermataAbove, x - sp * 0.2f, baseline, sp);
@@ -1115,6 +1123,65 @@ void ScoreCanvas::paintTempoMarks (juce::Graphics& g, int firstTick, int lastTic
             }
         }
     }
+}
+
+juce::Rectangle<float> ScoreCanvas::agogicWordBounds (const agogics::Mark& m) const
+{
+    const auto& song = project.song;
+    if (m.kind == agogics::Mark::Tempo)
+        return tempoMarkBounds (m.tick, m.bpm);
+    const float baseline = tempoMarkBounds (kPPQ, song.tempo).getBottom() - sp * 0.1f;
+    const float x = xForTick (m.tick);
+    if (m.kind == agogics::Mark::Fermata)
+        return { x - sp * 0.2f, baseline - sp * 1.6f, sp * 2.4f, sp * 1.9f };
+    const juce::Font fi (juce::FontOptions (juce::jmax (12.0f, sp * 1.6f), juce::Font::italic | juce::Font::bold));
+    const float w = juce::GlyphArrangement::getStringWidth (fi, m.text) + 2.0f;
+    return { x, baseline - fi.getHeight(), w, fi.getHeight() };
+}
+
+int ScoreCanvas::agogicTempoAt (juce::Point<float> p) const
+{
+    // El «♩≈» que toca enseñar: el suyo si se está sobre su sitio; sobre una palabra (rit., accel.,
+    // a tempo) o un calderón, el del tempo al que lleva (el siguiente; al final, el último)
+    if (project.options.agogicTempo != 1 || ! project.options.showAgogics || agogicMarks.empty())
+        return -1;
+    for (auto& m : agogicMarks)
+        if (m.kind == agogics::Mark::Tempo && agogicWordBounds (m).expanded (4.0f).contains (p))
+            return m.tick;
+    for (auto& m : agogicMarks)
+    {
+        if (m.kind == agogics::Mark::Tempo || ! agogicWordBounds (m).expanded (4.0f).contains (p))
+            continue;
+        int before = -1;
+        for (auto& o : agogicMarks)
+            if (o.kind == agogics::Mark::Tempo)
+            {
+                if (o.tick >= m.tick) return o.tick;
+                before = o.tick;
+            }
+        return before;
+    }
+    return -1;
+}
+
+void ScoreCanvas::agogicFadeStep()
+{
+    // Aparece en 0,15 s y se va en 0,4 s
+    const auto now = juce::Time::getMillisecondCounter();
+    const float dt = juce::jlimit (0.0f, 0.1f, (float) (now - agogicFadeLast) / 1000.0f);
+    agogicFadeLast = now;
+    bool moving = false;
+    for (auto& m : agogicMarks)
+    {
+        if (m.kind != agogics::Mark::Tempo) continue;
+        auto& a = agogicAlpha[m.tick];
+        const float target = m.tick == agogicHotTick ? 1.0f : 0.0f;
+        a = target > a ? juce::jmin (1.0f, a + dt / 0.15f) : juce::jmax (0.0f, a - dt / 0.4f);
+        moving = moving || ! juce::exactlyEqual (a, target);
+    }
+    if (! moving)
+        agogicFade.stopTimer();
+    repaint();
 }
 
 int ScoreCanvas::tempoMarkAt (juce::Point<float> p) const
@@ -1322,9 +1389,11 @@ ScoreCanvas::MarkHit ScoreCanvas::markAt (juce::Point<float> p) const
     if (ti < 0)
         return {};
     const auto& t = project.song.tracks[(size_t) ti];
-    for (auto it = t.marks.rbegin(); it != t.marks.rend(); ++it)
-        if (markBounds (ti, *it).expanded (3.0f).contains (p))
-            return { ti, it->id };
+    // Primero las dinámicas: un regulador que empieza en el mismo sitio que una (pp<) la tapaba
+    for (int pass = 0; pass < 2; ++pass)
+        for (auto it = t.marks.rbegin(); it != t.marks.rend(); ++it)
+            if ((it->type == Mark::Type::Dynamic) == (pass == 0) && markBounds (ti, *it).expanded (3.0f).contains (p))
+                return { ti, it->id };
     return {};
 }
 
@@ -1659,8 +1728,10 @@ void ScoreCanvas::paintStaffMusic (juce::Graphics& g, int trackIndex, int staff,
         const float x = xForTick (start);
         const bool anyLeft = ! stemUp && std::any_of (heads.begin(), heads.end(), [] (const Head& h) { return h.displaced; });
 
-        // Con la combinación de la fuerza pulsada (Mayús), cada nota se ve más transparente cuanto más suave
+        // Con la combinación de la fuerza pulsada (Mayús), cada nota se ve más transparente cuanto más suave;
+        // con la de la dinámica (Alt) sobre una dinámica o un regulador, igual, con la fuerza con que suena
         const bool velocityView = showingVelocity();
+        const bool dynamicsView = ! velocityView && showingDynamicsOf (trackIndex);
         auto colourFor = [&] (const Note* n)
         {
             auto c = colours.ink;
@@ -1673,6 +1744,8 @@ void ScoreCanvas::paintStaffMusic (juce::Graphics& g, int trackIndex, int staff,
                 c = colours.sounding; // "tipo karaoke"
             if (velocityView)
                 c = c.withMultipliedAlpha (0.12f + 0.88f * (float) juce::jlimit (0, 127, n->velocity) / 127.0f);
+            else if (dynamicsView)
+                c = c.withMultipliedAlpha (0.12f + 0.88f * (float) juce::jlimit (0, 127, t.playedVelocity (*n)) / 127.0f);
             return c;
         };
 
@@ -3008,6 +3081,12 @@ void ScoreCanvas::mouseMove (const juce::MouseEvent& e)
             hoverTempoTick = tt;
             repaint();
         }
+        if (const int at = agogicTempoAt (e.position); at != agogicHotTick)
+        {
+            agogicHotTick = at;
+            agogicFadeLast = juce::Time::getMillisecondCounter();
+            agogicFade.startTimerHz (60);
+        }
         // Nota bajo el ratón: en rojo, para saber cuál se va a tocar
         const auto nh = mh.markId == 0 ? noteAt (e.position).noteId : 0u;
         if (nh != hoverNote)
@@ -3051,6 +3130,12 @@ void ScoreCanvas::mouseExit (const juce::MouseEvent&)
     mouseInside = false;
     hoverTrack = -1;
     hoverNote = 0;
+    if (agogicHotTick >= 0)
+    {
+        agogicHotTick = -1;
+        agogicFadeLast = juce::Time::getMillisecondCounter();
+        agogicFade.startTimerHz (60);
+    }
     repaint();
 }
 
@@ -3509,6 +3594,23 @@ bool ScoreCanvas::showingVelocity() const
 {
     const auto m = keys().wheelMods (WheelAction::NoteVelocity);
     return mouseInside && liveMods != 0 && m == liveMods && drag == Drag::None;
+}
+
+bool ScoreCanvas::showingDynamicsOf (int trackIndex) const
+{
+    if (! mouseInside || liveMods == 0 || drag != Drag::None)
+        return false;
+    const bool dynamic = liveMods == keys().wheelMods (WheelAction::Dynamic);
+    const bool hairpin = liveMods == keys().wheelMods (WheelAction::Hairpin);
+    if (! dynamic && ! hairpin)
+        return false;
+    const auto mh = markAt (hoverPos);
+    if (mh.markId == 0 || mh.track != trackIndex)
+        return false;
+    if (const auto* m = project.findMark (mh.track, mh.markId))
+        return (dynamic && m->type == Mark::Type::Dynamic)
+            || (hairpin && (m->type == Mark::Type::Crescendo || m->type == Mark::Type::Decrescendo));
+    return false;
 }
 
 void ScoreCanvas::paintWheelHint (juce::Graphics& g)

@@ -319,6 +319,10 @@ private:
     /** Mayús (o la combinación de la fuerza) pulsada sobre la partitura: las notas se ven más o menos
         transparentes según su fuerza. */
     bool showingVelocity() const;
+    /** Alt (la combinación de la dinámica o del regulador) sobre una dinámica o un regulador de esa
+        pista: sus notas se ven igual que con Mayús, pero con la fuerza con que suenan (la de la nota
+        por su dinámica), para ver lo que cambia al pasar de p a f. */
+    bool showingDynamicsOf (int trackIndex) const;
     const Shortcuts& keys() const;
     double lastPlayhead = -1.0, lastSoundingFrom = -1.0;
     juce::Colour paperColour { juce::Colours::white };
@@ -392,6 +396,15 @@ private:
     int hoverTempoTick = -1;
     juce::int64 agogicsFor = 0;                 // de qué mapa de tempo son (su huella)
     std::vector<agogics::Mark> agogicMarks;
+    /** El «♩≈ N» del tempo tocado es el resultado, no una indicación: con «al pasar el ratón», aparece
+        (fundido) sobre la palabra que lleva a él (rit., accel., a tempo...) o sobre su sitio, y se va. */
+    int agogicHotTick = -1;                     // el «♩≈» que se está enseñando (su tick)
+    std::map<int, float> agogicAlpha;           // cómo de visible está cada uno (0 a 1)
+    juce::uint32 agogicFadeLast = 0;
+    juce::Rectangle<float> agogicWordBounds (const agogics::Mark&) const;
+    int agogicTempoAt (juce::Point<float> p) const;
+    void agogicFadeStep();
+    struct FadeTimer : juce::Timer { ScoreCanvas* owner = nullptr; void timerCallback() override { owner->agogicFadeStep(); } } agogicFade;
     uint32_t hoverNote = 0;                     // nota bajo el ratón: se ve en rojo
     struct Remote
     {

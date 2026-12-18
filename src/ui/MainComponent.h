@@ -106,7 +106,7 @@ private:
         cmdScaleVelocity, cmdTranspose, cmdQuantize, cmdLyrics, cmdFullLyrics, cmdLyricFont, cmdArticulation, cmdSlur, cmdGliss,
         // Ayuda
         cmdHelp, cmdReference, cmdUpdates, cmdKofi, cmdAbout, cmdShowLog,
-        cmdLoopPlay, cmdLoopClear, cmdTranscribePiano, cmdAutoOctaveClefs, cmdLibraryOpen, cmdLibrarySave, cmdLibraryMine, cmdCloudAccount, cmdCopyWorkLink, cmdKeepRendered, cmdExportRendered, cmdListenLock, cmdSoundFromRecording, cmdLiveUsers, cmdLiveShare, cmdTouchAid, cmdImportScoreImage, cmdSoundOnAim, cmdGpuDrawing, cmdInstrumentChooser, cmdShowAgogics, cmdDefaultSizes, cmdCastToTv, cmdPaletteFigures, cmdMetronomeSettings
+        cmdLoopPlay, cmdLoopClear, cmdTranscribePiano, cmdAutoOctaveClefs, cmdLibraryOpen, cmdLibrarySave, cmdLibraryMine, cmdCloudAccount, cmdCopyWorkLink, cmdKeepRendered, cmdExportRendered, cmdListenLock, cmdSoundFromRecording, cmdLiveUsers, cmdLiveShare, cmdTouchAid, cmdImportScoreImage, cmdSoundOnAim, cmdGpuDrawing, cmdInstrumentChooser, cmdShowAgogics, cmdDefaultSizes, cmdCastToTv, cmdPaletteFigures, cmdMetronomeSettings, cmdAgogicTempoAlways, cmdAgogicTempoHover, cmdAgogicTempoNever
     };
 
     struct ClassicLook : public juce::LookAndFeel_V4, public style::TintedLook

@@ -1,6 +1,11 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.74.2 — 2026-12-18
+- **Dinámicas: con Alt sobre una dinámica (o un regulador), las notas se ven con la fuerza con que suenan.** Igual que con Mayús sobre las notas (más transparentes cuanto más suaves), pero con lo que pone su dinámica: al pasar de pp a f con Alt+rueda, se ve cómo cambian. Además, si un regulador empieza donde una dinámica («pp<»), la dinámica ya no queda tapada: el ratón la coge a ella.
+- **El «♩≈ N» del tempo tocado es el resultado, no una indicación.** Ahora aparece, fundido, al pasar el ratón por la palabra que lleva a él (rit., accel., a tempo, el calderón) o por su sitio, y se va al quitarlo. En Ver se puede elegir verlo siempre, así o nunca.
+- **Instrumentos de muestras: el bucle se marca como en la partitura.** En la onda, Ctrl+clic pone el principio del bucle; Alt+clic, el final; Ctrl+arrastrar, el bucle entero; Ctrl+doble clic lo quita. Si la muestra no tenía bucle, se lo pone.
+
 ## 0.74.1 — 2026-12-18
 - **Mezclador: cada pista, una pieza entera, como el Master.** Con sus cuatro esquinas redondeadas, sus dos bordes y un poco de aire entre una y otra. Antes ocupaba la columna de arriba abajo y de lado a lado: las esquinas de abajo y el borde de la derecha se salían y se veían cortados.
 - **Ctrl+rueda = la duración, también fuera de las notas.** Sobre un regulador (< o >), lo alarga o lo acorta de pulso en pulso; sobre una ligadura de expresión, la lleva hasta la nota siguiente o la anterior. Antes, ahí Ctrl+rueda cambiaba el tamaño de la partitura.

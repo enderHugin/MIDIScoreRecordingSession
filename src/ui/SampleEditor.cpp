@@ -39,6 +39,8 @@ public:
     std::function<void()> onEdit;            // se ha movido una marca
     std::function<std::vector<double>()> playing;
     double viewStart = 0, viewEnd = 0;
+    bool loopGesture = false;   // Ctrl+clic en la onda: se está marcando el bucle
+    int loopDown = 0;
     juce::uint32 version = 0;                 // cambia con cada edición del sonido (para rehacer el dibujo)
     juce::String highlight;                   // la marca que se está cambiando (nombre del mando), iluminada
 
@@ -193,8 +195,48 @@ public:
     void mouseDown (const juce::MouseEvent& e) override
     {
         dragging = nullptr;
+        loopGesture = false;
         auto* s = sample ? sample() : nullptr;
         if (s == nullptr) return;
+        // Como en la regla de la partitura: Ctrl+clic, principio del bucle; Alt+clic, final (si queda
+        // antes del principio, se cambian); Ctrl+arrastrar, el bucle entero; Ctrl+doble clic, quitarlo
+        const bool ctrl = e.mods.isCtrlDown() || e.mods.isCommandDown();
+        const bool alt = e.mods.isAltDown() && ! ctrl;
+        if (ctrl || alt)
+        {
+            if (s->end <= s->start) s->end = s->length();
+            const int at = juce::jlimit (s->start, s->playEnd(), (int) std::round (sampleFor ((float) e.x)));
+            const bool wasOff = s->loop == SampleInstrument::Loop::Off;
+            if (ctrl && e.getNumberOfClicks() >= 2)
+                s->loop = SampleInstrument::Loop::Off;
+            else
+            {
+                if (wasOff)
+                {
+                    // Sin bucle aún: el que se marca, con lo que falte hasta el final (o desde el principio)
+                    s->loop = SampleInstrument::Loop::Forward;
+                    s->loopStart = s->start;
+                    s->loopEnd = s->playEnd();
+                }
+                if (ctrl)
+                {
+                    loopGesture = true;
+                    loopDown = at;
+                    s->loopStart = juce::jmin (at, s->loopEnd - 2);
+                }
+                else if (at < s->loopStart)
+                {
+                    s->loopEnd = s->loopStart;
+                    s->loopStart = at;
+                }
+                else
+                    s->loopEnd = juce::jmax (at, s->loopStart + 2);
+            }
+            highlight = "Loop";
+            repaint();
+            if (onEdit) onEdit();
+            return;
+        }
         int* best = nullptr;
         float bestDist = 7.0f;
         auto consider = [&] (int& v, bool visible)
@@ -222,6 +264,17 @@ public:
     {
         auto* s = sample ? sample() : nullptr;
         if (s == nullptr) return;
+        if (loopGesture)
+        {
+            // Ctrl+arrastrar: el bucle entero de una vez
+            if (e.getDistanceFromDragStart() < 4) return;
+            const int at = juce::jlimit (s->start, s->playEnd(), (int) std::round (sampleFor ((float) e.x)));
+            s->loopStart = juce::jmin (loopDown, at);
+            s->loopEnd = juce::jmax (s->loopStart + 2, juce::jmax (loopDown, at));
+            repaint();
+            if (onEdit) onEdit();
+            return;
+        }
         if (dragging == nullptr)
         {
             // Arrastrar el fondo: desplazar la vista
@@ -243,7 +296,7 @@ public:
         if (onEdit) onEdit();
     }
 
-    void mouseUp (const juce::MouseEvent&) override { dragging = nullptr; highlight.clear(); repaint(); }
+    void mouseUp (const juce::MouseEvent&) override { dragging = nullptr; loopGesture = false; highlight.clear(); repaint(); }
 
     void mouseMove (const juce::MouseEvent& e) override
     {

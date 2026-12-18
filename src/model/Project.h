@@ -36,6 +36,9 @@ struct Options
     bool followNotes = true;
     bool showMeters = true;
     bool showAgogics = true; // rit., a tempo, calderones... leídos del tempo de la interpretación
+    /** El «♩≈ N» de cada sección del tempo tocado (es el resultado, no lo que se manda): 0 nunca, 1 al
+        pasar el ratón por la palabra que lleva a él (o por su sitio), 2 siempre. */
+    int agogicTempo = 1;
     bool paletteFiguresAlways = false; // la columna de figuras siempre (si no, solo con la nota, como el original)
     /** Ctrl+X / Ctrl+C / Ctrl+V cortan, copian y pegan (como hoy en Windows). Desactivado: los atajos de
         Midisoft (Ctrl+X salir, Ctrl+C clave, Ctrl+V escalar velocidad; Mayús+Supr, Ctrl+Insert, Mayús+Insert). */
