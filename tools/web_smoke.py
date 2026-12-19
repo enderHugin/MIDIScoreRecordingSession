@@ -56,6 +56,9 @@ async def main():
         chooser = await fc.value
         await chooser.set_files (midi)
         await page.wait_for_timeout (3000)
+        await page.wait_for_timeout (800)
+        await page.keyboard.press ('Escape')  # el aviso de «Lectura de lo tocado», si sale
+        await page.wait_for_timeout (400)
         await page.mouse.click (400, 170)
         await page.wait_for_timeout (500)
         await page.keyboard.press ('Home')
