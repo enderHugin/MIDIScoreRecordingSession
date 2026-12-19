@@ -234,7 +234,8 @@ void Sampler::render (Voice& v, float* l, float* r, int n)
     const float* c1 = s.data.getNumChannels() > 1 ? s.data.getReadPointer (1) : c0;
     const double semis = (v.key - s.rootNote) + s.tuneCents / 100.0 + bend;
     const double step = s.rate / rate * std::pow (2.0, semis / 12.0);
-    const float gain = inst.gain * s.volume * v.velocity;
+    // La fuerza, con la curva del estándar SoundFont (como los SF2): de ppp a fff, unos 30 dB
+    const float gain = inst.gain * s.volume * v.velocity * v.velocity;
     // La envolvente cambia poco dentro de un bloque: se calcula en trozos de 32
     for (int done = 0; done < n && v.active; )
     {

@@ -1,6 +1,12 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.74.4 — 2026-12-19
+- **De ppp a fff, la diferencia que debe haber.** El sintetizador interno (los sonidos SF2) respondía a la fuerza con la mitad de diferencia que el estándar SoundFont: medido con tu ejemplo, de ppp a fff había unos 17 dB y ahora unos 33, como en FluidSynth y como se pensaron los propios SF2. Las dinámicas y los reguladores se oyen ahora como se ven. Lo mismo en los instrumentos de muestras. Ojo: lo tocado suave suena ahora más suave que antes.
+- **Temas: la pestaña elegida y su página, del color de las ventanas** (antes, del de los botones). El reflejo de la pestaña vuelve a ser de su tamaño, como antes: solo sigue un poco hacia la página, desvaneciéndose, en vez de ocupar la página entera.
+- **Lo que cambia al pasar el ratón, sin parpadeos.** La fuerza de las notas (al pasar por una dinámica o un regulador) y el «♩≈» del tempo tocado aparecen solo si el ratón se queda un momento encima (unas tres décimas de segundo), y aparecen y se van con un fundido lento y suave. Pasar deprisa por la partitura ya no hace parpadear nada. Con Alt pulsada sobre una dinámica, para cambiarla, se sigue viendo enseguida.
+- **Actualizaciones: «Vigilar sola» mira enseguida.** Al marcar la casilla, y al abrir la ventana con Ctrl+Mayús+Alt+F12, se comprueba en el momento si hay versión nueva (antes había que esperar a la siguiente vuelta, hasta 10 minutos, y parecía que no hacía nada). Lo que pasa se ve también en la ventana: buscando, instalando, o que ya está instalada y se reiniciará al cerrar la ventana que tengas abierta o al parar la reproducción. Una comprobación que se queda colgada ya no bloquea las siguientes.
+
 ## 0.74.3 — 2026-12-19
 - **Los reguladores ya suenan como se escriben.** Con «ppp < fff» (o «fff > ppp») el sonido va de una dinámica a la otra a lo largo del regulador. Fallaban tres cosas:
   - Si el regulador se había puesto antes que la dinámica en el mismo sitio, no hacía nada.

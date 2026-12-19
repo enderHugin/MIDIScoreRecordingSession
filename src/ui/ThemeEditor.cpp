@@ -884,7 +884,8 @@ void ThemeEditor::paintTabPage (juce::Graphics& g)
     auto* front = tabs->getTabButton (tabs->getCurrentTabIndex());
     if (front == nullptr)
         return;
-    const style::TintScope scope (*tabs);
+    // Del color de las ventanas (no del de los botones: la pieza es parte de la ventana)
+    const style::TintScope scope (style::windowTint());
     const auto tab = front->getActiveArea().toFloat() + (front->getPosition() + tabs->getPosition()).toFloat();
     const float L = (float) tabs->getX() + 0.5f, R = (float) tabs->getRight() - 0.5f;
     const float T = (float) tabs->getBottom() - 0.5f, B = (float) hint.getBottom() + 4.0f;
@@ -918,7 +919,12 @@ void ThemeEditor::paintTabPage (juce::Graphics& g)
     piece.lineTo (L + r, B);
     piece.quadraticTo (L, B, L, B - r);
     piece.closeSubPath();
-    style::rubberPiece (g, piece, front->findColour (juce::TextButton::buttonColourId), 5.0f);
+    // El reflejo, como el de la pestaña cuando iba suelta (su tamaño: la pestaña y lo que se escondía
+    // debajo); por debajo de ella sigue lo mismo otra vez, desvaneciéndose en la página
+    const float extra = style::rounded (5.0f) + 8.0f;
+    const juce::Rectangle<float> reflection (tl, tt, tr - tl, T - tt + extra);
+    const juce::Rectangle<float> tail (tl, T, tr - tl, reflection.getHeight());
+    style::rubberPiece (g, piece, style::face, 5.0f, reflection, tail);
     g.setColour (style::windowFace().darker (0.45f));
     g.strokePath (piece, juce::PathStrokeType (1.2f));
 }

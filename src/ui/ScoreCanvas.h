@@ -401,6 +401,18 @@ private:
     int agogicHotTick = -1;                     // el «♩≈» que se está enseñando (su tick)
     std::map<int, float> agogicAlpha;           // cómo de visible está cada uno (0 a 1)
     juce::uint32 agogicFadeLast = 0;
+    /** Lo que cambia al pasar el ratón (el «♩≈», la fuerza de las notas de una pista al pasar por una
+        dinámica o un regulador) no aparece enseguida: el ratón tiene que quedarse un momento encima
+        (pasar deprisa por la partitura no hace parpadear nada), y aparece y se va con un fundido lento. */
+    static constexpr int hoverDelayMs = 350;
+    static constexpr float fadeInSeconds = 0.45f, fadeOutSeconds = 0.7f;
+    int agogicPending = -1;                     // donde está el ratón (aún sin el retraso cumplido)
+    juce::uint32 agogicPendingSince = 0;
+    int dynamicsPending = -1, dynamicsHot = -1; // la pista de la dinámica o el regulador bajo el ratón
+    juce::uint32 dynamicsPendingSince = 0;
+    std::map<int, float> dynamicsAlpha;         // cuánto se ve la fuerza en cada pista (0 a 1)
+    void hoverTargetsAt (juce::Point<float> p);
+    float dynamicsAmount (int trackIndex) const;
     juce::Rectangle<float> agogicWordBounds (const agogics::Mark&) const;
     int agogicTempoAt (juce::Point<float> p) const;
     void agogicFadeStep();

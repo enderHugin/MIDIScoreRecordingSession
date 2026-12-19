@@ -683,6 +683,9 @@ const juce::Image& textureImageCached (int kind)
     return img;
 }
 
+// (solo para rubberPiece: el reflejo con el tamaño de una parte de la pieza, y lo que sigue por debajo)
+juce::Rectangle<float> glossBody, glossTail;
+
 void rubberShape (juce::Graphics& g, const juce::Path& shape, juce::Rectangle<float> body, float radius,
                   juce::Colour fill, bool pressed, bool hover)
 {
@@ -767,18 +770,46 @@ void rubberShape (juce::Graphics& g, const juce::Path& shape, juce::Rectangle<fl
     {
         const float strength = hover ? 0.62f : 0.50f;
         const float glossAlpha = ca (juce::jlimit (0.0f, 1.0f, strength * currentShape.gloss * 2.0f));
+        // El reflejo, del tamaño de la pieza; o del de una parte de ella (la pestaña de una pestaña con su página)
+        const auto gb = glossBody.isEmpty() ? body : glossBody;
         switch (currentShape.glossStyle)
         {
             case 1: // reflejo en diagonal: una banda de luz que cruza de arriba a la izquierda
             {
                 juce::Graphics::ScopedSaveState save (g);
-                        juce::ColourGradient grad (juce::Colours::white.withAlpha (glossAlpha * 0.9f), body.getX(), body.getY(),
-                                           juce::Colours::white.withAlpha (0.0f), body.getCentreX(), body.getCentreY(), false);
+                        juce::ColourGradient grad (juce::Colours::white.withAlpha (glossAlpha * 0.9f), gb.getX(), gb.getY(),
+                                           juce::Colours::white.withAlpha (0.0f), gb.getCentreX(), gb.getCentreY(), false);
                 const float h = currentShape.hardness;
                 if (h > 0.01f)
                     grad.addColour (juce::jlimit (0.05, 0.95, 0.55 + 0.4 * h), juce::Colours::white.withAlpha (glossAlpha * 0.5f * h));
                 g.setGradientFill (grad);
-                g.fillRect (body);
+                if (! glossTail.isEmpty())
+                {
+                    // Una pieza mayor que su reflejo (la pestaña con su página): el reflejo, del tamaño de
+                    // la pestaña, y por debajo sigue un poco hacia la página, desvaneciéndose. Por fuera de la
+                    // pestaña (a su izquierda) también se desvanece, en vez de cortarse en una raya
+                    const float k = 0.35f;
+                    const juce::Point<float> a (gb.getX(), gb.getY()), b (gb.getCentreX(), gb.getCentreY());
+                    juce::ColourGradient soft (juce::Colours::white.withAlpha (0.0f), a - (b - a) * k,
+                                               juce::Colours::white.withAlpha (0.0f), b, false);
+                    soft.addColour (k / (1.0f + k), juce::Colours::white.withAlpha (glossAlpha * 0.9f));
+                    if (h > 0.01f)
+                        soft.addColour ((k + juce::jlimit (0.05f, 0.95f, 0.55f + 0.4f * h)) / (1.0f + k),
+                                        juce::Colours::white.withAlpha (glossAlpha * 0.5f * h));
+                    g.setGradientFill (soft);
+                    g.fillRect (gb.withBottom (glossTail.getY()));
+                    const auto wideTail = glossTail.withLeft (glossTail.getX() - glossTail.getWidth());
+                    const int slices = juce::jmax (12, (int) std::ceil (glossTail.getHeight())); // de píxel en píxel: sin escalones
+                    for (int i = 0; i < slices; ++i)
+                    {
+                        const auto slice = wideTail.withY (wideTail.getY() + wideTail.getHeight() * (float) i / slices)
+                                                   .withHeight (wideTail.getHeight() / slices + 0.5f);
+                        g.setOpacity (1.0f - ((float) i + 0.5f) / slices);
+                        g.fillRect (slice);
+                    }
+                    break;
+                }
+                g.fillRect (gb);
                 break;
             }
             case 2: // punto de luz: un reflejo redondo arriba a la izquierda
@@ -787,12 +818,12 @@ void rubberShape (juce::Graphics& g, const juce::Path& shape, juce::Rectangle<fl
                         // Un óvalo con las proporciones de la pieza: en un botón ancho, ancho (antes era un círculo
                 // del tamaño del lado corto, y en los botones de texto quedaba diminuto)
                 const float size = 0.55f * juce::jlimit (0.2f, 3.0f, currentShape.spotSize);
-                const float rx = body.getWidth() * size, ry = body.getHeight() * size;
+                const float rx = gb.getWidth() * size, ry = gb.getHeight() * size;
                 // Anclaje en una rejilla de 3 x 3 y desplazamiento a partir de ahí
                 static const float place[] = { 0.28f, 0.5f, 0.72f };
                 const int anchor = juce::jlimit (0, 8, currentShape.spotAnchor);
-                const juce::Point<float> c (body.getX() + body.getWidth() * (place[anchor % 3] + currentShape.spotX * 0.5f),
-                                            body.getY() + body.getHeight() * (place[anchor / 3] + currentShape.spotY * 0.5f));
+                const juce::Point<float> c (gb.getX() + gb.getWidth() * (place[anchor % 3] + currentShape.spotX * 0.5f),
+                                            gb.getY() + gb.getHeight() * (place[anchor / 3] + currentShape.spotY * 0.5f));
                 if (rx < 0.5f || ry < 0.5f)
                     break;
                 // El degradado es redondo: se dibuja un círculo de radio ry, estirado en horizontal
@@ -814,8 +845,8 @@ void rubberShape (juce::Graphics& g, const juce::Path& shape, juce::Rectangle<fl
                 // y va de lado a lado: la recorta la propia forma, así sigue sus esquinas
                 const float h = currentShape.hardness;
                 const float cap = 4.0f + 12.0f * (1.0f - h);
-                auto line = body.reduced (juce::jmax (0.5f, radius * 0.6f * h), 0.0f)
-                                .withHeight (juce::jlimit (1.5f, juce::jmax (1.5f, cap), body.getHeight() * (0.20f - 0.12f * h)))
+                auto line = gb.reduced (juce::jmax (0.5f, radius * 0.6f * h), 0.0f)
+                                .withHeight (juce::jlimit (1.5f, juce::jmax (1.5f, cap), gb.getHeight() * (0.20f - 0.12f * h)))
                                 .translated (0.0f, 1.0f);
                 g.setGradientFill (vertical (line, juce::Colours::white.withAlpha (glossAlpha),
                                              juce::Colours::white.withAlpha (glossAlpha * 0.9f * h)));
@@ -831,8 +862,8 @@ void rubberShape (juce::Graphics& g, const juce::Path& shape, juce::Rectangle<fl
                 juce::Graphics::ScopedSaveState save (g);
                         juce::Path sheen;
                 // Mismo margen en todos los botones, sean anchos o estrechos
-                const float inset = juce::jmin (3.0f, body.getWidth() * 0.1f);
-                auto top = body.reduced (inset, 1.0f).withHeight (body.getHeight() * 0.46f);
+                const float inset = juce::jmin (3.0f, gb.getWidth() * 0.1f);
+                auto top = gb.reduced (inset, 1.0f).withHeight (gb.getHeight() * 0.46f);
                 sheen.addRoundedRectangle (top, juce::jmax (0.0f, radius - 1.5f));
                 g.setGradientFill (sheenGradient (top, strength));
                 g.fillPath (sheen);
@@ -1659,11 +1690,16 @@ juce::Rectangle<float> rubberBody (juce::Graphics& g, juce::Rectangle<float> r, 
     return rubber (g, r, bg (fill), radius, pressed, hover);
 }
 
-void rubberPiece (juce::Graphics& g, const juce::Path& shape, juce::Colour fill, float radius)
+void rubberPiece (juce::Graphics& g, const juce::Path& shape, juce::Colour fill, float radius,
+                  juce::Rectangle<float> reflection, juce::Rectangle<float> tail)
 {
-    // Una pieza de forma cualquiera (la pestaña elegida unida a su página): volumen, bisel, textura
-    // y brillo repartidos por la pieza entera, como si fuera un solo botón
+    // Una pieza de forma cualquiera (la pestaña elegida unida a su página): volumen, bisel y textura
+    // por la pieza entera; el reflejo, del tamaño de «reflection» (la pestaña, como cuando iba suelta), y
+    // en «tail» sigue desvaneciéndose (entra en la página sin hacerse más grande)
+    glossBody = reflection;
+    glossTail = tail;
     rubberShape (g, shape, shape.getBounds(), rounded (radius), bg (fill), false, false);
+    glossBody = glossTail = {};
 }
 
 juce::Rectangle<float> toolIconArea (juce::Rectangle<float> r, bool pressed)

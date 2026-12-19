@@ -259,7 +259,8 @@ void MainComponent::ClassicLook::drawTabButton (juce::TabBarButton& button, juce
     const bool fused = front && style::relief() && button.getTabbedButtonBar().getProperties().getWithDefault ("piezaUnida", false);
     if (fused)
     {
-        g.setColour (style::readable (style::ink(), style::bg (base)));
+        // (la pieza es del color de las ventanas: el nombre, legible sobre él)
+        g.setColour (style::readable (style::windowTint().ink(), style::windowFace()));
         g.setFont (juce::FontOptions (14.5f, juce::Font::bold));
         g.drawText (button.getButtonText(), area.reduced (4.0f, 0.0f), juce::Justification::centred, true);
         return;

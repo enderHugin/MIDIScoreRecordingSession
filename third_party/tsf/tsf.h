@@ -1616,7 +1616,11 @@ TSFDEF int tsf_note_on(tsf* f, int preset_index, int key, float vel)
 		voice->playingKey = key;
 		voice->playIndex = voicePlayIndex;
 		voice->heldSustain = 0;
-		voice->noteGainDB = f->globalGainDB - region->attenuation - tsf_gainToDecibels(1.0f / vel);
+		// (MIDI Score Recording Session) La curva de la fuerza del estándar SoundFont 2 (el modulador de
+		// serie velocidad -> atenuación, cóncavo, 96 dB: unos 40*log10(vel) dB), la que usan FluidSynth y
+		// los propios SF2 para sonar como se pensaron. La de TinySoundFont (20*log10) dejaba de ppp a fff
+		// la mitad de diferencia: los reguladores y las dinámicas apenas se oían.
+		voice->noteGainDB = f->globalGainDB - region->attenuation - 2.0f * tsf_gainToDecibels(1.0f / vel);
 
 		if (f->channels)
 		{

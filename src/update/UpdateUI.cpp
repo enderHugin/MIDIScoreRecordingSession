@@ -54,6 +54,7 @@ public:
 
     void startCheck() { content.startCheck(); }
     void reveal() { content.reveal(); }
+    void setStatus (const juce::String& text) { content.setStatus (text); content.showLastCheck(); }
     void applyResult (const Updater::Check& r, bool ask) { content.applyResult (r, ask); }
     void installNow (const juce::var& info) { content.install (info); }
 
@@ -111,7 +112,13 @@ private:
                 ctl.updater().setAutoApply (applyBox.getToggleState());
                 autoBox.setToggleState (ctl.updater().prefAuto(), juce::dontSendNotification);
             };
-            watchBox.onClick = [this] { ctl.updater().setSilentWatch (watchBox.getToggleState()); };
+            watchBox.onClick = [this]
+            {
+                ctl.updater().setSilentWatch (watchBox.getToggleState());
+                // Marcada: mira ya (antes esperaba a la próxima vuelta, hasta 10 minutos, y parecía no hacer nada)
+                if (watchBox.getToggleState())
+                    ctl.watchNow();
+            };
 
             checkButton.setButtonText ("Buscar de nuevo");
             backButton.setButtonText (T ("Volver a la versión anterior"));
@@ -407,8 +414,23 @@ void UpdateController::show (bool check)
 
 void UpdateController::secret()
 {
-    show (false);
+    // También mira (antes se abría sin comprobar nada)
+    show (true);
     static_cast<Window*> (window.get())->reveal();
+}
+
+void UpdateController::watchNow()
+{
+    tell (T ("Vigilando: mirando ya si hay versión nueva…"));
+    probe (false);
+}
+
+void UpdateController::tell (const juce::String& text)
+{
+    if (hooks.notify)
+        hooks.notify (text);
+    if (window != nullptr)
+        static_cast<Window*> (window.get())->setStatus (text);
 }
 
 void UpdateController::windowClosed()
@@ -436,17 +458,25 @@ void UpdateController::watchTick()
 
 void UpdateController::probe (bool atStartup)
 {
-    if (probing || restarting)
+    // (si una comprobación lleva más de 2 minutos sin volver, se da por perdida y se mira de nuevo)
+    if (restarting || (probing && juce::Time::getMillisecondCounter() - probingSince < 120000))
         return;
     probing = true;
+    probingSince = juce::Time::getMillisecondCounter();
     runCheck ([this, atStartup] (Updater::Check r) { probed (r, atStartup); });
 }
 
 void UpdateController::probed (const Updater::Check& r, bool atStartup)
 {
     probing = false;
+    if (window != nullptr && r.ok)
+        static_cast<Window*> (window.get())->applyResult (r, false);
     if (! r.ok || r.state != "newer" || restarting)
+    {
+        if (! atStartup && engine->prefSilentWatch() && window != nullptr && r.ok)
+            tell (T ("Vigilando: tienes la última versión (") + engine->installedVersion() + T ("). Se mira cada ") + juce::String (juce::jmax (1, watchEveryMs / 60000)) + T (" minutos."));
         return;
+    }
     if (engine->prefSilentWatch() || (atStartup && engine->prefAutoApply()))
         autoInstall (r.info);
     else if (atStartup && engine->prefAuto())
@@ -502,16 +532,17 @@ void UpdateController::askToUpdate (const Updater::Check& r)
 void UpdateController::autoInstall (const juce::var& info)
 {
     if (! engine->autoTryOk (info))
+    {
+        engine->log ("instalar sola: la version " + Updater::label (info) + " ya se intento");
         return;
-    if (hooks.notify)
-        hooks.notify (T ("Instalando la versión nueva de ") + appName + " (" + Updater::label (info) + T (")…"));
+    }
+    tell (T ("Instalando la versión nueva de ") + appName + " (" + Updater::label (info) + T (")…"));
     runApply (info, [this, info] (Updater::Outcome res)
     {
         if (! res.ok)
         {
             engine->autoTryFailed (info);
-            if (hooks.notify)
-                hooks.notify (T ("No se pudo actualizar solo: ") + res.error);
+            tell (T ("No se pudo actualizar solo: ") + res.error);
             return;
         }
         engine->markAutoNotice (info);
@@ -531,6 +562,14 @@ void UpdateController::restartWhenIdle (int tries)
         otherDialog = otherDialog || modal->getModalComponent (i) != window.get();
     if (isBusy() || otherDialog)
     {
+        // Que se sepa por qué no se reinicia aún (una vez)
+        if (! toldWaiting)
+        {
+            toldWaiting = true;
+            engine->log (isBusy() ? "instalada: espera a que termine lo que esta haciendo" : "instalada: espera a que se cierre una ventana");
+            tell (isBusy() ? T ("Versión nueva instalada: se reinicia al parar la reproducción o la grabación.")
+                           : T ("Versión nueva instalada: se reinicia en cuanto cierres la ventana que tienes abierta."));
+        }
         later (10000, [this, tries] { restartWhenIdle (tries); });
         return;
     }

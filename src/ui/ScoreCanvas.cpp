@@ -1104,7 +1104,8 @@ void ScoreCanvas::paintTempoMarks (juce::Graphics& g, int firstTick, int lastTic
                 // Es el resultado (lo que mide el tempo tocado), no lo que se manda: siempre, nunca, o
                 // fundido al pasar el ratón por la palabra que lleva a él
                 const int mode = project.options.agogicTempo;
-                const float a = mode >= 2 ? 1.0f : mode <= 0 ? 0.0f : (agogicAlpha.count (m.tick) > 0 ? agogicAlpha.at (m.tick) : 0.0f);
+                const float lin = mode >= 2 ? 1.0f : mode <= 0 ? 0.0f : (agogicAlpha.count (m.tick) > 0 ? agogicAlpha.at (m.tick) : 0.0f);
+                const float a = lin * lin * (3.0f - 2.0f * lin); // suave al empezar y al acabar
                 if (a > 0.01f)
                     draw (m.tick, m.bpm, true, soft.withMultipliedAlpha (a));
                 break;
@@ -1164,21 +1165,62 @@ int ScoreCanvas::agogicTempoAt (juce::Point<float> p) const
     return -1;
 }
 
+void ScoreCanvas::hoverTargetsAt (juce::Point<float> p)
+{
+    // Lo que hay bajo el ratón (sin teclas): el «♩≈» de una palabra del tempo, la pista de una dinámica o
+    // de un regulador. Se apunta, y se enseña si el ratón se queda ahí un momento (agogicFadeStep)
+    const int tempoTick = mouseInside ? agogicTempoAt (p) : -1;
+    int dynamicsTrack = -1;
+    if (mouseInside && liveMods == 0 && drag == Drag::None)
+        if (const auto mh = markAt (p); mh.markId != 0)
+            if (const auto* m = project.findMark (mh.track, mh.markId))
+                if (m->type == Mark::Type::Dynamic || m->type == Mark::Type::Crescendo || m->type == Mark::Type::Decrescendo)
+                    dynamicsTrack = mh.track;
+    const auto now = juce::Time::getMillisecondCounter();
+    bool changed = false;
+    if (tempoTick != agogicPending) { agogicPending = tempoTick; agogicPendingSince = now; changed = true; }
+    if (dynamicsTrack != dynamicsPending) { dynamicsPending = dynamicsTrack; dynamicsPendingSince = now; changed = true; }
+    if (changed && ! agogicFade.isTimerRunning())
+    {
+        agogicFadeLast = now;
+        agogicFade.startTimerHz (60);
+    }
+}
+
+float ScoreCanvas::dynamicsAmount (int trackIndex) const
+{
+    // Con Alt (cambiándola) se ve del todo y enseguida; al pasar el ratón, con su fundido
+    if (showingDynamicsOf (trackIndex))
+        return 1.0f;
+    const auto it = dynamicsAlpha.find (trackIndex);
+    return it != dynamicsAlpha.end() ? it->second : 0.0f;
+}
+
 void ScoreCanvas::agogicFadeStep()
 {
-    // Aparece en 0,15 s y se va en 0,4 s
     const auto now = juce::Time::getMillisecondCounter();
     const float dt = juce::jlimit (0.0f, 0.1f, (float) (now - agogicFadeLast) / 1000.0f);
     agogicFadeLast = now;
-    bool moving = false;
-    for (auto& m : agogicMarks)
+    // Lo que está bajo el ratón pasa a verse cuando lleva ahí el momento de espera; al irse, se empieza
+    // a ir enseguida (despacio)
+    if (agogicPending != agogicHotTick && (agogicPending < 0 || now - agogicPendingSince >= (juce::uint32) hoverDelayMs))
+        agogicHotTick = agogicPending;
+    if (dynamicsPending != dynamicsHot && (dynamicsPending < 0 || now - dynamicsPendingSince >= (juce::uint32) hoverDelayMs))
+        dynamicsHot = dynamicsPending;
+    bool moving = agogicPending != agogicHotTick || dynamicsPending != dynamicsHot;
+    auto step = [&] (float& a, float target)
     {
-        if (m.kind != agogics::Mark::Tempo) continue;
-        auto& a = agogicAlpha[m.tick];
-        const float target = m.tick == agogicHotTick ? 1.0f : 0.0f;
-        a = target > a ? juce::jmin (1.0f, a + dt / 0.15f) : juce::jmax (0.0f, a - dt / 0.4f);
+        // Suave al empezar y al acabar (no a tirones)
+        a = target > a ? juce::jmin (1.0f, a + dt / fadeInSeconds) : juce::jmax (0.0f, a - dt / fadeOutSeconds);
         moving = moving || ! juce::exactlyEqual (a, target);
-    }
+    };
+    for (auto& m : agogicMarks)
+        if (m.kind == agogics::Mark::Tempo)
+            step (agogicAlpha[m.tick], m.tick == agogicHotTick ? 1.0f : 0.0f);
+    if (dynamicsHot >= 0)
+        dynamicsAlpha.try_emplace (dynamicsHot, 0.0f);
+    for (auto& [track, a] : dynamicsAlpha)
+        step (a, track == dynamicsHot ? 1.0f : 0.0f);
     if (! moving)
         agogicFade.stopTimer();
     repaint();
@@ -1743,7 +1785,9 @@ void ScoreCanvas::paintStaffMusic (juce::Graphics& g, int trackIndex, int staff,
         // Con la combinación de la fuerza pulsada (Mayús), cada nota se ve más transparente cuanto más suave;
         // con la de la dinámica (Alt) sobre una dinámica o un regulador, igual, con la fuerza con que suena
         const bool velocityView = showingVelocity();
-        const bool dynamicsView = ! velocityView && showingDynamicsOf (trackIndex);
+        const float dynamicsLin = velocityView ? 0.0f : dynamicsAmount (trackIndex);
+        const float dynamicsMix = dynamicsLin * dynamicsLin * (3.0f - 2.0f * dynamicsLin); // suave al empezar y al acabar
+        const bool dynamicsView = dynamicsMix > 0.001f;
         auto colourFor = [&] (const Note* n)
         {
             auto c = colours.ink;
@@ -1757,7 +1801,10 @@ void ScoreCanvas::paintStaffMusic (juce::Graphics& g, int trackIndex, int staff,
             if (velocityView)
                 c = c.withMultipliedAlpha (0.12f + 0.88f * (float) juce::jlimit (0, 127, n->velocity) / 127.0f);
             else if (dynamicsView)
-                c = c.withMultipliedAlpha (0.12f + 0.88f * (float) juce::jlimit (0, 127, t.playedVelocity (*n)) / 127.0f);
+            {
+                const float full = 0.12f + 0.88f * (float) juce::jlimit (0, 127, t.playedVelocity (*n)) / 127.0f;
+                c = c.withMultipliedAlpha (1.0f - dynamicsMix * (1.0f - full));
+            }
             return c;
         };
 
@@ -3093,12 +3140,7 @@ void ScoreCanvas::mouseMove (const juce::MouseEvent& e)
             hoverTempoTick = tt;
             repaint();
         }
-        if (const int at = agogicTempoAt (e.position); at != agogicHotTick)
-        {
-            agogicHotTick = at;
-            agogicFadeLast = juce::Time::getMillisecondCounter();
-            agogicFade.startTimerHz (60);
-        }
+        hoverTargetsAt (e.position);
         // Nota bajo el ratón: en rojo, para saber cuál se va a tocar
         const auto nh = mh.markId == 0 ? noteAt (e.position).noteId : 0u;
         if (nh != hoverNote)
@@ -3142,12 +3184,7 @@ void ScoreCanvas::mouseExit (const juce::MouseEvent&)
     mouseInside = false;
     hoverTrack = -1;
     hoverNote = 0;
-    if (agogicHotTick >= 0)
-    {
-        agogicHotTick = -1;
-        agogicFadeLast = juce::Time::getMillisecondCounter();
-        agogicFade.startTimerHz (60);
-    }
+    hoverTargetsAt ({}); // (fuera: todo se va, despacio)
     repaint();
 }
 
@@ -3598,7 +3635,10 @@ void ScoreCanvas::modifierKeysChanged (const juce::ModifierKeys& m)
     {
         liveMods = mods;
         if (mouseInside)
+        {
+            hoverTargetsAt (hoverPos); // (al pulsar Alt sobre una dinámica, se ve con ella, no con el fundido)
             repaint();
+        }
     }
 }
 
@@ -3610,11 +3650,12 @@ bool ScoreCanvas::showingVelocity() const
 
 bool ScoreCanvas::showingDynamicsOf (int trackIndex) const
 {
-    // Con el ratón encima (sin teclas) o con la combinación que la cambia (Alt)
-    if (! mouseInside || drag != Drag::None)
+    // Con la combinación que la cambia (Alt), enseguida; al pasar el ratón sin teclas, con su fundido
+    // (dynamicsAmount)
+    if (! mouseInside || liveMods == 0 || drag != Drag::None)
         return false;
-    const bool dynamic = liveMods == 0 || liveMods == keys().wheelMods (WheelAction::Dynamic);
-    const bool hairpin = liveMods == 0 || liveMods == keys().wheelMods (WheelAction::Hairpin);
+    const bool dynamic = liveMods == keys().wheelMods (WheelAction::Dynamic);
+    const bool hairpin = liveMods == keys().wheelMods (WheelAction::Hairpin);
     if (! dynamic && ! hairpin)
         return false;
     const auto mh = markAt (hoverPos);

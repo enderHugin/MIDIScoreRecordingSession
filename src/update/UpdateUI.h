@@ -45,6 +45,9 @@ public:
     void restartWhenIdle (int tries = 0);
     bool isBusy() const { return hooks.busy && hooks.busy(); }
     void windowClosed();
+    /** Se acaba de marcar «Vigilar sola»: mirar ya (y, si hay versión nueva, instalarla), sin esperar a
+        la próxima vuelta. */
+    void watchNow();
 
 private:
     void startup();
@@ -64,5 +67,9 @@ private:
     std::shared_ptr<bool> alive = std::make_shared<bool> (true);
     std::unique_ptr<juce::DocumentWindow> window;
     bool probing = false, restarting = false;
+    juce::uint32 probingSince = 0;   // (una comprobación que no vuelve no bloquea las siguientes)
+    bool toldWaiting = false;        // ya se ha dicho por qué no se reinicia aún
+    /** Lo que pasa, también en la ventana si está abierta (no solo en la barra de estado). */
+    void tell (const juce::String& text);
 };
 } // namespace ss
