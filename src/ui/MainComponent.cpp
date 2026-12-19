@@ -7082,17 +7082,17 @@ void MainComponent::openFile (const juce::File& file)
                                              + txt ("\n\nSi cambias esas marcas, o pides menos detalle o menos exactitud, dejará de ser idéntico "
                                                     "(también al exportarlo a MIDI). El original se guarda siempre en la sesión y se puede volver "
                                                     "a leer.\n\nSe ajusta o se desactiva en Opciones > Instrumentos y MIDI > «Lectura de lo tocado»."))
-                               .withButton (txt ("Vale"))
                                .withButton (txt ("Ajustar..."))
                                .withButton (txt ("No avisar más"))
+                               .withButton (txt ("Vale")) // (el último es el de Esc: que cerrar sin más no quite el aviso)
                                .withAssociatedComponent (this);
         juce::Component::SafePointer<MainComponent> safeNotice (this);
         juce::AlertWindow::showAsync (options, [safeNotice] (int result)
         {
             if (safeNotice == nullptr) return;
-            if (result == 0) // (el último botón devuelve 0)
+            if (result == 2)
                 safeNotice->settings.getUserSettings()->setValue ("readNotice", false);
-            else if (result == 2)
+            else if (result == 1)
                 juce::Timer::callAfterDelay (80, [safeNotice] { if (safeNotice != nullptr) safeNotice->showPlayingRead(); });
         });
     }
