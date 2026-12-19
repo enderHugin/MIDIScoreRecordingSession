@@ -1,6 +1,13 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.77.0 — 2026-12-19
+- **Dinámicas y fuerza de las notas, ajustable y guardado en la obra.** En Opciones › Reproducción › «Dinámicas y fuerza de las notas (de esta obra)...», y en el menú de cada pista («Fuerza de referencia para las dinámicas...»):
+  - **Cuánto pesa la fuerza propia de cada nota**: con 0 %, todas suenan justo a la dinámica; con 50 % (como hasta ahora), una el doble de fuerte suena un 41 % más; con 100 %, el doble. Debajo, un ejemplo en f con los números.
+  - **La fuerza de referencia de cada pista**: la que suena justo a la dinámica escrita. Al abrir un MIDI se saca de cómo está tocada cada pista (la fuerza más habitual, la mediana) y queda fijada, así que ya no se mueve aunque luego cambies muchas notas con Mayús+rueda. Se puede mover a mano, volver a sacar de las notas como mediana o como media, o dejar sin fijar (las escritas a mano: la mediana en cada momento).
+  - Las dos cosas se guardan en la sesión y se pueden deshacer.
+- Recordatorio de cómo se juntan: lo que cambias con Mayús+rueda es la fuerza propia de la nota y se queda en ella; la dinámica solo pone el nivel encima. Si quitas la dinámica, cada nota suena con su fuerza propia, como antes.
+
 ## 0.76.0 — 2026-12-19
 - **Las dinámicas mandan.** Hasta ahora la dinámica multiplicaba la fuerza de cada nota, y con notas fuertes se saturaba: f, ff y fff acababan sonando igual. Ahora la dinámica (con sus reguladores) da el nivel y la fuerza de cada nota solo lo matiza, respecto a la fuerza típica de su pista. Las notas escritas a mano (todas a la misma fuerza) suenan justo a la dinámica: ppp 20, pp 32, p 44, mp 56, mf 70, f 86, ff 104, fff 122. En lo tocado, la nota a la fuerza típica suena a la dinámica y las demás un poco por encima o por debajo (una el doble de fuerte, un 41 % más), así que se sigue notando cómo se tocó. Donde no hay ninguna dinámica escrita, todo suena como antes.
 - **Mayús enseña lo que suena.** Con Mayús, la transparencia de cada nota es ahora la fuerza con que suena de verdad (con las dinámicas, los reguladores, el acento y, si los lleva, los acentos del compás), no solo la suya. El cartel dice «fuerza 90 / 127 → suena 99» cuando la dinámica la cambia, y al girar la rueda la nota se oye como va a sonar.

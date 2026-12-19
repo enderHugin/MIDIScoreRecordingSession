@@ -87,6 +87,8 @@ bool saveProject (const Song& song, const juce::File& file, juce::String& error)
         xt->setAttribute ("gsBank", t.gsBankSelect);
         if (t.metricAccents >= 0)
             xt->setAttribute ("metricAccents", t.metricAccents);
+        if (t.referenceVelocity > 0)
+            xt->setAttribute ("refVelocity", t.referenceVelocity);
         if (t.usesMidiOutput())
         {
             xt->setAttribute ("midiOutput", t.midiOutput);
@@ -196,6 +198,8 @@ bool saveProject (const Song& song, const juce::File& file, juce::String& error)
 
     if (song.keepRendered)
         root.setAttribute ("keepRendered", true);
+    if (song.dynamicsNuance != 50)
+        root.setAttribute ("dynamicsNuance", song.dynamicsNuance);
 
     // Su sonido grabado, lo último: solo si sigue valiendo (si la obra cambió, ya no es su sonido). Al
     // final, para que quien la baja poco a poco (Escuchar en Explorar) tenga antes la partitura y el
@@ -317,6 +321,8 @@ bool loadProjectXml (const juce::XmlElement* root, Song& song, juce::String& err
         t.bank = xt->getIntAttribute ("bank", 0);
         t.gsBankSelect = xt->getBoolAttribute ("gsBank", true);
         t.metricAccents = juce::jlimit (-1, 1, xt->getIntAttribute ("metricAccents", -1));
+        t.referenceVelocity = juce::jlimit (-1, 127, xt->getIntAttribute ("refVelocity", -1));
+        if (t.referenceVelocity == 0) t.referenceVelocity = -1;
         t.midiOutput = xt->getStringAttribute ("midiOutput");
         t.midiOutputName = xt->getStringAttribute ("midiOutputName");
 
@@ -413,6 +419,7 @@ bool loadProjectXml (const juce::XmlElement* root, Song& song, juce::String& err
         }
 
     s.keepRendered = root->getBoolAttribute ("keepRendered", false);
+    s.dynamicsNuance = juce::jlimit (0, 100, root->getIntAttribute ("dynamicsNuance", 50));
     if (auto* xr = root->getChildByName ("Render"))
     {
         auto r = readRender (*xr, true);
@@ -997,6 +1004,12 @@ bool importMidi (const juce::File& file, Song& song, juce::String& error)
     // Pasajes muy agudos o muy graves: claves 8va / 8vb, para que no queden tantas notas fuera del pentagrama
     for (auto& t : s.tracks)
         chooseOctaveClefs (s, t);
+
+    // La fuerza de referencia de cada pista, sacada de cómo está tocada (la mediana): la que sonará justo
+    // a una dinámica escrita. Se guarda en la sesión, y no se mueve aunque luego se cambien notas.
+    for (auto& t : s.tracks)
+        if (! t.notes.empty())
+            t.referenceVelocity = t.deducedVelocity (false);
 
     // El mapa de tempo: el primero (si es al principio) es el de la obra; los demás, cambios
     applyMidiTempos (s, tempos);

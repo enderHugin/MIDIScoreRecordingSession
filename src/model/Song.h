@@ -234,13 +234,19 @@ struct Track
     void setClefChange (int staff, int measure, Clef c); // si coincide con la clave anterior, se quita
     /** Velocidad con la que suena una nota. Con una dinámica (y sus reguladores), ella da el nivel y la
         fuerza de la nota lo matiza respecto a la fuerza típica de la pista: la nota a la fuerza típica
-        suena justo a la dinámica, y las demás un poco por encima o por debajo (a media raíz: el doble de
-        fuerte, un 41 % más), así que ff y fff no se pisan y lo tocado se sigue notando. Sin dinámica,
+        suena justo a la dinámica, y las demás un poco por encima o por debajo (cuánto: nuance, en %, de la sesión;
+        con 50, el doble de fuerte suena un 41 % más), así que ff y fff no se pisan y lo tocado se sigue notando. Sin dinámica,
         suena como está. Después, el acento y el marcato, y 'extra' (los acentos del compás, que dependen
         del compás: ver Song::playedVelocity). typical: typicalVelocity(), si ya se sabe (-1: la calcula). */
-    int playedVelocity (const Note& n, double extra = 1.0, int typical = -1) const noexcept;
-    /** La fuerza típica de la pista: la mediana de sus notas (64 sin notas). */
+    int playedVelocity (const Note& n, double extra = 1.0, int typical = -1, int nuance = 50) const noexcept;
+    /** La fuerza de referencia de la pista: la que suena justo a la dinámica. Se saca del MIDI al abrirlo
+        (la mediana de sus notas) y se guarda en la sesión; se puede cambiar (Dinámicas y fuerza...).
+        -1: sin fijar, la mediana de sus notas en cada momento (las escritas a mano, y sesiones de antes). */
+    int referenceVelocity = -1;
+    /** La de referencia: la fijada o, si no hay, la mediana de sus notas (sin notas, 64). */
     int typicalVelocity() const;
+    /** Sacada de sus notas: la mediana (la fuerza más habitual) o la media (sin notas, 64). */
+    int deducedVelocity (bool mean) const;
     /** Acentos del compás: -1 como diga Opciones, 0 no, 1 sí. */
     int metricAccents = -1;
     /** Escrita a mano: todas sus notas con la misma fuerza (lo tocado nunca sale así). */
@@ -329,6 +335,9 @@ struct Song
     /** Su sonido grabado (vacío = no tiene). Compartido entre copias (deshacer): no cambia una vez hecho. */
     std::shared_ptr<const RenderedSound> rendered;
     bool keepRendered = false;       // guardarla siempre con su sonido grabado (se graba al guardar si hace falta)
+    /** Cuánto matiza la fuerza de cada nota a la dinámica escrita, en %: 0 todas justo a la dinámica;
+        50 el doble de fuerte que la de referencia suena un 41 % más; 100 el doble. Se guarda en la sesión. */
+    int dynamicsNuance = 50;
     /** ¿Lo grabado sigue siendo lo que hay (nada de lo que suena en él ha cambiado)? */
     bool renderedValid() const;
     bool lyricBold = false, lyricItalic = false;
@@ -353,8 +362,9 @@ struct Song
     /** Lo que hace falta de una pista para saber cómo suena cada nota (se calcula una vez por pista). */
     struct PlayContext
     {
-        int typical = 64;    // la fuerza típica de la pista (Track::typicalVelocity)
+        int typical = 64;    // la fuerza de referencia de la pista (Track::typicalVelocity)
         bool metric = false; // lleva los acentos del compás (metricAccentsOn)
+        int nuance = 50;     // cuánto matiza la fuerza de cada nota (dynamicsNuance)
     };
     PlayContext playContext (const Track& t) const;
     /** Velocidad con la que suena una nota: la de la pista (dinámicas, reguladores, acentos) y, si los

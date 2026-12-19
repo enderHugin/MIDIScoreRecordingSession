@@ -152,6 +152,20 @@ int main (int argc, char** argv)
     for (auto& t : imported.tracks) importedNotes += t.notes.size();
     std::cout << "notas: " << originalNotes << "  proyecto: " << reloadedNotes << (okProject ? " ok" : " FALLO")
               << "  midi: " << importedNotes << (okMidi ? " ok" : " FALLO") << " " << error << std::endl;
+    {
+        // Al abrir un MIDI, cada pista con notas saca su fuerza de referencia (la mediana); se guarda en la sesión
+        bool refs = okMidi;
+        for (auto& t : imported.tracks)
+            if (! t.notes.empty() && t.referenceVelocity != t.deducedVelocity (false))
+                refs = false;
+        imported.dynamicsNuance = 30;
+        if (! imported.tracks.empty()) imported.tracks[0].referenceVelocity = 77;
+        Song back;
+        const auto f2 = tmp.getChildFile ("ref.session");
+        refs = refs && io::saveProject (imported, f2, error) && io::loadProject (f2, back, error)
+               && back.dynamicsNuance == 30 && ! back.tracks.empty() && back.tracks[0].referenceVelocity == 77;
+        std::cout << "referencia sacada del MIDI y guardada: " << (refs ? "ok" : "FALLO") << std::endl;
+    }
 
     // Deshacer / rehacer
     const auto before = project.song.tracks[0].notes.size();
@@ -1955,6 +1969,13 @@ int main (int argc, char** argv)
             check (ff.playedVelocity (ff.notes[0]) == 104 && fff.playedVelocity (fff.notes[0]) == 122, "ff y fff no se pisan");
             Track none = mt; none.marks.clear();
             check (none.playedVelocity (none.notes[1]) == 120, "sin dinamica, como esta");
+            // Cuánto matiza (de la sesión) y la referencia fijada (sacada del MIDI): no se mueve al cambiar notas
+            check (mt.playedVelocity (mt.notes[1], 1.0, -1, 0) == 86 && mt.playedVelocity (mt.notes[1], 1.0, -1, 100) == 127
+                   && mt.playedVelocity (mt.notes[2], 1.0, -1, 100) == 43, "cuanto matiza la nota");
+            Track fixed = mt; fixed.referenceVelocity = 60;
+            for (auto& n : fixed.notes) n.velocity = 100;
+            check (fixed.typicalVelocity() == 60 && fixed.playedVelocity (fixed.notes[0]) == 111, "referencia fijada");
+            check (mt.deducedVelocity (true) == 66 && mt.deducedVelocity (false) == 60, "referencia: media y mediana");
         }
     }
 

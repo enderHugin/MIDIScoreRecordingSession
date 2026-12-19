@@ -1329,6 +1329,8 @@ void MainComponent::addTrackMenuItems (juce::PopupMenu& m, int ti)
     metricMenu.addSeparator();
     metricMenu.addItem (1603, txt ("Cuánto, y en qué pistas por defecto..."));
     m.addSubMenu (txt ("Acentos del compás al tocar"), metricMenu);
+    m.addItem (1604, txt ("Fuerza de referencia para las dinámicas: ") + juce::String (t.typicalVelocity())
+                         + (t.referenceVelocity > 0 ? juce::String() : txt (" (sin fijar)")) + "...");
 }
 
 void MainComponent::trackMenuChosen (int r, int ti)
@@ -1352,6 +1354,7 @@ void MainComponent::trackMenuChosen (int r, int ti)
     else if (r > 1400 && r <= 1500) change ([r] (Track& t) { t.colourAmount = r - 1400; });
     else if (r >= 1600 && r <= 1602) change ([r] (Track& t) { t.metricAccents = r - 1601; });
     else if (r == 1603) showMetricAccentsSettings();
+    else if (r == 1604) showDynamicsBlend (ti);
 }
 
 void MainComponent::showTrackMenu (int ti)
@@ -1973,6 +1976,163 @@ void MainComponent::showMetronomeSettings()
     options.escapeKeyTriggersCloseButton = true;
     options.useNativeTitleBar = false;
     options.resizable = false;
+    style::launchDialog (options);
+}
+
+void MainComponent::showDynamicsBlend (int focusTrack)
+{
+    // De esta obra (se guarda en la sesión): cuánto matiza cada nota a la dinámica escrita, y la fuerza
+    // de referencia de cada pista (la que suena justo a la dinámica; sacada del MIDI al abrirlo)
+    struct Panel : juce::Component
+    {
+        MainComponent& main;
+        juce::Label nuanceLabel, example, refTitle;
+        juce::Slider nuance;
+        bool dragging = false;
+        struct Row : juce::Component
+        {
+            Panel& panel;
+            int index;
+            juce::Label name, state;
+            juce::Slider ref;
+            juce::TextButton median { txt ("Mediana") }, mean { txt ("Media") }, loose { txt ("Sin fijar") };
+            bool dragging = false;
+            Row (Panel& p, int ti) : panel (p), index (ti)
+            {
+                ref.setSliderStyle (juce::Slider::LinearHorizontal);
+                ref.setTextBoxStyle (juce::Slider::TextBoxRight, false, 44, 20);
+                ref.setRange (1.0, 127.0, 1.0);
+                ref.onDragStart = [this] { panel.main.project.checkpoint(); dragging = true; };
+                ref.onDragEnd = [this] { dragging = false; };
+                ref.onValueChange = [this] { set (juce::roundToInt (ref.getValue()), ! dragging); };
+                median.setTooltip (txt ("Fijarla en la fuerza más habitual de sus notas (la mediana)"));
+                mean.setTooltip (txt ("Fijarla en la media de sus notas"));
+                loose.setTooltip (txt ("Sin fijar: la mediana de sus notas en cada momento (se mueve si cambias muchas)"));
+                median.onClick = [this] { if (auto* t = track()) set (t->deducedVelocity (false), true); };
+                mean.onClick = [this] { if (auto* t = track()) set (t->deducedVelocity (true), true); };
+                loose.onClick = [this] { set (-1, true); };
+                for (auto* c : std::initializer_list<juce::Component*> { &name, &ref, &median, &mean, &loose, &state })
+                    addAndMakeVisible (c);
+                state.setFont (juce::FontOptions (12.0f));
+                refresh();
+            }
+            Track* track() const
+            {
+                auto& ts = panel.main.project.song.tracks;
+                return index >= 0 && index < (int) ts.size() ? &ts[(size_t) index] : nullptr;
+            }
+            void set (int value, bool checkpoint)
+            {
+                auto* t = track();
+                if (t == nullptr || t->referenceVelocity == value) { refresh(); return; }
+                if (checkpoint) panel.main.project.checkpoint();
+                t->referenceVelocity = value;
+                panel.main.project.dirty = true;
+                panel.main.project.notifyChanged();
+                refresh();
+            }
+            void refresh()
+            {
+                if (auto* t = track())
+                {
+                    name.setText (juce::String (index + 1) + " - " + t->name, juce::dontSendNotification);
+                    ref.setValue (t->typicalVelocity(), juce::dontSendNotification);
+                    ref.setAlpha (t->referenceVelocity > 0 ? 1.0f : 0.55f);
+                    state.setText (t->referenceVelocity > 0 ? txt ("fijada") : txt ("sin fijar"), juce::dontSendNotification);
+                }
+            }
+            void resized() override
+            {
+                auto r = getLocalBounds().reduced (0, 2);
+                name.setBounds (r.removeFromLeft (170));
+                state.setBounds (r.removeFromRight (64));
+                loose.setBounds (r.removeFromRight (74).reduced (2, 0));
+                mean.setBounds (r.removeFromRight (60).reduced (2, 0));
+                median.setBounds (r.removeFromRight (72).reduced (2, 0));
+                ref.setBounds (r.reduced (4, 2));
+            }
+        };
+        juce::Viewport view;
+        juce::Component rows;
+        std::vector<std::unique_ptr<Row>> rowList;
+        explicit Panel (MainComponent& m, int focusTrack) : main (m)
+        {
+            nuanceLabel.setText (txt ("Cuánto pesa la fuerza propia de cada nota:"), juce::dontSendNotification);
+            nuance.setSliderStyle (juce::Slider::LinearHorizontal);
+            nuance.setTextBoxStyle (juce::Slider::TextBoxRight, false, 64, 20);
+            nuance.setRange (0.0, 100.0, 1.0);
+            nuance.setTextValueSuffix (" %");
+            nuance.setDoubleClickReturnValue (true, 50.0);
+            nuance.setValue (main.project.song.dynamicsNuance, juce::dontSendNotification);
+            nuance.onDragStart = [this] { main.project.checkpoint(); dragging = true; };
+            nuance.onDragEnd = [this] { dragging = false; };
+            nuance.onValueChange = [this]
+            {
+                const int v = juce::roundToInt (nuance.getValue());
+                if (v == main.project.song.dynamicsNuance) return;
+                if (! dragging) main.project.checkpoint();
+                main.project.song.dynamicsNuance = v;
+                main.project.dirty = true;
+                main.project.notifyChanged();
+                updateExample();
+            };
+            refTitle.setText (txt ("Fuerza de referencia de cada pista (la que suena justo a la dinámica escrita; "
+                                   "al abrir un MIDI se saca de cómo está tocada):"), juce::dontSendNotification);
+            refTitle.setFont (juce::FontOptions (13.0f));
+            example.setFont (juce::FontOptions (13.0f));
+            for (auto* c : std::initializer_list<juce::Component*> { &nuanceLabel, &nuance, &example, &refTitle, &view })
+                addAndMakeVisible (c);
+            const int n = (int) main.project.song.tracks.size();
+            for (int i = 0; i < n; ++i)
+            {
+                rowList.push_back (std::make_unique<Row> (*this, i));
+                rows.addAndMakeVisible (*rowList.back());
+            }
+            view.setViewedComponent (&rows, false);
+            view.setScrollBarsShown (true, false);
+            updateExample();
+            setSize (640, 150 + 30 * juce::jlimit (1, 12, n));
+            if (focusTrack >= 0 && focusTrack < n)
+                juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<Panel> (this), focusTrack]
+                {
+                    if (safe != nullptr) safe->view.setViewPosition (0, juce::jmax (0, focusTrack * 30 - 60));
+                });
+        }
+        void updateExample()
+        {
+            // Una nota a la de referencia, una el doble de fuerte y una a la mitad, en f
+            Track t;
+            Mark f; f.type = Mark::Type::Dynamic; f.tick = 0; f.value = 5; t.marks.push_back (f);
+            Note n; n.start = 0; n.velocity = 60;
+            const int nu = main.project.song.dynamicsNuance;
+            auto at = [&] (int v) { Note k = n; k.velocity = v; return t.playedVelocity (k, 1.0, 60, nu); };
+            example.setText (txt ("En f (86): la nota a la fuerza de referencia suena ") + juce::String (at (60))
+                             + txt ("; una el doble de fuerte, ") + juce::String (at (120))
+                             + txt ("; una a la mitad, ") + juce::String (at (30)) + ".", juce::dontSendNotification);
+        }
+        void resized() override
+        {
+            auto r = getLocalBounds().reduced (12);
+            auto line = r.removeFromTop (28);
+            nuanceLabel.setBounds (line.removeFromLeft (290));
+            nuance.setBounds (line.reduced (0, 3));
+            example.setBounds (r.removeFromTop (24));
+            r.removeFromTop (8);
+            refTitle.setBounds (r.removeFromTop (36));
+            view.setBounds (r);
+            const int w = r.getWidth() - view.getScrollBarThickness();
+            rows.setSize (w, 30 * (int) rowList.size());
+            for (size_t i = 0; i < rowList.size(); ++i)
+                rowList[i]->setBounds (0, 30 * (int) i, w, 30);
+        }
+    };
+    juce::DialogWindow::LaunchOptions options;
+    options.content.setOwned (new Panel (*this, focusTrack));
+    options.dialogTitle = txt ("Dinámicas y fuerza de las notas (de esta obra)");
+    options.dialogBackgroundColour = style::windowBackground();
+    options.escapeKeyTriggersCloseButton = true;
+    options.useNativeTitleBar = false;
+    options.resizable = true;
     style::launchDialog (options);
 }
 
@@ -8638,6 +8798,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
                 item (cmdLeadIn, "Compás de entrada al grabar", "", true, o.leadIn);
                 target->addSeparator();
                 item (cmdMetricAccents, "Acentos del compás (tiempo fuerte, semifuerte, débil)...", "", true, o.metricMode != 0);
+                item (cmdDynamicsBlend, "Dinámicas y fuerza de las notas (de esta obra)...");
             });
             submenu ("Entrada", [&]
             {
@@ -9019,6 +9180,7 @@ void MainComponent::invoke (int command)
         case cmdMetronome:    toggle (o.metronome); break;
         case cmdMetronomeSettings: showMetronomeSettings(); break;
         case cmdMetricAccents: showMetricAccentsSettings(); break;
+        case cmdDynamicsBlend: showDynamicsBlend(); break;
         case cmdSplitInput:   toggle (o.splitAtMiddleC); break;
         case cmdShowStepEntry: toggle (o.showStepEntry); break;
         case cmdMidiThru:     toggle (o.midiThru); break;
