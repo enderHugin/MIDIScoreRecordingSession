@@ -36,8 +36,8 @@ public:
     int getNumRows() override { return items.size(); }
     void paintListBoxItem (int row, juce::Graphics& g, int width, int height, bool selected) override
     {
-        g.fillAll (selected ? style::selectionColour() : juce::Colours::white);
-        g.setColour (selected ? juce::Colours::white : juce::Colours::black);
+        g.fillAll (selected ? style::selectionColour() : style::field());
+        g.setColour (selected ? juce::Colours::white : style::fieldInk());
         g.setFont (juce::FontOptions (13.0f));
         g.drawText (items[row], 4, 0, width - 8, height, juce::Justification::centredLeft, true);
     }
@@ -469,14 +469,14 @@ void TrackSettingsPanel::paintListBoxItem (int row, juce::Graphics& g, int width
     const bool header = row == 0 || row == gmHeaderRow();
     if (header)
     {
-        g.fillAll (juce::Colour (0xffe4e2dc));
-        g.setColour (juce::Colour (0xff303030));
+        g.fillAll (style::onField (juce::Colour (0xffe4e2dc)));
+        g.setColour (style::fieldInk (juce::Colour (0xff303030)));
         g.setFont (juce::FontOptions (12.5f, juce::Font::bold));
         g.drawText (rowText (row), 4, 0, width - 8, height, juce::Justification::centredLeft, true);
         return;
     }
-    g.fillAll (selected ? style::selectionColour() : juce::Colours::white);
-    g.setColour (selected ? juce::Colours::white : juce::Colours::black);
+    g.fillAll (selected ? style::selectionColour() : style::field());
+    g.setColour (selected ? juce::Colours::white : style::fieldInk());
     g.setFont (juce::FontOptions (13.0f));
     g.drawText (rowText (row), 12, 0, width - 16, height, juce::Justification::centredLeft, true);
 }
@@ -729,7 +729,7 @@ int MidiListPanel::getNumRows()
 
 void MidiListPanel::paintRowBackground (juce::Graphics& g, int, int, int, bool selected)
 {
-    g.fillAll (selected ? juce::Colour (0xffc8d8f0) : juce::Colours::white);
+    g.fillAll (selected ? style::onField (juce::Colour (0xffc8d8f0)) : style::field());
 }
 
 juce::String MidiListPanel::cellText (int row, int column) const
@@ -845,7 +845,7 @@ void MidiListPanel::setCellText (int row, int column, const juce::String& text)
 
 void MidiListPanel::paintCell (juce::Graphics& g, int row, int column, int width, int height, bool)
 {
-    g.setColour (juce::Colours::black);
+    g.setColour (style::fieldInk());
     g.setFont (juce::FontOptions (13.0f));
     g.drawText (cellText (row, column), 4, 0, width - 8, height, juce::Justification::centredLeft, true);
 }

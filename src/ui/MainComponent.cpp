@@ -104,12 +104,13 @@ void MainComponent::ClassicLook::applyTint (const style::Tint& t)
 
     setColour (juce::GroupComponent::textColourId, ink);
     setColour (juce::GroupComponent::outlineColourId, t.apply (juce::Colour (0xff808080)));
-    setColour (juce::ComboBox::backgroundColourId, juce::Colours::white);
-    setColour (juce::ComboBox::textColourId, juce::Colours::black);       // fondo blanco: texto y flecha oscuros
-    setColour (juce::ComboBox::arrowColourId, juce::Colour (0xff404040));
+    // Los campos (desplegables, casillas de número, cuadros de texto, listas): con su propio tinte
+    setColour (juce::ComboBox::backgroundColourId, style::field());
+    setColour (juce::ComboBox::textColourId, style::fieldInk());       // fondo claro: texto y flecha oscuros
+    setColour (juce::ComboBox::arrowColourId, style::fieldInk (juce::Colour (0xff404040)));
     setColour (juce::Label::textColourId, ink);
-    setColour (juce::Slider::textBoxTextColourId, juce::Colours::black);
-    setColour (juce::Slider::textBoxBackgroundColourId, juce::Colours::white);
+    setColour (juce::Slider::textBoxTextColourId, style::fieldInk());
+    setColour (juce::Slider::textBoxBackgroundColourId, style::field());
     setColour (juce::ToggleButton::textColourId, ink);
     setColour (juce::ToggleButton::tickColourId, ink);
     setColour (juce::ToggleButton::tickDisabledColourId, ink.withAlpha (0.5f));
@@ -118,9 +119,10 @@ void MainComponent::ClassicLook::applyTint (const style::Tint& t)
     setColour (juce::PopupMenu::backgroundColourId, t.isNeutral() ? juce::Colours::white : t.apply (juce::Colour (0xfff0f0f0)));
     setColour (juce::PopupMenu::textColourId, t.isNeutral() || ! t.darkBackground() ? juce::Colours::black : juce::Colours::white);
     setColour (juce::PopupMenu::highlightedBackgroundColourId, style::selectionColour());
-    setColour (juce::ListBox::backgroundColourId, juce::Colours::white);
-    setColour (juce::TextEditor::backgroundColourId, juce::Colours::white);
-    setColour (juce::TextEditor::textColourId, juce::Colours::black);
+    setColour (juce::ListBox::backgroundColourId, style::field());
+    setColour (juce::ListBox::textColourId, style::fieldInk());
+    setColour (juce::TextEditor::backgroundColourId, style::field());
+    setColour (juce::TextEditor::textColourId, style::fieldInk());
     setColour (juce::TableHeaderComponent::backgroundColourId, face);
     setColour (juce::TableHeaderComponent::textColourId, ink);
     setColour (juce::DocumentWindow::textColourId, juce::Colours::white);
@@ -1317,6 +1319,16 @@ void MainComponent::addTrackMenuItems (juce::PopupMenu& m, int ti)
     for (int pct : { 15, 30, 45, 60, 80, 100 })
         modes.addItem (1400 + pct, juce::String (pct) + " %", t.hasColour(), t.colourAmount == pct);
     m.addSubMenu (txt ("Color en el mezclador (fusi\xc3\xb3n con el tema)"), modes, t.hasColour());
+
+    juce::PopupMenu metricMenu;
+    const int mode = project.options.metricMode;
+    const bool byOptions = mode == 2 || (mode == 1 && t.handWritten());
+    metricMenu.addItem (1600, txt ("Como en Opciones (aquí: ") + (byOptions ? txt ("sí") : txt ("no")) + ")", true, t.metricAccents < 0);
+    metricMenu.addItem (1602, txt ("Sí"), true, t.metricAccents == 1);
+    metricMenu.addItem (1601, txt ("No"), true, t.metricAccents == 0);
+    metricMenu.addSeparator();
+    metricMenu.addItem (1603, txt ("Cuánto, y en qué pistas por defecto..."));
+    m.addSubMenu (txt ("Acentos del compás al tocar"), metricMenu);
 }
 
 void MainComponent::trackMenuChosen (int r, int ti)
@@ -1338,6 +1350,8 @@ void MainComponent::trackMenuChosen (int r, int ti)
     else if (r >= 1300 && r < 1300 + (int) std::size (trackColours))
         change ([r] (Track& t) { t.colour = trackColours[r - 1300].argb; });
     else if (r > 1400 && r <= 1500) change ([r] (Track& t) { t.colourAmount = r - 1400; });
+    else if (r >= 1600 && r <= 1602) change ([r] (Track& t) { t.metricAccents = r - 1601; });
+    else if (r == 1603) showMetricAccentsSettings();
 }
 
 void MainComponent::showTrackMenu (int ti)
@@ -1827,6 +1841,12 @@ void MainComponent::loadOptionsFromSettings()
     o.paletteFiguresAlways = props->getBoolValue ("paletteFiguresAlways", o.paletteFiguresAlways);
     o.modernClipboardKeys = props->getBoolValue ("modernClipboardKeys", o.modernClipboardKeys);
     o.ownInstrumentOnChannel1 = props->getBoolValue ("ownInstrumentOnChannel1", o.ownInstrumentOnChannel1);
+    o.metricMode = juce::jlimit (0, 2, props->getIntValue ("metricAccents", o.metricMode));
+    {
+        const char* keys[] = { "metricStrong", "metricSemi", "metricWeak", "metricOffbeat" };
+        for (size_t k = 0; k < 4; ++k)
+            o.metricPercent[k] = juce::jlimit (-50, 50, props->getIntValue (keys[k], o.metricPercent[k]));
+    }
     toolbarZoom = props->getDoubleValue ("toolbarZoom", DefaultSizes::toolbar);
     mixerZoom = props->getDoubleValue ("mixerZoom", DefaultSizes::mixer);
     paletteZoom = props->getDoubleValue ("paletteZoom", DefaultSizes::palette);
@@ -1956,9 +1976,97 @@ void MainComponent::showMetronomeSettings()
     style::launchDialog (options);
 }
 
+void MainComponent::showMetricAccentsSettings()
+{
+    // Por defecto para todas las obras (cada pista puede decir sí o no en su menú). Se oye al momento.
+    struct Panel : juce::Component
+    {
+        MainComponent& main;
+        juce::Label modeLabel, about, names[4];
+        juce::ComboBox mode;
+        juce::Slider amount[4];
+        explicit Panel (MainComponent& m) : main (m)
+        {
+            auto& o = main.project.options;
+            modeLabel.setText (txt ("Llevan acentos:"), juce::dontSendNotification);
+            mode.addItemList ({ txt ("Ninguna pista"), txt ("Solo las pistas escritas a mano (todas sus notas a la misma fuerza)"),
+                                txt ("Todas las pistas (también lo tocado)") }, 1);
+            mode.setSelectedItemIndex (o.metricMode, juce::dontSendNotification);
+            const char* labels[] = { "Tiempo fuerte (el 1.º del compás)", "Semifuerte (el 3.º en 4/4)",
+                                     "Débil (los demás tiempos)", "A contratiempo (entre tiempos)" };
+            const int defaults[] = { 12, 6, 0, -6 };
+            for (int k = 0; k < 4; ++k)
+            {
+                names[k].setText (txt (labels[k]), juce::dontSendNotification);
+                amount[k].setSliderStyle (juce::Slider::LinearHorizontal);
+                amount[k].setTextBoxStyle (juce::Slider::TextBoxRight, false, 64, 20);
+                amount[k].setRange (-30.0, 30.0, 1.0);
+                amount[k].setTextValueSuffix (" %");
+                amount[k].setValue (o.metricPercent[(size_t) k], juce::dontSendNotification);
+                amount[k].setDoubleClickReturnValue (true, defaults[k]);
+                amount[k].onValueChange = [this] { apply(); };
+                addAndMakeVisible (names[k]);
+                addAndMakeVisible (amount[k]);
+            }
+            about.setText (txt ("Cuánto más fuerte (o más suave) suena cada nota según dónde cae en el compás, "
+                                "encima de la dinámica. Cada pista puede decir sí o no en su menú (clic derecho en su nombre)."),
+                           juce::dontSendNotification);
+            about.setJustificationType (juce::Justification::topLeft);
+            about.setFont (juce::FontOptions (13.0f));
+            mode.onChange = [this] { apply(); };
+            for (auto* c : std::initializer_list<juce::Component*> { &modeLabel, &mode, &about })
+                addAndMakeVisible (c);
+            setSize (560, 222);
+        }
+        void apply()
+        {
+            auto& op = main.project.options;
+            op.metricMode = juce::jmax (0, mode.getSelectedItemIndex());
+            for (size_t k = 0; k < 4; ++k)
+                op.metricPercent[k] = juce::roundToInt (amount[k].getValue());
+            main.saveOptions();
+            main.applyOptions();
+            main.canvas.repaint();
+            main.menuItemsChanged();
+        }
+        void resized() override
+        {
+            auto r = getLocalBounds().reduced (12);
+            auto line = r.removeFromTop (30);
+            modeLabel.setBounds (line.removeFromLeft (110));
+            mode.setBounds (line.reduced (0, 3));
+            r.removeFromTop (6);
+            for (int k = 0; k < 4; ++k)
+            {
+                line = r.removeFromTop (30);
+                names[k].setBounds (line.removeFromLeft (250));
+                amount[k].setBounds (line.reduced (0, 4));
+            }
+            r.removeFromTop (6);
+            about.setBounds (r);
+        }
+    };
+    juce::DialogWindow::LaunchOptions options;
+    options.content.setOwned (new Panel (*this));
+    options.dialogTitle = txt ("Acentos del compás");
+    options.dialogBackgroundColour = style::windowBackground();
+    options.escapeKeyTriggersCloseButton = true;
+    options.useNativeTitleBar = false;
+    options.resizable = false;
+    style::launchDialog (options);
+}
+
 void MainComponent::applyOptions()
 {
     updateMetronome();
+    {
+        auto& m = metric::settings();
+        const bool changed = m.mode != project.options.metricMode || m.percent != project.options.metricPercent;
+        m.mode = project.options.metricMode;
+        m.percent = project.options.metricPercent;
+        if (changed && ! guestPlaying)
+            engine.updateSequence (project.song); // se oye al momento
+    }
     palette.setFiguresAlways (project.options.paletteFiguresAlways);
     engine.setMidiThru (project.options.midiThru);
     engine.setOwnInstrumentOnChannel1 (project.options.ownInstrumentOnChannel1);
@@ -1979,6 +2087,12 @@ void MainComponent::saveOptions()
     props->setValue ("showStepEntry", o.showStepEntry);
     props->setValue ("midiThru", o.midiThru);
     props->setValue ("ownInstrumentOnChannel1", o.ownInstrumentOnChannel1);
+    props->setValue ("metricAccents", o.metricMode);
+    {
+        const char* keys[] = { "metricStrong", "metricSemi", "metricWeak", "metricOffbeat" };
+        for (size_t k = 0; k < 4; ++k)
+            props->setValue (keys[k], o.metricPercent[k]);
+    }
     props->setValue ("leadIn", o.leadIn);
     props->setValue ("followNotes", o.followNotes);
     props->setValue ("showMeters", o.showMeters);
@@ -2068,6 +2182,7 @@ void MainComponent::applyTheme()
     style::setPaletteUsesIcons (theme.linkedTogether (ThemeZone::Toolbar, ThemeZone::Palettes));
     style::setAccents (theme.selection, theme.active);
     // Ventanas y diálogos (temas, atajos, avisos...): con el color de las paletas, como las ventanas flotantes
+    style::setFieldTint (theme.zone (ThemeZone::Fields));   // los campos y las listas, con el suyo
     style::setWindowTint (theme.zone (ThemeZone::Windows)); // las ventanas, con su propio color
     look.applyTint (theme.zone (ThemeZone::Palettes));
     auto* mainWindow = findParentComponentOfClass<juce::DocumentWindow>();
@@ -3898,7 +4013,8 @@ void MainComponent::updateFloatingWindows()
     auto* props = settings.getUserSettings();
 
     // Parámetros de entrada por pasos: visibles mientras se escribe con la herramienta Nota
-    const bool wantStep = project.options.showStepEntry && project.tool == Tool::Note && isShowing();
+    const bool wantStep = project.options.showStepEntry && isShowing()
+                          && (project.tool == Tool::Note || (project.tool == Tool::Hairpin && project.toolBeforeHairpin == Tool::Note));
     if (wantStep && stepWindow == nullptr)
     {
         stepWindow = std::make_unique<ToolWindow> (txt ("Parámetros de entrada por pasos"), stepPanel);
@@ -7937,7 +8053,7 @@ void MainComponent::showAudioSettings()
             : selector (e.deviceManager, 0, 0, 2, 2, true, true, true, false), engine (e), props (p)
         {
             // Las listas (entradas MIDI, canales) son blancas: su texto, oscuro (con un tema oscuro no se leía)
-            selector.setColour (juce::ListBox::backgroundColourId, juce::Colours::white);
+            selector.setColour (juce::ListBox::backgroundColourId, style::field());
             selector.setColour (juce::ListBox::textColourId, juce::Colour (0xff101010));
             selector.setColour (juce::TextEditor::highlightColourId, juce::Colour (0xff3a7bd5));
             addAndMakeVisible (selector);
@@ -8520,6 +8636,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
                 item (cmdMetronome, "Metrónomo", "Ctrl+M", true, o.metronome);
                 item (cmdMetronomeSettings, "Metrónomo: cuándo, sonido y volumen...");
                 item (cmdLeadIn, "Compás de entrada al grabar", "", true, o.leadIn);
+                target->addSeparator();
+                item (cmdMetricAccents, "Acentos del compás (tiempo fuerte, semifuerte, débil)...", "", true, o.metricMode != 0);
             });
             submenu ("Entrada", [&]
             {
@@ -8900,6 +9018,7 @@ void MainComponent::invoke (int command)
         case cmdModernKeys: toggle (o.modernClipboardKeys); applyClipboardDefaults (true); break;
         case cmdMetronome:    toggle (o.metronome); break;
         case cmdMetronomeSettings: showMetronomeSettings(); break;
+        case cmdMetricAccents: showMetricAccentsSettings(); break;
         case cmdSplitInput:   toggle (o.splitAtMiddleC); break;
         case cmdShowStepEntry: toggle (o.showStepEntry); break;
         case cmdMidiThru:     toggle (o.midiThru); break;

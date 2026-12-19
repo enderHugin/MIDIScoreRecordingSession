@@ -353,7 +353,7 @@ private:
     Project& project;
     const MusicFont& music;
 
-    enum class Drag { None, Pending, Move, Lasso, Scissors, Mark, Lyric, Gliss, Pan, TrackCopy };
+    enum class Drag { None, Pending, Move, Lasso, Scissors, Mark, Lyric, Gliss, Pan, TrackCopy, Hairpin };
     // Puntero de precisión (pantalla táctil)
     int lastAimPitch = -1;
     bool aiming = false, aimHeld = false, aimForwarding = false, lensPainting = false;
@@ -375,6 +375,18 @@ private:
     uint32_t glissFromId = 0;
     int glissTrack = -1;
     juce::Point<float> glissPos;
+    /** Herramienta de reguladores: se arrastra de donde empieza a donde acaba. El tipo sale de hacia
+        dónde: a la derecha o hacia arriba, crescendo; a la izquierda o hacia abajo, diminuendo (lo
+        vertical manda cuando se mueve claramente). Mientras se arrastra ya está puesto (se ve y se ve la
+        fuerza de las notas); Esc lo quita; un clic sin arrastrar no pone nada. */
+    int hairpinTrack = -1, hairpinEnd = -1;
+    uint32_t hairpinId = 0;
+    juce::Point<float> hairpinPos;
+    void hairpinDragTo (juce::Point<float> p);
+    void cancelHairpinDrag();
+    void endHairpinDrag (bool placed);
+    void paintHairpinDrag (juce::Graphics&);
+    juce::String hairpinSummary() const;
     int dragLyricTrack = -1, dragLyricTick = -1;
     float dragLyricX = 0.0f;
     uint32_t dragMarkId = 0;

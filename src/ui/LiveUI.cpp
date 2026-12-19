@@ -73,7 +73,7 @@ LiveDialog::LiveDialog (net::Live& l, Host h) : live (l), host (std::move (h))
 
     list.setModel (this);
     list.setRowHeight (40);
-    list.setColour (juce::ListBox::backgroundColourId, juce::Colours::white);
+    list.setColour (juce::ListBox::backgroundColourId, style::field());
     list.setOutlineThickness (1);
     addAndMakeVisible (list);
     watchButton.setButtonText (txt ("Mirar"));
@@ -186,8 +186,8 @@ void LiveDialog::paintListBoxItem (int row, juce::Graphics& g, int w, int h, boo
     const bool mine = p.account.isNotEmpty() && p.account == live.myAccount;
     const bool meElsewhere = ! me && mine;
     if (selected) g.fillAll (style::selectionColour());
-    const auto ink = selected ? juce::Colours::white : juce::Colours::black;
-    const auto soft = selected ? juce::Colours::white.withAlpha (0.8f) : juce::Colour (0xff505050);
+    const auto ink = selected ? juce::Colours::white : style::fieldInk();
+    const auto soft = selected ? juce::Colours::white.withAlpha (0.8f) : style::fieldInk (juce::Colour (0xff505050));
     const auto who = p.name.isNotEmpty() ? p.name : txt ("(sin nombre)");
     const auto device = p.device.isNotEmpty() ? p.device : txt ("(dispositivo sin nombre)");
     const auto title = p.title.isNotEmpty() ? txt ("«") + p.title + txt ("»") : txt ("(obra sin título)");

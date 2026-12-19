@@ -853,6 +853,36 @@ int main (int argc, char** argv)
         project.selection.clear();
         project.selectNotesAt (0, kPPQ * 4, kPPQ * 4 + 1);
 
+        // Acentos del compás: fuerte, semifuerte, débil, contratiempo (4/4, 6/8, 12/8, 5/4)
+        {
+            Song ms;
+            ms.timeSigNum = 4; ms.timeSigDen = 4;
+            check (ms.metricKindAt (0) == metric::Strong && ms.metricKindAt (kPPQ) == metric::Weak
+                   && ms.metricKindAt (2 * kPPQ) == metric::Semi && ms.metricKindAt (kPPQ / 2) == metric::Offbeat
+                   && ms.metricKindAt (4 * kPPQ) == metric::Strong, "acentos del compas 4/4");
+            ms.timeSigNum = 6; ms.timeSigDen = 8;
+            check (ms.metricKindAt (0) == metric::Strong && ms.metricKindAt (kPPQ * 3 / 2) == metric::Weak
+                   && ms.metricKindAt (kPPQ / 2) == metric::Offbeat, "acentos del compas 6/8");
+            ms.timeSigNum = 12;
+            check (ms.metricKindAt (3 * kPPQ) == metric::Semi && ms.metricKindAt (kPPQ * 3 / 2) == metric::Weak, "acentos del compas 12/8");
+            ms.timeSigNum = 5; ms.timeSigDen = 4;
+            check (ms.metricKindAt (3 * kPPQ) == metric::Semi && ms.metricKindAt (2 * kPPQ) == metric::Weak, "acentos del compas 5/4");
+            Track mt; Note a; a.velocity = 90; mt.notes = { a, a };
+            check (mt.handWritten(), "pista escrita a mano");
+            mt.notes[1].velocity = 70;
+            check (! mt.handWritten(), "pista tocada");
+            ms.timeSigNum = 4; ms.timeSigDen = 4;
+            auto saved = metric::settings();
+            metric::settings().mode = 2;
+            Note strong; strong.velocity = 100; strong.start = 0;
+            Note off = strong; off.start = kPPQ / 2;
+            check (ms.playedVelocity (mt, strong, ms.metricAccentsOn (mt)) == 112
+                   && ms.playedVelocity (mt, off, true) == 94 && ms.playedVelocity (mt, strong, false) == 100, "acentos del compas suenan");
+            mt.metricAccents = 0;
+            check (! ms.metricAccentsOn (mt), "acentos del compas: la pista dice no");
+            metric::settings() = saved;
+        }
+
         // Marcas que suenan: dinámicas, reguladores, pedal, repeticiones; cambios de clave e instrumento
         const int tpm = project.song.ticksPerMeasure();
         auto& t0 = project.song.tracks[0];

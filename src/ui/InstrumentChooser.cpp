@@ -111,7 +111,7 @@ void InstrumentChooser::paintListBoxItem (int row, juce::Graphics& g, int width,
 {
     if (row < 0 || row >= rows.size())
         return;
-    const auto bg = selected ? style::selectionColour() : (row % 2 ? juce::Colours::white : juce::Colour (0xfff4f5f7));
+    const auto bg = selected ? style::selectionColour() : (row % 2 ? style::field() : style::onField (juce::Colour (0xfff4f5f7)));
     g.fillAll (bg);
     auto r = juce::Rectangle<int> (width, height).reduced (8, 0);
     if (row == playingRow)

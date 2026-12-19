@@ -16,7 +16,7 @@ UnsureReview::UnsureReview (Project& p, AudioEngine& e) : project (p), engine (e
     addAndMakeVisible (intro);
     list.setModel (this);
     list.setRowHeight (22);
-    list.setColour (juce::ListBox::backgroundColourId, juce::Colours::white);
+    list.setColour (juce::ListBox::backgroundColourId, style::field());
     list.setOutlineThickness (1);
     addAndMakeVisible (list);
     info.setJustificationType (juce::Justification::topLeft);
@@ -94,8 +94,8 @@ void UnsureReview::paintListBoxItem (int row, juce::Graphics& g, int width, int 
     const auto& t = song.tracks[(size_t) e.track];
     const auto* n = t.findNote (e.noteId);
     if (selected)
-        g.fillAll (juce::Colour (0xffcfe0fb));
-    g.setColour (e.done ? juce::Colour (0xff2e7d32) : juce::Colours::black);
+        g.fillAll (style::onField (juce::Colour (0xffcfe0fb)));
+    g.setColour (e.done ? juce::Colour (0xff2e7d32) : style::fieldInk());
     g.setFont (juce::FontOptions (13.0f));
     juce::String s;
     s << (e.done ? txt ("√ ") : "   ") << t.name << "  ·  " << (n != nullptr ? song.formatPosition (n->start) : juce::String ("?"))

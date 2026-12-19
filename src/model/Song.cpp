@@ -122,11 +122,28 @@ double Track::dynamicLevelAt (int tick) const noexcept
     return lastDynamic != nullptr ? levelOf (*lastDynamic) : -1.0;
 }
 
-int Track::playedVelocity (const Note& n) const noexcept
+namespace metric
+{
+    Settings& settings() noexcept
+    {
+        static Settings s;
+        return s;
+    }
+}
+
+bool Track::handWritten() const noexcept
+{
+    for (auto& n : notes)
+        if (n.velocity != notes.front().velocity)
+            return false;
+    return true;
+}
+
+int Track::playedVelocity (const Note& n, double extra) const noexcept
 {
     // La dinámica (con los reguladores) escala la velocidad escrita: 64 = tal cual
     const double level = dynamicLevelAt (n.start);
-    double factor = level >= 0.0 ? level / 64.0 : 1.0;
+    double factor = (level >= 0.0 ? level / 64.0 : 1.0) * extra;
     // Acento y marcato: más fuerte
     if ((n.articulation & art::Marcato) != 0) factor *= 1.35;
     else if ((n.articulation & art::Accent) != 0) factor *= 1.25;
@@ -539,4 +556,41 @@ bool Song::renderedValid() const
     return rendered != nullptr && ! rendered->ticks.empty() && rendered->mp3.getSize() > 0
         && soundSignature (*this, rendered->tracks, rendered->external) == rendered->signature;
 }
+//==============================================================================
+metric::Kind Song::metricKindAt (int tick) const noexcept
+{
+    const int m = measureAt (juce::jmax (0, tick));
+    const auto ts = timeSigAt (m);
+    const int off = tick - measureStart (m);
+    // En 6/8, 9/8, 12/8 (y 6/4...) el pulso es el grupo de tres
+    const bool compound = ts.num > 3 && ts.num % 3 == 0;
+    const int pulse = juce::jmax (1, ts.beat() * (compound ? 3 : 1));
+    const int pulses = compound ? ts.num / 3 : ts.num;
+    if (off % pulse != 0)
+        return metric::Offbeat;
+    const int p = off / pulse;
+    if (p == 0)
+        return metric::Strong;
+    // La mitad del compás (4 y 8 pulsos; 6 si no es compuesto) o donde empieza el segundo grupo (5 = 3+2, 7 = 4+3)
+    if (((pulses == 4 || pulses == 6 || pulses == 8) && p == pulses / 2) || (pulses == 5 && p == 3) || (pulses == 7 && p == 4))
+        return metric::Semi;
+    return metric::Weak;
+}
+
+bool Song::metricAccentsOn (const Track& t) const noexcept
+{
+    if (t.metricAccents >= 0)
+        return t.metricAccents == 1;
+    const int mode = metric::settings().mode;
+    return mode == 2 || (mode == 1 && t.handWritten());
+}
+
+int Song::playedVelocity (const Track& t, const Note& n, bool metricOn) const noexcept
+{
+    if (! metricOn)
+        return t.playedVelocity (n);
+    const int pct = metric::settings().percent[(size_t) metricKindAt (n.start)];
+    return t.playedVelocity (n, 1.0 + pct / 100.0);
+}
+
 } // namespace ss

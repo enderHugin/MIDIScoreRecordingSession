@@ -45,7 +45,7 @@ public:
             g.setColour (juce::Colours::white);
             g.setFont (juce::FontOptions (14.0f, juce::Font::bold));
             g.drawText ("?", pic, juce::Justification::centred);
-            g.setColour (selected ? juce::Colours::white : juce::Colours::black);
+            g.setColour (selected ? juce::Colours::white : style::fieldInk());
             g.setFont (juce::FontOptions (14.0f, juce::Font::italic));
             g.drawText (txt ("Sin dueño"), 38, 0, w - 38, h, juce::Justification::centredLeft, true);
             g.setFont (juce::FontOptions (12.0f));
@@ -78,7 +78,7 @@ public:
             g.setColour (juce::Colour (0xff2e9d57));
             g.drawEllipse (pic.expanded (1.5f), 2.0f);
         }
-        g.setColour (selected ? juce::Colours::white : juce::Colours::black);
+        g.setColour (selected ? juce::Colours::white : style::fieldInk());
         g.setFont (juce::FontOptions (14.0f, me ? juce::Font::bold : juce::Font::plain));
         g.drawText (u, 38, 0, w - 38, h, juce::Justification::centredLeft, true);
         g.setFont (juce::FontOptions (12.0f));
@@ -106,7 +106,7 @@ public:
     void paintListBoxItem (int row, juce::Graphics& g, int w, int h, bool selected) override
     {
         if (selected) g.fillAll (style::selectionColour());
-        g.setColour (selected ? juce::Colours::white : juce::Colours::black);
+        g.setColour (selected ? juce::Colours::white : style::fieldInk());
         g.setFont (juce::FontOptions (14.0f, row == 0 ? juce::Font::italic : juce::Font::plain));
         if (row == 0)
         {
@@ -138,7 +138,7 @@ public:
         if (row < 0 || row >= (int) owner.shown.size()) return;
         const auto& e = *owner.shown[(size_t) row];
         if (selected) g.fillAll (style::selectionColour());
-        g.setColour (selected ? juce::Colours::white : juce::Colours::black);
+        g.setColour (selected ? juce::Colours::white : style::fieldInk());
         g.setFont (juce::FontOptions (14.0f));
         // Con «(todas)», la carpeta delante del nombre
         const auto label = owner.folder.isEmpty() ? owner.shownFolderName (e.path) : e.name();
@@ -270,7 +270,7 @@ LibraryDialog::LibraryDialog (Mode m, Host h) : mode (m), host (std::move (h))
     for (auto* l : { &usersList, &foldersList, &filesList })
     {
         l->setRowHeight (l == &usersList ? 32 : 24);
-        l->setColour (juce::ListBox::backgroundColourId, juce::Colours::white);
+        l->setColour (juce::ListBox::backgroundColourId, style::field());
         l->setOutlineThickness (1);
         addAndMakeVisible (*l);
     }

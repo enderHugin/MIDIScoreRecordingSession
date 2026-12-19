@@ -22,7 +22,8 @@ const std::vector<SettingsSync::Group>& SettingsSync::groups()
           { "toolbarCompact", "mixerCompact", "showMixer", "useSongTheme" }, {} },
         { "reproduccion", "Reproducción y edición (desde dónde suena, metrónomo, seguir las notas, pegar...)",
           { "playFrom", "playFollowsEdit", "metronome", "metronomeOnlyRecording", "metronomeSound", "metronomeVolume", "metronomeAccent", "splitAtMiddleC", "leadIn", "followNotes", "showMeters",
-            "modernClipboardKeys", "pegarSobreNotas", "sonarAlApuntar", "ownInstrumentOnChannel1", "autoRewind" }, {} },
+            "modernClipboardKeys", "pegarSobreNotas", "sonarAlApuntar", "ownInstrumentOnChannel1", "autoRewind",
+            "metricAccents", "metricStrong", "metricSemi", "metricWeak", "metricOffbeat" }, {} },
         { "atajos", "Atajos de teclado y rueda del ratón", {}, { "atajos.json" } },
     };
     return g;

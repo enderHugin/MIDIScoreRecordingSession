@@ -31,6 +31,7 @@ const char* Theme::zoneName (ThemeZone z)
         case ThemeZone::Toolbar:  return "Botones superiores";
         case ThemeZone::Ruler:    return "Regla";
         case ThemeZone::Windows:  return "Ventanas";
+        case ThemeZone::Fields:   return "Campos y listas";
         case ThemeZone::count:    break;
     }
     return "";
@@ -46,6 +47,7 @@ const char* Theme::zoneId (ThemeZone z)
         case ThemeZone::Toolbar:  return "barra";
         case ThemeZone::Ruler:    return "regla";
         case ThemeZone::Windows:  return "ventanas";
+        case ThemeZone::Fields:   return "campos";
         case ThemeZone::count:    break;
     }
     return "";
@@ -432,6 +434,8 @@ const std::vector<Theme>& Theme::builtIns()
             t.link.fill (1); // todas las zonas van a la par...
             t.link[(size_t) ThemeZone::Ruler] = 0; // ...menos la regla, que se queda blanca como siempre
             t.zones[(size_t) ThemeZone::Ruler] = {};
+            t.link[(size_t) ThemeZone::Fields] = 0; // (y los campos y las listas, igual)
+            t.zones[(size_t) ThemeZone::Fields] = {};
             t.window = window;
             t.paper = paper;
             t.shape = shape;

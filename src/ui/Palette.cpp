@@ -210,7 +210,22 @@ Palette::Palette (Project& p, const MusicFont& f) : project (p), music (f)
              g.drawLine (c.x - 9, c.y - 3, c.x - 1, c.y - 7, 1.4f); g.drawLine (c.x - 9, c.y - 3, c.x - 1, c.y + 1, 1.4f);
              g.drawLine (c.x + 9, c.y + 4, c.x + 1, c.y, 1.4f);     g.drawLine (c.x + 9, c.y + 4, c.x + 1, c.y + 8, 1.4f);
          },
-         txt ("Reguladores: < crescendo, > diminuendo (suenan de verdad) ►"), menuButton (HairpinMenu), [] { return false; });
+         txt ("Reguladores (suenan de verdad): clic aquí y arrastra en la partitura de donde empieza a donde acaba. "
+              "Hacia la derecha o hacia arriba, crescendo <; hacia la izquierda o hacia abajo, diminuendo > (Esc: nada)"),
+         [this, done]
+         {
+             // Arma el arrastre (de un solo uso); pulsarlo otra vez lo deja
+             if (project.tool == Tool::Hairpin)
+                 project.tool = project.toolBeforeHairpin;
+             else
+             {
+                 project.toolBeforeHairpin = project.tool;
+                 project.tool = Tool::Hairpin;
+             }
+             project.notifyChanged (false);
+             done();
+         },
+         toolIs (Tool::Hairpin));
     add (2, 3, glyphDrawer (glyph::pedalDown, 6.0f), txt ("Pedal: Ped. y * (pedal de resonancia de verdad) ►"),
          menuButton (PedalMenu), [] { return false; });
     add (2, 4, glyphDrawer (glyph::repeatRight, 4.6f), txt ("Barras: doble, final, discontinua y repeticiones (que se repiten de verdad) ►"),
@@ -262,7 +277,9 @@ void Palette::add (int column, int row, std::function<void (juce::Graphics&, juc
 
 bool Palette::figuresShown() const
 {
-    return figuresAlways || project.tool == Tool::Note;
+    // (con el regulador armado, como con la herramienta de antes: la paleta no se mueve)
+    const Tool t = project.tool == Tool::Hairpin ? project.toolBeforeHairpin : project.tool;
+    return figuresAlways || t == Tool::Note;
 }
 
 void Palette::setFiguresAlways (bool on)

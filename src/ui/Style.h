@@ -158,6 +158,15 @@ juce::Colour readable (juce::Colour text, juce::Colour background);
 /** Tinte de las ventanas y diálogos (el de la zona de las paletas): fondo, barra de título y controles. */
 void setWindowTint (const Tint&);
 const Tint& windowTint();
+/** Tinte de los campos: cuadros de texto, listas, desplegables y casillas de número (blancos sin tinte). */
+void setFieldTint (const Tint&);
+const Tint& fieldTint();
+/** Fondo de un campo, teñido. */
+juce::Colour field();
+/** Un color pensado para ir sobre el blanco de un campo (filas alternas, cabeceras), teñido como él. */
+juce::Colour onField (juce::Colour colourOnWhite);
+/** Texto de un campo: el normal si el campo es claro; si es oscuro, en claro. */
+juce::Colour fieldInk (juce::Colour normal = juce::Colours::black);
 /** Fondo de las ventanas y diálogos, teñido. */
 juce::Colour windowFace();
 /** Color de la barra de título de una ventana (activa o no), teñido. */

@@ -280,7 +280,7 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
 
     list.setModel (this);
     list.setRowHeight (24);
-    list.setColour (juce::ListBox::backgroundColourId, juce::Colours::white);
+    list.setColour (juce::ListBox::backgroundColourId, style::field());
     list.setOutlineThickness (1);
     addAndMakeVisible (list);
 
@@ -858,6 +858,20 @@ ThemeEditor::~ThemeEditor()
 
 void ThemeEditor::paint (juce::Graphics& g)
 {
+    // Los campos y la lista cambian con el tema (al momento, mientras se cambia)
+    if (list.findColour (juce::ListBox::backgroundColourId) != style::field())
+    {
+        list.setColour (juce::ListBox::backgroundColourId, style::field());
+        list.repaint();
+    }
+    if (hueLook().findColour (juce::Slider::textBoxBackgroundColourId) != style::field())
+    {
+        // (las casillas del tono tienen su propio aspecto: también con el color de los campos)
+        hueLook().setColour (juce::Slider::textBoxBackgroundColourId, style::field());
+        hueLook().setColour (juce::Slider::textBoxTextColourId, style::fieldInk());
+        for (auto& row : rows)
+            row.hue.sendLookAndFeelChange();
+    }
     style::fillSurface (g, style::windowFace(), getLocalBounds());
     paintTabPage (g);
     // Muestra del color de cada zona, sobre el gris de siempre
@@ -867,7 +881,7 @@ void ThemeEditor::paint (juce::Graphics& g)
     {
         const auto& row = rows[(size_t) i];
         const auto r = juce::Rectangle<float> ((float) row.label.getRight() + 4.0f, (float) row.label.getY() + 3.0f, 22.0f, (float) row.label.getHeight() - 6.0f);
-        g.setColour (theme.zones[(size_t) i].apply (faceColour));
+        g.setColour (theme.zones[(size_t) i].apply (i == (int) ThemeZone::Fields ? juce::Colours::white : faceColour));
         g.fillRoundedRectangle (r, 3.0f);
         g.setColour (juce::Colour (0xff707070));
         g.drawRoundedRectangle (r, 3.0f, 1.0f);
@@ -1518,8 +1532,8 @@ void ThemeEditor::paintListBoxItem (int row, juce::Graphics& g, int width, int h
             count += (gIndex == 0 && origins.count (saved[i].getFileNameWithoutExtension()) == 0)
                    || (gIndex == 1 && origins.count (saved[i].getFileNameWithoutExtension()) > 0) ? 1 : 0;
         if (gIndex == 2) count = (int) Theme::builtIns().size();
-        g.fillAll (juce::Colour (0xffeceff3));
-        g.setColour (juce::Colour (0xff505860));
+        g.fillAll (style::onField (juce::Colour (0xffeceff3)));
+        g.setColour (style::fieldInk (juce::Colour (0xff505860)));
         g.setFont (juce::FontOptions (12.5f, juce::Font::bold));
         const juce::String names[] = { txt ("Tuyos"), txt ("De otros"), txt ("De fábrica") };
         g.drawText (juce::String::fromUTF8 (folded.count (gIndex) > 0 ? "\xe2\x96\xb8 " : "\xe2\x96\xbe ") + names[gIndex]
@@ -1535,7 +1549,7 @@ void ThemeEditor::paintListBoxItem (int row, juce::Graphics& g, int width, int h
         name = saved[savedIndexOf (row)].getFileNameWithoutExtension();
     if (renamer != nullptr && savedIndexOf (row) >= 0 && saved[savedIndexOf (row)].getFullPathName() == renamer->getComponentID())
         name = {}; // se está escribiendo su nombre encima
-    g.setColour (selected ? juce::Colours::white : juce::Colours::black);
+    g.setColour (selected ? juce::Colours::white : style::fieldInk());
     // Los tuyos en negrita; los de otros en cursiva; los de fábrica, normales
     g.setFont (juce::FontOptions (14.0f, isBuiltIn (row) ? juce::Font::plain
                                          : origins.count (name) > 0 ? juce::Font::italic : juce::Font::bold));
@@ -1555,7 +1569,7 @@ void ThemeEditor::paintListBoxItem (int row, juce::Graphics& g, int width, int h
         const bool update = updates.count (name) > 0;
         g.setFont (juce::FontOptions (12.0f, update ? juce::Font::bold : juce::Font::plain));
         g.setColour (update ? (selected ? juce::Colours::yellow : juce::Colour (0xffc05000))
-                            : (selected ? juce::Colours::white.withAlpha (0.7f) : juce::Colour (0xff808080)));
+                            : (selected ? juce::Colours::white.withAlpha (0.7f) : style::fieldInk (juce::Colour (0xff808080))));
         const auto owner = origins[name].owner;
         const auto label = update ? txt ("nueva versión") : orphans.count (name) > 0 ? txt ("sin dueño") : owner;
         const int textW = juce::jmin (78, juce::roundToInt (juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), label)) + 2);

@@ -1136,7 +1136,18 @@ juce::Colour readable (juce::Colour text, juce::Colour background)
     return (withBlack >= withWhite ? juce::Colour (0xff101010) : juce::Colour (0xfff4f4f4)).withAlpha (text.getAlpha());
 }
 
-namespace { Tint windowTintValue; }
+namespace { Tint windowTintValue, fieldTintValue; }
+void setFieldTint (const Tint& t) { fieldTintValue = t; }
+const Tint& fieldTint() { return fieldTintValue; }
+juce::Colour field() { return fieldTintValue.apply (juce::Colours::white); }
+juce::Colour onField (juce::Colour c) { return fieldTintValue.isNeutral() ? c : fieldTintValue.apply (c); }
+juce::Colour fieldInk (juce::Colour normal)
+{
+    // Sobre un campo oscuro, el texto en claro (como en las zonas); sobre uno claro, como es
+    if (fieldTintValue.isNeutral() || field().getPerceivedBrightness() >= 0.5f)
+        return normal;
+    return normal.withBrightness (juce::jlimit (0.0f, 1.0f, 0.95f - normal.getBrightness() * 0.8f));
+}
 void setWindowTint (const Tint& t) { windowTintValue = t; }
 const Tint& windowTint() { return windowTintValue; }
 juce::Colour windowFace() { return windowTintValue.apply (face); }

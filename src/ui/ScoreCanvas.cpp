@@ -271,7 +271,14 @@ int ScoreCanvas::placementTick() const
             const auto d = glissDropAt (glissPos);
             return d.ok ? d.tick : -1;
         }
+        case Drag::Hairpin:
+            return hairpinEnd;
         case Drag::None:
+            if (project.tool == Tool::Hairpin && mouseInside && hoverPos.x >= clefZoneWidth())
+            {
+                const double raw = juce::jmax (0.0, tickForX (hoverPos.x));
+                return magnet (raw, snapTick (raw));
+            }
             return project.tool == Tool::Note && hoverTrack >= 0 && mouseInside ? hoverTick : -1;
         case Drag::Pending:
         case Drag::Lasso:
@@ -831,6 +838,8 @@ void ScoreCanvas::paint (juce::Graphics& g)
 
     if (drag == Drag::Gliss)
         paintGlissDrag (g);
+    if (drag == Drag::Hairpin)
+        paintHairpinDrag (g);
 
     if (drag == Drag::TrackCopy && trackGhost.isValid())
     {
@@ -1190,7 +1199,7 @@ void ScoreCanvas::hoverTargetsAt (juce::Point<float> p)
 float ScoreCanvas::dynamicsAmount (int trackIndex) const
 {
     // Con Alt (cambiándola) se ve del todo y enseguida; al pasar el ratón, con su fundido
-    if (showingDynamicsOf (trackIndex))
+    if (showingDynamicsOf (trackIndex) || (drag == Drag::Hairpin && trackIndex == hairpinTrack && hairpinId != 0))
         return 1.0f;
     const auto it = dynamicsAlpha.find (trackIndex);
     return it != dynamicsAlpha.end() ? it->second : 0.0f;
@@ -1788,6 +1797,7 @@ void ScoreCanvas::paintStaffMusic (juce::Graphics& g, int trackIndex, int staff,
         const float dynamicsLin = velocityView ? 0.0f : dynamicsAmount (trackIndex);
         const float dynamicsMix = dynamicsLin * dynamicsLin * (3.0f - 2.0f * dynamicsLin); // suave al empezar y al acabar
         const bool dynamicsView = dynamicsMix > 0.001f;
+        const bool metricOn = dynamicsView && project.song.metricAccentsOn (t); // (con los acentos del compás, si los lleva)
         auto colourFor = [&] (const Note* n)
         {
             auto c = colours.ink;
@@ -1802,7 +1812,7 @@ void ScoreCanvas::paintStaffMusic (juce::Graphics& g, int trackIndex, int staff,
                 c = c.withMultipliedAlpha (0.12f + 0.88f * (float) juce::jlimit (0, 127, n->velocity) / 127.0f);
             else if (dynamicsView)
             {
-                const float full = 0.12f + 0.88f * (float) juce::jlimit (0, 127, t.playedVelocity (*n)) / 127.0f;
+                const float full = 0.12f + 0.88f * (float) juce::jlimit (0, 127, project.song.playedVelocity (t, *n, metricOn)) / 127.0f;
                 c = c.withMultipliedAlpha (1.0f - dynamicsMix * (1.0f - full));
             }
             return c;
@@ -1968,6 +1978,122 @@ void ScoreCanvas::paintGhost (juce::Graphics& g)
 }
 
 //==============================================================================
+void ScoreCanvas::hairpinDragTo (juce::Point<float> p)
+{
+    hairpinPos = p;
+    if (hairpinTrack < 0 || hairpinTrack >= (int) project.song.tracks.size())
+        return;
+    auto snapped = [this] (float x)
+    {
+        const double raw = juce::jmax (0.0, tickForX (x));
+        return magnet (raw, snapTick (raw));
+    };
+    const int a = snapped (downPos.x), b = snapped (p.x);
+    hairpinEnd = b;
+    const float dx = p.x - downPos.x, dy = p.y - downPos.y;
+    const bool moved = std::abs (dx) >= 4.0f || std::abs (dy) >= 4.0f;
+    const juce::String before = dragInfo;
+    if (! moved || a == b)
+    {
+        // Aún sin largo (o vuelto al principio): no hay regulador
+        if (hairpinId != 0)
+        {
+            project.cancelEdit();
+            hairpinId = 0;
+        }
+    }
+    else
+    {
+        // Subir o bajar claramente manda; si no, hacia dónde se arrastra
+        constexpr float vertical = 12.0f;
+        const bool up = std::abs (dy) >= vertical ? dy < 0.0f : dx > 0.0f;
+        const auto type = up ? Mark::Type::Crescendo : Mark::Type::Decrescendo;
+        const int from = juce::jmin (a, b), length = std::abs (b - a);
+        auto* m = hairpinId != 0 ? project.findMark (hairpinTrack, hairpinId) : nullptr;
+        if (m == nullptr)
+            hairpinId = project.addMark (hairpinTrack, type, from, length); // (un solo paso de deshacer)
+        else if (m->tick != from || m->value != length || m->type != type)
+        {
+            m->tick = from;
+            m->value = length;
+            m->type = type;
+            project.song.tracks[(size_t) hairpinTrack].sortMarks();
+            project.notifyChanged();
+        }
+    }
+    dragInfo = hairpinSummary();
+    if (dragInfo != before && onDragGridChanged) onDragGridChanged();
+    repaint();
+}
+
+void ScoreCanvas::endHairpinDrag (bool placed)
+{
+    drag = Drag::None;
+    hairpinId = 0;
+    hairpinTrack = -1;
+    hairpinEnd = -1;
+    dragInfo = {};
+    if (onDragGridChanged) onDragGridChanged();
+    if (placed)
+    {
+        // De un solo uso: puesto, vuelve la herramienta de antes
+        project.tool = project.toolBeforeHairpin;
+        project.notifyChanged (false);
+    }
+    repaint();
+}
+
+void ScoreCanvas::cancelHairpinDrag()
+{
+    if (hairpinId != 0)
+        project.cancelEdit();
+    hairpinId = 0;
+    endHairpinDrag (false); // (la herramienta sigue armada: otro Esc la deja)
+}
+
+juce::String ScoreCanvas::hairpinSummary() const
+{
+    if (hairpinTrack < 0 || hairpinTrack >= (int) project.song.tracks.size())
+        return {};
+    const auto& t = project.song.tracks[(size_t) hairpinTrack];
+    const Mark* m = nullptr;
+    for (auto& k : t.marks)
+        if (k.id == hairpinId)
+            m = &k;
+    if (hairpinId == 0 || m == nullptr)
+        return txt ("Regulador: arrastra a la derecha o hacia arriba (crescendo), a la izquierda o hacia abajo (diminuendo)");
+    auto nameOf = [] (double level)
+    {
+        int best = 0;
+        for (int i = 1; i < kNumDynamics; ++i)
+            if (std::abs (kDynamics[i].velocity - level) < std::abs (kDynamics[best].velocity - level))
+                best = i;
+        return juce::String (kDynamics[best].name);
+    };
+    const bool cresc = m->type == Mark::Type::Crescendo;
+    return (cresc ? txt ("<  crescendo   ") : txt (">  diminuendo   "))
+         + nameOf (t.dynamicLevelAt (m->tick)) + txt (" → ") + nameOf (t.dynamicLevelAt (m->tick + m->value));
+}
+
+void ScoreCanvas::paintHairpinDrag (juce::Graphics& g)
+{
+    const auto text = hairpinSummary();
+    if (text.isEmpty())
+        return;
+    const juce::Font font (juce::FontOptions (13.0f));
+    const float w = juce::GlyphArrangement::getStringWidth (font, text) + 12.0f;
+    auto r = juce::Rectangle<float> (hairpinPos.x + 16.0f, hairpinPos.y + 12.0f, w, 20.0f);
+    if (r.getRight() > (float) getWidth() - 4.0f)
+        r.setX (juce::jmax (4.0f, hairpinPos.x - 16.0f - w));
+    g.setColour (paperColour.withAlpha (0.92f));
+    g.fillRoundedRectangle (r, 4.0f);
+    g.setColour (colours.accent);
+    g.drawRoundedRectangle (r.reduced (0.5f), 4.0f, 1.0f);
+    g.setFont (font);
+    g.drawText (text, r, juce::Justification::centred, false);
+}
+
+//==============================================================================
 juce::MouseCursor ScoreCanvas::getMouseCursor()
 {
     switch (project.tool)
@@ -1975,7 +2101,8 @@ juce::MouseCursor ScoreCanvas::getMouseCursor()
         case Tool::Scissors:
         case Tool::Copy:     return juce::MouseCursor::IBeamCursor;
         case Tool::Glue:     return juce::MouseCursor::PointingHandCursor;
-        case Tool::Eraser:   return juce::MouseCursor::CrosshairCursor;
+        case Tool::Eraser:
+        case Tool::Hairpin:  return juce::MouseCursor::CrosshairCursor;
         default:             return juce::MouseCursor::NormalCursor;
     }
 }
@@ -2140,6 +2267,17 @@ void ScoreCanvas::mouseDown (const juce::MouseEvent& e)
             drag = Drag::Pending;
             pendingFromHeader = true;
         }
+        repaint();
+        return;
+    }
+
+    if (project.tool == Tool::Hairpin && ! e.mods.isPopupMenu())
+    {
+        drag = Drag::Hairpin;
+        hairpinTrack = ti;
+        hairpinId = 0;
+        hairpinEnd = -1;
+        hairpinPos = e.position;
         repaint();
         return;
     }
@@ -2508,6 +2646,11 @@ void ScoreCanvas::dragAt (const juce::MouseEvent& e)
         repaint();
         return;
     }
+    if (drag == Drag::Hairpin)
+    {
+        hairpinDragTo (e.position);
+        return;
+    }
     if (drag == Drag::Lyric)
     {
         dragLyricX = e.position.x;
@@ -2749,6 +2892,12 @@ void ScoreCanvas::mouseUp (const juce::MouseEvent& e)
     if (readOnly) return;
     if (aimIntercept (e, 2)) return;
     const GuideRefresh guideRefresh { *this };
+    if (drag == Drag::Hairpin)
+    {
+        hairpinDragTo (e.position);
+        endHairpinDrag (hairpinId != 0);
+        return;
+    }
     if (drag == Drag::TrackCopy)
     {
         drag = Drag::None;
@@ -3761,6 +3910,20 @@ bool ScoreCanvas::handlePianoKey (const juce::KeyPress& k)
 bool ScoreCanvas::keyPressed (const juce::KeyPress& k)
 {
     if (readOnly) return false;
+    // Esc con el regulador: arrastrándolo, lo quita; si no, deja la herramienta
+    if (k.getKeyCode() == juce::KeyPress::escapeKey && (drag == Drag::Hairpin || project.tool == Tool::Hairpin))
+    {
+        if (drag == Drag::Hairpin)
+            cancelHairpinDrag();
+        else
+        {
+            project.tool = project.toolBeforeHairpin;
+            project.notifyChanged (false);
+        }
+        updateGuide();
+        repaint();
+        return true;
+    }
     if (onShortcutKey && onShortcutKey (k))
         return true;
     return fixedKeyPressed (k);

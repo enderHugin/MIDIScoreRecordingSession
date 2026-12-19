@@ -6,6 +6,7 @@
 #include <map>
 #include <functional>
 #include <memory>
+#include <array>
 
 namespace ss
 {
@@ -115,6 +116,23 @@ inline constexpr DynamicLevel kDynamics[] = { { "ppp", 20 }, { "pp", 32 }, { "p"
                                               { "mf", 70 }, { "f", 86 }, { "ff", 104 }, { "fff", 122 } };
 inline constexpr int kNumDynamics = 8;
 
+/** Acentos del compás al tocar: el tiempo fuerte algo más fuerte, el semifuerte un poco, lo que cae
+    a contratiempo algo más suave. Lo tocado a mano ya los lleva; las notas escritas a mano (todas con la
+    misma fuerza) suenan planas sin ellos. Los ajustes son de cada usuario (Opciones > Reproducción) y
+    cada pista puede decir sí o no por su cuenta. */
+namespace metric
+{
+    enum Kind { Strong = 0, Semi, Weak, Offbeat, numKinds };
+    struct Settings
+    {
+        /** 0 nunca, 1 solo en las pistas escritas a mano (todas sus notas a la misma fuerza), 2 en todas. */
+        int mode = 0;
+        std::array<int, numKinds> percent { { 12, 6, 0, -6 } }; // cuánto más (o menos) fuerte, en %
+    };
+    /** Los de este usuario (los pone la interfaz desde las opciones; los usan el sonido y la exportación). */
+    Settings& settings() noexcept;
+}
+
 /** Una sílaba de la letra, en el tick de la nota que la canta. Si acaba en '-', la palabra sigue
     en la nota siguiente (se dibuja un guion entre las dos). */
 struct Lyric
@@ -214,8 +232,13 @@ struct Track
         replace: quita la letra que hubiera desde ahí; si no, la corre hacia delante. */
     void placeLyrics (int fromTick, const juce::StringArray& syllables, bool replace, const std::function<uint32_t()>& newId);
     void setClefChange (int staff, int measure, Clef c); // si coincide con la clave anterior, se quita
-    /** Velocidad con la que suena una nota, aplicando dinámicas y reguladores. */
-    int playedVelocity (const Note& n) const noexcept;
+    /** Velocidad con la que suena una nota, aplicando dinámicas y reguladores (y 'extra': los acentos
+        del compás, que dependen del compás: ver Song::playedVelocity). */
+    int playedVelocity (const Note& n, double extra = 1.0) const noexcept;
+    /** Acentos del compás: -1 como diga Opciones, 0 no, 1 sí. */
+    int metricAccents = -1;
+    /** Escrita a mano: todas sus notas con la misma fuerza (lo tocado nunca sale así). */
+    bool handWritten() const noexcept;
     /** El nivel de las dinámicas en ese punto (en la escala de kDynamics: 20 = ppp ... 122 = fff), con
         los reguladores: de la dinámica donde empiezan a la siguiente escrita, y después se quedan en lo
         alcanzado hasta la siguiente dinámica. -1 si la pista no tiene ni dinámicas ni reguladores. */
@@ -316,6 +339,14 @@ struct Song
     int beatAt (int tick) const noexcept { return timeSigAt (measureAt (tick)).beat(); }
     /** Ajusta al principio del compás más cercano. */
     int nearestBarline (int tick) const noexcept;
+    /** Qué tiempo es ese tick: fuerte (el primero del compás), semifuerte (la mitad en 4/4 y 12/8; donde
+        empieza el segundo grupo en 5 y 7), débil (los demás tiempos) o a contratiempo (entre tiempos). */
+    metric::Kind metricKindAt (int tick) const noexcept;
+    /** ¿Lleva esta pista los acentos del compás? (lo que diga la pista, o las opciones) */
+    bool metricAccentsOn (const Track& t) const noexcept;
+    /** Velocidad con la que suena una nota: la de la pista (dinámicas, reguladores, acentos) y, si los
+        lleva, los acentos del compás. metricOn: metricAccentsOn (t), calculado una vez por pista. */
+    int playedVelocity (const Track& t, const Note& n, bool metricOn) const noexcept;
 
     // Atajos para el compás del principio (o el que rige en un tick)
     int ticksPerMeasure() const noexcept { return timeSigNum * kPPQ * 4 / timeSigDen; }

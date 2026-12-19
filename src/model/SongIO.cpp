@@ -85,6 +85,8 @@ bool saveProject (const Song& song, const juce::File& file, juce::String& error)
         xt->setAttribute ("program", t.program);
         xt->setAttribute ("bank", t.bank);
         xt->setAttribute ("gsBank", t.gsBankSelect);
+        if (t.metricAccents >= 0)
+            xt->setAttribute ("metricAccents", t.metricAccents);
         if (t.usesMidiOutput())
         {
             xt->setAttribute ("midiOutput", t.midiOutput);
@@ -314,6 +316,7 @@ bool loadProjectXml (const juce::XmlElement* root, Song& song, juce::String& err
         t.program = xt->getIntAttribute ("program", 0);
         t.bank = xt->getIntAttribute ("bank", 0);
         t.gsBankSelect = xt->getBoolAttribute ("gsBank", true);
+        t.metricAccents = juce::jlimit (-1, 1, xt->getIntAttribute ("metricAccents", -1));
         t.midiOutput = xt->getStringAttribute ("midiOutput");
         t.midiOutputName = xt->getStringAttribute ("midiOutputName");
 
@@ -491,9 +494,10 @@ bool exportMidi (const Song& song, const juce::File& file, juce::String& error)
         if (hasGliss (t))
             for (auto& m : glissSetup (t.channel))
                 seq.addEvent (m, 0);
+        const bool metricOn = song.metricAccentsOn (t);
         for (auto& n : t.notes)
         {
-            seq.addEvent (juce::MidiMessage::noteOn (t.channel, n.pitch, (juce::uint8) t.playedVelocity (n)), n.start);
+            seq.addEvent (juce::MidiMessage::noteOn (t.channel, n.pitch, (juce::uint8) juce::jlimit (1, 127, song.playedVelocity (t, n, metricOn))), n.start);
             seq.addEvent (juce::MidiMessage::noteOff (t.channel, n.pitch, (juce::uint8) n.velocityOff), n.start + t.playedLength (n));
             if (n.gliss)
                 glissEvents (t, n, t.channel, [&seq] (double tick, const juce::MidiMessage& m) { seq.addEvent (m, tick); });

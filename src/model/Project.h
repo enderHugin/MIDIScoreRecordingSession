@@ -6,7 +6,8 @@
 
 namespace ss
 {
-enum class Tool { Select, Note, Eraser, Scissors, Glue, Copy };
+/** Hairpin: el regulador que se arrastra en la partitura (de un solo uso: puesto uno, vuelve la de antes). */
+enum class Tool { Select, Note, Eraser, Scissors, Glue, Copy, Hairpin };
 
 /** Ámbito de las operaciones de Música (transportar, cuantizar, escalar velocidad). */
 enum class Scope { Selection, CurrentTrack, AllTracks };
@@ -47,6 +48,10 @@ struct Options
         canal 1, sea cual sea el canal de la pista. El canal de la pista se usa con los puertos MIDI
         (un mismo sintetizador para varias pistas) y al exportar el MIDI. */
     bool ownInstrumentOnChannel1 = true;
+    /** Acentos del compás al tocar (ver metric::Settings): 0 nunca, 1 solo en las pistas escritas a mano,
+        2 en todas; y cuánto (en %) en el tiempo fuerte, semifuerte, débil y a contratiempo. */
+    int metricMode = 0;
+    std::array<int, 4> metricPercent { { 12, 6, 0, -6 } };
 };
 
 /** Parámetros de entrada por pasos (ventana "Step Entry Parameters"). */
@@ -97,6 +102,7 @@ public:
     bool triplet = false;
     int pendingAccidental = 0; // alteración "de un solo uso" para la próxima nota: -1, 0 (ninguna), +1, 2 (becuadro)
     Tool tool = Tool::Note;
+    Tool toolBeforeHairpin = Tool::Note; // la herramienta a la que se vuelve al poner (o dejar) el regulador
     bool pianoMode = false;    // false: letras A-G; true: teclado QWERTY como un piano
     int pianoOctave = 4;
 
@@ -122,6 +128,8 @@ public:
     void checkpoint();
     bool undo();
     bool redo();
+    /** Deshace lo último sin dejarlo para rehacer (un arrastre que se cancela con Esc). */
+    bool cancelEdit();
     bool canUndo() const noexcept { return ! undoStack.empty(); }
     bool canRedo() const noexcept { return ! redoStack.empty(); }
 

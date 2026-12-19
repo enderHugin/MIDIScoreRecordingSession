@@ -134,6 +134,16 @@ bool Project::undo()
     return true;
 }
 
+bool Project::cancelEdit()
+{
+    if (undoStack.empty())
+        return false;
+    restore (undoStack.back());
+    undoStack.pop_back();
+    notifyChanged();
+    return true;
+}
+
 bool Project::redo()
 {
     if (redoStack.empty())
