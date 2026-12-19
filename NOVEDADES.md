@@ -1,6 +1,9 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.79.2 — 2026-12-19
+- **Mezclador: cada pista, un poco más ancha al 100 %** (de 74 a 80 píxeles). La relación con la paleta queda en la media entre Midisoft Recording Session 1 y Studio 4 (la pista mide 2,1 veces un botón de la paleta), sin reescalar nada. El alto del mezclador y la barra de botones ya estaban en esa media.
+
 ## 0.79.1 — 2026-12-19
 - **Explorar: «Escuchar» solo se puede pulsar cuando la obra ya puede sonar.** Al elegir otra obra el botón se apaga al momento y se enciende en cuanto hay bastante bajado para empezar (la barra dice cómo va). Si la obra ya estaba bajada, sigue encendido.
 - El aviso de la lectura de lo tocado: cerrarlo con Esc ya no lo quita para siempre (eso solo lo hace «No avisar más»).

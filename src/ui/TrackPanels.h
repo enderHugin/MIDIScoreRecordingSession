@@ -62,7 +62,7 @@ public:
     void mouseDoubleClick (const juce::MouseEvent&) override;
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
-    static constexpr int width = 74;
+    static constexpr int width = 80; // 2,1 veces el botón de la paleta (38): la media entre Recording Session 1 (1,8) y Studio 4 (2,4)
     /** Mezclador encogido: nombre, Mute / Solo / Rec y el volumen en horizontal (pantallas pequeñas). */
     static inline bool compact = false;
     static constexpr int compactHeight = 62;
