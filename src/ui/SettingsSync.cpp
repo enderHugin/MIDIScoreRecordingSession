@@ -23,7 +23,7 @@ const std::vector<SettingsSync::Group>& SettingsSync::groups()
         { "reproduccion", "Reproducción y edición (desde dónde suena, metrónomo, seguir las notas, pegar...)",
           { "playFrom", "playFollowsEdit", "metronome", "metronomeOnlyRecording", "metronomeSound", "metronomeVolume", "metronomeAccent", "splitAtMiddleC", "leadIn", "followNotes", "showMeters",
             "modernClipboardKeys", "pegarSobreNotas", "sonarAlApuntar", "ownInstrumentOnChannel1", "autoRewind",
-            "readOn", "readDetail", "readKeep", "readShowOnly", "readNotice", "metricAccents", "metricStrong", "metricSemi", "metricWeak", "metricOffbeat" }, {} },
+            "readLevel", "readShow", "readKeep", "readNotice", "metricAccents", "metricStrong", "metricSemi", "metricWeak", "metricOffbeat" }, {} },
         { "atajos", "Atajos de teclado y rueda del ratón", {}, { "atajos.json" } },
     };
     return g;

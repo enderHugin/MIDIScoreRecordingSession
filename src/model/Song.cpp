@@ -79,7 +79,7 @@ double Track::dynamicLevelAt (int tick) const noexcept
     for (auto& m : marks)
     {
         if (m.tick > tick) break;
-        if (m.type == Mark::Type::Dynamic) lastDynamic = &m;
+        if (m.type == Mark::Type::Dynamic) { if (! m.showOnly) lastDynamic = &m; } // (la que solo representa no cuenta)
         else if ((m.type == Mark::Type::Crescendo || m.type == Mark::Type::Decrescendo) && ! m.showOnly) hairpin = &m; // (el que solo representa no cuenta)
     }
     auto levelOf = [] (const Mark& m) { return (double) kDynamics[juce::jlimit (0, kNumDynamics - 1, m.value)].velocity; };
@@ -92,7 +92,7 @@ double Track::dynamicLevelAt (int tick) const noexcept
         for (auto& m : marks)
         {
             if (m.tick > hairpin->tick) break;
-            if (m.type == Mark::Type::Dynamic) fromIndex = juce::jlimit (0, kNumDynamics - 1, m.value);
+            if (m.type == Mark::Type::Dynamic && ! m.showOnly) fromIndex = juce::jlimit (0, kNumDynamics - 1, m.value);
         }
         const double from = kDynamics[fromIndex >= 0 ? fromIndex : 4].velocity;
         // Hasta la siguiente dinámica escrita (antes de que empiece otro regulador), si va en su sentido
@@ -119,8 +119,8 @@ double Track::dynamicLevelAt (int tick) const noexcept
         const double t = juce::jlimit (0.0, 1.0, (double) (tick - hairpin->tick) / juce::jmax (1, rampEnd - hairpin->tick));
         return from + (to - from) * t; // y, acabado, se queda en lo alcanzado
     }
-    // (bajo una dinámica que solo representa, cada nota suena con su fuerza tal cual)
-    return lastDynamic != nullptr && ! lastDynamic->showOnly ? levelOf (*lastDynamic) : -1.0;
+    // (sin ninguna dinámica que mande, cada nota suena con su fuerza tal cual)
+    return lastDynamic != nullptr ? levelOf (*lastDynamic) : -1.0;
 }
 
 namespace metric
@@ -142,7 +142,7 @@ bool Track::handWritten() const noexcept
 
 int Track::typicalVelocity() const
 {
-    return referenceVelocity > 0 ? juce::jlimit (1, 127, referenceVelocity) : deducedVelocity (false);
+    return referenceVelocity > 0 ? referenceVelocity : deducedVelocity (false); // (la de una pista leída es mucho mayor que 127: matiz fino)
 }
 
 int Track::deducedVelocity (bool mean) const
@@ -165,11 +165,11 @@ int Track::deducedVelocity (bool mean) const
     return juce::jlimit (1, 127, *mid);
 }
 
-int Track::playedVelocity (const Note& n, double extra, int typical, int nuance) const noexcept
+int Track::playedVelocity (const Note& n, double extra, int typical, int nuance, const Track* dynamics) const noexcept
 {
     // La dinámica (con los reguladores) da el nivel; la fuerza de la nota lo matiza respecto a la de
     // referencia de la pista (que suena justo a la dinámica), tanto como diga la sesión
-    const double level = dynamicLevelAt (n.start);
+    const double level = (dynamics != nullptr ? dynamics : this)->dynamicLevelAt (n.start);
     double v = n.velocity;
     if (level >= 0.0)
     {
@@ -622,15 +622,20 @@ bool Song::metricAccentsOn (const Track& t) const noexcept
 
 Song::PlayContext Song::playContext (const Track& t) const
 {
-    return { t.typicalVelocity(), metricAccentsOn (t), dynamicsNuance };
+    const Track* dynamics = nullptr;
+    if (t.dynamicsOf != 0)
+        for (auto& o : tracks)
+            if (o.id == t.dynamicsOf && &o != &t)
+                dynamics = &o;
+    return { t.typicalVelocity(), metricAccentsOn (t), dynamicsNuance, dynamics };
 }
 
 int Song::playedVelocity (const Track& t, const Note& n, const PlayContext& c) const noexcept
 {
     if (! c.metric)
-        return t.playedVelocity (n, 1.0, c.typical, c.nuance);
+        return t.playedVelocity (n, 1.0, c.typical, c.nuance, c.dynamics);
     const int pct = metric::settings().percent[(size_t) metricKindAt (n.start)];
-    return t.playedVelocity (n, 1.0 + pct / 100.0, c.typical, c.nuance);
+    return t.playedVelocity (n, 1.0 + pct / 100.0, c.typical, c.nuance, c.dynamics);
 }
 
 } // namespace ss

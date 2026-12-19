@@ -1,6 +1,17 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.80.0 — 2026-12-19
+- **La lectura de lo tocado se parece ahora a una partitura de verdad.**
+  - **Normales y extra.** Lo que se lee de un MIDI se reparte en dos: los símbolos normales, los que llevaría una partitura impresa (una dinámica por pasaje, los reguladores largos, el pedal mientras se enseña el patrón), y los extra, todo lo demás que hizo el intérprete (cambios pasajeros, el pedal de cada compás cuando el patrón ya se ha visto). Los extra se ven atenuados, o no se ven.
+  - **Un piano, una sola dinámica.** Las dos manos de un piano (dos pistas de piano seguidas) se leen juntas: las dinámicas se escriben una vez, entre los dos pentagramas, y mandan en las dos manos. Así ya no chocan con los pedales, que quedan debajo.
+  - **Ir y volver no es un cambio de dinámica.** La diferencia entre el bajo y los acordes de un vals, o un compás algo más flojo, ya no llenan la partitura de mp y mf.
+- **«Lectura de lo tocado», con niveles** (Opciones › Instrumentos y MIDI). *Qué manda sobre el sonido*, de abajo arriba: 0 desactivado (el archivo en crudo); 1 se leen y se escriben, pero ninguno manda (suena el original); 2 mandan los normales y los extra solo informan (así viene); 3 mandan todos. *Qué se ve*: solo los normales, como una partitura impresa, o también los extra atenuados (así viene). Sigue el control de cuánto del original conserva cada nota.
+- **Ajustes de la lectura como archivo**: «Guardar ajustes...» y «Cargar ajustes...» (archivos .lectura: «para piano», «para ese intérprete»), y «Usar para las próximas obras».
+- **Más exacto.** El matiz de cada nota se guarda con mucha más resolución: en las pruebas (el vals de Chopin, 1899 notas, y otra obra de 13 338), todas las notas suenan exactamente como en el original en cualquier nivel.
+- **Mayús+rueda sobre una nota** sube o baja lo que suena de 5 en 5 también bajo una dinámica, y el cartel dice lo que suena («fuerza: suena 90 / 127»).
+- Al imprimir no salen los extra. Al cambiar un símbolo extra, pasa a mandar y a ser normal.
+
 ## 0.79.2 — 2026-12-19
 - **Mezclador: cada pista, un poco más ancha al 100 %** (de 74 a 80 píxeles). La relación con la paleta queda en la media entre Midisoft Recording Session 1 y Studio 4 (la pista mide 2,1 veces un botón de la paleta), sin reescalar nada. El alto del mezclador y la barra de botones ya estaban en esa media.
 

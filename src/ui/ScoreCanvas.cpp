@@ -1,5 +1,6 @@
 // ScoreCanvas.cpp
 #include "ScoreCanvas.h"
+#include "../model/DynamicsFromPlaying.h"
 #include "Style.h"
 #include <set>
 #include <algorithm>
@@ -1366,6 +1367,9 @@ float ScoreCanvas::marksBaseline (int trackIndex) const
 
 juce::Rectangle<float> ScoreCanvas::markBounds (int trackIndex, const Mark& m) const
 {
+    // Las extra (leídas de lo tocado; una partitura impresa no las llevaría), si no se ven, no están
+    if (m.extra && project.song.reading.show == 0)
+        return {};
     const auto& t = project.song.tracks[(size_t) trackIndex];
     const float x = xForTick (m.tick);
     const float base = marksBaseline (trackIndex);
@@ -1422,13 +1426,16 @@ void ScoreCanvas::paintMarks (juce::Graphics& g, int trackIndex, int firstTick, 
         const int end = m.tick + (m.spans() ? m.value : 0);
         if (end < firstTick - kPPQ * 4 || m.tick > lastTick)
             continue;
+        if (m.extra && (printing || project.song.reading.show == 0))
+            continue; // (impresa, como una partitura de verdad: sin las extra)
         const auto r = markBounds (trackIndex, m);
         // Dinámicas y reguladores: los que mandan y los que solo representan lo leído, cada uno con su
         // color y su grosor (del tema)
         const bool dynamicKind = m.type == Mark::Type::Dynamic || m.type == Mark::Type::Crescendo || m.type == Mark::Type::Decrescendo;
         const float weight = ! dynamicKind ? 1.0f : m.showOnly ? colours.markShownWeight : colours.markEffectWeight;
-        g.setColour (hoverMark == m.id || project.selection.count (m.id) > 0 ? colours.accent
-                     : ! dynamicKind || printing ? colours.ink : m.showOnly ? colours.markShown : colours.markEffect);
+        g.setColour ((hoverMark == m.id || project.selection.count (m.id) > 0 ? colours.accent
+                      : ! dynamicKind || printing ? colours.ink : m.showOnly ? colours.markShown : colours.markEffect)
+                         .withMultipliedAlpha (m.extra ? 0.42f : 1.0f)); // (las extra, atenuadas)
         switch (m.type)
         {
             case Mark::Type::Dynamic:
@@ -3543,16 +3550,22 @@ void ScoreCanvas::doWheel (WheelAction a, const WheelHit& hit, int dir, const ju
                 nextArt = cycle[(idx + (dir > 0 ? 1 : 6)) % 7];
             }
             project.checkpoint();
-            auto apply = [&] (Note& n)
+            auto apply = [&] (Track& track, Note& n)
             {
                 if (a == WheelAction::NoteArticulation) n.articulation = nextArt;
-                else if (a == WheelAction::NoteVelocity) n.velocity = juce::jlimit (1, 127, n.velocity + dir * 5);
+                // La fuerza: lo que suena, 5 más o 5 menos (bajo una dinámica, la nota guarda el matiz que haga falta)
+                else if (a == WheelAction::NoteVelocity)
+                {
+                    const auto ctx = project.song.playContext (track);
+                    const int now = juce::jlimit (1, 127, track.playedVelocity (n, 1.0, ctx.typical, ctx.nuance, ctx.dynamics));
+                    dynamicsFromPlaying::setSounding (project.song, track, n, now + dir * 5);
+                }
                 else n.fill = juce::jlimit (10, 100, n.fill + dir * 5);
             };
             if (all)
-                project.forEachSelected ([&] (Track&, Note& n) { apply (n); });
+                project.forEachSelected ([&] (Track& track, Note& n) { apply (track, n); });
             else if (auto* n = t.findNote (hit.note.noteId))
-                apply (*n);
+                apply (t, *n);
             project.notifyChanged();
             // Que se note: el valor en la barra de estado (y la fuerza, además, se oye)
             if (const auto* n = project.song.tracks[(size_t) hit.note.track].findNote (hit.note.noteId))
@@ -3561,8 +3574,7 @@ void ScoreCanvas::doWheel (WheelAction a, const WheelHit& hit, int dir, const ju
                 {
                     playContexts.clear();
                     const int sounding = soundingVelocity (hit.note.track, *n);
-                    if (onNotice) onNotice (txt ("Fuerza (velocidad): ") + juce::String (n->velocity)
-                                            + (sounding != n->velocity ? txt (" (suena ") + juce::String (sounding) + txt (", con la dinámica)") : juce::String())
+                    if (onNotice) onNotice (txt ("Fuerza (velocidad): suena ") + juce::String (sounding)
                                             + (all ? txt (" (y las elegidas)") : juce::String()));
                     if (onPreviewVelocity) onPreviewVelocity (n->pitch, sounding); // como va a sonar
                 }
@@ -3874,8 +3886,7 @@ void ScoreCanvas::paintWheelHint (juce::Graphics& g)
         if (const auto* n = project.song.tracks[(size_t) hit.note.track].findNote (hit.note.noteId))
         {
             const int sounding = soundingVelocity (hit.note.track, *n);
-            main = Shortcuts::modsText (liveMods) + ": " + txt ("fuerza") + " " + juce::String (n->velocity) + " / 127"
-                 + (sounding != n->velocity ? txt (" \xe2\x86\x92 suena ") + juce::String (sounding) : juce::String())
+            main = Shortcuts::modsText (liveMods) + ": " + txt ("fuerza: suena") + " " + juce::String (sounding) + " / 127"
                  + "   (" + txt ("rueda: +5 / -5") + ")";
         }
     juce::StringArray others;

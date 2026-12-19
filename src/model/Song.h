@@ -113,6 +113,9 @@ struct Mark
     /** Dinámicas y reguladores: solo representa lo leído, no tiene efecto (bajo una dinámica así, las
         notas suenan con su fuerza tal cual). Al cambiarlo pasa a mandar (Project::changeMark). */
     bool showOnly = false;
+    /** Extra: leído de lo tocado, pero una partitura impresa no lo llevaría (un cambio pasajero, el pedal
+        de cada compás cuando ya se ha visto el patrón). Se ve atenuado, o no se ve (PlayingRead::show). */
+    bool extra = false;
     bool spans() const noexcept { return type == Type::Crescendo || type == Type::Decrescendo || type == Type::Slur; }
 };
 
@@ -126,11 +129,13 @@ inline constexpr int kNumDynamics = 8;
     (se guarda en la sesión); los valores de partida, de cada usuario. */
 struct PlayingRead
 {
-    bool enabled = true;
-    int detail = 50;       // 0 pocas marcas (limpio) ... 100 muchas (todo lo que se note)
+    /** Qué manda sobre el sonido: 0 desactivado (el archivo en crudo, sin leer); 1 se leen y se escriben,
+        pero ninguno manda (suena el original); 2 mandan los normales (los que llevaría una partitura), los
+        extra solo informan; 3 mandan todos. */
+    int level = 2;
+    int show = 1;          // qué se ve: 0 solo los normales (como una partitura impresa); 1 también los extra, atenuados
     int keep = 100;        // cuánto del original conserva cada nota como matiz, en %: 100 exacto, 0 solo los símbolos
-    bool showOnly = false; // mostrar así, pero sonar literal del original: los símbolos nacen sin efecto
-    bool operator== (const PlayingRead& o) const noexcept { return enabled == o.enabled && detail == o.detail && keep == o.keep && showOnly == o.showOnly; }
+    bool operator== (const PlayingRead& o) const noexcept { return level == o.level && show == o.show && keep == o.keep; }
     bool operator!= (const PlayingRead& o) const noexcept { return ! (*this == o); }
 };
 
@@ -256,7 +261,10 @@ struct Track
         con 50, el doble de fuerte suena un 41 % más), así que ff y fff no se pisan y lo tocado se sigue notando. Sin dinámica,
         suena como está. Después, el acento y el marcato, y 'extra' (los acentos del compás, que dependen
         del compás: ver Song::playedVelocity). typical: typicalVelocity(), si ya se sabe (-1: la calcula). */
-    int playedVelocity (const Note& n, double extra = 1.0, int typical = -1, int nuance = 50) const noexcept;
+    int playedVelocity (const Note& n, double extra = 1.0, int typical = -1, int nuance = 50, const Track* dynamics = nullptr) const noexcept;
+    /** Sus dinámicas son las de otra pista (su id; 0: las suyas): la mano izquierda de un piano sigue las
+        de la derecha, que se escriben una sola vez, entre los dos pentagramas. */
+    uint32_t dynamicsOf = 0;
     /** La fuerza de referencia de la pista: la que suena justo a la dinámica. Se saca del MIDI al abrirlo
         (la mediana de sus notas) y se guarda en la sesión; se puede cambiar (Dinámicas y fuerza...).
         -1: sin fijar, la mediana de sus notas en cada momento (las escritas a mano, y sesiones de antes). */
@@ -384,6 +392,7 @@ struct Song
         int typical = 64;    // la fuerza de referencia de la pista (Track::typicalVelocity)
         bool metric = false; // lleva los acentos del compás (metricAccentsOn)
         int nuance = 50;     // cuánto matiza la fuerza de cada nota (dynamicsNuance)
+        const Track* dynamics = nullptr; // la pista cuyas dinámicas mandan en esta (nullptr: las suyas)
     };
     PlayContext playContext (const Track& t) const;
     /** Velocidad con la que suena una nota: la de la pista (dinámicas, reguladores, acentos) y, si los

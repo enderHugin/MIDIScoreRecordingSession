@@ -1118,6 +1118,23 @@ void Project::removeMark (int trackIndex, uint32_t markId)
     notifyChanged();
 }
 
+namespace
+{
+/** Que el símbolo mande o solo represente, sin que nada suene distinto: las notas de su pista (y las de las
+    pistas que siguen sus dinámicas: la otra mano del piano) guardan el matiz que haga falta. */
+void setEffectKeepingSound (Song& song, int trackIndex, Mark& m, bool effect)
+{
+    const uint32_t lead = song.tracks[(size_t) trackIndex].id;
+    std::vector<std::pair<Track*, std::vector<int>>> before;
+    for (size_t i = 0; i < song.tracks.size(); ++i)
+        if ((int) i == trackIndex || (lead != 0 && song.tracks[i].dynamicsOf == lead))
+            before.push_back ({ &song.tracks[i], dynamicsFromPlaying::sounding (song, song.tracks[i]) });
+    m.showOnly = ! effect;
+    for (auto& [t, v] : before)
+        dynamicsFromPlaying::keepSounding (song, *t, v);
+}
+}
+
 void Project::changeMark (int trackIndex, uint32_t markId, Mark::Type type, int value)
 {
     auto* m = findMark (trackIndex, markId);
@@ -1126,13 +1143,8 @@ void Project::changeMark (int trackIndex, uint32_t markId, Mark::Type type, int 
     checkpoint();
     m = findMark (trackIndex, markId); // checkpoint copia la canción: volver a buscar
     if (m->showOnly)
-    {
-        // Solo representaba: al cambiarlo pasa a mandar (hasta aquí, todo suena igual; el cambio se oye)
-        auto& t = song.tracks[(size_t) trackIndex];
-        const auto before = dynamicsFromPlaying::sounding (song, t);
-        m->showOnly = false;
-        dynamicsFromPlaying::keepSounding (song, t, before);
-    }
+        setEffectKeepingSound (song, trackIndex, *m, true); // solo representaba: al cambiarlo pasa a mandar (el cambio se oye)
+    m->extra = false; // (tocada a mano: ya es de la partitura)
     m->type = type;
     m->value = value;
     notifyChanged();
@@ -1146,10 +1158,7 @@ void Project::setMarkEffect (int trackIndex, uint32_t markId, bool effect)
         return;
     checkpoint();
     m = findMark (trackIndex, markId);
-    auto& t = song.tracks[(size_t) trackIndex];
-    const auto before = dynamicsFromPlaying::sounding (song, t);
-    m->showOnly = ! effect;
-    dynamicsFromPlaying::keepSounding (song, t, before);
+    setEffectKeepingSound (song, trackIndex, *m, effect);
     notifyChanged();
 }
 

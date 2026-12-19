@@ -90,6 +90,8 @@ bool saveProject (const Song& song, const juce::File& file, juce::String& error)
             xt->setAttribute ("metricAccents", t.metricAccents);
         if (t.referenceVelocity > 0)
             xt->setAttribute ("refVelocity", t.referenceVelocity);
+        if (t.dynamicsOf != 0)
+            xt->setAttribute ("dynamicsOf", (int) t.dynamicsOf);
         if (t.usesMidiOutput())
         {
             xt->setAttribute ("midiOutput", t.midiOutput);
@@ -170,6 +172,8 @@ bool saveProject (const Song& song, const juce::File& file, juce::String& error)
             xm->setAttribute ("v", mk.value);
             if (mk.showOnly)
                 xm->setAttribute ("so", true);
+            if (mk.extra)
+                xm->setAttribute ("ex", true);
         }
     }
 
@@ -205,10 +209,9 @@ bool saveProject (const Song& song, const juce::File& file, juce::String& error)
         root.setAttribute ("keepRendered", true);
     if (song.dynamicsNuance != 50)
         root.setAttribute ("dynamicsNuance", song.dynamicsNuance);
-    root.setAttribute ("readOn", song.reading.enabled);
-    root.setAttribute ("readDetail", song.reading.detail);
+    root.setAttribute ("readLevel", song.reading.level);
+    root.setAttribute ("readShow", song.reading.show);
     root.setAttribute ("readKeep", song.reading.keep);
-    root.setAttribute ("readShowOnly", song.reading.showOnly);
 
     // Su sonido grabado, lo último: solo si sigue valiendo (si la obra cambió, ya no es su sonido). Al
     // final, para que quien la baja poco a poco (Escuchar en Explorar) tenga antes la partitura y el
@@ -330,8 +333,9 @@ bool loadProjectXml (const juce::XmlElement* root, Song& song, juce::String& err
         t.bank = xt->getIntAttribute ("bank", 0);
         t.gsBankSelect = xt->getBoolAttribute ("gsBank", true);
         t.metricAccents = juce::jlimit (-1, 1, xt->getIntAttribute ("metricAccents", -1));
-        t.referenceVelocity = juce::jlimit (-1, 127, xt->getIntAttribute ("refVelocity", -1));
+        t.referenceVelocity = juce::jlimit (-1, 99999, xt->getIntAttribute ("refVelocity", -1));
         if (t.referenceVelocity == 0) t.referenceVelocity = -1;
+        t.dynamicsOf = (uint32_t) juce::jmax (0, xt->getIntAttribute ("dynamicsOf", 0));
         t.midiOutput = xt->getStringAttribute ("midiOutput");
         t.midiOutputName = xt->getStringAttribute ("midiOutputName");
 
@@ -366,7 +370,7 @@ bool loadProjectXml (const juce::XmlElement* root, Song& song, juce::String& err
             n.start = juce::roundToInt (xn->getIntAttribute ("s") * scale);
             n.length = juce::jmax (1, juce::roundToInt (xn->getIntAttribute ("l", kPPQ) * scale));
             n.pitch = juce::jlimit (0, 127, xn->getIntAttribute ("p", 60));
-            n.velocity = juce::jlimit (1, 999, xn->getIntAttribute ("v", 90)); // (el matiz de una nota muy por encima de su dinámica pasa de 127)
+            n.velocity = juce::jlimit (1, 99999, xn->getIntAttribute ("v", 90)); // (en una pista leída es el matiz respecto a su dinámica, con mucha más resolución que 1..127)
             n.spelling = xn->getIntAttribute ("sp", 0);
             n.unsure = xn->getIntAttribute ("unsure", 0) != 0;
             n.articulation = xn->getIntAttribute ("art", 0) & 31;
@@ -405,6 +409,7 @@ bool loadProjectXml (const juce::XmlElement* root, Song& song, juce::String& err
             mk.type = (Mark::Type) juce::jlimit (0, 5, xm->getIntAttribute ("type"));
             mk.value = xm->getIntAttribute ("v");
             mk.showOnly = xm->getBoolAttribute ("so", false);
+            mk.extra = xm->getBoolAttribute ("ex", false);
             if (mk.spans())
                 mk.value = juce::roundToInt (mk.value * scale);
             t.marks.push_back (mk);
@@ -431,10 +436,11 @@ bool loadProjectXml (const juce::XmlElement* root, Song& song, juce::String& err
 
     s.keepRendered = root->getBoolAttribute ("keepRendered", false);
     s.dynamicsNuance = juce::jlimit (0, 100, root->getIntAttribute ("dynamicsNuance", 50));
-    s.reading.enabled = root->getBoolAttribute ("readOn", true);
-    s.reading.detail = juce::jlimit (0, 100, root->getIntAttribute ("readDetail", 50));
+    // (0.79: activada o no, y «sonar literal»)
+    const int oldLevel = ! root->getBoolAttribute ("readOn", true) ? 0 : root->getBoolAttribute ("readShowOnly", false) ? 1 : 3;
+    s.reading.level = juce::jlimit (0, 3, root->getIntAttribute ("readLevel", oldLevel));
+    s.reading.show = juce::jlimit (0, 1, root->getIntAttribute ("readShow", 1));
     s.reading.keep = juce::jlimit (0, 100, root->getIntAttribute ("readKeep", 100));
-    s.reading.showOnly = root->getBoolAttribute ("readShowOnly", false);
     if (auto* xr = root->getChildByName ("Render"))
     {
         auto r = readRender (*xr, true);
@@ -1033,10 +1039,7 @@ bool importMidi (const juce::File& file, Song& song, juce::String& error)
     for (auto& t : s.tracks)
         for (auto& n : t.notes)
             n.played = n.velocity;
-    if (s.reading.enabled)
-        for (auto& t : s.tracks)
-            if (! t.notes.empty())
-                dynamicsFromPlaying::apply (s, t, s.reading);
+    dynamicsFromPlaying::applyAll (s, s.reading);
 
     // El mapa de tempo: el primero (si es al principio) es el de la obra; los demás, cambios
     applyMidiTempos (s, tempos);
