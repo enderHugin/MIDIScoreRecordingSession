@@ -161,7 +161,9 @@ void MainComponent::refreshRenderedSound()
     renderCheckedChange = changeCount;
     const auto r = project.song.rendered;
     const bool valid = r != nullptr && (r->external || ! renderInstrumentTouched) && currentSoundSignature (r->tracks, r->external) == r->signature;
-    const bool use = valid && renderWanted (*r);
+    // Lo grabado suena solo con el candado cerrado (modo escucha); abierto, cada pista con su instrumento
+    const bool use = valid && listeningMode;
+    const juce::ScopedValueSetter<bool> inside (insideRenderRefresh, true);
     const double rate = engine.currentSampleRate();
 
     std::shared_ptr<const AudioEngine::RenderPlayback> want;
@@ -245,8 +247,8 @@ void MainComponent::refreshRenderedSound()
     lockBadge.setTooltip (listeningMode
         ? txt ("Modo escucha: suena grabada, como en el equipo de quien la hizo (sus instrumentos y efectos). "
                "Puedes moverte por la partitura. Pulsa para editar.")
-        : valid ? txt ("Modo edición. Lo grabado sigue sonando; las pistas que añadas suenan con tus sonidos. "
-                       "Pulsa para volver al modo escucha.")
+        : valid ? txt ("Modo edición: cada pista suena con su instrumento. "
+                       "Pulsa para volver al modo escucha (suena lo grabado).")
                 : txt ("Modo edición. Ya no suena lo grabado: cambiaste algo de lo que sonaba (deshacer lo devuelve). "
                        "Pulsa para volver al modo escucha."));
 }
@@ -284,6 +286,9 @@ void MainComponent::setListeningMode (bool on)
     lockBadge.setState (on ? LockBadge::State::Locked : renderValidNow ? LockBadge::State::Open : LockBadge::State::OpenLocalSound);
     updateFloatingWindows();
     menuItemsChanged();
+    // Abierto, cada pista con su instrumento; cerrado, lo grabado: al momento (también si está sonando)
+    if (! insideRenderRefresh)
+        refreshRenderedSound();
 }
 
 void MainComponent::offerUnlock (std::function<void()> then)
@@ -298,8 +303,8 @@ void MainComponent::offerUnlock (std::function<void()> then)
         .withIconType (juce::MessageBoxIconType::QuestionIcon)
         .withTitle (txt ("Modo escucha"))
         .withMessage (txt ("La obra está en modo escucha (el candado de abajo a la derecha): suena grabada, como en el equipo "
-                           "de quien la hizo.\n\n¿Pasar a modo edición? Puedes añadir pistas: sonarán con tus sonidos junto a lo "
-                           "grabado. Si cambias algo de lo que ya suena, la obra pasará a sonar con tus sonidos (deshacer lo devuelve)."))
+                           "de quien la hizo.\n\n¿Pasar a modo edición? Cada pista pasará a sonar con su instrumento, con los sonidos de "
+                           "este equipo. Al cerrar el candado vuelve a sonar lo grabado, mientras no cambies nada de lo que sonaba."))
         .withButton (txt ("Editar"))
         .withButton (txt ("Seguir escuchando"))
         .withAssociatedComponent (this);

@@ -299,6 +299,7 @@ private:
     // --- Sonido grabado de la obra (el de quien la hizo, con sus instrumentos) ---
     LockBadge lockBadge;                       // candado: modo escucha / modo edición
     bool listeningMode = false;                // candado cerrado: suena lo grabado y la partitura no se cambia
+    bool insideRenderRefresh = false;          // (refreshRenderedSound en curso: que el candado no la vuelva a llamar)
     bool renderFromOthers = false;             // la obra es de otro (al cambiar lo grabado, se avisa)
     bool renderInstrumentTouched = false;      // se abrió el instrumento de una pista grabada: ya no vale
     bool renderWasUsed = false;

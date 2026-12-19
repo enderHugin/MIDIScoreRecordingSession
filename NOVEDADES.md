@@ -1,6 +1,9 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.80.2 — 2026-12-19
+- **Al abrir el candado, cada pista suena con su instrumento.** En una obra con su sonido grabado, el modo edición (candado abierto) seguía tocando la grabación en las obras de otros, en la web y cuando faltaba algún instrumento. Ahora lo grabado suena solo con el candado cerrado (modo escucha); al abrirlo, al momento, suena cada pista con el instrumento que tiene asignado, y al cerrarlo vuelve lo grabado (mientras no se haya cambiado nada de lo que sonaba).
+
 ## 0.80.1 — 2026-12-19
 - **El color de los cuadros de texto y las listas sigue al tema en todas las ventanas, al momento.** Al escuchar una obra en Explorar (que suena con su tema), las listas de esa ventana se quedaban con el color de antes: cada ventana se ponía ese color por su cuenta al abrirse, en vez de tomarlo del aspecto del programa. Ahora sale de un solo sitio (Explorar, sesión en directo, repaso de dudas, temas, el selector de pistas).
 
