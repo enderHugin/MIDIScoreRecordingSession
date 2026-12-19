@@ -49,6 +49,8 @@ public:
     /** Fuente con el tamaño adecuado para un espacio de pentagrama dado (1 em = 4 espacios). */
     juce::Font font (float staffSpace) const;
     void draw (juce::Graphics& g, juce::juce_wchar symbol, float x, float baselineY, float staffSpace) const;
+    /** Igual, con el trazo engordado (extra: grosor de más, en píxeles). */
+    void drawBold (juce::Graphics& g, juce::juce_wchar symbol, float x, float baselineY, float staffSpace, float extra) const;
     void drawCentred (juce::Graphics& g, juce::juce_wchar symbol, juce::Rectangle<float> area, float staffSpace) const;
     /** Como drawCentred, pero lo reduce si no cabe en el área (con un margen). */
     void drawFitted (juce::Graphics& g, juce::juce_wchar symbol, juce::Rectangle<float> area, float staffSpace,

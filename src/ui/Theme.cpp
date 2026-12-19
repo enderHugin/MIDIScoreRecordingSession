@@ -32,6 +32,8 @@ const char* Theme::zoneName (ThemeZone z)
         case ThemeZone::Ruler:    return "Regla";
         case ThemeZone::Windows:  return "Ventanas";
         case ThemeZone::Fields:   return "Campos y listas";
+        case ThemeZone::MarksEffect: return "Din\xc3\xa1micas con efecto";
+        case ThemeZone::MarksShown:  return "Din\xc3\xa1micas solo le\xc3\xad" "das";
         case ThemeZone::count:    break;
     }
     return "";
@@ -48,6 +50,8 @@ const char* Theme::zoneId (ThemeZone z)
         case ThemeZone::Ruler:    return "regla";
         case ThemeZone::Windows:  return "ventanas";
         case ThemeZone::Fields:   return "campos";
+        case ThemeZone::MarksEffect: return "dinamicasEfecto";
+        case ThemeZone::MarksShown:  return "dinamicasLeidas";
         case ThemeZone::count:    break;
     }
     return "";
@@ -77,6 +81,8 @@ juce::var Theme::toVar (bool embedImage, const juce::File& imagesDir) const
         o->setProperty ("saturacion", juce::roundToInt (z.sat * 100.0f));
         o->setProperty ("brillo", juce::roundToInt (z.bri * 100.0f));
         o->setProperty ("contraste", juce::roundToInt (z.con * 100.0f));
+        if (i >= (int) ThemeZone::MarksEffect)
+            o->setProperty ("grosor", juce::roundToInt (markWeight[(size_t) (i - (int) ThemeZone::MarksEffect)] * 100.0f));
         zonesObj->setProperty (zoneId ((ThemeZone) i), juce::var (o));
     }
     root->setProperty ("zonas", juce::var (zonesObj));
@@ -244,6 +250,8 @@ Theme Theme::fromVar (const juce::var& v, const juce::File& imagesDir)
             out.sat = juce::jlimit (0.0f, 1.0f, (float) (double) z.getProperty ("saturacion", 0) / 100.0f);
             out.bri = juce::jlimit (-1.0f, 1.0f, (float) (double) z.getProperty ("brillo", 0) / 100.0f);
             out.con = juce::jlimit (-1.0f, 1.0f, (float) (double) z.getProperty ("contraste", 0) / 100.0f);
+            if (i >= (int) ThemeZone::MarksEffect)
+                t.markWeight[(size_t) (i - (int) ThemeZone::MarksEffect)] = juce::jlimit (0.5f, 4.0f, (float) (double) z.getProperty ("grosor", 100) / 100.0f);
         }
     if (auto* groups = v["grupos"].getDynamicObject())
     {
@@ -436,6 +444,11 @@ const std::vector<Theme>& Theme::builtIns()
             t.zones[(size_t) ThemeZone::Ruler] = {};
             t.link[(size_t) ThemeZone::Fields] = 0; // (y los campos y las listas, igual)
             t.zones[(size_t) ThemeZone::Fields] = {};
+            for (auto z : { ThemeZone::MarksEffect, ThemeZone::MarksShown }) // (y las dinámicas: negras y grises)
+            {
+                t.link[(size_t) z] = 0;
+                t.zones[(size_t) z] = {};
+            }
             t.window = window;
             t.paper = paper;
             t.shape = shape;

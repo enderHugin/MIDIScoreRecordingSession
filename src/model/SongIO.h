@@ -14,6 +14,8 @@ bool loadProjectXml (const juce::XmlElement* root, Song& song, juce::String& err
 std::shared_ptr<RenderedSound> readRender (const juce::XmlElement& render, bool withAudio);
 bool exportMidi (const Song& song, const juce::File& file, juce::String& error);
 bool importMidi (const juce::File& file, Song& song, juce::String& error);
+/** Lectura de lo tocado al abrir un MIDI: los valores de partida de este usuario (la obra se queda los suyos). */
+PlayingRead& readingDefaults() noexcept;
 
 /** Glissando: el margen del pitch bend (RPN 0) que usan los glissandos, en semitonos. */
 constexpr int kGlissBendRange = 24;

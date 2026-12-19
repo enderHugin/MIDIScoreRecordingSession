@@ -196,6 +196,9 @@ public:
     uint32_t addMark (int trackIndex, Mark::Type type, int tick, int value);
     void removeMark (int trackIndex, uint32_t markId);
     void changeMark (int trackIndex, uint32_t markId, Mark::Type type, int value);
+    /** Dinámicas y reguladores: con efecto, o solo representa lo leído. Al cambiar, nada suena distinto:
+        cada nota guarda el matiz que haga falta (y desde ahí, lo que se cambie en el símbolo sí se oye). */
+    void setMarkEffect (int trackIndex, uint32_t markId, bool effect);
     Mark* findMark (int trackIndex, uint32_t markId);
     void setBarline (int measure, Barline type);
     /** Articulación a las notas seleccionadas: la pone, o la quita si todas la tenían (0 = quitarlas todas).

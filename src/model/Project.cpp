@@ -1,5 +1,6 @@
 // Project.cpp
 #include "Project.h"
+#include "DynamicsFromPlaying.h"
 #include "SongIO.h"
 #include <limits>
 #include "Notation.h"
@@ -1124,8 +1125,31 @@ void Project::changeMark (int trackIndex, uint32_t markId, Mark::Type type, int 
         return;
     checkpoint();
     m = findMark (trackIndex, markId); // checkpoint copia la canción: volver a buscar
+    if (m->showOnly)
+    {
+        // Solo representaba: al cambiarlo pasa a mandar (hasta aquí, todo suena igual; el cambio se oye)
+        auto& t = song.tracks[(size_t) trackIndex];
+        const auto before = dynamicsFromPlaying::sounding (song, t);
+        m->showOnly = false;
+        dynamicsFromPlaying::keepSounding (song, t, before);
+    }
     m->type = type;
     m->value = value;
+    notifyChanged();
+}
+
+void Project::setMarkEffect (int trackIndex, uint32_t markId, bool effect)
+{
+    auto* m = findMark (trackIndex, markId);
+    if (m == nullptr || m->showOnly == ! effect || m->type == Mark::Type::Slur
+        || m->type == Mark::Type::PedalDown || m->type == Mark::Type::PedalUp)
+        return;
+    checkpoint();
+    m = findMark (trackIndex, markId);
+    auto& t = song.tracks[(size_t) trackIndex];
+    const auto before = dynamicsFromPlaying::sounding (song, t);
+    m->showOnly = ! effect;
+    dynamicsFromPlaying::keepSounding (song, t, before);
     notifyChanged();
 }
 

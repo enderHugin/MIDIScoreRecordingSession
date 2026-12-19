@@ -21,6 +21,17 @@ void MusicFont::draw (juce::Graphics& g, juce::juce_wchar symbol, float x, float
     ga.draw (g);
 }
 
+void MusicFont::drawBold (juce::Graphics& g, juce::juce_wchar symbol, float x, float baselineY, float staffSpace, float extra) const
+{
+    juce::GlyphArrangement ga;
+    ga.addLineOfText (font (staffSpace), juce::String::charToString (symbol), x, baselineY);
+    juce::Path p;
+    ga.createPath (p);
+    g.fillPath (p);
+    if (extra > 0.05f)
+        g.strokePath (p, juce::PathStrokeType (extra, juce::PathStrokeType::curved));
+}
+
 float MusicFont::width (juce::juce_wchar symbol, float staffSpace) const
 {
     juce::GlyphArrangement ga;

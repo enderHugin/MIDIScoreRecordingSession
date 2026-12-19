@@ -82,6 +82,7 @@ private:
         std::unique_ptr<juce::Button> link;
         juce::Slider zoom;          // el tamaño de la zona (%), si tiene (paletas, mezclador, botones)
         juce::String zoomKey;
+        int weightIndex = -1;       // las dinámicas: en esa columna, su grosor (0 con efecto, 1 solo leídas)
     };
     juce::Label zoomHead, scoreZoomLabel;
     juce::Slider scoreZoom;

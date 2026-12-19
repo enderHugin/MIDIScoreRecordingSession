@@ -69,6 +69,9 @@ struct Note
     int pitch = 60;      // número MIDI
     int velocity = 90;   // velocidad de ataque (note on)
     int velocityOff = 64;
+    /** La fuerza original, como vino tocada (de un MIDI); -1: no hay. Nunca se pierde: de ella se vuelven
+        a leer las dinámicas con otro ajuste, y contra ella se mide la pérdida. */
+    int played = -1;
     int fill = 100;      // % de la duración que suena (staccato < 100 <= legato)
     int articulation = 0; // art::Staccato | art::Tenuto ... (se ven y suenan)
     bool gliss = false;  // glissando hasta la nota siguiente (se ve la línea y suena el deslizamiento)
@@ -107,6 +110,9 @@ struct Mark
     int tick = 0;
     Type type = Type::Dynamic;
     int value = 4;  // dinámica: índice en kDynamics; reguladores y ligaduras de expresión: longitud en ticks
+    /** Dinámicas y reguladores: solo representa lo leído, no tiene efecto (bajo una dinámica así, las
+        notas suenan con su fuerza tal cual). Al cambiarlo pasa a mandar (Project::changeMark). */
+    bool showOnly = false;
     bool spans() const noexcept { return type == Type::Crescendo || type == Type::Decrescendo || type == Type::Slur; }
 };
 
@@ -115,6 +121,18 @@ struct DynamicLevel { const char* name; int velocity; };
 inline constexpr DynamicLevel kDynamics[] = { { "ppp", 20 }, { "pp", 32 }, { "p", 44 }, { "mp", 56 },
                                               { "mf", 70 }, { "f", 86 }, { "ff", 104 }, { "fff", 122 } };
 inline constexpr int kNumDynamics = 8;
+
+/** Lectura de lo tocado: cómo se leen las dinámicas de un MIDI (ver dynamicsFromPlaying). De cada obra
+    (se guarda en la sesión); los valores de partida, de cada usuario. */
+struct PlayingRead
+{
+    bool enabled = true;
+    int detail = 50;       // 0 pocas marcas (limpio) ... 100 muchas (todo lo que se note)
+    int keep = 100;        // cuánto del original conserva cada nota como matiz, en %: 100 exacto, 0 solo los símbolos
+    bool showOnly = false; // mostrar así, pero sonar literal del original: los símbolos nacen sin efecto
+    bool operator== (const PlayingRead& o) const noexcept { return enabled == o.enabled && detail == o.detail && keep == o.keep && showOnly == o.showOnly; }
+    bool operator!= (const PlayingRead& o) const noexcept { return ! (*this == o); }
+};
 
 /** Acentos del compás al tocar: el tiempo fuerte algo más fuerte, el semifuerte un poco, lo que cae
     a contratiempo algo más suave. Lo tocado a mano ya los lleva; las notas escritas a mano (todas con la
@@ -338,6 +356,7 @@ struct Song
     /** Cuánto matiza la fuerza de cada nota a la dinámica escrita, en %: 0 todas justo a la dinámica;
         50 el doble de fuerte que la de referencia suena un 41 % más; 100 el doble. Se guarda en la sesión. */
     int dynamicsNuance = 50;
+    PlayingRead reading;             // cómo se han leído (y se vuelven a leer) las dinámicas de lo tocado
     /** ¿Lo grabado sigue siendo lo que hay (nada de lo que suena en él ha cambiado)? */
     bool renderedValid() const;
     bool lyricBold = false, lyricItalic = false;

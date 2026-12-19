@@ -109,6 +109,8 @@ public:
         juce::Colour warn    { 0xffd3202c };  // lo que no se puede (soltar algo donde no cabe)
         juce::Colour faint   { 0x12000000 };
         juce::Colour cut     { 0x3300a0c0 };
+        juce::Colour markEffect { 0xff000000 }, markShown { 0xff8c8c8c }; // dinámicas y reguladores: los que mandan y los que solo representan
+        float markEffectWeight = 1.0f, markShownWeight = 1.0f;            // (y su grosor)
     };
     Colours colours;
     /** staff: pentagrama; notes: notas y símbolos; text: textos. */

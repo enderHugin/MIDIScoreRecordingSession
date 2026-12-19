@@ -12,7 +12,9 @@ namespace ss
 using ZoneTint = style::Tint;
 
 /** Fields: los campos (cuadros de texto, listas, desplegables); sin tinte, blancos como siempre. */
-enum class ThemeZone { Palettes, Mixer, Menu, Toolbar, Ruler, Windows, Fields, count };
+/** MarksEffect / MarksShown: las dinámicas y reguladores de la partitura que mandan, y los que solo
+    representan lo leído (su color: el tinte sobre el de las notas, y sobre un gris; y su grosor). */
+enum class ThemeZone { Palettes, Mixer, Menu, Toolbar, Ruler, Windows, Fields, MarksEffect, MarksShown, count };
 constexpr int kNumThemeZones = (int) ThemeZone::count;
 constexpr int kNumLinkGroups = 3;
 
@@ -77,6 +79,16 @@ struct Theme
     /** Pistas con color propio: el tono es de la pista; saturación, brillo y contraste, del tema.
         trackMixer: su franja del mezclador; trackScore: el velo de la pista en edición en la partitura. */
     style::TrackLook trackMixer, trackScore;
+
+    /** Grosor de las dinámicas y reguladores con efecto [0] y de los que solo representan [1]: 1 = normal. */
+    std::array<float, 2> markWeight { { 1.0f, 1.0f } };
+    /** Su color sobre este papel y con estas notas. */
+    juce::Colour markColour (bool showOnly) const
+    {
+        const auto base = showOnly ? notes.interpolatedWith (paper, 0.55f) : notes;
+        const auto& z = zone (showOnly ? ThemeZone::MarksShown : ThemeZone::MarksEffect);
+        return z.isNeutral() ? base : z.apply (base);
+    }
 
     ZoneTint& zone (ThemeZone z) { return zones[(size_t) z]; }
     const ZoneTint& zone (ThemeZone z) const { return zones[(size_t) z]; }

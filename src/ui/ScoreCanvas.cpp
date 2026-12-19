@@ -1423,11 +1423,17 @@ void ScoreCanvas::paintMarks (juce::Graphics& g, int trackIndex, int firstTick, 
         if (end < firstTick - kPPQ * 4 || m.tick > lastTick)
             continue;
         const auto r = markBounds (trackIndex, m);
-        g.setColour (hoverMark == m.id || project.selection.count (m.id) > 0 ? colours.accent : colours.ink);
+        // Dinámicas y reguladores: los que mandan y los que solo representan lo leído, cada uno con su
+        // color y su grosor (del tema)
+        const bool dynamicKind = m.type == Mark::Type::Dynamic || m.type == Mark::Type::Crescendo || m.type == Mark::Type::Decrescendo;
+        const float weight = ! dynamicKind ? 1.0f : m.showOnly ? colours.markShownWeight : colours.markEffectWeight;
+        g.setColour (hoverMark == m.id || project.selection.count (m.id) > 0 ? colours.accent
+                     : ! dynamicKind || printing ? colours.ink : m.showOnly ? colours.markShown : colours.markEffect);
         switch (m.type)
         {
             case Mark::Type::Dynamic:
-                music.draw (g, glyph::dynamics[juce::jlimit (0, kNumDynamics - 1, m.value)], r.getX(), r.getBottom() - sp * 0.4f, sp);
+                music.drawBold (g, glyph::dynamics[juce::jlimit (0, kNumDynamics - 1, m.value)], r.getX(), r.getBottom() - sp * 0.4f, sp,
+                                (weight - 1.0f) * sp * 0.12f);
                 break;
             case Mark::Type::Crescendo:
             case Mark::Type::Decrescendo:
@@ -1437,8 +1443,8 @@ void ScoreCanvas::paintMarks (juce::Graphics& g, int trackIndex, int firstTick, 
                 const float yc = r.getCentreY(), open = sp * 0.75f;
                 const float xa = r.getX(), xb = r.getRight();
                 const float narrowX = cresc ? xa : xb, wideX = cresc ? xb : xa;
-                g.drawLine (narrowX, yc, wideX, yc - open, sp * 0.13f);
-                g.drawLine (narrowX, yc, wideX, yc + open, sp * 0.13f);
+                g.drawLine (narrowX, yc, wideX, yc - open, sp * 0.13f * weight);
+                g.drawLine (narrowX, yc, wideX, yc + open, sp * 0.13f * weight);
                 break;
             }
             case Mark::Type::PedalDown:
@@ -3663,6 +3669,13 @@ void ScoreCanvas::doWheel (WheelAction a, const WheelHit& hit, int dir, const ju
                 else
                     project.changeMark (hit.mark.track, hit.mark.markId, dir > 0 ? Mark::Type::Crescendo : Mark::Type::Decrescendo, m->value);
             }
+            return;
+        case WheelAction::DynamicEffect:
+        case WheelAction::HairpinEffect:
+            // Arriba: manda; abajo: solo representa lo leído (nada suena distinto al cambiarlo)
+            project.setMarkEffect (hit.mark.track, hit.mark.markId, dir > 0);
+            if (const auto* m = project.findMark (hit.mark.track, hit.mark.markId))
+                if (onNotice) onNotice (m->showOnly ? txt ("Solo representa lo leído (sin efecto)") : txt ("Con efecto: manda sobre sus notas"));
             return;
         case WheelAction::HairpinLength:
         case WheelAction::SlurLength:

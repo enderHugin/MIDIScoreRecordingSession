@@ -337,6 +337,20 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
             row.zoom.setDoubleClickReturnValue (true, 100.0 * (row.zoomKey == "barra" ? DefaultSizes::toolbar
                                                               : row.zoomKey == "mezclador" ? DefaultSizes::mixer : DefaultSizes::palette));
         }
+        if (i >= (int) ThemeZone::MarksEffect)
+        {
+            row.weightIndex = i - (int) ThemeZone::MarksEffect;
+            auto& s = row.zoom;
+            s.setSliderStyle (juce::Slider::LinearBar);
+            s.setTextBoxStyle (juce::Slider::TextBoxLeft, false, 64, 22);
+            s.setColour (juce::Slider::trackColourId, juce::Colour (0x553a7bd5));
+            s.setRange (50.0, 400.0, 5.0);
+            s.setTextValueSuffix (" %");
+            s.setDoubleClickReturnValue (true, 100.0);
+            s.setTooltip (txt ("Grosor de estos símbolos en la partitura (100 % = normal; doble clic)"));
+            s.onValueChange = [this, &row] { if (! updating) { theme.markWeight[(size_t) row.weightIndex] = (float) row.zoom.getValue() / 100.0f; changed(); } };
+            addAndMakeVisible (s);
+        }
         plain (row.label, txt (Theme::zoneName ((ThemeZone) i)));
         // El nombre (y su muestra de color) se arrastra a otra zona para copiarle los ajustes;
         // con clic derecho, copiar y pegar
@@ -773,7 +787,7 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
         {
             for (auto* c : std::initializer_list<juce::Component*> { &row.label, &row.hue, &row.sat, &row.bri, &row.con, row.link.get() })
                 p0.push_back (c);
-            if (row.zoomKey.isNotEmpty()) p0.push_back (&row.zoom);
+            if (row.zoomKey.isNotEmpty() || row.weightIndex >= 0) p0.push_back (&row.zoom);
         }
         auto& p1 = pages[1];
         for (auto* c : std::initializer_list<juce::Component*> { &reliefToggle, &shapeTitle, &volumeStyleLabel, &volumeStyleBox,
@@ -881,7 +895,8 @@ void ThemeEditor::paint (juce::Graphics& g)
     {
         const auto& row = rows[(size_t) i];
         const auto r = juce::Rectangle<float> ((float) row.label.getRight() + 4.0f, (float) row.label.getY() + 3.0f, 22.0f, (float) row.label.getHeight() - 6.0f);
-        g.setColour (theme.zones[(size_t) i].apply (i == (int) ThemeZone::Fields ? juce::Colours::white : faceColour));
+        g.setColour (i >= (int) ThemeZone::MarksEffect ? theme.markColour (i == (int) ThemeZone::MarksShown)
+                     : theme.zones[(size_t) i].apply (i == (int) ThemeZone::Fields ? juce::Colours::white : faceColour));
         g.fillRoundedRectangle (r, 3.0f);
         g.setColour (juce::Colour (0xff707070));
         g.drawRoundedRectangle (r, 3.0f, 1.0f);
@@ -1117,7 +1132,7 @@ void ThemeEditor::resized()
         for (auto& row : rows)
         {
             auto line = p.removeFromTop (34);
-            if (row.zoomKey.isNotEmpty())
+            if (row.zoomKey.isNotEmpty() || row.weightIndex >= 0)
                 row.zoom.setBounds (line.removeFromRight (zoomW).reduced (4, 5));
             else
                 line.removeFromRight (zoomW);
@@ -1384,6 +1399,8 @@ void ThemeEditor::refreshControls()
         rows[(size_t) i].sat.setValue (z.sat * 100.0, juce::dontSendNotification);
         rows[(size_t) i].bri.setValue (z.bri * 100.0, juce::dontSendNotification);
         rows[(size_t) i].con.setValue (z.con * 100.0, juce::dontSendNotification);
+        if (rows[(size_t) i].weightIndex >= 0)
+            rows[(size_t) i].zoom.setValue (theme.markWeight[(size_t) rows[(size_t) i].weightIndex] * 100.0, juce::dontSendNotification);
         static_cast<LinkButton&> (*rows[(size_t) i].link).group = theme.link[(size_t) i];
         rows[(size_t) i].link->repaint();
     }

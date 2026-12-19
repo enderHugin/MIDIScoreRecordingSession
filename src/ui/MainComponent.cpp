@@ -1,5 +1,6 @@
 // MainComponent.cpp
 #include "MainComponent.h"
+#include "../model/DynamicsFromPlaying.h"
 #include "../audio/RenderedPlayback.h"
 #include "ThemeEditor.h"
 #include "../util/AppLog.h"
@@ -1504,11 +1505,13 @@ void MainComponent::showDynamicMenu (int ti, uint32_t markId, juce::Component* t
     if (existing != nullptr)
     {
         m.addSeparator();
+        m.addItem (98, txt ("Este símbolo solo representa lo leído, no tiene efecto"), true, existing->showOnly);
         m.addItem (99, "Borrar");
     }
     m.showMenuAsync (menuOptions (target), [this, ti, markId] (int r)
     {
         if (r == 99) project.removeMark (ti, markId);
+        else if (r == 98) { if (auto* mk = project.findMark (ti, markId)) project.setMarkEffect (ti, markId, mk->showOnly); }
         else if (r >= 1 && r <= kNumDynamics)
         {
             if (markId != 0) project.changeMark (ti, markId, Mark::Type::Dynamic, r - 1);
@@ -1532,6 +1535,7 @@ void MainComponent::showHairpinMenu (int ti, uint32_t markId, juce::Component* t
         m.addSeparator();
         m.addItem (3, txt ("Alargar un tiempo"));
         m.addItem (4, txt ("Acortar un tiempo"), existing->value > beat);
+        m.addItem (98, txt ("Este símbolo solo representa lo leído, no tiene efecto"), true, existing->showOnly);
         m.addItem (99, "Borrar");
     }
     m.showMenuAsync (menuOptions (target), [this, ti, markId, beat] (int r)
@@ -1542,6 +1546,7 @@ void MainComponent::showHairpinMenu (int ti, uint32_t markId, juce::Component* t
             auto* mk = project.findMark (ti, markId);
             if (mk == nullptr) return;
             if (r == 99) project.removeMark (ti, markId);
+            else if (r == 98) project.setMarkEffect (ti, markId, mk->showOnly);
             else if (r == 1 || r == 2) project.changeMark (ti, markId, r == 1 ? Mark::Type::Crescendo : Mark::Type::Decrescendo, mk->value);
             else if (r == 3) project.changeMark (ti, markId, mk->type, mk->value + beat);
             else if (r == 4) project.changeMark (ti, markId, mk->type, juce::jmax (beat, mk->value - beat));
@@ -2137,6 +2142,146 @@ void MainComponent::showDynamicsBlend (int focusTrack)
     style::launchDialog (options);
 }
 
+void MainComponent::showPlayingRead()
+{
+    // De esta obra (se guarda en la sesión); con el botón, también los valores de partida para las próximas.
+    // Cada cambio vuelve a leer del original guardado en las notas.
+    struct Panel : juce::Component
+    {
+        MainComponent& main;
+        juce::ToggleButton enabled, showOnly, notice;
+        juce::Label detailLabel, keepLabel, status, about;
+        juce::Slider detail, keep;
+        juce::TextButton asDefault;
+        bool dragging = false;
+        explicit Panel (MainComponent& m) : main (m)
+        {
+            const auto& r = main.project.song.reading;
+            enabled.setButtonText (txt ("Leer de lo tocado las dinámicas, los reguladores y los acentos"));
+            enabled.setToggleState (r.enabled, juce::dontSendNotification);
+            detailLabel.setText (txt ("Detalle (pocas marcas, limpio  ...  muchas, todo lo que se note):"), juce::dontSendNotification);
+            keepLabel.setText (txt ("Cuánto del original conserva cada nota (0: solo los símbolos  ...  100: exacto):"), juce::dontSendNotification);
+            for (auto* s : { &detail, &keep })
+            {
+                s->setSliderStyle (juce::Slider::LinearHorizontal);
+                s->setTextBoxStyle (juce::Slider::TextBoxRight, false, 64, 20);
+                s->setRange (0.0, 100.0, 1.0);
+                s->onDragStart = [this] { dragging = true; };
+                s->onDragEnd = [this] { dragging = false; apply(); };
+                s->onValueChange = [this] { if (! dragging) apply(); };
+            }
+            keep.setTextValueSuffix (" %");
+            detail.setValue (r.detail, juce::dontSendNotification);
+            keep.setValue (r.keep, juce::dontSendNotification);
+            detail.setDoubleClickReturnValue (true, 50.0);
+            keep.setDoubleClickReturnValue (true, 100.0);
+            showOnly.setButtonText (txt ("Mostrar así, pero sonar literal del original (los símbolos nacen sin efecto)"));
+            showOnly.setToggleState (r.showOnly, juce::dontSendNotification);
+            notice.setButtonText (txt ("Avisar al abrir un MIDI"));
+            notice.setToggleState (main.settings.getUserSettings()->getBoolValue ("readNotice", true), juce::dontSendNotification);
+            enabled.onClick = [this] { apply(); };
+            showOnly.onClick = [this] { apply(); };
+            notice.onClick = [this] { main.settings.getUserSettings()->setValue ("readNotice", notice.getToggleState()); };
+            asDefault.setButtonText (txt ("Usar estos valores para las próximas obras"));
+            asDefault.onClick = [this]
+            {
+                const auto& now = main.project.song.reading;
+                auto* props = main.settings.getUserSettings();
+                props->setValue ("readOn", now.enabled);
+                props->setValue ("readDetail", now.detail);
+                props->setValue ("readKeep", now.keep);
+                props->setValue ("readShowOnly", now.showOnly);
+                io::readingDefaults() = now;
+                asDefault.setButtonText (txt ("Guardados para las próximas obras"));
+            };
+            about.setText (txt ("Cada cambio vuelve a leer del original, que se guarda siempre en la sesión: sustituye las dinámicas y "
+                                "los reguladores de las pistas que vienen de un MIDI (se puede deshacer). Cada símbolo puede mandar o solo "
+                                "representar lo leído: clic derecho sobre él, o Alt+Mayús+rueda; al cambiar uno que solo representa, pasa a mandar."),
+                           juce::dontSendNotification);
+            for (auto* l : { &status, &about })
+            {
+                l->setFont (juce::FontOptions (13.0f));
+                l->setJustificationType (juce::Justification::topLeft);
+                l->setMinimumHorizontalScale (1.0f); // (que parta en líneas, no que se estreche)
+            }
+            for (auto* c : std::initializer_list<juce::Component*> { &enabled, &detailLabel, &detail, &keepLabel, &keep, &showOnly, &notice,
+                                                                     &status, &about, &asDefault })
+                addAndMakeVisible (c);
+            refresh();
+            setSize (620, 400);
+        }
+        void apply()
+        {
+            PlayingRead r;
+            r.enabled = enabled.getToggleState();
+            r.detail = juce::roundToInt (detail.getValue());
+            r.keep = juce::roundToInt (keep.getValue());
+            r.showOnly = showOnly.getToggleState();
+            auto& song = main.project.song;
+            if (r == song.reading) return;
+            main.project.checkpoint();
+            song.reading = r;
+            for (auto& t : song.tracks)
+                if (dynamicsFromPlaying::hasOriginal (t))
+                {
+                    if (r.enabled) dynamicsFromPlaying::apply (song, t, r);
+                    else           dynamicsFromPlaying::undo (t);
+                }
+            main.project.dirty = true;
+            main.project.notifyChanged();
+            asDefault.setButtonText (txt ("Usar estos valores para las próximas obras"));
+            refresh();
+        }
+        void refresh()
+        {
+            const bool on = enabled.getToggleState();
+            for (auto* c : std::initializer_list<juce::Component*> { &detailLabel, &detail, &keepLabel, &keep, &showOnly })
+                c->setEnabled (on);
+            keep.setEnabled (on && ! showOnly.getToggleState());
+            const auto loss = dynamicsFromPlaying::loss (main.project.song);
+            if (loss.notes == 0)
+                status.setText (txt ("Esta obra no guarda la fuerza original de sus notas (no viene de un MIDI abierto con esta versión): "
+                                     "aquí solo se dejan los valores para las próximas."), juce::dontSendNotification);
+            else
+                status.setText (txt ("Esta obra: ") + juce::String (loss.dynamics) + txt (" dinámicas y ") + juce::String (loss.hairpins)
+                                + txt (" reguladores leídos. ")
+                                + (loss.changed == 0 ? txt ("Suena exactamente igual que el original (") + juce::String (loss.notes) + txt (" notas).")
+                                                     : txt ("Respecto al original: ") + juce::String (loss.changed) + txt (" de ") + juce::String (loss.notes)
+                                                       + txt (" notas suenan distinto; de media se desvían un ") + juce::String (loss.meanPercent, 1)
+                                                       + txt (" %, la que más un ") + juce::String (juce::roundToInt (loss.maxPercent)) + " %."),
+                                juce::dontSendNotification);
+        }
+        void resized() override
+        {
+            auto r = getLocalBounds().reduced (12);
+            enabled.setBounds (r.removeFromTop (26));
+            r.removeFromTop (6);
+            detailLabel.setBounds (r.removeFromTop (22));
+            detail.setBounds (r.removeFromTop (26));
+            r.removeFromTop (4);
+            keepLabel.setBounds (r.removeFromTop (22));
+            keep.setBounds (r.removeFromTop (26));
+            r.removeFromTop (4);
+            showOnly.setBounds (r.removeFromTop (26));
+            r.removeFromTop (8);
+            status.setBounds (r.removeFromTop (40));
+            r.removeFromTop (4);
+            auto bottom = r.removeFromBottom (28);
+            asDefault.setBounds (bottom.removeFromRight (300));
+            notice.setBounds (bottom);
+            about.setBounds (r);
+        }
+    };
+    juce::DialogWindow::LaunchOptions options;
+    options.content.setOwned (new Panel (*this));
+    options.dialogTitle = txt ("Lectura de lo tocado");
+    options.dialogBackgroundColour = style::windowBackground();
+    options.escapeKeyTriggersCloseButton = true;
+    options.useNativeTitleBar = false;
+    options.resizable = false;
+    style::launchDialog (options);
+}
+
 void MainComponent::showMetricAccentsSettings()
 {
     // Por defecto para todas las obras (cada pista puede decir sí o no en su menú). Se oye al momento.
@@ -2220,6 +2365,15 @@ void MainComponent::showMetricAccentsSettings()
 void MainComponent::applyOptions()
 {
     updateMetronome();
+    {
+        // Lectura de lo tocado: los valores de partida para los MIDI que se abran
+        auto* props = settings.getUserSettings();
+        auto& r = io::readingDefaults();
+        r.enabled = props->getBoolValue ("readOn", true);
+        r.detail = juce::jlimit (0, 100, props->getIntValue ("readDetail", 50));
+        r.keep = juce::jlimit (0, 100, props->getIntValue ("readKeep", 100));
+        r.showOnly = props->getBoolValue ("readShowOnly", false);
+    }
     {
         auto& m = metric::settings();
         const bool changed = m.mode != project.options.metricMode || m.percent != project.options.metricPercent;
@@ -2404,6 +2558,10 @@ void MainComponent::styleCanvas (ScoreCanvas& c)
     c.setPaperTexture (theme.paperLook());
     c.setScoreColours (theme.staff, theme.notes, theme.text);
     c.colours.sounding = theme.sounding; // la nota que suena y la línea de la reproducción, del tema
+    c.colours.markEffect = theme.markColour (false);
+    c.colours.markShown = theme.markColour (true);
+    c.colours.markEffectWeight = theme.markWeight[0];
+    c.colours.markShownWeight = theme.markWeight[1];
     c.colours.play = theme.playhead;
     c.setSelectionColour (theme.selection);
     c.repaint();
@@ -6904,6 +7062,40 @@ void MainComponent::openFile (const juce::File& file)
     // Un MIDI (o MusicXML) importado: con el tema por defecto (si hay uno elegido)
     if (isMidi || isXml)
         applyDefaultTheme();
+    // Aviso (se puede quitar): las dinámicas que se ven no venían en el MIDI, se han leído de él; y cuánto
+    // se aparta lo que suena del original
+    if (isMidi && project.song.reading.enabled && settings.getUserSettings()->getBoolValue ("readNotice", true))
+    {
+        const auto loss = dynamicsFromPlaying::loss (project.song);
+        juce::String how = project.song.reading.showOnly
+            ? txt ("Los símbolos solo representan lo leído: suena el original, tal cual.")
+            : loss.changed == 0 ? txt ("Suena exactamente igual que el original: cada nota guarda su matiz respecto a esas marcas.")
+                                : txt ("Respecto al original, ") + juce::String (loss.changed) + txt (" de ") + juce::String (loss.notes)
+                                  + txt (" notas suenan distinto: de media todas se desvían un ") + juce::String (loss.meanPercent, 1)
+                                  + txt (" %; la que más, un ") + juce::String (juce::roundToInt (loss.maxPercent)) + txt (" %.");
+        const auto options = juce::MessageBoxOptions()
+                               .withIconType (juce::MessageBoxIconType::InfoIcon)
+                               .withTitle (txt ("Lectura de lo tocado"))
+                               .withMessage (txt ("Este MIDI no trae dinámicas, reguladores ni acentos escritos: los que ves (")
+                                             + juce::String (loss.dynamics) + txt (" dinámicas y ") + juce::String (loss.hairpins)
+                                             + txt (" reguladores) se han leído de cómo está tocado.\n\n") + how
+                                             + txt ("\n\nSi cambias esas marcas, o pides menos detalle o menos exactitud, dejará de ser idéntico "
+                                                    "(también al exportarlo a MIDI). El original se guarda siempre en la sesión y se puede volver "
+                                                    "a leer.\n\nSe ajusta o se desactiva en Opciones > Instrumentos y MIDI > «Lectura de lo tocado»."))
+                               .withButton (txt ("Vale"))
+                               .withButton (txt ("Ajustar..."))
+                               .withButton (txt ("No avisar más"))
+                               .withAssociatedComponent (this);
+        juce::Component::SafePointer<MainComponent> safeNotice (this);
+        juce::AlertWindow::showAsync (options, [safeNotice] (int result)
+        {
+            if (safeNotice == nullptr) return;
+            if (result == 0) // (el último botón devuelve 0)
+                safeNotice->settings.getUserSettings()->setValue ("readNotice", false);
+            else if (result == 2)
+                juce::Timer::callAfterDelay (80, [safeNotice] { if (safeNotice != nullptr) safeNotice->showPlayingRead(); });
+        });
+    }
     // El tema con el que se guardó la obra (si la opción está activada)
     songThemeShown = {};
     songLayoutShown = false;
@@ -8828,6 +9020,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
                 item (cmdMidiImportPort, "Al importar MIDI, tocarlo por el sintetizador GS de Windows (si no, el General MIDI interno)", "", true,
                       settings.getUserSettings()->getBoolValue ("midiImportOnPort", false));
                #endif
+                item (cmdPlayingRead, "Lectura de lo tocado: dinámicas leídas de un MIDI (detalle, exactitud, aviso)...");
                 item (cmdOwnChannel1, "Plugins y sintetizador interno: tocar siempre por el canal 1 (cada pista tiene el suyo)", "", true, o.ownInstrumentOnChannel1);
             });
             break;
@@ -9225,6 +9418,7 @@ void MainComponent::invoke (int command)
         case cmdShortcuts:    showShortcutEditor(); break;
         case cmdSettingsSync: if (settingsSync != nullptr) SettingsSync::showWindow (*settingsSync, this); break;
         case cmdThemes:       showThemeEditor(); break;
+        case cmdPlayingRead: showPlayingRead(); break;
         case cmdMidiImportPort:
             settings.getUserSettings()->setValue ("midiImportOnPort", ! settings.getUserSettings()->getBoolValue ("midiImportOnPort", false));
             menuItemsChanged();

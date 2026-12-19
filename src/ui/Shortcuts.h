@@ -22,7 +22,8 @@ enum class WheelAction
 {
     NoteAlter, NoteDuration, NoteArticulation, NoteVelocity, NoteFill, ClefOctave, ClefType, KeyFifths, MeterNum, MeterDen,
     Dynamic, Hairpin, Program, ZoomZone, ZoomWidth, ScrollSideways, TrackHue,
-    HairpinLength, SlurLength, count   // Ctrl: la duración, como en las notas
+    HairpinLength, SlurLength,         // Ctrl: la duración, como en las notas
+    DynamicEffect, HairpinEffect, count // Alt+Mayús: con efecto, o solo representa lo leído
 };
 constexpr int kNumWheelActions = (int) WheelAction::count;
 

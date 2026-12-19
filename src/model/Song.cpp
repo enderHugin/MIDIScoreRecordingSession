@@ -80,7 +80,7 @@ double Track::dynamicLevelAt (int tick) const noexcept
     {
         if (m.tick > tick) break;
         if (m.type == Mark::Type::Dynamic) lastDynamic = &m;
-        else if (m.type == Mark::Type::Crescendo || m.type == Mark::Type::Decrescendo) hairpin = &m;
+        else if ((m.type == Mark::Type::Crescendo || m.type == Mark::Type::Decrescendo) && ! m.showOnly) hairpin = &m; // (el que solo representa no cuenta)
     }
     auto levelOf = [] (const Mark& m) { return (double) kDynamics[juce::jlimit (0, kNumDynamics - 1, m.value)].velocity; };
     // Manda el regulador si empezó con la última dinámica o después (si después hay otra dinámica, ya
@@ -101,8 +101,8 @@ double Track::dynamicLevelAt (int tick) const noexcept
         for (auto& m : marks)
         {
             if (m.tick <= hairpin->tick) continue;
-            if (m.type == Mark::Type::Dynamic) { arrival = &m; break; }
-            if (m.type == Mark::Type::Crescendo || m.type == Mark::Type::Decrescendo) break;
+            if (m.type == Mark::Type::Dynamic) { if (! m.showOnly) arrival = &m; break; }
+            if ((m.type == Mark::Type::Crescendo || m.type == Mark::Type::Decrescendo) && ! m.showOnly) break;
         }
         int rampEnd = hairpin->tick + juce::jmax (1, hairpin->value);
         double to;
@@ -119,7 +119,8 @@ double Track::dynamicLevelAt (int tick) const noexcept
         const double t = juce::jlimit (0.0, 1.0, (double) (tick - hairpin->tick) / juce::jmax (1, rampEnd - hairpin->tick));
         return from + (to - from) * t; // y, acabado, se queda en lo alcanzado
     }
-    return lastDynamic != nullptr ? levelOf (*lastDynamic) : -1.0;
+    // (bajo una dinámica que solo representa, cada nota suena con su fuerza tal cual)
+    return lastDynamic != nullptr && ! lastDynamic->showOnly ? levelOf (*lastDynamic) : -1.0;
 }
 
 namespace metric

@@ -1,6 +1,18 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.79.0 — 2026-12-19
+- **Lectura de lo tocado, ajustable** (Opciones › Instrumentos y MIDI › «Lectura de lo tocado...»). Lo que se lee al abrir un MIDI (dinámicas, reguladores y acentos) ahora se decide:
+  - **Activarla o no.** Desactivada, el MIDI se abre tal cual, sin marcas leídas.
+  - **Detalle**, de pocas marcas (partitura limpia, libre para el intérprete) a muchas (todo lo que se note).
+  - **Cuánto del original conserva cada nota**: con 100 %, símbolos más matiz dan el original; con 0 %, suena solo lo que dicen los símbolos (más limpio o más robótico, según se mire).
+  - **Mostrar así, pero sonar literal del original**: los símbolos nacen sin efecto, solo se leen; suena el dato original intacto. Pensado para transcripciones de audio tocado por una persona.
+  - La ventana dice cuánto se aparta lo que suena del original (cuántas notas, la media y la que más). Cada cambio vuelve a leer del original, que se guarda siempre en la sesión; se puede deshacer. Un botón deja esos valores para las próximas obras.
+- **Cada dinámica y cada regulador sabe si manda o si solo representa lo leído.** Se cambia con clic derecho sobre el símbolo («Este símbolo solo representa lo leído, no tiene efecto») o con Alt+Mayús+rueda. Al cambiarlo nada suena distinto. Bajo una dinámica que solo representa, cada nota suena con su fuerza tal cual. Si cambias un símbolo que solo representaba (otra dinámica, otro largo), pasa a mandar y el cambio se oye.
+- **Temas: su aspecto.** Dos zonas nuevas en «Colores de las zonas»: «Dinámicas con efecto» y «Dinámicas solo leídas», cada una con tono, saturación, brillo, contraste y grosor. De fábrica, negras las que mandan y grises las que solo representan.
+- **Aviso al abrir un MIDI** de que las marcas se han leído y no venían en el archivo, con la pérdida medida y un botón para ajustar; se puede quitar («No avisar más», o en la ventana).
+- Con el detalle medio de fábrica, el vals de prueba queda con 5 notas de 1899 a una unidad de su valor original; desde detalle 75, todas exactas.
+
 ## 0.78.0 — 2026-12-19
 - **Al abrir un MIDI, sus dinámicas se leen en la partitura.** La app mira cómo está tocada cada pista y escribe lo que se nota: una dinámica (ppp … fff) en cada cambio de nivel, reguladores < > donde la fuerza sube o baja seguida, y acentos en las notas claramente más fuertes que las de alrededor.
 - **Y suena exactamente igual que el MIDI.** La fuerza de cada nota se traduce a su matiz respecto a esas marcas (64 = justo a la dinámica), de modo que dinámica + matiz da el valor original, nota por nota. Desde ahí mandan los símbolos: si cambias una dinámica o un regulador, sube o baja todo lo que abarca, conservando los matices. Con Mayús se ve (y se oye al girar la rueda) lo que suena; el número de la nota es ahora su matiz.

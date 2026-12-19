@@ -53,6 +53,11 @@ const std::array<WheelDef, kNumWheelActions>& Shortcuts::wheelDefs()
           "m\xc3\xa1s largo / m\xc3\xa1s corto (un pulso)", WheelTarget::Hairpin, Ctrl },
         { WheelAction::SlurLength,     "rueda.ligadura.longitud", "Ligadura de expresi\xc3\xb3n: hasta la nota siguiente / la anterior",
           "hasta la nota siguiente / la anterior", WheelTarget::Slur, Ctrl },
+        // Alt+Mayús: si el símbolo manda o solo representa lo leído
+        { WheelAction::DynamicEffect,  "rueda.dinamica.efecto", "Din\xc3\xa1mica: con efecto / solo representa lo le\xc3\xaddo",
+          "con efecto / solo representa", WheelTarget::Dynamic, Alt | Shift },
+        { WheelAction::HairpinEffect,  "rueda.regulador.efecto", "Regulador: con efecto / solo representa lo le\xc3\xaddo",
+          "con efecto / solo representa", WheelTarget::Hairpin, Alt | Shift },
     } };
     return defs;
 }

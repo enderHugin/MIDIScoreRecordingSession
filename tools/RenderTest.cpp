@@ -1,6 +1,7 @@
 // RenderTest.cpp
 // Dibuja una partitura de ejemplo en un PNG, sin abrir ventanas. Sirve para comprobar
 // el dibujo de la notación y las operaciones de edición desde la línea de comandos.
+#include "../src/model/DynamicsFromPlaying.h"
 #include "audio/StreamAudio.h"
 #include "transcribe/Transkun.h"
 #include "transcribe/OnnxBackend.h"
@@ -48,6 +49,9 @@ int main (int argc, char** argv)
         juce::ScopedJuceInitialiser_GUI init;
         ss::Song song;
         juce::String error;
+        if (auto* dt = std::getenv ("RENDERTEST_DETAIL")) ss::io::readingDefaults().detail = std::atoi (dt);
+        if (auto* kp = std::getenv ("RENDERTEST_KEEP")) ss::io::readingDefaults().keep = std::atoi (kp);
+        if (std::getenv ("RENDERTEST_SHOWONLY")) ss::io::readingDefaults().showOnly = true;
         if (! ss::io::importMidi (juce::File (path), song, error)) { std::cout << error << std::endl; return 1; }
         for (auto& t : song.tracks)
         {
@@ -62,6 +66,11 @@ int main (int argc, char** argv)
             for (auto& n : t.notes) if ((n.articulation & (art::Accent | art::Marcato)) != 0) ++acc;
             std::cout << t.name << ": " << t.notes.size() << " notas, >= 2 compases: " << longOnes << ", la más larga: " << maxLen
                       << "; dinamicas leidas: " << dyn << ", reguladores " << hp << ", acentos " << acc << std::endl;
+        }
+        {
+            const auto l = ss::dynamicsFromPlaying::loss (song);
+            std::cout << "detalle " << song.reading.detail << " conserva " << song.reading.keep << ": " << l.dynamics << " dinamicas, " << l.hairpins
+                      << " reguladores; distintas " << l.changed << " / " << l.notes << ", media " << l.meanPercent << " %, max " << l.maxPercent << " %" << std::endl;
         }
         if (auto* out = std::getenv ("RENDERTEST_MIDI_OUT"))
             ss::io::exportMidi (song, juce::File (out), error);
@@ -167,7 +176,7 @@ int main (int argc, char** argv)
         bool refs = okMidi;
         for (auto& t : imported.tracks)
             if (! t.notes.empty() && t.referenceVelocity != 64)
-                refs = false;
+                refs = false; // (con la lectura activada, que es como viene)
         imported.dynamicsNuance = 30;
         if (! imported.tracks.empty()) imported.tracks[0].referenceVelocity = 77;
         Song back;
@@ -199,6 +208,8 @@ int main (int argc, char** argv)
         pt.sortNotes();
         Song back;
         juce::String err;
+        io::readingDefaults() = PlayingRead();
+        io::readingDefaults().detail = 100;
         const auto mf = tmp.getChildFile ("tocada.mid");
         bool ok = io::exportMidi (played, mf, err) && io::importMidi (mf, back, err) && ! back.tracks.empty();
         int exact = 0, total = 0, dyn = 0, hp = 0, acc = 0;
@@ -228,6 +239,39 @@ int main (int argc, char** argv)
                 line << (m.type == Mark::Type::Dynamic ? juce::String (kDynamics[m.value].name)
                          : m.type == Mark::Type::Crescendo ? juce::String ("<") : juce::String (">")) << "@" << (m.tick / (kPPQ / 2)) << " ";
             std::cout << "  " << line << std::endl;
+        }
+        if (ok)
+        {
+            // Con efecto / solo representa: al cambiarlo nada suena distinto; al cambiar la dinámica que solo
+            // representaba, pasa a mandar y se oye; volver a leer con otro detalle parte del original
+            Project pr;
+            pr.setSong (std::move (back), juce::File());
+            auto& bt = pr.song.tracks[0];
+            const auto before = dynamicsFromPlaying::sounding (pr.song, bt);
+            uint32_t id = 0; int value = 0;
+            for (auto& m : bt.marks) if (m.type == Mark::Type::Dynamic && id == 0) { id = m.id; value = m.value; }
+            pr.setMarkEffect (0, id, false);
+            const bool same1 = dynamicsFromPlaying::sounding (pr.song, pr.song.tracks[0]) == before && pr.findMark (0, id)->showOnly;
+            pr.changeMark (0, id, Mark::Type::Dynamic, value == 7 ? 6 : value + 1);
+            const bool woke = ! pr.findMark (0, id)->showOnly && dynamicsFromPlaying::sounding (pr.song, pr.song.tracks[0]) != before;
+            PlayingRead low; low.detail = 0;
+            dynamicsFromPlaying::apply (pr.song, pr.song.tracks[0], low);
+            const auto lossLow = dynamicsFromPlaying::loss (pr.song);
+            PlayingRead only; only.detail = 100; only.showOnly = true;
+            dynamicsFromPlaying::apply (pr.song, pr.song.tracks[0], only);
+            const auto lossOnly = dynamicsFromPlaying::loss (pr.song);
+            PlayingRead clean; clean.detail = 50; clean.keep = 0;
+            dynamicsFromPlaying::apply (pr.song, pr.song.tracks[0], clean);
+            const auto lossClean = dynamicsFromPlaying::loss (pr.song);
+            dynamicsFromPlaying::undo (pr.song.tracks[0]);
+            const auto lossUndo = dynamicsFromPlaying::loss (pr.song);
+            std::cout << "  poco detalle: " << lossLow.dynamics << " dinamicas, distintas " << lossLow.changed << "; solo simbolos: media "
+                      << lossClean.meanPercent << " %" << std::endl;
+            std::cout << "simbolo con efecto / solo representa: " << (same1 && woke ? "ok" : "FALLO") << std::endl;
+            std::cout << "lectura: poco detalle, sonar literal, solo simbolos y quitar: "
+                      << (lossLow.dynamics < dyn && lossOnly.changed == 0 && lossOnly.dynamics > 0 && lossClean.changed > 0
+                          && lossUndo.changed == 0 && lossUndo.dynamics == 0 ? "ok" : "FALLO") << std::endl;
+            io::readingDefaults() = PlayingRead();
         }
         std::cout << "dinamicas leidas del MIDI, sonando exactamente igual: "
                   << (ok && total > 0 && exact == total && (dyn >= 4 && hp >= 2 && acc >= 1) ? "ok" : "FALLO") << std::endl;
