@@ -1,6 +1,12 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.78.0 — 2026-12-19
+- **Al abrir un MIDI, sus dinámicas se leen en la partitura.** La app mira cómo está tocada cada pista y escribe lo que se nota: una dinámica (ppp … fff) en cada cambio de nivel, reguladores < > donde la fuerza sube o baja seguida, y acentos en las notas claramente más fuertes que las de alrededor.
+- **Y suena exactamente igual que el MIDI.** La fuerza de cada nota se traduce a su matiz respecto a esas marcas (64 = justo a la dinámica), de modo que dinámica + matiz da el valor original, nota por nota. Desde ahí mandan los símbolos: si cambias una dinámica o un regulador, sube o baja todo lo que abarca, conservando los matices. Con Mayús se ve (y se oye al girar la rueda) lo que suena; el número de la nota es ahora su matiz.
+- En esas pistas, los acentos del compás quedan en «No» (lo tocado ya lleva los suyos).
+- Lo que ya tenías guardado como sesión no cambia.
+
 ## 0.77.0 — 2026-12-19
 - **Dinámicas y fuerza de las notas, ajustable y guardado en la obra.** En Opciones › Reproducción › «Dinámicas y fuerza de las notas (de esta obra)...», y en el menú de cada pista («Fuerza de referencia para las dinámicas...»):
   - **Cuánto pesa la fuerza propia de cada nota**: con 0 %, todas suenan justo a la dinámica; con 50 % (como hasta ahora), una el doble de fuerte suena un 41 % más; con 100 %, el doble. Debajo, un ejemplo en f con los números.

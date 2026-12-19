@@ -2076,8 +2076,9 @@ void MainComponent::showDynamicsBlend (int focusTrack)
                 main.project.notifyChanged();
                 updateExample();
             };
-            refTitle.setText (txt ("Fuerza de referencia de cada pista (la que suena justo a la dinámica escrita; "
-                                   "al abrir un MIDI se saca de cómo está tocada):"), juce::dontSendNotification);
+            refTitle.setText (txt ("Fuerza de referencia de cada pista: la que suena justo a la dinámica escrita "
+                                   "(al abrir un MIDI, 64: cada nota guarda su matiz respecto a las dinámicas leídas):"),
+                              juce::dontSendNotification);
             refTitle.setFont (juce::FontOptions (13.0f));
             example.setFont (juce::FontOptions (13.0f));
             for (auto* c : std::initializer_list<juce::Component*> { &nuanceLabel, &nuance, &example, &refTitle, &view })

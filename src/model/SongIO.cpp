@@ -1,5 +1,6 @@
 // SongIO.cpp
 #include "SongIO.h"
+#include "DynamicsFromPlaying.h"
 #include <array>
 #include <set>
 #include "GeneralMidi.h"
@@ -1005,11 +1006,11 @@ bool importMidi (const juce::File& file, Song& song, juce::String& error)
     for (auto& t : s.tracks)
         chooseOctaveClefs (s, t);
 
-    // La fuerza de referencia de cada pista, sacada de cómo está tocada (la mediana): la que sonará justo
-    // a una dinámica escrita. Se guarda en la sesión, y no se mueve aunque luego se cambien notas.
+    // Las dinámicas, leídas de cómo está tocada cada pista (dinámicas, reguladores y acentos), y la fuerza
+    // de cada nota traducida a su matiz respecto a ellas: suena exactamente como el MIDI, y mandan los símbolos
     for (auto& t : s.tracks)
         if (! t.notes.empty())
-            t.referenceVelocity = t.deducedVelocity (false);
+            dynamicsFromPlaying::apply (s, t);
 
     // El mapa de tempo: el primero (si es al principio) es el de la obra; los demás, cambios
     applyMidiTempos (s, tempos);

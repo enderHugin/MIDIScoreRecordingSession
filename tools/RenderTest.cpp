@@ -53,8 +53,18 @@ int main (int argc, char** argv)
         {
             int longOnes = 0, maxLen = 0;
             for (auto& n : t.notes) { maxLen = std::max (maxLen, n.length); if (n.length >= 3840) ++longOnes; }
-            std::cout << t.name << ": " << t.notes.size() << " notas, >= 2 compases: " << longOnes << ", la más larga: " << maxLen << std::endl;
+            int dyn = 0, hp = 0, acc = 0;
+            for (auto& m : t.marks)
+            {
+                if (m.type == Mark::Type::Dynamic) ++dyn;
+                if (m.type == Mark::Type::Crescendo || m.type == Mark::Type::Decrescendo) ++hp;
+            }
+            for (auto& n : t.notes) if ((n.articulation & (art::Accent | art::Marcato)) != 0) ++acc;
+            std::cout << t.name << ": " << t.notes.size() << " notas, >= 2 compases: " << longOnes << ", la más larga: " << maxLen
+                      << "; dinamicas leidas: " << dyn << ", reguladores " << hp << ", acentos " << acc << std::endl;
         }
+        if (auto* out = std::getenv ("RENDERTEST_MIDI_OUT"))
+            ss::io::exportMidi (song, juce::File (out), error);
         return 0;
     }
 
@@ -153,10 +163,10 @@ int main (int argc, char** argv)
     std::cout << "notas: " << originalNotes << "  proyecto: " << reloadedNotes << (okProject ? " ok" : " FALLO")
               << "  midi: " << importedNotes << (okMidi ? " ok" : " FALLO") << " " << error << std::endl;
     {
-        // Al abrir un MIDI, cada pista con notas saca su fuerza de referencia (la mediana); se guarda en la sesión
+        // Al abrir un MIDI, cada pista con notas queda con su referencia (64: el matiz neutro) y se guarda en la sesión
         bool refs = okMidi;
         for (auto& t : imported.tracks)
-            if (! t.notes.empty() && t.referenceVelocity != t.deducedVelocity (false))
+            if (! t.notes.empty() && t.referenceVelocity != 64)
                 refs = false;
         imported.dynamicsNuance = 30;
         if (! imported.tracks.empty()) imported.tracks[0].referenceVelocity = 77;
@@ -165,6 +175,62 @@ int main (int argc, char** argv)
         refs = refs && io::saveProject (imported, f2, error) && io::loadProject (f2, back, error)
                && back.dynamicsNuance == 30 && ! back.tracks.empty() && back.tracks[0].referenceVelocity == 77;
         std::cout << "referencia sacada del MIDI y guardada: " << (refs ? "ok" : "FALLO") << std::endl;
+    }
+    {
+        // Dinámicas leídas de lo tocado: un crescendo, un tramo suave con un acento, un salto a ff, un
+        // diminuendo y acordes; al abrir el MIDI salen las marcas y todo suena exactamente igual
+        Song played;
+        played.addTrack ("Tocada", Clef::Treble);
+        auto& pt = played.tracks[0];
+        std::vector<int> vel;
+        for (int i = 0; i < 16; ++i) vel.push_back (30 + i * 5);                    // crescendo 30 → 105
+        for (int i = 0; i < 16; ++i) vel.push_back (i == 7 ? 92 : 48 + (i % 3));    // p con un acento
+        for (int i = 0; i < 12; ++i) vel.push_back (108 + (i % 2) * 4);             // ff
+        for (int i = 0; i < 16; ++i) vel.push_back (110 - i * 5);                   // diminuendo
+        for (int i = 0; i < 8; ++i) vel.push_back (3 + i * 17);                     // extremos (3 ... 122; 1 y 2 no llegan: ppp con el matiz más suave da 3)
+        int tick = 0;
+        for (size_t i = 0; i < vel.size(); ++i)
+        {
+            Note n; n.id = played.newId(); n.start = tick; n.length = kPPQ / 2; n.pitch = 60 + (int) (i % 12); n.velocity = vel[i];
+            pt.notes.push_back (n);
+            if (i % 5 == 0) { Note c = n; c.id = played.newId(); c.pitch -= 12; c.velocity = juce::jmax (3, vel[i] - 15); pt.notes.push_back (c); }
+            tick += kPPQ / 2;
+        }
+        pt.sortNotes();
+        Song back;
+        juce::String err;
+        const auto mf = tmp.getChildFile ("tocada.mid");
+        bool ok = io::exportMidi (played, mf, err) && io::importMidi (mf, back, err) && ! back.tracks.empty();
+        int exact = 0, total = 0, dyn = 0, hp = 0, acc = 0;
+        if (ok)
+        {
+            auto& bt = back.tracks[0];
+            const auto ctx = back.playContext (bt);
+            std::vector<std::pair<int, int>> want, got;
+            for (auto& n : pt.notes) want.push_back ({ n.start * 1000 + n.pitch, n.velocity });
+            for (auto& n : bt.notes) got.push_back ({ n.start * 1000 + n.pitch, back.playedVelocity (bt, n, ctx) });
+            std::sort (want.begin(), want.end());
+            std::sort (got.begin(), got.end());
+            total = (int) want.size();
+            for (size_t i = 0; i < want.size() && i < got.size(); ++i)
+                if (want[i] == got[i]) ++exact;
+                else std::cout << "  no exacta: nota " << (want[i].first / 1000) / (kPPQ / 2) << " quiere " << want[i].second << " suena " << got[i].second << std::endl;
+            for (auto& m : bt.marks)
+            {
+                if (m.type == Mark::Type::Dynamic) ++dyn;
+                if (m.type == Mark::Type::Crescendo || m.type == Mark::Type::Decrescendo) ++hp;
+            }
+            for (auto& n : bt.notes) if ((n.articulation & (art::Accent | art::Marcato)) != 0) ++acc;
+            std::cout << "  dinamicas leidas: " << dyn << " dinamicas, " << hp << " reguladores, " << acc << " acentos; exactas "
+                      << exact << " / " << total << std::endl;
+            juce::String line;
+            for (auto& m : bt.marks)
+                line << (m.type == Mark::Type::Dynamic ? juce::String (kDynamics[m.value].name)
+                         : m.type == Mark::Type::Crescendo ? juce::String ("<") : juce::String (">")) << "@" << (m.tick / (kPPQ / 2)) << " ";
+            std::cout << "  " << line << std::endl;
+        }
+        std::cout << "dinamicas leidas del MIDI, sonando exactamente igual: "
+                  << (ok && total > 0 && exact == total && (dyn >= 4 && hp >= 2 && acc >= 1) ? "ok" : "FALLO") << std::endl;
     }
 
     // Deshacer / rehacer
