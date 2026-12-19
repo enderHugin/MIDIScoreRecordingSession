@@ -73,7 +73,6 @@ LiveDialog::LiveDialog (net::Live& l, Host h) : live (l), host (std::move (h))
 
     list.setModel (this);
     list.setRowHeight (40);
-    list.setColour (juce::ListBox::backgroundColourId, style::field());
     list.setOutlineThickness (1);
     addAndMakeVisible (list);
     watchButton.setButtonText (txt ("Mirar"));

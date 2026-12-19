@@ -1,6 +1,9 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.80.1 — 2026-12-19
+- **El color de los cuadros de texto y las listas sigue al tema en todas las ventanas, al momento.** Al escuchar una obra en Explorar (que suena con su tema), las listas de esa ventana se quedaban con el color de antes: cada ventana se ponía ese color por su cuenta al abrirse, en vez de tomarlo del aspecto del programa. Ahora sale de un solo sitio (Explorar, sesión en directo, repaso de dudas, temas, el selector de pistas).
+
 ## 0.80.0 — 2026-12-19
 - **La lectura de lo tocado se parece ahora a una partitura de verdad.**
   - **Normales y extra.** Lo que se lee de un MIDI se reparte en dos: los símbolos normales, los que llevaría una partitura impresa (una dinámica por pasaje, los reguladores largos, el pedal mientras se enseña el patrón), y los extra, todo lo demás que hizo el intérprete (cambios pasajeros, el pedal de cada compás cuando el patrón ya se ha visto). Los extra se ven atenuados, o no se ven.

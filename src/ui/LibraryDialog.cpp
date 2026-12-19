@@ -270,7 +270,6 @@ LibraryDialog::LibraryDialog (Mode m, Host h) : mode (m), host (std::move (h))
     for (auto* l : { &usersList, &foldersList, &filesList })
     {
         l->setRowHeight (l == &usersList ? 32 : 24);
-        l->setColour (juce::ListBox::backgroundColourId, style::field());
         l->setOutlineThickness (1);
         addAndMakeVisible (*l);
     }

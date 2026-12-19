@@ -280,8 +280,7 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
 
     list.setModel (this);
     list.setRowHeight (24);
-    list.setColour (juce::ListBox::backgroundColourId, style::field());
-    list.setOutlineThickness (1);
+    list.setOutlineThickness (1); // (su color, el de los campos: lo pone el aspecto del programa, en un solo sitio)
     addAndMakeVisible (list);
 
     auto button = [this] (juce::TextButton& b, const juce::String& text, std::function<void()> fn, const juce::String& tip = {})
@@ -873,11 +872,6 @@ ThemeEditor::~ThemeEditor()
 void ThemeEditor::paint (juce::Graphics& g)
 {
     // Los campos y la lista cambian con el tema (al momento, mientras se cambia)
-    if (list.findColour (juce::ListBox::backgroundColourId) != style::field())
-    {
-        list.setColour (juce::ListBox::backgroundColourId, style::field());
-        list.repaint();
-    }
     if (hueLook().findColour (juce::Slider::textBoxBackgroundColourId) != style::field())
     {
         // (las casillas del tono tienen su propio aspecto: también con el color de los campos)

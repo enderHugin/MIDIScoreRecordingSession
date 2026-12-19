@@ -16,7 +16,6 @@ UnsureReview::UnsureReview (Project& p, AudioEngine& e) : project (p), engine (e
     addAndMakeVisible (intro);
     list.setModel (this);
     list.setRowHeight (22);
-    list.setColour (juce::ListBox::backgroundColourId, style::field());
     list.setOutlineThickness (1);
     addAndMakeVisible (list);
     info.setJustificationType (juce::Justification::topLeft);

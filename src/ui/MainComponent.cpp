@@ -8478,7 +8478,6 @@ void MainComponent::showAudioSettings()
             : selector (e.deviceManager, 0, 0, 2, 2, true, true, true, false), engine (e), props (p)
         {
             // Las listas (entradas MIDI, canales) son blancas: su texto, oscuro (con un tema oscuro no se leía)
-            selector.setColour (juce::ListBox::backgroundColourId, style::field());
             selector.setColour (juce::ListBox::textColourId, juce::Colour (0xff101010));
             selector.setColour (juce::TextEditor::highlightColourId, juce::Colour (0xff3a7bd5));
             addAndMakeVisible (selector);
