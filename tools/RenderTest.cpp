@@ -876,8 +876,9 @@ int main (int argc, char** argv)
             metric::settings().mode = 2;
             Note strong; strong.velocity = 100; strong.start = 0;
             Note off = strong; off.start = kPPQ / 2;
-            check (ms.playedVelocity (mt, strong, ms.metricAccentsOn (mt)) == 112
-                   && ms.playedVelocity (mt, off, true) == 94 && ms.playedVelocity (mt, strong, false) == 100, "acentos del compas suenan");
+            const Song::PlayContext on { 90, true }, off2 { 90, false };
+            check (ms.playContext (mt).metric && ms.playedVelocity (mt, strong, on) == 112
+                   && ms.playedVelocity (mt, off, on) == 94 && ms.playedVelocity (mt, strong, off2) == 100, "acentos del compas suenan");
             mt.metricAccents = 0;
             check (! ms.metricAccentsOn (mt), "acentos del compas: la pista dice no");
             metric::settings() = saved;
@@ -886,7 +887,7 @@ int main (int argc, char** argv)
         // Marcas que suenan: dinámicas, reguladores, pedal, repeticiones; cambios de clave e instrumento
         const int tpm = project.song.ticksPerMeasure();
         auto& t0 = project.song.tracks[0];
-        Note probe; probe.start = 0; probe.velocity = 64;
+        Note probe; probe.start = 0; probe.velocity = t0.typicalVelocity(); // (la típica suena justo a la dinámica)
         project.addMark (0, Mark::Type::Dynamic, 0, 1);       // pp
         check (t0.playedVelocity (probe) == kDynamics[1].velocity, "dinamica pp");
         project.addMark (0, Mark::Type::Dynamic, 0, 6);       // ff sustituye a pp en el mismo sitio
@@ -1933,12 +1934,28 @@ int main (int argc, char** argv)
         const auto e = scenario ("fff > ppp", { mk (T::Dynamic, 0, 7), mk (T::Decrescendo, 0, 4 * kPPQ), mk (T::Dynamic, 4 * kPPQ, 0) });
         // fff de llegada un compás después del final del regulador: se llega al final del regulador y se mantiene
         const auto f = scenario ("ppp < ... fff (más tarde)", { mk (T::Dynamic, 0, 0), mk (T::Crescendo, 0, 2 * kPPQ), mk (T::Dynamic, 5 * kPPQ, 7) });
-        check (rising (a, 0, 4) && a[4] == 127 && a[0] < 30, "regulador ppp < fff");
-        check (rising (b, 0, 4) && b[4] == 127 && b[0] < 30, "regulador ppp < fff (puesto antes que la dinámica)");
-        check (rising (c, 0, 3) && c[3] == 127 && c[0] < 30, "regulador ppp < fff (fff dentro del regulador)");
+        // (todas las notas a la misma fuerza: suenan justo a la dinámica, ppp = 20 ... fff = 122)
+        check (rising (a, 0, 4) && a[4] == 122 && a[0] == 20, "regulador ppp < fff");
+        check (rising (b, 0, 4) && b[4] == 122 && b[0] == 20, "regulador ppp < fff (puesto antes que la dinámica)");
+        check (rising (c, 0, 3) && c[3] == 122 && c[0] == 20, "regulador ppp < fff (fff dentro del regulador)");
         check (rising (d, 0, 3) && d[3] == d[4] && d[4] == d[6], "regulador sin llegada: se queda en lo alcanzado");
-        check (e[0] == 127 && e[4] < 30 && e[3] < e[1], "regulador fff > ppp");
-        check (rising (f, 0, 2) && f[2] == f[3] && f[3] == f[4] && f[2] > 120, "regulador: llega al acabar y se mantiene hasta la dinámica");
+        check (e[0] == 122 && e[4] == 20 && e[3] < e[1], "regulador fff > ppp");
+        check (rising (f, 0, 2) && f[2] == f[3] && f[3] == f[4] && f[2] == 122, "regulador: llega al acabar y se mantiene hasta la dinámica");
+        // Dinámica que manda y nota que matiza: f, la típica suena a f; el doble de fuerte, un 41 % más; ff y fff no se pisan
+        {
+            Track mt;
+            for (int i = 0; i < 5; ++i) { Note n; n.start = i * kPPQ; n.length = kPPQ; n.velocity = 60; mt.notes.push_back (n); }
+            mt.notes[1].velocity = 120; mt.notes[2].velocity = 30;
+            Mark f; f.type = T::Dynamic; f.tick = 0; f.value = 5; mt.marks.push_back (f);
+            const int typ = mt.playedVelocity (mt.notes[0]), loud = mt.playedVelocity (mt.notes[1]), soft = mt.playedVelocity (mt.notes[2]);
+            std::cout << "  f (tipica 60, 120, 30): " << typ << " " << loud << " " << soft << std::endl;
+            Track ff = mt, fff = mt;
+            ff.marks[0].value = 6; fff.marks[0].value = 7;
+            check (typ == 86 && loud == 122 && soft == 61, "la dinamica manda y la nota matiza");
+            check (ff.playedVelocity (ff.notes[0]) == 104 && fff.playedVelocity (fff.notes[0]) == 122, "ff y fff no se pisan");
+            Track none = mt; none.marks.clear();
+            check (none.playedVelocity (none.notes[1]) == 120, "sin dinamica, como esta");
+        }
     }
 
     juce::Image image (juce::Image::ARGB, canvas.getWidth(), canvas.getHeight(), true);

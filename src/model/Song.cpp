@@ -139,17 +139,38 @@ bool Track::handWritten() const noexcept
     return true;
 }
 
-int Track::playedVelocity (const Note& n, double extra) const noexcept
+int Track::typicalVelocity() const
 {
-    // La dinámica (con los reguladores) escala la velocidad escrita: 64 = tal cual
+    if (notes.empty())
+        return 64;
+    std::vector<int> v;
+    v.reserve (notes.size());
+    for (auto& n : notes)
+        v.push_back (n.velocity);
+    auto mid = v.begin() + (std::ptrdiff_t) (v.size() / 2);
+    std::nth_element (v.begin(), mid, v.end());
+    return juce::jmax (1, *mid);
+}
+
+int Track::playedVelocity (const Note& n, double extra, int typical) const noexcept
+{
+    // La dinámica (con los reguladores) da el nivel; la fuerza de la nota lo matiza respecto a la típica
+    // de la pista, a media raíz (la típica suena justo a la dinámica)
     const double level = dynamicLevelAt (n.start);
-    double factor = (level >= 0.0 ? level / 64.0 : 1.0) * extra;
+    double v = n.velocity;
+    if (level >= 0.0)
+    {
+        if (typical <= 0)
+            typical = typicalVelocity();
+        v = level * std::sqrt ((double) juce::jmax (1, n.velocity) / (double) juce::jmax (1, typical));
+    }
+    double factor = extra;
     // Acento y marcato: más fuerte
     if ((n.articulation & art::Marcato) != 0) factor *= 1.35;
     else if ((n.articulation & art::Accent) != 0) factor *= 1.25;
-    if (juce::exactlyEqual (factor, 1.0))
+    if (level < 0.0 && juce::exactlyEqual (factor, 1.0))
         return n.velocity;
-    return juce::jlimit (1, 127, (int) std::lround (n.velocity * factor));
+    return juce::jlimit (1, 127, (int) std::lround (v * factor));
 }
 
 bool Track::underSlur (const Note& n) const noexcept
@@ -585,12 +606,17 @@ bool Song::metricAccentsOn (const Track& t) const noexcept
     return mode == 2 || (mode == 1 && t.handWritten());
 }
 
-int Song::playedVelocity (const Track& t, const Note& n, bool metricOn) const noexcept
+Song::PlayContext Song::playContext (const Track& t) const
 {
-    if (! metricOn)
-        return t.playedVelocity (n);
+    return { t.typicalVelocity(), metricAccentsOn (t) };
+}
+
+int Song::playedVelocity (const Track& t, const Note& n, const PlayContext& c) const noexcept
+{
+    if (! c.metric)
+        return t.playedVelocity (n, 1.0, c.typical);
     const int pct = metric::settings().percent[(size_t) metricKindAt (n.start)];
-    return t.playedVelocity (n, 1.0 + pct / 100.0);
+    return t.playedVelocity (n, 1.0 + pct / 100.0, c.typical);
 }
 
 } // namespace ss

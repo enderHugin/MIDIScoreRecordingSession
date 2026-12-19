@@ -232,9 +232,15 @@ struct Track
         replace: quita la letra que hubiera desde ahí; si no, la corre hacia delante. */
     void placeLyrics (int fromTick, const juce::StringArray& syllables, bool replace, const std::function<uint32_t()>& newId);
     void setClefChange (int staff, int measure, Clef c); // si coincide con la clave anterior, se quita
-    /** Velocidad con la que suena una nota, aplicando dinámicas y reguladores (y 'extra': los acentos
-        del compás, que dependen del compás: ver Song::playedVelocity). */
-    int playedVelocity (const Note& n, double extra = 1.0) const noexcept;
+    /** Velocidad con la que suena una nota. Con una dinámica (y sus reguladores), ella da el nivel y la
+        fuerza de la nota lo matiza respecto a la fuerza típica de la pista: la nota a la fuerza típica
+        suena justo a la dinámica, y las demás un poco por encima o por debajo (a media raíz: el doble de
+        fuerte, un 41 % más), así que ff y fff no se pisan y lo tocado se sigue notando. Sin dinámica,
+        suena como está. Después, el acento y el marcato, y 'extra' (los acentos del compás, que dependen
+        del compás: ver Song::playedVelocity). typical: typicalVelocity(), si ya se sabe (-1: la calcula). */
+    int playedVelocity (const Note& n, double extra = 1.0, int typical = -1) const noexcept;
+    /** La fuerza típica de la pista: la mediana de sus notas (64 sin notas). */
+    int typicalVelocity() const;
     /** Acentos del compás: -1 como diga Opciones, 0 no, 1 sí. */
     int metricAccents = -1;
     /** Escrita a mano: todas sus notas con la misma fuerza (lo tocado nunca sale así). */
@@ -344,9 +350,16 @@ struct Song
     metric::Kind metricKindAt (int tick) const noexcept;
     /** ¿Lleva esta pista los acentos del compás? (lo que diga la pista, o las opciones) */
     bool metricAccentsOn (const Track& t) const noexcept;
+    /** Lo que hace falta de una pista para saber cómo suena cada nota (se calcula una vez por pista). */
+    struct PlayContext
+    {
+        int typical = 64;    // la fuerza típica de la pista (Track::typicalVelocity)
+        bool metric = false; // lleva los acentos del compás (metricAccentsOn)
+    };
+    PlayContext playContext (const Track& t) const;
     /** Velocidad con la que suena una nota: la de la pista (dinámicas, reguladores, acentos) y, si los
-        lleva, los acentos del compás. metricOn: metricAccentsOn (t), calculado una vez por pista. */
-    int playedVelocity (const Track& t, const Note& n, bool metricOn) const noexcept;
+        lleva, los acentos del compás. */
+    int playedVelocity (const Track& t, const Note& n, const PlayContext& c) const noexcept;
 
     // Atajos para el compás del principio (o el que rige en un tick)
     int ticksPerMeasure() const noexcept { return timeSigNum * kPPQ * 4 / timeSigDen; }

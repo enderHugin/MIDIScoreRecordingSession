@@ -650,8 +650,22 @@ juce::Rectangle<int> ScoreCanvas::viewArea() const
     return getLocalBounds();
 }
 
+const Song::PlayContext& ScoreCanvas::playContextOf (int trackIndex)
+{
+    auto it = playContexts.find (trackIndex);
+    if (it == playContexts.end())
+        it = playContexts.emplace (trackIndex, project.song.playContext (project.song.tracks[(size_t) trackIndex])).first;
+    return it->second;
+}
+
+int ScoreCanvas::soundingVelocity (int trackIndex, const Note& n)
+{
+    return juce::jlimit (1, 127, project.song.playedVelocity (project.song.tracks[(size_t) trackIndex], n, playContextOf (trackIndex)));
+}
+
 void ScoreCanvas::paint (juce::Graphics& g)
 {
+    playContexts.clear(); // (las pistas pueden haber cambiado)
     placeLyricEditor(); // sigue a su nota al desplazar o cambiar el zoom
     paintBackdrop (g, getLocalBounds(), false);
 
@@ -1791,13 +1805,13 @@ void ScoreCanvas::paintStaffMusic (juce::Graphics& g, int trackIndex, int staff,
         const float x = xForTick (start);
         const bool anyLeft = ! stemUp && std::any_of (heads.begin(), heads.end(), [] (const Head& h) { return h.displaced; });
 
-        // Con la combinación de la fuerza pulsada (Mayús), cada nota se ve más transparente cuanto más suave;
-        // con la de la dinámica (Alt) sobre una dinámica o un regulador, igual, con la fuerza con que suena
+        // Con la combinación de la fuerza pulsada (Mayús), cada nota se ve más transparente cuanto más suave
+        // suena (su fuerza, con las dinámicas y los reguladores); con la de la dinámica (Alt) sobre una
+        // dinámica o un regulador, igual
         const bool velocityView = showingVelocity();
         const float dynamicsLin = velocityView ? 0.0f : dynamicsAmount (trackIndex);
         const float dynamicsMix = dynamicsLin * dynamicsLin * (3.0f - 2.0f * dynamicsLin); // suave al empezar y al acabar
         const bool dynamicsView = dynamicsMix > 0.001f;
-        const bool metricOn = dynamicsView && project.song.metricAccentsOn (t); // (con los acentos del compás, si los lleva)
         auto colourFor = [&] (const Note* n)
         {
             auto c = colours.ink;
@@ -1809,10 +1823,10 @@ void ScoreCanvas::paintStaffMusic (juce::Graphics& g, int trackIndex, int staff,
             else if (playhead >= 0 && n->start <= playhead && playhead < n->start + n->soundingLength())
                 c = colours.sounding; // "tipo karaoke"
             if (velocityView)
-                c = c.withMultipliedAlpha (0.12f + 0.88f * (float) juce::jlimit (0, 127, n->velocity) / 127.0f);
+                c = c.withMultipliedAlpha (0.12f + 0.88f * (float) soundingVelocity (trackIndex, *n) / 127.0f);
             else if (dynamicsView)
             {
-                const float full = 0.12f + 0.88f * (float) juce::jlimit (0, 127, project.song.playedVelocity (t, *n, metricOn)) / 127.0f;
+                const float full = 0.12f + 0.88f * (float) soundingVelocity (trackIndex, *n) / 127.0f;
                 c = c.withMultipliedAlpha (1.0f - dynamicsMix * (1.0f - full));
             }
             return c;
@@ -3539,8 +3553,12 @@ void ScoreCanvas::doWheel (WheelAction a, const WheelHit& hit, int dir, const ju
             {
                 if (a == WheelAction::NoteVelocity)
                 {
-                    if (onNotice) onNotice (txt ("Fuerza (velocidad): ") + juce::String (n->velocity) + (all ? txt (" (y las elegidas)") : juce::String()));
-                    if (onPreviewVelocity) onPreviewVelocity (n->pitch, n->velocity);
+                    playContexts.clear();
+                    const int sounding = soundingVelocity (hit.note.track, *n);
+                    if (onNotice) onNotice (txt ("Fuerza (velocidad): ") + juce::String (n->velocity)
+                                            + (sounding != n->velocity ? txt (" (suena ") + juce::String (sounding) + txt (", con la dinámica)") : juce::String())
+                                            + (all ? txt (" (y las elegidas)") : juce::String()));
+                    if (onPreviewVelocity) onPreviewVelocity (n->pitch, sounding); // como va a sonar
                 }
                 else if (a == WheelAction::NoteFill && onNotice)
                     onNotice (txt ("Cuánto suena: ") + juce::String (n->fill) + " %" + (all ? txt (" (y las elegidas)") : juce::String()));
@@ -3841,7 +3859,12 @@ void ScoreCanvas::paintWheelHint (juce::Graphics& g)
     // La fuerza: el valor de la nota de debajo (0 a 127, lo que va en el MIDI)
     if (*action == WheelAction::NoteVelocity && hit.note.track >= 0 && hit.note.track < (int) project.song.tracks.size())
         if (const auto* n = project.song.tracks[(size_t) hit.note.track].findNote (hit.note.noteId))
-            main = Shortcuts::modsText (liveMods) + ": " + txt ("fuerza") + " " + juce::String (n->velocity) + " / 127   (" + txt ("rueda: +5 / -5") + ")";
+        {
+            const int sounding = soundingVelocity (hit.note.track, *n);
+            main = Shortcuts::modsText (liveMods) + ": " + txt ("fuerza") + " " + juce::String (n->velocity) + " / 127"
+                 + (sounding != n->velocity ? txt (" \xe2\x86\x92 suena ") + juce::String (sounding) : juce::String())
+                 + "   (" + txt ("rueda: +5 / -5") + ")";
+        }
     juce::StringArray others;
     for (auto a : keys().wheelActionsOn (hit.target))
         if (a != *action)

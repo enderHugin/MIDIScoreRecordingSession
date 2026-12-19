@@ -430,6 +430,12 @@ private:
     void agogicFadeStep();
     struct FadeTimer : juce::Timer { ScoreCanvas* owner = nullptr; void timerCallback() override { owner->agogicFadeStep(); } } agogicFade;
     uint32_t hoverNote = 0;                     // nota bajo el ratón: se ve en rojo
+    /** Cómo suena cada nota (la fuerza típica de cada pista y sus acentos del compás): se calcula una
+        vez por pista en cada pintado (se vacía al empezar). */
+    std::map<int, Song::PlayContext> playContexts;
+    const Song::PlayContext& playContextOf (int trackIndex);
+    /** La fuerza con que suena una nota (con las dinámicas, los reguladores, el acento...). */
+    int soundingVelocity (int trackIndex, const Note& n);
     struct Remote
     {
         bool visible = false, down = false;

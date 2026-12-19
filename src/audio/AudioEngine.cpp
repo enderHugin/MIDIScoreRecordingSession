@@ -353,7 +353,7 @@ void AudioEngine::updateSequence (const Song& song)
         // La partitura se toca tramo a tramo (las repeticiones repiten tramos);
         // las dinámicas y reguladores cambian la velocidad, y las marcas de pedal envían el controlador 64.
         p.events.reserve ((t.notes.size() * 2 + t.events.size()) * segments.size());
-        const bool metricOn = song.metricAccentsOn (t);
+        const auto playCtx = song.playContext (t); // (la fuerza típica de la pista y los acentos del compás)
         const bool hasPedal = std::any_of (t.marks.begin(), t.marks.end(), [] (const Mark& m)
                                            { return m.type == Mark::Type::PedalDown || m.type == Mark::Type::PedalUp; });
         for (auto& seg : segments)
@@ -375,7 +375,7 @@ void AudioEngine::updateSequence (const Song& song)
                 double off = map (n.start) + t.playedLength (n);
                 if (seg.jumpsAfter)
                     off = juce::jmin (off, map (seg.scoreEnd) - 1.0); // antes del salto de la repetición
-                p.events.push_back ({ map (n.start), juce::MidiMessage::noteOn (ch, n.pitch, (juce::uint8) juce::jlimit (1, 127, song.playedVelocity (t, n, metricOn))) });
+                p.events.push_back ({ map (n.start), juce::MidiMessage::noteOn (ch, n.pitch, (juce::uint8) juce::jlimit (1, 127, song.playedVelocity (t, n, playCtx))) });
                 p.events.push_back ({ off, juce::MidiMessage::noteOff (ch, n.pitch, (juce::uint8) juce::jlimit (0, 127, n.velocityOff)) });
                 if (n.gliss)
                     io::glissEvents (t, n, ch, [&] (double tick, const juce::MidiMessage& m)

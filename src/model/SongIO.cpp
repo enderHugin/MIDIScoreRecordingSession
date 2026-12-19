@@ -494,10 +494,10 @@ bool exportMidi (const Song& song, const juce::File& file, juce::String& error)
         if (hasGliss (t))
             for (auto& m : glissSetup (t.channel))
                 seq.addEvent (m, 0);
-        const bool metricOn = song.metricAccentsOn (t);
+        const auto playCtx = song.playContext (t);
         for (auto& n : t.notes)
         {
-            seq.addEvent (juce::MidiMessage::noteOn (t.channel, n.pitch, (juce::uint8) juce::jlimit (1, 127, song.playedVelocity (t, n, metricOn))), n.start);
+            seq.addEvent (juce::MidiMessage::noteOn (t.channel, n.pitch, (juce::uint8) juce::jlimit (1, 127, song.playedVelocity (t, n, playCtx))), n.start);
             seq.addEvent (juce::MidiMessage::noteOff (t.channel, n.pitch, (juce::uint8) n.velocityOff), n.start + t.playedLength (n));
             if (n.gliss)
                 glissEvents (t, n, t.channel, [&seq] (double tick, const juce::MidiMessage& m) { seq.addEvent (m, tick); });
