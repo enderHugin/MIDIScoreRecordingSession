@@ -1,6 +1,10 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.79.1 — 2026-12-19
+- **Explorar: «Escuchar» solo se puede pulsar cuando la obra ya puede sonar.** Al elegir otra obra el botón se apaga al momento y se enciende en cuanto hay bastante bajado para empezar (la barra dice cómo va). Si la obra ya estaba bajada, sigue encendido.
+- El aviso de la lectura de lo tocado: cerrarlo con Esc ya no lo quita para siempre (eso solo lo hace «No avisar más»).
+
 ## 0.79.0 — 2026-12-19
 - **Lectura de lo tocado, ajustable** (Opciones › Instrumentos y MIDI › «Lectura de lo tocado...»). Lo que se lee al abrir un MIDI (dinámicas, reguladores y acentos) ahora se decide:
   - **Activarla o no.** Desactivada, el MIDI se abre tal cual, sin marcas leídas.

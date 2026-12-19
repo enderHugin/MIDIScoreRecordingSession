@@ -2787,6 +2787,12 @@ void MainComponent::showLibrary (bool save, int start)
     };
     host.previewListen = [this] (const library::Entry& e, juce::String& state) { return previewListenEntry (e, state); };
     host.previewInfo = [this] { return previewInfo(); };
+    host.previewReady = [this] (const library::Entry& e)
+    {
+        return previewLoad != nullptr && previewLoad->entry.owner == e.owner && previewLoad->entry.path == e.path
+               && previewLoad->entry.sha == e.sha
+               && (previewLoad->failed() || previewLoad->canPlayFrom (0.0)); // (si falló, se puede pulsar: dice por qué)
+    };
     host.previewFile = [this] (const library::Entry& e)
     {
         return previewLoad != nullptr && previewLoad->complete() && previewLoad->entry.owner == e.owner && previewLoad->entry.path == e.path

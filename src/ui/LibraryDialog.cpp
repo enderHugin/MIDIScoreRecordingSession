@@ -470,7 +470,9 @@ void LibraryDialog::updateButtons()
     removeButton.setEnabled (mine() && busy == 0 && (e != nullptr || (folder.isNotEmpty() && folderIsEmpty (folder))));
     action.setEnabled (busy == 0 && (mode == Mode::Open ? e != nullptr : mine()));
     playButton.setVisible (mode == Mode::Open && category != library::Category::Themes);
-    playButton.setEnabled (playing || (e != nullptr && busy == 0));
+    // Una obra que se baja a trozos: «Escuchar», solo cuando ya puede sonar (mientras, la barra dice cómo va)
+    listenReady = e == nullptr || ! streams (*e) || ! host.previewReady || host.previewReady (*e);
+    playButton.setEnabled (playing || (e != nullptr && busy == 0 && listenReady));
     linkButton.setVisible (mode == Mode::Open && category == library::Category::Music);
     withSound.setVisible (mode == Mode::Save && ! formatKinds.isEmpty() && formatKinds[juce::jmax (0, format.getSelectedItemIndex())] == 1);
     linkButton.setEnabled (e != nullptr && library::categoryOfFile (e->name()) == library::Category::Music);
@@ -1319,8 +1321,11 @@ void LibraryDialog::selectionChangedForPreview()
         togglePlay();
         return;
     }
-    // Una obra (.session): se empieza a bajar ya (precarga), para que al darle a Escuchar suene antes
+    // Una obra (.session): se empieza a bajar ya (precarga), para que al darle a Escuchar suene antes.
+    // Hasta que pueda sonar, el botón queda apagado (desde ya)
+    updateButtons();
     prepareSelected();
+    if (! listenReady && ! isTimerRunning()) startTimer (150);
     // Un tema: se pone al momento (con un poco de espera, para que recorrer la lista con las
     // flechas no descargue cada uno de los que se pasan)
     const auto* e = selectedFile();
@@ -1444,7 +1449,12 @@ void LibraryDialog::timerCallback()
             previewBar->setVisible (info.active);
             previewBar->repaint();
         }
-        if (! info.active && ! playing)
+        // «Escuchar» se enciende en cuanto la elegida puede sonar
+        const auto* e = selectedFile();
+        const bool ready = e == nullptr || ! streams (*e) || ! host.previewReady || host.previewReady (*e);
+        if (ready != listenReady)
+            updateButtons();
+        if (! info.active && ! playing && listenReady)
             stopTimer();
     }
     else if (! playing)

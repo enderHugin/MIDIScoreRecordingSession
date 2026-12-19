@@ -50,6 +50,8 @@ public:
         std::function<void (const library::Entry&, const juce::String& url, const juce::StringPairArray& headers, const juce::String& tailUrl)> previewPrepare;
         std::function<bool (const library::Entry&, juce::String& state)> previewListen;
         std::function<PreviewInfo()> previewInfo;
+        /** ¿Hay ya bastante de esa obra para que suene al momento? (hasta entonces, «Escuchar» no se puede pulsar) */
+        std::function<bool (const library::Entry&)> previewReady;
         std::function<juce::File (const library::Entry&)> previewFile;
         /** Justo antes de open: de qué archivo del Escaparate viene, y quién es uno (vacío sin cuenta). */
         std::function<void (const library::Entry&, const juce::String& me)> openedEntry;
@@ -101,6 +103,7 @@ private:
     juce::TextButton playButton, linkButton;
     bool playing = false;
     bool reclaimAsked = false;
+    bool listenReady = true;                 // la obra elegida ya puede sonar (ver Host::previewReady)
     int previewToken = 0;                    // la elección más reciente (las descargas viejas no se aplican)
     std::map<juce::String, juce::String> downloadedSha; // ruta local -> sha descargado (no se baja dos veces)
     void timerCallback() override;
