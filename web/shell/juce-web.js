@@ -1003,7 +1003,11 @@ window.Module = Module;
         const input = document.createElement ('input');
         input.type = 'file';
         input.multiple = !! multiple;
-        const accept = filterToAccept (filters);
+        // En iPad, iPhone y Android el selector deja en gris (sin poder elegirse) los archivos de extensiones
+        // que el sistema no conoce (.session, .lectura, .sf2...): ahí no se filtra, y se puede elegir cualquiera
+        const ua = navigator.userAgent || '';
+        const mobilePicker = /iPad|iPhone|iPod|Android/i.test (ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        const accept = mobilePicker ? '' : filterToAccept (filters);
         if (accept) input.accept = accept;
         let finished = false;
         input.addEventListener ('change', async () => {

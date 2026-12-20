@@ -1,6 +1,9 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.82.1 — 2026-12-20
+- **En iPad, iPhone y Android ya se pueden abrir los .session** (y los demás archivos propios: .lectura, bancos de sonido...). El selector de archivos del sistema los dejaba en gris porque no conoce esas extensiones; ahí ya no se filtra por tipo y se puede elegir cualquier archivo.
+
 ## 0.82.0 — 2026-12-20
 - **El tempo de lo tocado, leído como las dinámicas.** Al abrir un MIDI tocado (con un cambio de tempo por pulso), se leen los símbolos de una partitura: el ♩= de cada sección, rit., accel., a tempo y calderones.
   - **Normales y extra**, igual que en las dinámicas: son normales el ♩= de cada sección y los rit./accel. que abarcan dos compases o más; los pasajeros son extra (se ven atenuados y no se imprimen).
