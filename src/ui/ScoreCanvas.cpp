@@ -3607,13 +3607,16 @@ void ScoreCanvas::doWheel (WheelAction a, const WheelHit& hit, int dir, const ju
             }
             return;
         }
+        case WheelAction::NoteStretch:
         case WheelAction::NoteDuration:
         {
             auto& t = project.song.tracks[(size_t) hit.note.track];
             if (auto* n = t.findNote (hit.note.noteId); n != nullptr && project.selection.count (n->id) > 0 && project.selection.size() > 1)
             {
-                // Varias seleccionadas: todas el doble o la mitad, y se recolocan (cuatro negras
-                // seguidas pasan a cuatro corcheas seguidas, en medio compás)
+                // Varias seleccionadas: todas el doble o la mitad. Con la de la figura (Ctrl), sin moverlas;
+                // con la de estirar (Ctrl+Mayús), además se recolocan (cuatro negras seguidas pasan a cuatro
+                // corcheas seguidas, en medio compás)
+                const bool move = a == WheelAction::NoteStretch;
                 const double factor = dir > 0 ? 2.0 : 0.5;
                 int anchor = std::numeric_limits<int>::max();
                 bool fits = true;
@@ -3629,7 +3632,8 @@ void ScoreCanvas::doWheel (WheelAction a, const WheelHit& hit, int dir, const ju
                 project.checkpoint();
                 project.forEachSelected ([&] (Track&, Note& x)
                 {
-                    x.start = anchor + (int) std::lround ((x.start - anchor) * factor);
+                    if (move)
+                        x.start = anchor + (int) std::lround ((x.start - anchor) * factor);
                     x.length = (int) std::lround (x.length * factor);
                 });
                 for (auto& tr : project.song.tracks)
@@ -3775,8 +3779,13 @@ void ScoreCanvas::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWh
         if (const auto hit = listenOnly ? WheelHit {} : wheelTargetAt (e.position); hit.target != WheelTarget::None)
             if (const auto a = keys().wheelFor (hit.target, mods))
             {
-                doWheel (*a, hit, dir, e, d);
-                return;
+                // Estirar es de varias notas elegidas: sobre una suelta, esa combinación es la de cualquier sitio
+                const bool several = hit.target == WheelTarget::Note && project.selection.count (hit.note.noteId) > 0 && project.selection.size() > 1;
+                if (*a != WheelAction::NoteStretch || several)
+                {
+                    doWheel (*a, hit, dir, e, d);
+                    return;
+                }
             }
         // En cualquier sitio (zoom, desplazamiento)
         if (mods != 0)

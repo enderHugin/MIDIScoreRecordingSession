@@ -58,6 +58,9 @@ const std::array<WheelDef, kNumWheelActions>& Shortcuts::wheelDefs()
           "con efecto / solo representa", WheelTarget::Dynamic, Alt | Shift },
         { WheelAction::HairpinEffect,  "rueda.regulador.efecto", "Regulador: con efecto / solo representa lo le\xc3\xad" "do",
           "con efecto / solo representa", WheelTarget::Hairpin, Alt | Shift },
+        // (en el mismo orden que WheelAction) Ctrl+Mayús sobre varias notas elegidas: el doble o la mitad, ellas y lo que hay entre ellas
+        { WheelAction::NoteStretch,    "rueda.notas.estirar", "Notas elegidas: estirar / encoger en el tiempo (duraci\xc3\xb3n y distancia entre ellas)",
+          "estirar / encoger (duraci\xc3\xb3n y distancia)", WheelTarget::Note, Ctrl | Shift },
     } };
     return defs;
 }

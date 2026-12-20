@@ -1,6 +1,9 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.80.3 — 2026-12-20
+- **Ctrl+rueda sobre varias notas elegidas cambia solo su duración**, sin moverlas (todas el doble o la mitad). Recolocarlas además (duración y distancia entre ellas: cuatro negras seguidas pasan a cuatro corcheas seguidas) es ahora **Ctrl+Mayús+rueda**. Es la misma combinación que el zoom a lo ancho de la partitura, y la misma idea aplicada a lo elegido; fuera de una selección de varias notas, Ctrl+Mayús+rueda sigue siendo ese zoom. Se puede cambiar en los atajos.
+
 ## 0.80.2 — 2026-12-19
 - **Al abrir el candado, cada pista suena con su instrumento.** En una obra con su sonido grabado, el modo edición (candado abierto) seguía tocando la grabación en las obras de otros, en la web y cuando faltaba algún instrumento. Ahora lo grabado suena solo con el candado cerrado (modo escucha); al abrirlo, al momento, suena cada pista con el instrumento que tiene asignado, y al cerrarlo vuelve lo grabado (mientras no se haya cambiado nada de lo que sonaba).
 
