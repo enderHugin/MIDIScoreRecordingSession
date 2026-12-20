@@ -1,6 +1,9 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.81.2 — 2026-12-20
+- **En la web, aviso antes de publicar.** Como ahí no se puede guardar antes en el equipo, al publicar se avisa de que la subida puede tardar y de que, si se cierra o recarga la pestaña antes de que la barra de estado diga «Publicada», hay que publicarla otra vez; se puede continuar o cancelar.
+
 ## 0.81.1 — 2026-12-20
 - **Publicar en segundo plano, sin quedarse a ciegas.**
   - En la barra de estado, la subida lleva ahora su barra de progreso además del porcentaje.
