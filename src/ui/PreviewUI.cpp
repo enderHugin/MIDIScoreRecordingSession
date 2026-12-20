@@ -30,6 +30,15 @@ void MainComponent::previewPrepareEntry (const library::Entry& e, const juce::St
     const auto dest = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("msrs-biblioteca")
                           .getChildFile (e.owner).getChildFile (e.name());
     const double rate = engine.currentSampleRate() > 0.0 ? engine.currentSampleRate() : 48000.0;
+    previewStored = false;
+    if (const auto cached = cachedWork (e); cached.existsAsFile())
+    {
+        // Ya se bajó otra vez: se lee de este equipo (al momento)
+        previewStored = true;
+        previewLoad = std::make_unique<PreviewStream> (e, juce::URL (cached).toString (false), juce::StringPairArray(), juce::String(), rate, dest, guestTrackFlag);
+        applog::write ("Explorar: " + e.owner + "/" + e.path + " ya estaba bajada");
+        return;
+    }
     previewLoad = std::make_unique<PreviewStream> (e, url, headers, tailUrl, rate, dest, guestTrackFlag); // como guestSong
     applog::write ("Explorar: precargando " + e.owner + "/" + e.path);
 }
@@ -209,6 +218,12 @@ juce::String MainComponent::previewStateText()
 
 LibraryDialog::PreviewInfo MainComponent::previewInfo()
 {
+    // Bajada entera: se guarda en este equipo para la próxima vez
+    if (previewLoad != nullptr && ! previewStored && previewLoad->complete())
+    {
+        previewStored = true;
+        storeCachedWork (previewLoad->entry, previewLoad->file());
+    }
     LibraryDialog::PreviewInfo info;
     if (previewLoad == nullptr)
         return info;

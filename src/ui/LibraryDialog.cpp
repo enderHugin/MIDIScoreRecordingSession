@@ -933,6 +933,17 @@ void LibraryDialog::doOpen()
             if (open) open (f);
             return;
         }
+    if (host.cachedFile)
+        if (const auto f = host.cachedFile (*e); f.existsAsFile())
+        {
+            // Ya se bajó otra vez (está guardada en este equipo): sin esperar
+            if (host.openedEntry) host.openedEntry (*e, lib.me);
+            auto open = host.open;
+            stopPreview();
+            if (host.close) host.close();
+            if (open) open (f);
+            return;
+        }
     ++busy;
     updateButtons();
     setStatus (txt ("Descargando ") + e->name() + "...");
@@ -945,6 +956,7 @@ void LibraryDialog::doOpen()
         --safe->busy;
         safe->updateButtons();
         if (! ok) { safe->setStatus (txt ("No se pudo descargar. ") + error, true); return; }
+        if (safe->host.cacheStore) safe->host.cacheStore (entry, dest);
         if (safe->host.openedEntry) safe->host.openedEntry (entry, safe->lib.me); // de dónde viene (para sus versiones)
         auto open = safe->host.open;
         safe->stopPreview(); // lo que se abre sustituye a la prueba (y el tema de antes vuelve un momento)
@@ -994,6 +1006,17 @@ void LibraryDialog::doSaveNow()
     auto go = [safe, path, data, sha]
     {
         if (safe == nullptr) return;
+        // Sin esperar: la subida sigue en segundo plano y la ventana se cierra ya
+        if (safe->host.publishInBackground)
+        {
+            auto publish = safe->host.publishInBackground;
+            auto close = safe->host.close;
+            const auto me = safe->lib.me;
+            safe->stopPreview();
+            publish (me, path, data, sha);
+            if (close) close();
+            return;
+        }
         ++safe->busy;
         safe->updateButtons();
         safe->setStatus (txt ("Guardando ") + path + "...");

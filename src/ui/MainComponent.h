@@ -106,7 +106,7 @@ private:
         cmdScaleVelocity, cmdTranspose, cmdQuantize, cmdLyrics, cmdFullLyrics, cmdLyricFont, cmdArticulation, cmdSlur, cmdGliss,
         // Ayuda
         cmdHelp, cmdReference, cmdUpdates, cmdKofi, cmdAbout, cmdShowLog,
-        cmdLoopPlay, cmdLoopClear, cmdTranscribePiano, cmdAutoOctaveClefs, cmdLibraryOpen, cmdLibrarySave, cmdLibraryMine, cmdCloudAccount, cmdCopyWorkLink, cmdKeepRendered, cmdExportRendered, cmdListenLock, cmdSoundFromRecording, cmdLiveUsers, cmdLiveShare, cmdTouchAid, cmdImportScoreImage, cmdSoundOnAim, cmdGpuDrawing, cmdInstrumentChooser, cmdShowAgogics, cmdDefaultSizes, cmdCastToTv, cmdPaletteFigures, cmdMetronomeSettings, cmdAgogicTempoAlways, cmdAgogicTempoHover, cmdAgogicTempoNever, cmdMetricAccents, cmdDynamicsBlend, cmdPlayingRead
+        cmdLoopPlay, cmdLoopClear, cmdTranscribePiano, cmdAutoOctaveClefs, cmdLibraryOpen, cmdLibrarySave, cmdLibraryMine, cmdCloudAccount, cmdCopyWorkLink, cmdKeepRendered, cmdExportRendered, cmdListenLock, cmdSoundFromRecording, cmdLiveUsers, cmdLiveShare, cmdTouchAid, cmdImportScoreImage, cmdSoundOnAim, cmdGpuDrawing, cmdInstrumentChooser, cmdShowAgogics, cmdDefaultSizes, cmdCastToTv, cmdPaletteFigures, cmdMetronomeSettings, cmdAgogicTempoAlways, cmdAgogicTempoHover, cmdAgogicTempoNever, cmdMetricAccents, cmdDynamicsBlend, cmdPlayingRead, cmdWorksCache
     };
 
     struct ClassicLook : public juce::LookAndFeel_V4, public style::TintedLook
@@ -584,6 +584,15 @@ private:
 
     // Recuperación del trabajo y plugins que hacen que se cierre
     juce::File stateFile (const char* name) const;
+    /** Las obras publicadas ya bajadas (al abrirlas o escucharlas) se guardan en este equipo, hasta un tamaño
+        (se quitan las que hace más que no se usan): la próxima vez no hay que bajarlas. */
+    juce::File worksCacheFolder() const;
+    juce::File cachedWork (const library::Entry& e);
+    void storeCachedWork (const library::Entry& e, const juce::File& downloaded);
+    void trimWorksCache();
+    void showWorksCacheSettings();
+    void publishInBackground (const juce::String& owner, const juce::String& path, const juce::MemoryBlock& data, const juce::String& sha);
+    bool previewStored = false; // la que se escucha ya se guardó entre las bajadas
     void writeSessionMarker();
     void autosaveIfNeeded();
     void clearAutosaves();

@@ -2875,6 +2875,12 @@ void MainComponent::showLibrary (bool save, int start)
                    && previewLoad->entry.sha == e.sha ? previewLoad->file() : juce::File();
     };
     host.openedEntry = [this] (const library::Entry& e, const juce::String& me) { pendingOrigin = e; pendingOriginMe = me; };
+    host.cachedFile = [this] (const library::Entry& e) { return cachedWork (e); };
+    host.cacheStore = [this] (const library::Entry& e, const juce::File& f) { storeCachedWork (e, f); };
+    host.publishInBackground = [this] (const juce::String& owner, const juce::String& path, const juce::MemoryBlock& data, const juce::String& sha)
+    {
+        publishInBackground (owner, path, data, sha);
+    };
 
     auto* dialog = new LibraryDialog (save ? LibraryDialog::Mode::Save : LibraryDialog::Mode::Open, std::move (host));
     if (const auto server = libraryTestServer(); server.isNotEmpty())
@@ -7876,6 +7882,155 @@ void MainComponent::configureShareClient()
     }
 }
 
+juce::File MainComponent::worksCacheFolder() const
+{
+    return stateFile ("obras-bajadas");
+}
+
+juce::File MainComponent::cachedWork (const library::Entry& e)
+{
+   #if JUCE_WASM
+    juce::ignoreUnused (e);
+    return {};
+   #else
+    if (e.sha.isEmpty() || settings.getUserSettings()->getIntValue ("obrasBajadasMB", 500) <= 0)
+        return {};
+    // (por su huella: si la obra cambia allí, es otra)
+    const auto f = worksCacheFolder().getChildFile (juce::File::createLegalFileName (e.owner))
+                       .getChildFile (e.sha.substring (0, 12) + "-" + juce::File::createLegalFileName (e.name()));
+    if (! f.existsAsFile())
+        return {};
+    f.setLastModificationTime (juce::Time::getCurrentTime()); // usada ahora: de las últimas en quitarse
+    return f;
+   #endif
+}
+
+void MainComponent::storeCachedWork (const library::Entry& e, const juce::File& downloaded)
+{
+   #if JUCE_WASM
+    juce::ignoreUnused (e, downloaded);
+   #else
+    const int maxMB = settings.getUserSettings()->getIntValue ("obrasBajadasMB", 500);
+    if (e.sha.isEmpty() || maxMB <= 0 || ! downloaded.existsAsFile() || downloaded.getSize() > (juce::int64) maxMB * 1024 * 1024)
+        return;
+    const auto f = worksCacheFolder().getChildFile (juce::File::createLegalFileName (e.owner))
+                       .getChildFile (e.sha.substring (0, 12) + "-" + juce::File::createLegalFileName (e.name()));
+    if (f == downloaded || f.existsAsFile())
+        return;
+    f.getParentDirectory().createDirectory();
+    // (la copia, en otro hilo: pueden ser muchos MB)
+    juce::Component::SafePointer<MainComponent> safe (this);
+    juce::Thread::launch ([safe, downloaded, f]
+    {
+        const auto part = f.getSiblingFile (f.getFileName() + ".parte");
+        if (downloaded.copyFileTo (part) && part.moveFileTo (f))
+            juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->trimWorksCache(); });
+        else
+            part.deleteFile();
+    });
+   #endif
+}
+
+void MainComponent::trimWorksCache()
+{
+   #if ! JUCE_WASM
+    const juce::int64 limit = (juce::int64) juce::jmax (0, settings.getUserSettings()->getIntValue ("obrasBajadasMB", 500)) * 1024 * 1024;
+    auto files = worksCacheFolder().findChildFiles (juce::File::findFiles, true);
+    std::sort (files.begin(), files.end(), [] (const juce::File& a, const juce::File& b) { return a.getLastModificationTime() > b.getLastModificationTime(); });
+    juce::int64 used = 0;
+    for (auto& f : files) // de la más reciente a la más antigua: lo que no quepa, fuera
+    {
+        used += f.getSize();
+        if (used > limit)
+            f.deleteFile();
+    }
+   #endif
+}
+
+void MainComponent::showWorksCacheSettings()
+{
+    juce::int64 used = 0;
+    int count = 0;
+    for (auto& f : worksCacheFolder().findChildFiles (juce::File::findFiles, true))
+    {
+        used += f.getSize();
+        ++count;
+    }
+    auto* w = new juce::AlertWindow (txt ("Obras ya bajadas"),
+                                     txt ("Las obras publicadas que abres o escuchas se guardan en este equipo, para no tener que bajarlas otra vez. "
+                                          "Cuando no caben más, se quitan las que hace más que no usas.\n\nAhora: ") + juce::String (count) + txt (" obras, ")
+                                         + juce::String ((double) used / (1024.0 * 1024.0), 1) + " MB.",
+                                     juce::MessageBoxIconType::NoIcon);
+    w->addTextEditor ("mb", juce::String (settings.getUserSettings()->getIntValue ("obrasBajadasMB", 500)), txt ("Espacio máximo, en MB (0: no guardar):"));
+    w->getTextEditor ("mb")->setInputRestrictions (6, "0123456789");
+    w->addButton (txt ("Guardar"), 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton (txt ("Vaciar ahora"), 2);
+    w->addButton (txt ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    juce::Component::SafePointer<MainComponent> safe (this);
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, w] (int r)
+    {
+        if (safe == nullptr || r == 0) return;
+        if (r == 2)
+            safe->worksCacheFolder().deleteRecursively();
+        else
+        {
+            safe->settings.getUserSettings()->setValue ("obrasBajadasMB", juce::jlimit (0, 100000, w->getTextEditorContents ("mb").getIntValue()));
+            safe->trimWorksCache();
+        }
+    }), true);
+}
+
+void MainComponent::publishInBackground (const juce::String& owner, const juce::String& path, const juce::MemoryBlock& data, const juce::String& sha)
+{
+    // La subida sigue sola; lo que pasa, en la barra de estado
+    configureShareClient();
+    auto notice = [this] (const juce::String& text, int ms)
+    {
+        statusNotice = text;
+        statusNoticeUntil = juce::Time::getMillisecondCounter() + (juce::uint32) ms;
+        updateStatus();
+    };
+    notice (txt ("Publicando ") + path + txt ("... (puedes seguir trabajando)"), 60000);
+    applog::write ("Publicar: subiendo " + path + " en segundo plano");
+    juce::Component::SafePointer<MainComponent> safe (this);
+    themeShareClient.ensureRepo ([safe, owner, path, data, sha, notice] (bool ok, juce::String error)
+    {
+        if (safe == nullptr) return;
+        if (! ok)
+        {
+            applog::write ("Publicar: no se pudo (" + error + ")");
+            notice (txt ("No se pudo publicar ") + path + ": " + error, 15000);
+            return;
+        }
+        safe->themeShareClient.upload (path, data, sha, (sha.isEmpty() ? "Nuevo: " : "Cambiado: ") + path,
+                                       [safe, owner, path, notice] (bool done, juce::String, juce::String err)
+        {
+            if (safe == nullptr) return;
+            if (! done)
+            {
+                applog::write ("Publicar: no se pudo subir " + path + " (" + err + ")");
+                notice (txt ("No se pudo publicar ") + path + ": " + err, 15000);
+                return;
+            }
+            applog::write ("Publicar: subido " + path);
+            if (library::categoryOfFile (path) == library::Category::Music)
+            {
+                juce::SystemClipboard::copyTextToClipboard (library::shareLink (library::Entry { owner, path, {} }));
+                notice (txt ("Publicada: ") + path + txt (". Enlace para escucharla copiado (pégalo donde quieras)."), 12000);
+            }
+            else
+                notice (txt ("Guardado en tu espacio en Social: ") + path, 10000);
+        }, [safe, path, notice] (juce::int64 sent, juce::int64 total)
+        {
+            if (safe == nullptr) return;
+            if (total > 0 && sent < total)
+                notice (txt ("Publicando ") + path + "... " + juce::String (juce::roundToInt (100.0 * (double) sent / (double) total)) + " %", 60000);
+            else if (total > 0)
+                notice (txt ("Subido; GitHub lo está guardando..."), 60000);
+        });
+    });
+}
+
 void MainComponent::uploadCloudWork (bool retried)
 {
     if (cloudWork.path.isEmpty() || cloudUploading) return;
@@ -9000,6 +9155,9 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
                 target->addSeparator();
                 item (cmdCloudAccount, "Mi cuenta...");
                #if ! JUCE_WASM
+                item (cmdWorksCache, "Obras ya bajadas: espacio en este equipo...");
+               #endif
+               #if ! JUCE_WASM
                 item (cmdSettingsSync, "Mis ajustes, iguales en todos mis aparatos...");
                #endif
                 target = &m;
@@ -9322,6 +9480,7 @@ void MainComponent::invoke (int command)
         case cmdLibraryOpen:  showLibrary (false, 1); break; // las tuyas primero (arriba de la lista)
         case cmdLibraryMine:  showLibrary (false, 1); break;
         case cmdCloudAccount: showCloudAccount(); break;
+        case cmdWorksCache: showWorksCacheSettings(); break;
         case cmdKeepRendered:
             project.song.keepRendered = ! project.song.keepRendered;
             project.dirty = true;

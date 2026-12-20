@@ -318,6 +318,8 @@ public:
             {
                 finalStatus = status;
                 total = in->getTotalLength();
+                if (finalStatus == 0 && juce::URL (url).isLocalFile())
+                    finalStatus = 200; // un archivo de este equipo (una obra ya bajada): está, sin más
             }
             juce::MemoryBlock pending;
             auto lastSent = juce::Time::getMillisecondCounter();

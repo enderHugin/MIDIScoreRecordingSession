@@ -1,6 +1,10 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.81.0 — 2026-12-20
+- **Las obras publicadas ya bajadas se guardan en este equipo.** Al abrir o escuchar una obra de Explorar, queda guardada; la próxima vez se abre o suena al momento, sin bajarla otra vez (si su autor la cambia, se baja la nueva). El espacio máximo se elige en el menú de la nube › «Obras ya bajadas: espacio en este equipo...» (de fábrica 500 MB; 0 para no guardar); cuando no caben más, se quitan las que hace más que no se usan. Ahí mismo se puede vaciar. Solo en el programa de escritorio.
+- **Publicar ya no hace esperar.** Al publicar una obra (o guardar un tema o un instrumento en tu espacio), la ventana se cierra enseguida y la subida sigue en segundo plano; cómo va, y el aviso de «Publicada» con el enlace copiado, salen en la barra de estado.
+
 ## 0.80.5 — 2026-12-20
 - **Dispositivos de audio y MIDI: los nombres de las listas se leen con cualquier tema.** Las listas de canales de salida y de entradas MIDI tenían el texto fijo en negro, y con un tema oscuro no se veía (solo la casilla). Ahora llevan el color de texto de los campos del tema.
 - De paso, varios textos de ayuda que iban en gris fijo sobre el fondo de las ventanas (Temas, sesión en directo, asociar archivos, elegir instrumento, editor de muestras) usan ahora el color del texto del tema, más suave.

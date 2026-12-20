@@ -50,6 +50,11 @@ public:
         std::function<void (const library::Entry&, const juce::String& url, const juce::StringPairArray& headers, const juce::String& tailUrl)> previewPrepare;
         std::function<bool (const library::Entry&, juce::String& state)> previewListen;
         std::function<PreviewInfo()> previewInfo;
+        /** Las obras ya bajadas se guardan en este equipo (hasta un tamaño): si está, su archivo; y guardarla. */
+        std::function<juce::File (const library::Entry&)> cachedFile;
+        std::function<void (const library::Entry&, const juce::File&)> cacheStore;
+        /** Publicar sin esperar: la subida sigue en segundo plano (el aviso, en la barra de estado). */
+        std::function<void (const juce::String& owner, const juce::String& path, const juce::MemoryBlock& data, const juce::String& sha)> publishInBackground;
         /** ¿Hay ya bastante de esa obra para que suene al momento? (hasta entonces, «Escuchar» no se puede pulsar) */
         std::function<bool (const library::Entry&)> previewReady;
         std::function<juce::File (const library::Entry&)> previewFile;
