@@ -2,6 +2,7 @@
 // Dibuja una partitura de ejemplo en un PNG, sin abrir ventanas. Sirve para comprobar
 // el dibujo de la notación y las operaciones de edición desde la línea de comandos.
 #include "../src/model/DynamicsFromPlaying.h"
+#include "../src/model/TempoFromPlaying.h"
 #include "audio/StreamAudio.h"
 #include "transcribe/Transkun.h"
 #include "transcribe/OnnxBackend.h"
@@ -70,6 +71,15 @@ int main (int argc, char** argv)
             const auto l = ss::dynamicsFromPlaying::loss (song);
             std::cout << "nivel " << song.reading.level << " conserva " << song.reading.keep << ": " << l.dynamics << " dinamicas, " << l.hairpins
                       << " reguladores (extra " << l.extras << "); pedales " << l.pedals << " (extra " << l.extraPedals << "); distintas " << l.changed << " / " << l.notes << ", media " << l.meanPercent << " %, max " << l.maxPercent << " %" << std::endl;
+        }
+        {
+            const auto l = ss::tempoFromPlaying::loss (song);
+            std::cout << "tempo: " << (l.has ? "" : "(sin tempo tocado) ") << l.marks << " simbolos (extra " << l.extras << "), max " << l.maxPercent
+                      << " %, dura " << l.secondsNow << " s (original " << l.secondsOriginal << " s)" << std::endl;
+            for (auto& m : song.tempoMarks)
+                std::cout << "   c." << song.measureAt (m.tick) + 1 << " " << (m.kind == 0 ? "tempo " + juce::String (m.bpm, 1) : m.kind == 4 ? juce::String ("calderon") : m.text)
+                          << (m.length > 0 ? " (" + juce::String (m.length / 480.0, 1) + " negras, x" + juce::String (m.amount, 2) + ")" : juce::String())
+                          << (m.extra ? " [extra]" : "") << (m.showOnly ? " [solo representa]" : "") << std::endl;
         }
         if (auto* out = std::getenv ("RENDERTEST_MIDI_OUT"))
             ss::io::exportMidi (song, juce::File (out), error);
@@ -278,6 +288,61 @@ int main (int argc, char** argv)
         }
         std::cout << "dinamicas leidas del MIDI, sonando exactamente igual: "
                   << (ok && total > 0 && exact >= total - 2 && (dyn >= 4 && hp >= 2 && acc >= 1) ? "ok" : "FALLO") << std::endl;
+    }
+    {
+        // El tempo de lo tocado, leído: suena igual; el símbolo que manda mueve su sección con su rubato
+        using namespace ss;
+        Project pr;
+        auto& song = pr.song;
+        song.tracks.emplace_back();
+        song.tracks[0].id = song.newId();
+        for (int b = 0; b < 4 * 48; ++b)
+        {
+            Note n; n.id = song.newId(); n.start = b * kPPQ; n.length = kPPQ; n.pitch = 60; n.velocity = 70;
+            song.tracks[0].notes.push_back (n);
+        }
+        auto played = [] (int b)
+        {
+            const int measure = b / 4;
+            double bpm = measure < 24 ? 100.0 : 140.0;
+            if (measure >= 12 && measure < 16) bpm *= 1.0 - 0.45 * (b - 48) / 16.0; // un rit. de cuatro compases
+            return bpm * (1.0 + 0.03 * std::sin (b * 1.7));                           // y el rubato de cada pulso
+        };
+        song.tempo = played (0);
+        for (int b = 1; b < 4 * 48; ++b)
+            song.tempoChanges[b * kPPQ] = { played (b), false };
+        PlayingRead rd; rd.level = 2;
+        song.reading = rd;
+        tempoFromPlaying::apply (song, rd);
+        const auto l2 = tempoFromPlaying::loss (song);
+        int tempos = 0, rits = 0; uint32_t firstTempo = 0, rit = 0;
+        for (auto& m : song.tempoMarks)
+        {
+            if (m.kind == (int) agogics::Mark::Tempo) { ++tempos; if (firstTempo == 0) firstTempo = m.id; }
+            if (m.kind == (int) agogics::Mark::Rit && ! m.extra) { ++rits; rit = m.id; }
+        }
+        std::cout << "  tempo leido: " << l2.marks << " simbolos (" << tempos << " tempos, " << rits << " rit. normales), max " << l2.maxPercent << " %" << std::endl;
+        // Que mande o no: suena igual
+        pr.setTempoMarkEffect (rit, false);
+        const auto lOff = tempoFromPlaying::loss (song);
+        pr.setTempoMarkEffect (rit, true);
+        const auto lOn = tempoFromPlaying::loss (song);
+        // Cambiar el ♩= de la primera sección: todo lo suyo, en la misma proporción; la otra sección, igual
+        double before = 0.0;
+        for (auto& m : song.tempoMarks) if (m.id == firstTempo) before = m.bpm;
+        const double a1 = song.tempoAt (5 * kPPQ), a2 = song.tempoAt (30 * 4 * kPPQ);
+        for (int k = 0; k < 10; ++k) pr.changeTempoMark (firstTempo, 1);
+        double after = 0.0;
+        for (auto& m : song.tempoMarks) if (m.id == firstTempo) after = m.bpm;
+        const bool moved = std::abs (song.tempoAt (5 * kPPQ) / a1 - after / before) < 0.001 && std::abs (song.tempoAt (30 * 4 * kPPQ) - a2) < 0.001;
+        // Nivel 1: nada manda, suena igual; nivel 0: como el original, sin símbolos
+        rd.level = 1; song.reading = rd; tempoFromPlaying::apply (song, rd);
+        const auto l1 = tempoFromPlaying::loss (song);
+        rd.level = 0; song.reading = rd; tempoFromPlaying::apply (song, rd);
+        const auto l0 = tempoFromPlaying::loss (song);
+        std::cout << "tempo leido de lo tocado, sonando igual: "
+                  << (l2.has && tempos >= 2 && rits >= 1 && l2.maxPercent < 0.001 && lOff.maxPercent < 0.001 && lOn.maxPercent < 0.001 && moved
+                      && l1.maxPercent < 0.001 && l1.marks > 0 && l0.maxPercent < 0.001 && l0.marks == 0 ? "ok" : "FALLO") << std::endl;
     }
 
     // Deshacer / rehacer

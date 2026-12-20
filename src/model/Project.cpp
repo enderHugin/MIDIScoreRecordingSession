@@ -1,6 +1,7 @@
 // Project.cpp
 #include "Project.h"
 #include "DynamicsFromPlaying.h"
+#include "TempoFromPlaying.h"
 #include "SongIO.h"
 #include <limits>
 #include "Notation.h"
@@ -1160,6 +1161,42 @@ void Project::setMarkEffect (int trackIndex, uint32_t markId, bool effect)
     m = findMark (trackIndex, markId);
     setEffectKeepingSound (song, trackIndex, *m, effect);
     notifyChanged();
+}
+
+void Project::setTempoMarkEffect (uint32_t markId, bool effect)
+{
+    for (auto& m : song.tempoMarks)
+        if (m.id == markId && m.showOnly == effect && m.kind != (int) agogics::Mark::Fermata && m.kind != (int) agogics::Mark::ATempo)
+        {
+            checkpoint();
+            tempoFromPlaying::setEffect (song, markId, effect);
+            notifyChanged();
+            return;
+        }
+}
+
+void Project::changeTempoMark (uint32_t markId, int dir)
+{
+    for (size_t i = 0; i < song.tempoMarks.size(); ++i)
+    {
+        if (song.tempoMarks[i].id != markId)
+            continue;
+        const int kind = song.tempoMarks[i].kind;
+        if (kind != (int) agogics::Mark::Tempo && kind != (int) agogics::Mark::Rit && kind != (int) agogics::Mark::Accel)
+            return;
+        checkpoint();
+        // Cambiarlo es hacer que mande (sin que nada suene distinto por eso); luego, el cambio
+        if (song.tempoMarks[i].showOnly)
+            tempoFromPlaying::setEffect (song, markId, true);
+        auto& m = song.tempoMarks[i];
+        if (kind == (int) agogics::Mark::Tempo)
+            m.bpm = juce::jlimit (10.0, 400.0, (double) juce::roundToInt (m.bpm) + dir);
+        else
+            m.amount = juce::jlimit (0.2, 3.0, m.amount + 0.02 * dir);
+        tempoFromPlaying::rebuild (song);
+        notifyChanged();
+        return;
+    }
 }
 
 uint32_t Project::setProgramAt (int trackIndex, int tick, int program)

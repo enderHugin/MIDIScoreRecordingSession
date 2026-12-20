@@ -429,6 +429,7 @@ private:
     float dynamicsAmount (int trackIndex) const;
     juce::Rectangle<float> agogicWordBounds (const agogics::Mark&) const;
     int agogicTempoAt (juce::Point<float> p) const;
+    const agogics::Mark* readTempoMarkAt (juce::Point<float> p) const; // un símbolo del tempo leído (guardado en la obra)
     void agogicFadeStep();
     struct FadeTimer : juce::Timer { ScoreCanvas* owner = nullptr; void timerCallback() override { owner->agogicFadeStep(); } } agogicFade;
     uint32_t hoverNote = 0;                     // nota bajo el ratón: se ve en rojo

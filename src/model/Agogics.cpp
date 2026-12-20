@@ -48,6 +48,11 @@ juce::int64 signature (const Song& song)
     for (auto& [t, c] : song.tempoChanges)
         h = h * 31 + t * 7 + (juce::int64) std::llround (c.bpm * 100.0) + (c.written ? 1 : 0);
     h = h * 31 + song.endTick();
+    // (y los símbolos leídos y guardados, y si se ven los extra)
+    h = h * 31 + song.reading.show;
+    for (auto& m : song.tempoMarks)
+        h = h * 31 + m.id * 5 + m.tick + m.kind * 3 + m.length + (juce::int64) std::llround (m.bpm * 100.0 + m.amount * 1000.0)
+              + (m.extra ? 7 : 0) + (m.showOnly ? 11 : 0);
     for (auto& [m, s] : song.meterChanges)
         h = h * 31 + m * 13 + s.num * 3 + s.den;
     return h * 31 + song.timeSigNum * 7 + song.timeSigDen;

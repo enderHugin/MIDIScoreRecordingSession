@@ -1,6 +1,15 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.82.0 — 2026-12-20
+- **El tempo de lo tocado, leído como las dinámicas.** Al abrir un MIDI tocado (con un cambio de tempo por pulso), se leen los símbolos de una partitura: el ♩= de cada sección, rit., accel., a tempo y calderones.
+  - **Normales y extra**, igual que en las dinámicas: son normales el ♩= de cada sección y los rit./accel. que abarcan dos compases o más; los pasajeros son extra (se ven atenuados y no se imprimen).
+  - **Suena exactamente igual que el original.** Los símbolos que mandan dan el tempo, y cada pulso guarda cuánto se aparta de él (su rubato). El tempo original se guarda siempre.
+  - **Si cambias un símbolo que manda, lo que abarca se mueve con él conservando su rubato**: Alt+rueda sobre un ♩= sube o baja el tempo de toda su sección; sobre un rit. o un accel., cuánto frena o aprieta.
+  - **Alt+Mayús+rueda** sobre un símbolo: que mande o que solo represente lo leído (nada suena distinto al cambiarlo). Usan los mismos colores del tema que las dinámicas.
+  - **♩=: se ve solo el primero**; los demás aparecen al pasar el ratón por las palabras del tempo (se elige en Ver, como antes: al pasar el ratón, siempre o nunca).
+  - Obedece a «Lectura de lo tocado» (niveles 0 a 3, ver o no los extra, y cuánto matiz se conserva) y se guarda en el .session.
+
 ## 0.81.2 — 2026-12-20
 - **En la web, aviso antes de publicar.** Como ahí no se puede guardar antes en el equipo, al publicar se avisa de que la subida puede tardar y de que, si se cierra o recarga la pestaña antes de que la barra de estado diga «Publicada», hay que publicarla otra vez; se puede continuar o cancelar.
 

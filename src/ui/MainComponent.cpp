@@ -1,6 +1,7 @@
 // MainComponent.cpp
 #include "MainComponent.h"
 #include "../model/DynamicsFromPlaying.h"
+#include "../model/TempoFromPlaying.h"
 #include "../audio/RenderedPlayback.h"
 #include "ThemeEditor.h"
 #include "../util/AppLog.h"
@@ -2297,7 +2298,10 @@ void MainComponent::showPlayingRead()
             main.project.checkpoint();
             song.reading = r;
             if (! onlyShow)
+            {
                 dynamicsFromPlaying::applyAll (song, r);
+                tempoFromPlaying::apply (song, r); // y el tempo, con lo mismo
+            }
             main.project.dirty = true;
             main.project.notifyChanged();
             asDefault.setButtonText (txt ("Usar para las próximas obras"));

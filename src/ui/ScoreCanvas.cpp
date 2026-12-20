@@ -1,5 +1,6 @@
 // ScoreCanvas.cpp
 #include "ScoreCanvas.h"
+#include "../model/TempoFromPlaying.h"
 #include "../model/DynamicsFromPlaying.h"
 #include "Style.h"
 #include <set>
@@ -1109,18 +1110,26 @@ void ScoreCanvas::paintTempoMarks (juce::Graphics& g, int firstTick, int lastTic
     if (const auto sig = agogics::signature (song); sig != agogicsFor)
     {
         agogicsFor = sig;
-        agogicMarks = agogics::fromTempoMap (song);
+        // Los leídos y guardados en la obra (mandan o representan); si no los hay, lo que se lee al vuelo
+        agogicMarks = song.tempoMarks.empty() ? agogics::fromTempoMap (song) : tempoFromPlaying::shown (song);
     }
     if (agogicMarks.empty())
         return;
-    const auto soft = colours.ink.withMultipliedAlpha (0.75f);
+    const auto softRead = colours.ink.withMultipliedAlpha (0.75f);
     const juce::Font fi (juce::FontOptions (juce::jmax (12.0f, sp * 1.6f), juce::Font::italic | juce::Font::bold));
     // A la altura de los «♩ = N» (por encima de las notas agudas, en lo posible)
     const float baseline = tempoMarkBounds (kPPQ, song.tempo).getBottom() - sp * 0.1f;
+    bool firstTempo = true;
     for (auto& m : agogicMarks)
     {
+        const bool first = m.kind == agogics::Mark::Tempo && firstTempo;
+        if (m.kind == agogics::Mark::Tempo) firstTempo = false;
         if (m.tick < firstTick - kPPQ * 8 || m.tick > lastTick) continue;
+        if (m.extra && printing) continue; // los extra no son de la partitura impresa
         const float x = xForTick (m.tick);
+        // Los leídos: con el color de «manda» o «solo representa», y los extra, atenuados
+        const auto soft = m.id == 0 ? softRead
+                                    : (printing ? colours.ink : m.showOnly ? colours.markShown : colours.markEffect).withMultipliedAlpha (m.extra ? 0.42f : 1.0f);
         switch (m.kind)
         {
             case agogics::Mark::Tempo:
@@ -1128,10 +1137,11 @@ void ScoreCanvas::paintTempoMarks (juce::Graphics& g, int firstTick, int lastTic
                 // Es el resultado (lo que mide el tempo tocado), no lo que se manda: siempre, nunca, o
                 // fundido al pasar el ratón por la palabra que lleva a él
                 const int mode = project.options.agogicTempo;
-                const float lin = mode >= 2 ? 1.0f : mode <= 0 ? 0.0f : (agogicAlpha.count (m.tick) > 0 ? agogicAlpha.at (m.tick) : 0.0f);
+                // (de los leídos, el primero se ve siempre: es el tempo de la obra)
+                const float lin = mode >= 2 || (first && m.id != 0) ? 1.0f : mode <= 0 ? 0.0f : (agogicAlpha.count (m.tick) > 0 ? agogicAlpha.at (m.tick) : 0.0f);
                 const float a = lin * lin * (3.0f - 2.0f * lin); // suave al empezar y al acabar
                 if (a > 0.01f)
-                    draw (m.tick, m.bpm, true, soft.withMultipliedAlpha (a));
+                    draw (m.tick, m.bpm, m.id == 0 || m.showOnly, soft.withMultipliedAlpha (a));
                 break;
             }
             case agogics::Mark::Fermata:
@@ -1162,6 +1172,16 @@ juce::Rectangle<float> ScoreCanvas::agogicWordBounds (const agogics::Mark& m) co
     const juce::Font fi (juce::FontOptions (juce::jmax (12.0f, sp * 1.6f), juce::Font::italic | juce::Font::bold));
     const float w = juce::GlyphArrangement::getStringWidth (fi, m.text) + 2.0f;
     return { x, baseline - fi.getHeight(), w, fi.getHeight() };
+}
+
+const agogics::Mark* ScoreCanvas::readTempoMarkAt (juce::Point<float> p) const
+{
+    if (! project.options.showAgogics)
+        return nullptr;
+    for (auto& m : agogicMarks)
+        if (m.id != 0 && agogicWordBounds (m).expanded (4.0f).contains (p))
+            return &m;
+    return nullptr;
 }
 
 int ScoreCanvas::agogicTempoAt (juce::Point<float> p) const
@@ -3775,6 +3795,23 @@ void ScoreCanvas::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWh
     if (! juce::exactlyEqual (d, 0.0f) && ! fromTouch)
     {
         const int dir = d > 0 ? 1 : -1;
+        // Sobre un símbolo del tempo leído: Alt, cambiarlo (el ♩= de la sección; cuánto frena o aprieta);
+        // Alt+Mayús, que mande o que solo represente (como las dinámicas)
+        if (! listenOnly && (mods == wheelmods::Alt || mods == (wheelmods::Alt | wheelmods::Shift)))
+            if (const auto* tm = readTempoMarkAt (e.position))
+            {
+                const auto id = tm->id;
+                if (mods == wheelmods::Alt)
+                    project.changeTempoMark (id, dir);
+                else
+                {
+                    project.setTempoMarkEffect (id, dir > 0);
+                    for (auto& m : project.song.tempoMarks)
+                        if (m.id == id && onNotice)
+                            onNotice (m.showOnly ? txt ("Solo representa lo leído (sin efecto)") : txt ("Con efecto: manda sobre el tempo de lo que abarca"));
+                }
+                return;
+            }
         // Sobre un elemento (nota, clave, armadura, compás, dinámica...) con su combinación (no al escuchar: cambia cosas)
         if (const auto hit = listenOnly ? WheelHit {} : wheelTargetAt (e.position); hit.target != WheelTarget::None)
             if (const auto a = keys().wheelFor (hit.target, mods))

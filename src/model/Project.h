@@ -199,6 +199,10 @@ public:
     /** Dinámicas y reguladores: con efecto, o solo representa lo leído. Al cambiar, nada suena distinto:
         cada nota guarda el matiz que haga falta (y desde ahí, lo que se cambie en el símbolo sí se oye). */
     void setMarkEffect (int trackIndex, uint32_t markId, bool effect);
+    /** Los símbolos del tempo leído: que mande o solo represente (suena igual), y cambiarlo (el ♩= de una
+        sección, de uno en uno; un rit. o un accel., cuánto): lo que abarca se mueve con él, con su rubato. */
+    void setTempoMarkEffect (uint32_t markId, bool effect);
+    void changeTempoMark (uint32_t markId, int dir);
     Mark* findMark (int trackIndex, uint32_t markId);
     void setBarline (int measure, Barline type);
     /** Articulación a las notas seleccionadas: la pone, o la quita si todas la tenían (0 = quitarlas todas).

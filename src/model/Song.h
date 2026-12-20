@@ -333,6 +333,23 @@ struct Song
         la interpretación (el rubato de una grabación: uno por pulso), no: solo suenan. */
     struct TempoChange { double bpm = 100.0; bool written = true; };
     std::map<int, TempoChange> tempoChanges;
+    /** Lectura del tempo de lo tocado (ver tempoFromPlaying). Los símbolos leídos: el ♩= de cada sección, rit.,
+        accel., a tempo y calderones (kind: agogics::Mark::Kind); length y amount, de rit. y accel. (lo que duran
+        y el tempo al que llegan, respecto al de su sección). extra y showOnly, como en las dinámicas. */
+    struct TempoMark
+    {
+        uint32_t id = 0;
+        int tick = 0, kind = 0, length = 0;
+        double bpm = 0.0, amount = 1.0;
+        juce::String text;
+        bool extra = false, showOnly = false;
+    };
+    std::vector<TempoMark> tempoMarks;
+    /** El tempo original, como se tocó (nunca se pierde), y el rubato de cada pulso: cuánto se aparta del
+        tempo que dan los símbolos que mandan. Con ellos, tempoChanges es lo que resulta (símbolos × rubato). */
+    std::map<int, TempoChange> playedTempo;
+    double playedTempoBase = 0.0;
+    std::map<int, double> rubato;
     /** Negras por minuto en ese tick (sin la velocidad de la barra). */
     double tempoAt (int tick) const noexcept
     {

@@ -1,6 +1,7 @@
 // SongIO.cpp
 #include "SongIO.h"
 #include "DynamicsFromPlaying.h"
+#include "TempoFromPlaying.h"
 #include <array>
 #include <set>
 #include "GeneralMidi.h"
@@ -44,6 +45,32 @@ bool saveProject (const Song& song, const juce::File& file, juce::String& error)
         xf->setAttribute ("size", song.lyricFontSize);
         xf->setAttribute ("bold", song.lyricBold);
         xf->setAttribute ("italic", song.lyricItalic);
+    }
+    // La lectura del tempo: los símbolos, el original y el rubato de cada pulso
+    for (auto& m : song.tempoMarks)
+    {
+        auto* xm = root.createNewChildElement ("TempoMark");
+        xm->setAttribute ("id", (int) m.id);
+        xm->setAttribute ("tick", m.tick);
+        xm->setAttribute ("kind", m.kind);
+        if (m.length != 0) xm->setAttribute ("len", m.length);
+        if (m.bpm > 0.0) xm->setAttribute ("bpm", m.bpm);
+        if (! juce::exactlyEqual (m.amount, 1.0)) xm->setAttribute ("amount", m.amount);
+        if (m.text.isNotEmpty()) xm->setAttribute ("text", m.text);
+        if (m.extra) xm->setAttribute ("ex", true);
+        if (m.showOnly) xm->setAttribute ("so", true);
+    }
+    if (song.playedTempoBase > 0.0)
+    {
+        auto* xp = root.createNewChildElement ("PlayedTempo");
+        xp->setAttribute ("base", song.playedTempoBase);
+        juce::String original, rubato;
+        for (auto& [t, c] : song.playedTempo)
+            original << t << ":" << juce::String (c.bpm, 4) << (c.written ? "w" : "") << " ";
+        for (auto& [t, r] : song.rubato)
+            rubato << t << ":" << juce::String (r, 6) << " ";
+        xp->setAttribute ("original", original.trim());
+        xp->setAttribute ("rubato", rubato.trim());
     }
     for (auto& [t, c] : song.tempoChanges)
     {
@@ -296,6 +323,34 @@ bool loadProjectXml (const juce::XmlElement* root, Song& song, juce::String& err
         const int tick = juce::roundToInt (xt->getIntAttribute ("tick") * scale);
         if (tick > 0) s.tempoChanges[tick] = c;
     }
+    for (auto* xm : root->getChildWithTagNameIterator ("TempoMark"))
+    {
+        Song::TempoMark m;
+        m.id = (uint32_t) xm->getIntAttribute ("id");
+        m.tick = xm->getIntAttribute ("tick");
+        m.kind = juce::jlimit (0, 4, xm->getIntAttribute ("kind"));
+        m.length = xm->getIntAttribute ("len", 0);
+        m.bpm = xm->getDoubleAttribute ("bpm", 0.0);
+        m.amount = xm->getDoubleAttribute ("amount", 1.0);
+        m.text = xm->getStringAttribute ("text");
+        m.extra = xm->getBoolAttribute ("ex", false);
+        m.showOnly = xm->getBoolAttribute ("so", false);
+        s.tempoMarks.push_back (m);
+    }
+    if (auto* xp = root->getChildByName ("PlayedTempo"))
+    {
+        s.playedTempoBase = xp->getDoubleAttribute ("base", 0.0);
+        for (auto& item : juce::StringArray::fromTokens (xp->getStringAttribute ("original"), " ", ""))
+        {
+            const int tick = item.upToFirstOccurrenceOf (":", false, false).getIntValue();
+            const auto value = item.fromFirstOccurrenceOf (":", false, false);
+            if (item.containsChar (':'))
+                s.playedTempo[tick] = { juce::jlimit (5.0, 600.0, value.getDoubleValue()), value.endsWithChar ('w') };
+        }
+        for (auto& item : juce::StringArray::fromTokens (xp->getStringAttribute ("rubato"), " ", ""))
+            if (item.containsChar (':'))
+                s.rubato[item.upToFirstOccurrenceOf (":", false, false).getIntValue()] = item.fromFirstOccurrenceOf (":", false, false).getDoubleValue();
+    }
     if (root->hasAttribute ("loopStart") && root->hasAttribute ("loopEnd"))
     {
         s.loopStart = juce::roundToInt (root->getIntAttribute ("loopStart") * scale);
@@ -305,6 +360,8 @@ bool loadProjectXml (const juce::XmlElement* root, Song& song, juce::String& err
     }
 
     uint32_t maxId = 0;
+    for (auto& m : s.tempoMarks)
+        maxId = std::max (maxId, m.id);
     for (auto* xt : root->getChildWithTagNameIterator ("Track"))
         maxId = std::max (maxId, (uint32_t) xt->getIntAttribute ("id"));
     s.nextId = maxId + 1;
@@ -1043,6 +1100,8 @@ bool importMidi (const juce::File& file, Song& song, juce::String& error)
 
     // El mapa de tempo: el primero (si es al principio) es el de la obra; los demás, cambios
     applyMidiTempos (s, tempos);
+    // Y el tempo de lo tocado, leído con el mismo ajuste que las dinámicas (suena igual: cada pulso guarda su rubato)
+    tempoFromPlaying::apply (s, s.reading);
 
     song = std::move (s);
     return true;
