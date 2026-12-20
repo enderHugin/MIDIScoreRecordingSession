@@ -368,7 +368,9 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
         setup (row.bri, -100, 100, "");
         setup (row.con, -100, 100, "");
         row.hue.setLookAndFeel (&hueLook());
-        auto onValue = [this, i]
+        // Las zonas enlazadas comparten solo lo que se toca: al mover un parámetro, ese (y solo ese) pasa a
+        // valer lo mismo en las demás de su grupo; los otros se quedan como estén en cada una
+        auto onValue = [this, i] (int which)
         {
             if (updating) return;
             auto& z = theme.zones[(size_t) i];
@@ -376,39 +378,40 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
             z.sat = (float) rows[(size_t) i].sat.getValue() / 100.0f;
             z.bri = (float) rows[(size_t) i].bri.getValue() / 100.0f;
             z.con = (float) rows[(size_t) i].con.getValue() / 100.0f;
-            // Las zonas de su grupo cambian a la vez
             if (const int grp = theme.link[(size_t) i]; grp != 0)
+            {
                 for (int j = 0; j < kNumThemeZones; ++j)
                     if (j != i && theme.link[(size_t) j] == grp)
-                        theme.zones[(size_t) j] = z;
+                    {
+                        auto& o = theme.zones[(size_t) j];
+                        if (which == 0) o.hue = z.hue;
+                        else if (which == 1) o.sat = z.sat;
+                        else if (which == 2) o.bri = z.bri;
+                        else o.con = z.con;
+                    }
+                refreshControls();
+            }
             changed();
         };
         row.link = std::make_unique<LinkButton>();
         row.link->setTooltip (txt ("Enlazar: cada clic pasa al grupo siguiente (suelta, A, B, C). "
-                                   "Las zonas del mismo grupo comparten los colores y cambian todas a la vez; "
-                                   "cada grupo va por su lado"));
+                                   "Al enlazar no cambia nada; al mover un parámetro (tono, saturación, brillo o contraste), ese, y solo ese, "
+                                   "pasa a valer lo mismo en las demás zonas del grupo"));
         row.link->onClick = [this, i]
         {
             if (updating) return;
             auto& button = static_cast<LinkButton&> (*rows[(size_t) i].link);
             const int grp = (button.group + 1) % (kNumLinkGroups + 1);
             button.group = grp;
-            if (grp != 0)
-                // Al entrar en un grupo, toma los valores de las que ya estaban en él
-                for (int j = 0; j < kNumThemeZones; ++j)
-                    if (j != i && theme.link[(size_t) j] == grp)
-                    {
-                        theme.zones[(size_t) i] = theme.zones[(size_t) j];
-                        break;
-                    }
+            // (al entrar en un grupo no cambia nada: se igualan solo en lo que luego se toque)
             theme.link[(size_t) i] = grp;
             changed();
         };
         addAndMakeVisible (*row.link);
-        row.hue.onValueChange = onValue;
-        row.sat.onValueChange = onValue;
-        row.bri.onValueChange = onValue;
-        row.con.onValueChange = onValue;
+        row.hue.onValueChange = [onValue] { onValue (0); };
+        row.sat.onValueChange = [onValue] { onValue (1); };
+        row.bri.onValueChange = [onValue] { onValue (2); };
+        row.con.onValueChange = [onValue] { onValue (3); };
     }
 
     // Pistas con color propio (el tono lo pone cada pista)

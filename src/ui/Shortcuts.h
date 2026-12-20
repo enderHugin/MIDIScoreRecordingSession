@@ -24,7 +24,8 @@ enum class WheelAction
     Dynamic, Hairpin, Program, ZoomZone, ZoomWidth, ScrollSideways, TrackHue,
     HairpinLength, SlurLength,         // Ctrl: la duración, como en las notas
     DynamicEffect, HairpinEffect,       // Alt+Mayús: con efecto, o solo representa lo leído
-    NoteStretch, count                  // Ctrl+Mayús sobre varias elegidas: estirarlas o encogerlas en el tiempo (como el zoom a lo ancho, pero de la música)
+    NoteStretch,                        // Ctrl+Mayús sobre varias elegidas: estirarlas o encogerlas en el tiempo (como el zoom a lo ancho, pero de la música)
+    TrackHueReset, count                // Alt+Mayús sobre una pista del mezclador: su color, el de fábrica
 };
 constexpr int kNumWheelActions = (int) WheelAction::count;
 

@@ -1,6 +1,10 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.80.4 — 2026-12-20
+- **Alt+Mayús+rueda sobre una pista del mezclador le quita el color** (vuelve al de fábrica). Alt+rueda sigue girando el tono. Se puede cambiar en los atajos.
+- **Temas: enlazar zonas ya no las iguala.** Al enlazar una zona a un grupo no cambia nada. Al mover un parámetro de una zona enlazada (tono, saturación, brillo o contraste), ese parámetro, y solo ese, pasa a valer lo mismo en las demás del grupo; los otros se quedan como estén en cada una. Así varias zonas pueden compartir el tono y tener cada una su brillo.
+
 ## 0.80.3 — 2026-12-20
 - **Ctrl+rueda sobre varias notas elegidas cambia solo su duración**, sin moverlas (todas el doble o la mitad). Recolocarlas además (duración y distancia entre ellas: cuatro negras seguidas pasan a cuatro corcheas seguidas) es ahora **Ctrl+Mayús+rueda**. Es la misma combinación que el zoom a lo ancho de la partitura, y la misma idea aplicada a lo elegido; fuera de una selección de varias notas, Ctrl+Mayús+rueda sigue siendo ese zoom. Se puede cambiar en los atajos.
 

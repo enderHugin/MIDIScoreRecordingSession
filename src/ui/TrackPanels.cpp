@@ -475,6 +475,11 @@ void MixerStrip::mouseDown (const juce::MouseEvent& e)
 void MixerStrip::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
 {
     // Alt+rueda (configurable) sobre el fondo de la franja: gira el tono del color de la pista
+    if (e.eventComponent == this && actions.isHueResetWheel && actions.isHueResetWheel (e.mods) && actions.resetHue)
+    {
+        actions.resetHue (index);
+        return;
+    }
     if (e.eventComponent == this && actions.isHueWheel && actions.isHueWheel (e.mods) && actions.shiftHue)
     {
         const float d = ! juce::exactlyEqual (wheel.deltaY, 0.0f) ? wheel.deltaY : wheel.deltaX;

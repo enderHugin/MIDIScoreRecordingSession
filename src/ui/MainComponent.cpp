@@ -593,6 +593,16 @@ MainComponent::MainComponent()
         project.dirty = true;
         project.notifyChanged();
     };
+    actions.isHueResetWheel = [this] (const juce::ModifierKeys& m) { return Shortcuts::modsOf (m) == shortcuts.wheelMods (WheelAction::TrackHueReset); };
+    actions.resetHue = [this] (int i)
+    {
+        if (i < 0 || i >= (int) project.song.tracks.size() || ! project.song.tracks[(size_t) i].hasColour())
+            return;
+        project.checkpoint();
+        project.song.tracks[(size_t) i].colour = 0; // sin color propio: el de fábrica
+        project.dirty = true;
+        project.notifyChanged();
+    };
     actions.instrumentName = [this] (int i) { return instrumentLabel (i); };
     actions.instrumentKind = [this] (int i)
     {

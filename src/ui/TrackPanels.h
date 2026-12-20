@@ -18,6 +18,9 @@ struct TrackActions
     /** Rueda sobre el fondo de la franja: ¿con estas teclas cambia el tono del color de la pista? */
     std::function<bool (const juce::ModifierKeys&)> isHueWheel;
     std::function<void (int trackIndex, int steps)> shiftHue;
+    /** La rueda con la combinación de quitar el color: la pista vuelve al de fábrica. */
+    std::function<bool (const juce::ModifierKeys&)> isHueResetWheel;
+    std::function<void (int trackIndex)> resetHue;
     std::function<juce::String (int trackIndex)> instrumentName;
     /** Qué tipo de instrumento es: se ve con su marca y su color en el mezclador. */
     enum class InstrumentKind { SoundFont, Fm, Plugin, MidiPort, Samples };

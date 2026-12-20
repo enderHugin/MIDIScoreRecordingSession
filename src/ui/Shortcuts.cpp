@@ -61,6 +61,8 @@ const std::array<WheelDef, kNumWheelActions>& Shortcuts::wheelDefs()
         // (en el mismo orden que WheelAction) Ctrl+Mayús sobre varias notas elegidas: el doble o la mitad, ellas y lo que hay entre ellas
         { WheelAction::NoteStretch,    "rueda.notas.estirar", "Notas elegidas: estirar / encoger en el tiempo (duraci\xc3\xb3n y distancia entre ellas)",
           "estirar / encoger (duraci\xc3\xb3n y distancia)", WheelTarget::Note, Ctrl | Shift },
+        { WheelAction::TrackHueReset,  "rueda.pista.sin_color", "Mezclador: quitar el color de la pista (el de f\xc3\xa1" "brica)",
+          "quitar el color (el de f\xc3\xa1" "brica)", WheelTarget::MixerStrip, Alt | Shift },
     } };
     return defs;
 }
