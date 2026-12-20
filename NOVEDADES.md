@@ -1,6 +1,10 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.80.5 — 2026-12-20
+- **Dispositivos de audio y MIDI: los nombres de las listas se leen con cualquier tema.** Las listas de canales de salida y de entradas MIDI tenían el texto fijo en negro, y con un tema oscuro no se veía (solo la casilla). Ahora llevan el color de texto de los campos del tema.
+- De paso, varios textos de ayuda que iban en gris fijo sobre el fondo de las ventanas (Temas, sesión en directo, asociar archivos, elegir instrumento, editor de muestras) usan ahora el color del texto del tema, más suave.
+
 ## 0.80.4 — 2026-12-20
 - **Alt+Mayús+rueda sobre una pista del mezclador le quita el color** (vuelve al de fábrica). Alt+rueda sigue girando el tono. Se puede cambiar en los atajos.
 - **Temas: enlazar zonas ya no las iguala.** Al enlazar una zona a un grupo no cambia nada. Al mover un parámetro de una zona enlazada (tono, saturación, brillo o contraste), ese parámetro, y solo ese, pasa a valer lo mismo en las demás del grupo; los otros se quedan como estén en cada una. Así varias zonas pueden compartir el tono y tener cada una su brillo.

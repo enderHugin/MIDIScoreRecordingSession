@@ -6732,7 +6732,7 @@ public:
                            "~ = dos palabras en la misma nota (de~a). Si no pones ningún guion, se separa sola al aplicar."),
                       juce::dontSendNotification);
         hint.setFont (juce::FontOptions (12.0f));
-        hint.setColour (juce::Label::textColourId, juce::Colour (0xff505050));
+        hint.setAlpha (0.72f); // (más suave que el texto normal, con el color del tema)
         hint.setJustificationType (juce::Justification::topLeft);
         addAndMakeVisible (hint);
         addAndMakeVisible (info);
@@ -8488,7 +8488,7 @@ void MainComponent::showAudioSettings()
             : selector (e.deviceManager, 0, 0, 2, 2, true, true, true, false), engine (e), props (p)
         {
             // Las listas (entradas MIDI, canales) son blancas: su texto, oscuro (con un tema oscuro no se leía)
-            selector.setColour (juce::ListBox::textColourId, juce::Colour (0xff101010));
+            // (el texto de sus listas, el de los campos del tema: lo pone el aspecto del programa)
             selector.setColour (juce::TextEditor::highlightColourId, juce::Colour (0xff3a7bd5));
             addAndMakeVisible (selector);
             monitorTitle.setText (txt ("Lo que llega por MIDI:"), juce::dontSendNotification);

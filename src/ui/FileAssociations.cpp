@@ -193,7 +193,7 @@ FileAssociationsPanel::FileAssociationsPanel()
         addAndMakeVisible (t);
         auto* s = states.add (new juce::Label());
         s->setFont (juce::FontOptions (12.0f));
-        s->setColour (juce::Label::textColourId, juce::Colour (0xff505050));
+        s->setAlpha (0.72f); // (más suave que el texto normal, con el color del tema)
         addAndMakeVisible (s);
     }
     windowsButton.setButtonText (txt ("Aplicaciones predeterminadas de Windows..."));

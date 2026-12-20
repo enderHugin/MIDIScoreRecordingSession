@@ -46,7 +46,7 @@ LiveDialog::LiveDialog (net::Live& l, Host h) : live (l), host (std::move (h))
     label (note, txt ("Lo que compartes es público: cualquiera con el programa puede verlo mientras esté activado. "
                       "Mirar y recibir avisos no publica nada tuyo."));
     note.setFont (juce::FontOptions (12.5f));
-    note.setColour (juce::Label::textColourId, juce::Colour (0xff505050));
+    note.setAlpha (0.72f); // (más suave que el texto normal, con el color del tema)
     note.setJustificationType (juce::Justification::topLeft);
     note.setMinimumHorizontalScale (1.0f);
 

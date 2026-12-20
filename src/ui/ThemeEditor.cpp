@@ -265,7 +265,7 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
     plain (textLabel, txt ("Texto y letra"));
     plain (imageLabel, txt ("Imagen tras la partitura"));
     plain (imageName, {});
-    imageName.setColour (juce::Label::textColourId, juce::Colour (0xff505050));
+    imageName.setAlpha (0.72f); // (más suave que el texto normal, con el color del tema)
     plain (opacityLabel, txt ("Opacidad de la imagen"));
     plain (modeLabel, txt ("Cómo se coloca"));
     plain (hint, txt ("Tono: qué color. Saturación: cuánto color toman los grises (0 = ninguno). "
@@ -274,7 +274,7 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
                       "Un clic en un tema lo prueba; doble clic (o Aceptar) se queda con él. "
                       "Los cambios se ven al momento; con Aceptar o al cerrar se guardan como tema nuevo (o se descartan)."));
     hint.setFont (juce::FontOptions (13.0f));
-    hint.setColour (juce::Label::textColourId, juce::Colour (0xff505050));
+    hint.setAlpha (0.72f);
     hint.setJustificationType (juce::Justification::topLeft);
     hint.setMinimumHorizontalScale (1.0f);
 
@@ -433,7 +433,7 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
         plain (tr.label, txt (trackRowNames[k]));
         tr.label.setTooltip (txt (trackRowTips[k]));
         plain (tr.hueNote, txt ("el de la pista"));
-        tr.hueNote.setColour (juce::Label::textColourId, juce::Colour (0xff707070));
+        tr.hueNote.setAlpha (0.65f);
         tr.hueNote.setJustificationType (juce::Justification::centred);
         auto setupT = [this] (juce::Slider& sl, double lo, double hi, const juce::String& suffix)
         {

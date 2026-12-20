@@ -47,7 +47,7 @@ InstrumentChooser::InstrumentChooser (Source s) : source (std::move (s))
     help.setJustificationType (juce::Justification::topLeft);
     help.setMinimumHorizontalScale (1.0f);
     emptyNote.setJustificationType (juce::Justification::centred);
-    emptyNote.setColour (juce::Label::textColourId, juce::Colours::grey);
+    emptyNote.setAlpha (0.6f); // (más suave que el texto normal, con el color del tema)
     emptyNote.setInterceptsMouseClicks (false, false);
     addAndMakeVisible (help);
     list.setModel (this);

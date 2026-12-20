@@ -742,7 +742,6 @@ SampleEditor::SampleEditor (Sampler& s) : juce::AudioProcessorEditor (s), sample
         };
         f->label.setText (shown.count (d.name) ? txt (shown.at (d.name)) : juce::String (d.name), juce::dontSendNotification);
         f->label.setFont (juce::FontOptions (13.0f, juce::Font::bold));
-        f->label.setColour (juce::Label::textColourId, juce::Colours::black);
         f->slider.setName (d.name);
         f->slider.setSliderStyle (d.position ? juce::Slider::IncDecButtons : juce::Slider::LinearHorizontal);
         f->slider.setTextBoxStyle (d.position ? juce::Slider::TextBoxLeft : juce::Slider::TextBoxRight, false, d.position ? 84 : 58, 20);

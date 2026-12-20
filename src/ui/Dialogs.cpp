@@ -865,7 +865,7 @@ juce::Component* MidiListPanel::refreshComponentForCell (int row, int column, bo
         label = new juce::Label();
         label->setEditable (false, true, false);
         label->setFont (juce::FontOptions (13.0f));
-        label->setColour (juce::Label::textColourId, juce::Colours::black);
+        label->setColour (juce::Label::textColourId, style::fieldInk()); // (va sobre la lista: el texto de los campos)
     }
     label->setText (cellText (row, column), juce::dontSendNotification);
     label->onTextChange = [this, row, column, label] { setCellText (row, column, label->getText()); };
