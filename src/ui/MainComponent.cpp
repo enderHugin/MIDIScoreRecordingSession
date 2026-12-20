@@ -8082,7 +8082,11 @@ void MainComponent::startNextPublish()
             if (safe->publishExitDialog == nullptr)
                 juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, txt ("No se pudo publicar"),
                     txt ("«") + job.path + txt ("» no se ha podido subir") + (why.isNotEmpty() ? " (" + why + ")" : juce::String())
+                       #if JUCE_WASM
+                        + txt (".\n\nEstá guardada en este navegador: se reintentará sola la próxima vez que abras la aplicación en él. "
+                       #else
                         + txt (".\n\nEstá guardada en este equipo: se reintentará sola la próxima vez que abras el programa. "
+                       #endif
                                "También puedes publicarla otra vez ahora."), txt ("Vale"), safe.getComponent());
         }
         if (safe->publishQueue.empty())
@@ -8094,7 +8098,14 @@ void MainComponent::startNextPublish()
         else
             safe->startNextPublish();
     };
-    themeShareClient.ensureRepo ([safe, job, finish, notice, bar] (bool ok, juce::String error)
+    // De quién es (la cuenta con la que se pulsó Publicar): sin eso, el cliente de fondo no sabe a qué
+    // espacio escribir y todo fallaba con «Conecta tu cuenta» aunque la cuenta estuviera conectada
+    if (job.owner.isNotEmpty())
+        themeShareClient.me = job.owner;
+    auto start = [safe, job, finish, notice, bar]
+    {
+    if (safe == nullptr) return;
+    safe->themeShareClient.ensureRepo ([safe, job, finish, notice, bar] (bool ok, juce::String error)
     {
         if (safe == nullptr) return;
         if (! ok) { finish (false, error); return; }
@@ -8123,6 +8134,19 @@ void MainComponent::startNextPublish()
                 if (e.path == job.path) sha = e.sha;
             upload (sha);
         });
+    });
+    };
+    if (themeShareClient.me.isNotEmpty() || themeShareClient.token.isEmpty())
+    {
+        start();
+        return;
+    }
+    // (sin saber de quién es: se pregunta a GitHub con el token)
+    themeShareClient.verify ([safe, start, finish] (juce::String login, juce::String error)
+    {
+        if (safe == nullptr) return;
+        if (login.isEmpty()) { finish (false, error); return; }
+        start();
     });
 }
 

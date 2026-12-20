@@ -1,7 +1,10 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
-## 0.82.1 — 2026-12-20
+## 0.82.2 — 2026-12-20
+- **Publicar volvía a fallar siempre** con «Conecta tu cuenta de GitHub para escribir», aunque la ventana dijera «Conectado como...» (desde la 0.81.0, al pasar la subida a segundo plano: la subida no sabía de qué cuenta era). Arreglado, en el escritorio y en la web; lo que quedó pendiente se sube la próxima vez que abras el programa (o la web en ese navegador).
+- **En la web, los avisos de publicar decían algo falso.** Lo que se publica sí se guarda antes en el navegador, y si la subida no termina se reintenta al volver a abrir la aplicación en ese mismo navegador; ahora los avisos lo dicen así.
+
 - **En iPad, iPhone y Android ya se pueden abrir los .session** (y los demás archivos propios: .lectura, bancos de sonido...). El selector de archivos del sistema los dejaba en gris porque no conoce esas extensiones; ahí ya no se filtra por tipo y se puede elegir cualquier archivo.
 
 ## 0.82.0 — 2026-12-20
