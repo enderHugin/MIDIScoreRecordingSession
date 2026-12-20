@@ -4518,7 +4518,15 @@ void MainComponent::paint (juce::Graphics& g)
         g.setFont (juce::FontOptions (13.0f));
         g.drawText (text, r, juce::Justification::centred);
     };
-    drawTitle (scoreTitle, "Partitura");
+    // La de la partitura, sin palabra: como la botonera de arriba, a la que pertenece (su color, brillo y
+    // contraste, su volumen y la textura de botones y paneles)
+    if (! scoreTitle.isEmpty())
+    {
+        const style::TintScope scope (theme.zone (ThemeZone::Toolbar));
+        style::panel (g, scoreTitle.toFloat(), style::face);
+        g.setColour (style::bg (juce::Colour (0xff808080)));
+        g.drawHorizontalLine (scoreTitle.getBottom() - 1, (float) scoreTitle.getX(), (float) scoreTitle.getRight());
+    }
     drawTitle (mixerTitle, "Mezclador");
 }
 
@@ -4700,7 +4708,8 @@ void MainComponent::resized()
         c->setVisible (scoreVisible);
     if (scoreVisible)
     {
-        // (sin el título «Partitura»: la partitura empieza justo bajo la barra)
+        // La franja de la partitura (sin la palabra «Partitura»): como parte de la botonera de arriba
+        scoreTitle = r.removeFromTop (titleHeight);
         if (paletteWindow == nullptr)
         {
             paletteHolder.setVisible (true);

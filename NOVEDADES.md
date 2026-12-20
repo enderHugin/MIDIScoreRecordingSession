@@ -1,7 +1,9 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
-## 0.83.0 — 2026-12-20
+## 0.83.1 — 2026-12-21
+- **Vuelve la franja de encima de la partitura, sin la palabra «Partitura».** En la 0.70.1 se quitó la franja entera, y lo que había que quitar era solo la palabra. Ahora se ve como parte de la botonera de arriba: el mismo color, brillo y contraste («Botones superiores») y la misma textura y volumen que los botones y paneles.
+
 - **Lo que quedó sin publicar ya no se sube solo: se pregunta.** Al abrir el programa (o la web en ese navegador), si quedó alguna obra sin subir, sale una lista para marcar cuáles publicar; las que no marques se descartan (solo esa copia pendiente, tu obra no se toca), y con «Más tarde» se vuelve a preguntar la próxima vez. Si hay dos con el mismo nombre, sale marcada solo la más reciente.
 - **Texturas de copos de nieve**: tres nuevas (muchos copos, estampado y sueltos, como nevando), en el grupo «Nieve» de la lista de texturas. Valen para botones y paneles, para el papel, para el fondo y para el menú.
 - **El fondo de la ventana y el menú pueden tener su propia textura**, aparte de la de botones y paneles. En Temas › Partitura y fondo, el desplegable de la izquierda elige qué textura se cambia: la del papel, la del fondo o la del menú (con su cantidad, invertida, zoom y degradado, como la del papel). La del menú se ve en la barra del menú y en los menús que se despliegan (también en los de las listas desplegables).
