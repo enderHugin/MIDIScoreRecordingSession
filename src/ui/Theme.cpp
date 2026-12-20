@@ -152,16 +152,22 @@ juce::var Theme::toVar (bool embedImage, const juce::File& imagesDir) const
     }
     root->setProperty ("fondoVentana", "#" + window.toDisplayString (false));
     root->setProperty ("papel", "#" + paper.toDisplayString (false));
+    // Las texturas propias: «texturaPapel...», «texturaFondo...» (la ventana) y «texturaMenu...»
+    for (int s = 0; s < numSurfaces; ++s)
     {
-        root->setProperty ("texturaPapel", style::textureId (paperTexture));
-        root->setProperty ("texturaPapelCantidad", juce::roundToInt (paperTextureAmount * 100.0f));
-        root->setProperty ("texturaPapelInvertida", paperTextureInvert);
-        root->setProperty ("texturaPapelZoom", juce::roundToInt (paperTextureScale * 100.0f));
+        const auto& l = surfaces[(size_t) s];
+        const juce::String key = surfaceKey (s);
+        if (s != PaperSurface && l.kind == 0)
+            continue; // (sin textura: como los temas de antes)
+        root->setProperty (key, style::textureId (l.kind));
+        root->setProperty (key + "Cantidad", juce::roundToInt (l.amount * 100.0f));
+        root->setProperty (key + "Invertida", l.invert);
+        root->setProperty (key + "Zoom", juce::roundToInt (l.scale * 100.0f));
         auto* gr = new juce::DynamicObject();
-        gr->setProperty ("desde", "#" + paperTextureFrom.toDisplayString (false));
-        gr->setProperty ("hasta", "#" + paperTextureTo.toDisplayString (false));
-        gr->setProperty ("direccion", paperTextureGradient);
-        root->setProperty ("texturaPapelDegradado", juce::var (gr));
+        gr->setProperty ("desde", "#" + l.from.toDisplayString (false));
+        gr->setProperty ("hasta", "#" + l.to.toDisplayString (false));
+        gr->setProperty ("direccion", l.gradient);
+        root->setProperty (key + "Degradado", juce::var (gr));
     }
     {
         auto* acc = new juce::DynamicObject();
@@ -208,6 +214,11 @@ juce::var Theme::toVar (bool embedImage, const juce::File& imagesDir) const
     if (layout.isObject())
         root->setProperty ("disposicion", layout);
     return juce::var (root);
+}
+
+const char* Theme::surfaceKey (int s)
+{
+    return s == WindowSurface ? "texturaFondo" : s == MenuSurface ? "texturaMenu" : "texturaPapel";
 }
 
 namespace
@@ -332,15 +343,18 @@ Theme Theme::fromVar (const juce::var& v, const juce::File& imagesDir)
     }
     t.window = colour ("fondoVentana", t.window);
     t.paper = colour ("papel", t.paper);
+    for (int s = 0; s < numSurfaces; ++s)
     {
-        const auto tex = v.getProperty ("texturaPapel", "ninguna").toString();
-        t.paperTexture = 0;
+        auto& l = t.surfaces[(size_t) s];
+        const juce::String key = surfaceKey (s);
+        const auto tex = v.getProperty (key, "ninguna").toString();
+        l.kind = 0;
         for (int i = 0; i < style::Shape::numTextures; ++i)
-            if (tex == style::textureId (i)) t.paperTexture = i;
-        t.paperTextureAmount = juce::jlimit (0.0f, 1.0f, (float) (double) v.getProperty ("texturaPapelCantidad", 30) / 100.0f);
-        t.paperTextureInvert = (bool) v.getProperty ("texturaPapelInvertida", false);
-        t.paperTextureScale = juce::jlimit (0.25f, 4.0f, (float) (double) v.getProperty ("texturaPapelZoom", 100) / 100.0f);
-        readTextureGradient (v.getProperty ("texturaPapelDegradado", {}), t.paperTextureFrom, t.paperTextureTo, t.paperTextureGradient);
+            if (tex == style::textureId (i)) l.kind = i;
+        l.amount = juce::jlimit (0.0f, 1.0f, (float) (double) v.getProperty (key + "Cantidad", 30) / 100.0f);
+        l.invert = (bool) v.getProperty (key + "Invertida", false);
+        l.scale = juce::jlimit (0.25f, 4.0f, (float) (double) v.getProperty (key + "Zoom", 100) / 100.0f);
+        readTextureGradient (v.getProperty (key + "Degradado", {}), l.from, l.to, l.gradient);
     }
     if (const auto acc = v["acentos"]; acc.isObject())
     {

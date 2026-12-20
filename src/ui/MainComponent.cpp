@@ -414,7 +414,15 @@ void MainComponent::ClassicLook::drawComboBox (juce::Graphics& g, int width, int
 void MainComponent::ClassicLook::drawMenuBarBackground (juce::Graphics& g, int width, int height, bool, juce::MenuBarComponent&)
 {
     const style::TintScope scope (tint);
-    style::panel (g, juce::Rectangle<float> ((float) width, (float) height), style::face, false); // el menú, sin textura
+    style::panel (g, juce::Rectangle<float> ((float) width, (float) height), style::face, false); // sin la de los botones:
+    style::drawSurfaceTexture (g, { (float) width, (float) height }, style::menuTexture());        // con la suya propia
+}
+
+void MainComponent::ClassicLook::drawPopupMenuBackground (juce::Graphics& g, int width, int height)
+{
+    // Los menús que se despliegan: como los de JUCE, con la textura del menú encima (dentro del borde)
+    LookAndFeel_V4::drawPopupMenuBackground (g, width, height);
+    style::drawSurfaceTexture (g, juce::Rectangle<float> ((float) width, (float) height).reduced (1.0f), style::menuTexture());
 }
 
 void MainComponent::ClassicLook::drawMenuBarItem (juce::Graphics& g, int width, int height, int, const juce::String& itemText,
@@ -917,7 +925,7 @@ MainComponent::MainComponent()
     setSize (1280, 820);
     projectChanged();
     startTimerHz (30);
-    // Lo que quedó sin publicar la otra vez: se reintenta al poco de abrir
+    // Lo que quedó sin publicar la otra vez: al poco de abrir, se pregunta qué hacer con ello
     juce::Timer::callAfterDelay (15000, [safe = juce::Component::SafePointer<MainComponent> (this)]
     {
         if (safe != nullptr) safe->retryPendingPublishes();
@@ -2574,6 +2582,7 @@ void MainComponent::applyTheme()
                                                                 : juce::Image());
     }
     style::setShape (theme.shape);
+    style::setSurfaceTextures (theme.surface (Theme::WindowSurface), theme.surface (Theme::MenuSurface));
     style::setRelief (theme.relief);
     style::setLed (juce::Colour::fromHSV (theme.ledHue / 360.0f, 0.76f, 1.0f, 1.0f), theme.ledInvert);
     style::setIcons (theme.icons);
@@ -4494,7 +4503,8 @@ void MainComponent::updateFloatingWindows()
 
 void MainComponent::paint (juce::Graphics& g)
 {
-    g.fillAll (theme.window); // el fondo de la ventana, sin textura
+    g.fillAll (theme.window); // el fondo de la ventana, con su textura propia si la tiene
+    style::drawSurfaceTexture (g, getLocalBounds().toFloat(), style::windowTexture());
     const auto titleFace = theme.zone (ThemeZone::Toolbar).apply (face);
 
     auto drawTitle = [&] (juce::Rectangle<int> r, const juce::String& text)
@@ -7991,7 +8001,7 @@ void MainComponent::showWorksCacheSettings()
 
 void MainComponent::publishInBackground (const juce::String& owner, const juce::String& path, const juce::MemoryBlock& data, const juce::String& sha)
 {
-    // Primero, a este equipo: si la subida falla o se sale antes de que acabe, no se pierde (se reintenta al volver)
+    // Primero, a este equipo: si la subida falla o se sale antes de que acabe, no se pierde (al volver, se pregunta si subirlo)
     const auto id = juce::String::toHexString (juce::Time::currentTimeMillis()) + juce::String::toHexString (path.hashCode());
     const auto folder = stateFile ("por-publicar");
     folder.createDirectory();
@@ -8008,13 +8018,15 @@ void MainComponent::publishInBackground (const juce::String& owner, const juce::
 
 void MainComponent::retryPendingPublishes()
 {
-    // Lo que quedó sin subir la otra vez (falló, o se salió antes de que acabara)
+    // Lo que quedó sin subir la otra vez (falló, o se salió antes de que acabara): no se sube solo, se
+    // pregunta cuáles (pueden ser pruebas o versiones viejas que ya no se quieren publicar)
+    struct Pending { juce::File json, dat; juce::String owner, path; juce::Time when; juce::int64 bytes = 0; };
+    std::vector<Pending> pending;
     for (auto& f : stateFile ("por-publicar").findChildFiles (juce::File::findFiles, false, "*.json"))
     {
         const auto v = juce::JSON::parse (f);
         const auto dat = f.withFileExtension (".dat");
-        juce::MemoryBlock data;
-        if (! v.isObject() || ! dat.loadFileAsData (data) || data.getSize() == 0)
+        if (! v.isObject() || ! dat.existsAsFile() || dat.getSize() == 0)
         {
             f.deleteFile();
             dat.deleteFile();
@@ -8024,9 +8036,72 @@ void MainComponent::retryPendingPublishes()
         for (auto& q : publishQueue)
             if (q.id == f.getFileNameWithoutExtension()) queued = true;
         if (! queued)
-            publishQueue.push_back ({ f.getFileNameWithoutExtension(), v["owner"].toString(), v["path"].toString(), {}, data, true });
+            pending.push_back ({ f, dat, v["owner"].toString(), v["path"].toString(), dat.getLastModificationTime(), dat.getSize() });
     }
-    startNextPublish();
+    if (pending.empty())
+        return;
+    std::sort (pending.begin(), pending.end(), [] (const Pending& a, const Pending& b) { return a.when > b.when; });
+
+    // Una casilla por cada una (marcadas de entrada: la más reciente de cada nombre; una más vieja con el
+    // mismo nombre quedaría tapada por la nueva)
+    struct Checklist : public juce::Component
+    {
+        juce::OwnedArray<juce::ToggleButton> boxes;
+        void resized() override
+        {
+            for (int i = 0; i < boxes.size(); ++i)
+                boxes[i]->setBounds (0, i * 26, getWidth(), 24);
+        }
+    };
+    auto* list = new Checklist();
+    juce::StringArray seen;
+    for (auto& p : pending)
+    {
+        auto* b = list->boxes.add (new juce::ToggleButton (p.path + "   (" + p.when.formatted ("%d/%m %H:%M") + ", "
+                                                           + juce::File::descriptionOfSizeInBytes (p.bytes) + ")"));
+        b->setToggleState (! seen.contains (p.path), juce::dontSendNotification);
+        seen.add (p.path);
+        list->addAndMakeVisible (b);
+    }
+    list->setSize (560, (int) pending.size() * 26);
+    auto* viewport = new juce::Viewport();
+    viewport->setViewedComponent (list, true);
+    viewport->setScrollBarsShown (true, false);
+    viewport->setSize (580, juce::jmin (8, (int) pending.size()) * 26 + 4);
+
+    auto* w = new juce::AlertWindow (txt ("Obras sin publicar"),
+                                     txt ("Estas obras no se llegaron a subir la otra vez (falló la subida, o se cerró antes de que acabara).\n"
+                                          "Marca las que quieras publicar ahora. Las que no marques se descartan: solo esta copia pendiente "
+                                          "(tu obra no se toca)."),
+                                     juce::MessageBoxIconType::QuestionIcon, this);
+    w->addCustomComponent (viewport);
+    w->addButton (txt ("Publicar las marcadas"), 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton (txt ("Descartar todas"), 2);
+    w->addButton (txt ("Más tarde"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    juce::Component::SafePointer<MainComponent> safe (this);
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, w, viewport, list, pending] (int r)
+    {
+        std::vector<bool> marked;
+        for (auto* b : list->boxes)
+            marked.push_back (b->getToggleState());
+        w->removeCustomComponent (0);
+        delete viewport; // (y la lista, que es suya)
+        if (safe == nullptr || r == 0)
+            return; // más tarde: se preguntará la próxima vez
+        for (size_t i = 0; i < pending.size(); ++i)
+        {
+            const auto& p = pending[i];
+            juce::MemoryBlock data;
+            if (r == 1 && marked[i] && p.dat.loadFileAsData (data) && data.getSize() > 0)
+                safe->publishQueue.push_back ({ p.json.getFileNameWithoutExtension(), p.owner, p.path, {}, data, true });
+            else
+            {
+                p.json.deleteFile();
+                p.dat.deleteFile();
+            }
+        }
+        safe->startNextPublish();
+    }), true);
 }
 
 void MainComponent::startNextPublish()
@@ -8078,14 +8153,14 @@ void MainComponent::startNextPublish()
         {
             // Que no pase desapercibido: una ventana, no solo la barra de estado
             applog::write ("Publicar: no se pudo subir " + job.path + " (" + why + ")");
-            notice (txt ("No se pudo publicar ") + job.path + txt (": se reintentará al volver a abrir el programa"), 20000);
+            notice (txt ("No se pudo publicar ") + job.path + txt (": al volver a abrir el programa, te preguntará si subirla"), 20000);
             if (safe->publishExitDialog == nullptr)
                 juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, txt ("No se pudo publicar"),
                     txt ("«") + job.path + txt ("» no se ha podido subir") + (why.isNotEmpty() ? " (" + why + ")" : juce::String())
                        #if JUCE_WASM
-                        + txt (".\n\nEstá guardada en este navegador: se reintentará sola la próxima vez que abras la aplicación en él. "
+                        + txt (".\n\nEstá guardada en este navegador: la próxima vez que abras la aplicación en él, te preguntará si subirla. "
                        #else
-                        + txt (".\n\nEstá guardada en este equipo: se reintentará sola la próxima vez que abras el programa. "
+                        + txt (".\n\nEstá guardada en este equipo: la próxima vez que abras el programa, te preguntará si subirla. "
                        #endif
                                "También puedes publicarla otra vez ahora."), txt ("Vale"), safe.getComponent());
         }
@@ -8160,8 +8235,8 @@ void MainComponent::waitForPublish (std::function<void()> then)
     // Saliendo con una publicación a medias: que se vea, con su progreso
     auto* w = new juce::AlertWindow (txt ("Aún se está publicando"),
                                      txt ("«") + publishPath + txt ("» todavía se está subiendo en segundo plano. Si esperas, el programa se cierra solo "
-                                          "en cuanto termine.\n\nSi sales ahora no se pierde: está guardada en este equipo y se volverá a intentar "
-                                          "la próxima vez que abras el programa."),
+                                          "en cuanto termine.\n\nSi sales ahora no se pierde: está guardada en este equipo y la próxima vez que abras "
+                                          "el programa te preguntará si subirla."),
                                      juce::MessageBoxIconType::InfoIcon, this);
     w->addProgressBarComponent (publishFraction);
     w->addButton (txt ("Salir ahora"), 1);

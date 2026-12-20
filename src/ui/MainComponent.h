@@ -139,6 +139,7 @@ private:
         void drawLinearSlider (juce::Graphics&, int x, int y, int width, int height, float sliderPos, float minSliderPos,
                                float maxSliderPos, juce::Slider::SliderStyle, juce::Slider&) override;
         void drawMenuBarBackground (juce::Graphics&, int width, int height, bool isMouseOverBar, juce::MenuBarComponent&) override;
+        void drawPopupMenuBackground (juce::Graphics&, int width, int height) override;
         void drawMenuBarItem (juce::Graphics&, int width, int height, int itemIndex, const juce::String& itemText,
                               bool isMouseOverItem, bool isMenuOpen, bool isMouseOverBar, juce::MenuBarComponent&) override;
         // Ventanas sueltas: con relieve, esquinas redondeadas
@@ -596,7 +597,7 @@ private:
     void publishInBackground (const juce::String& owner, const juce::String& path, const juce::MemoryBlock& data, const juce::String& sha);
     bool previewStored = false; // la que se escucha ya se guardó entre las bajadas
     /** Lo que se publica en segundo plano: de uno en uno; cada cosa se guarda antes en este equipo
-        (carpeta «por-publicar») y se quita al subirse, así que lo que falle se reintenta al volver. */
+        (carpeta «por-publicar») y se quita al subirse, así que de lo que falle se pregunta al volver si subirlo. */
     struct PublishJob { juce::String id, owner, path, sha; juce::MemoryBlock data; bool retry = false; };
     std::vector<PublishJob> publishQueue;
     bool publishActive = false;

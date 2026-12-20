@@ -55,13 +55,14 @@ struct Shape
             && textureScale == o.textureScale && textureFrom == o.textureFrom && textureTo == o.textureTo
             && textureGradient == o.textureGradient;
     }
-    static constexpr int numTextures = 39;
-    static constexpr int customTexture = 38; // la última: la propia (en los temas se guarda por nombre)
+    static constexpr int numTextures = 42;
+    static constexpr int customTexture = 41; // la última: la propia (en los temas se guarda por nombre)
+    static constexpr int firstSnow = 38, lastSnow = 40; // las de copos de nieve (de imágenes, no hechas aquí)
 };
 /** Los nombres de las texturas: el que se guarda en los temas, y el que se ve (con «txt»). */
 const char* textureId (int kind);
 const char* textureLabel (int kind);
-/** La familia de cada textura (para agruparlas en la lista): 0 varias, 1 papel, 2 grano, 3 metal, 4 madera. */
+/** La familia de cada textura (para agruparlas en la lista): 0 varias, 1 papel, 2 grano, 3 metal, 4 madera, 5 nieve. */
 int textureFamily (int kind);
 const Shape& shape();
 void setShape (const Shape&);
@@ -201,6 +202,13 @@ struct TextureLook
 };
 /** La de los botones y paneles (la del tema). */
 TextureLook shapeTexture();
+/** Las propias del fondo de la ventana (alrededor de las zonas) y del menú (la barra y los menús que se
+    despliegan), aparte de la de botones y paneles. */
+void setSurfaceTextures (const TextureLook& window, const TextureLook& menu);
+const TextureLook& windowTexture();
+const TextureLook& menuTexture();
+/** Pinta esa textura sobre area si tiene alguna (y con cantidad). */
+void drawSurfaceTexture (juce::Graphics& g, juce::Rectangle<float> area, const TextureLook& look);
 /** Pinta la textura sobre area (con su degradado a lo largo de area), dentro del recorte actual;
     factor: más o menos fuerte que su cantidad. */
 void drawTexture (juce::Graphics& g, juce::Rectangle<float> area, const TextureLook& look, float factor = 1.0f);

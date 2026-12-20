@@ -42,20 +42,14 @@ struct Theme
     }
     juce::Colour window { 0xff808080 };   // fondo de la ventana (alrededor de las zonas)
     juce::Colour paper { 0xffffffff };    // fondo de la partitura
-    int paperTexture = 0;                 // textura del papel de la partitura (como las de la forma; 0 = ninguna)
-    float paperTextureAmount = 0.3f;
-    bool paperTextureInvert = false;
-    float paperTextureScale = 1.0f;       // su zoom
-    juce::Colour paperTextureFrom { 0xffffffff }, paperTextureTo { 0xffffffff }; // lo que deja ver donde aclara (degradado)
-    int paperTextureGradient = 0;         // dirección del degradado (como la de las piezas)
-    /** La textura del papel, junta (para pintarla). */
-    style::TextureLook paperLook() const
-    {
-        style::TextureLook l;
-        l.kind = paperTexture; l.amount = paperTextureAmount; l.invert = paperTextureInvert; l.scale = paperTextureScale;
-        l.from = paperTextureFrom; l.to = paperTextureTo; l.gradient = paperTextureGradient;
-        return l;
-    }
+    /** Texturas propias, aparte de la de botones y paneles (cuál, cuánto, invertida, zoom y degradado; ver
+        style::TextureLook): la del papel de la partitura, la del fondo de la ventana y la del menú. */
+    enum Surface { PaperSurface, WindowSurface, MenuSurface, numSurfaces };
+    std::array<style::TextureLook, numSurfaces> surfaces { { defaultSurface(), defaultSurface(), defaultSurface() } };
+    style::TextureLook& surface (Surface s) { return surfaces[(size_t) s]; }
+    const style::TextureLook& surface (Surface s) const { return surfaces[(size_t) s]; }
+    style::TextureLook paperLook() const { return surface (PaperSurface); }
+    static style::TextureLook defaultSurface() { style::TextureLook l; l.amount = 0.3f; return l; }
     juce::String textureFile;             // imagen de la textura propia (en la carpeta de imágenes)
     juce::Colour staff { 0xff505050 };    // partitura: pentagrama, barras de compás
     juce::Colour notes { 0xff000000 };    // partitura: notas, silencios, claves y demás símbolos
@@ -104,6 +98,8 @@ struct Theme
     static const Theme& defaultTheme();
     static const char* zoneName (ThemeZone z);
     static const char* zoneId (ThemeZone z);
+    /** Cómo se llama en el archivo del tema cada textura propia (y sus datos: «...Cantidad», «...Zoom»...). */
+    static const char* surfaceKey (int surface);
 };
 
 } // namespace ss

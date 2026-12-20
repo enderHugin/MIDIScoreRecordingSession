@@ -110,6 +110,7 @@ private:
     void importTheme();
     void exportTheme();
     void chooseImage();
+    void chooseOwnImage();
     /** La imagen de la textura propia; done: si se eligió una. */
     void chooseTextureImage (std::function<void (bool chosen)> done);
     void refreshControls();
@@ -152,7 +153,12 @@ private:
     std::optional<ZoneTint> zoneClipboard;
     int dragZone = -1, dropZone = -1;
     juce::Point<int> dragPos;
-    juce::Label paperTextureLabel, paperTextureAmountLabel;
+    juce::Label paperTextureAmountLabel;
+    /** Qué textura propia se edita (papel, fondo de la ventana o menú: Theme::Surface). */
+    juce::ComboBox surfaceBox;
+    int surfaceEditing = 0;
+    style::TextureLook& editedSurface() { return theme.surfaces[(size_t) surfaceEditing]; }
+    static void fillTextureList (juce::ComboBox&);
     juce::ComboBox paperTextureBox;
     juce::ToggleButton textureInvert, paperTextureInvert, ledInvert;
     juce::Label ledLabel;

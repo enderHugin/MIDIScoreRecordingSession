@@ -19,12 +19,20 @@ add_library(shine STATIC
 target_include_directories(shine PUBLIC ${SHINE_DIR}/src/lib)
 target_compile_options(shine PRIVATE -w -pthread)
 
-# BinaryData (la fuente musical) sin juceaide
+# BinaryData (la fuente musical, las texturas de copos y los fondos) sin juceaide: los mismos recursos
+# y nombres que en ../CMakeLists.txt
 set(BD ${CMAKE_CURRENT_BINARY_DIR}/BinaryData)
 file(MAKE_DIRECTORY ${BD})
+set(BD_FILES ${ROOT}/resources/fonts/Bravura.otf
+             ${ROOT}/resources/texturas/copos_muchos.png ${ROOT}/resources/texturas/copos_estampado.png ${ROOT}/resources/texturas/copos_sueltos.png
+             ${ROOT}/resources/fondos/navidad_luna.jpg ${ROOT}/resources/fondos/navidad_aurora.jpg)
+set(BD_NAMES Bravura_otf copos_muchos_png copos_estampado_png copos_sueltos_png navidad_luna_jpg navidad_aurora_jpg)
+string(REPLACE ";" "," BD_FILES_ARG "${BD_FILES}")
+string(REPLACE ";" "," BD_NAMES_ARG "${BD_NAMES}")
 add_custom_command(OUTPUT ${BD}/BinaryData.cpp ${BD}/BinaryData.h
-    COMMAND ${CMAKE_COMMAND} -DIN=${ROOT}/resources/fonts/Bravura.otf -DNAME=Bravura_otf -DOUT=${BD} -P ${CMAKE_CURRENT_SOURCE_DIR}/binarydata.cmake
-    DEPENDS ${ROOT}/resources/fonts/Bravura.otf ${CMAKE_CURRENT_SOURCE_DIR}/binarydata.cmake)
+    COMMAND ${CMAKE_COMMAND} -DIN=${BD_FILES_ARG} -DNAME=${BD_NAMES_ARG} -DOUT=${BD} -P ${CMAKE_CURRENT_SOURCE_DIR}/binarydata.cmake
+    DEPENDS ${BD_FILES} ${CMAKE_CURRENT_SOURCE_DIR}/binarydata.cmake
+    VERBATIM)
 
 file(GLOB_RECURSE APP_SOURCES CONFIGURE_DEPENDS ${ROOT}/src/*.cpp)
 add_executable(MIDIScoreRecordingSession ${APP_SOURCES} ${BD}/BinaryData.cpp)

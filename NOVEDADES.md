@@ -1,7 +1,12 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
-## 0.82.2 — 2026-12-20
+## 0.83.0 — 2026-12-20
+- **Lo que quedó sin publicar ya no se sube solo: se pregunta.** Al abrir el programa (o la web en ese navegador), si quedó alguna obra sin subir, sale una lista para marcar cuáles publicar; las que no marques se descartan (solo esa copia pendiente, tu obra no se toca), y con «Más tarde» se vuelve a preguntar la próxima vez. Si hay dos con el mismo nombre, sale marcada solo la más reciente.
+- **Texturas de copos de nieve**: tres nuevas (muchos copos, estampado y sueltos, como nevando), en el grupo «Nieve» de la lista de texturas. Valen para botones y paneles, para el papel, para el fondo y para el menú.
+- **El fondo de la ventana y el menú pueden tener su propia textura**, aparte de la de botones y paneles. En Temas › Partitura y fondo, el desplegable de la izquierda elige qué textura se cambia: la del papel, la del fondo o la del menú (con su cantidad, invertida, zoom y degradado, como la del papel). La del menú se ve en la barra del menú y en los menús que se despliegan (también en los de las listas desplegables).
+- **Fondos del programa** para la imagen tras la partitura: en Temas › Partitura y fondo › Elegir..., además de «Una imagen tuya...», dos paisajes de Navidad (noche con luna llena y bosque con aurora).
+
 - **Publicar volvía a fallar siempre** con «Conecta tu cuenta de GitHub para escribir», aunque la ventana dijera «Conectado como...» (desde la 0.81.0, al pasar la subida a segundo plano: la subida no sabía de qué cuenta era). Arreglado, en el escritorio y en la web; lo que quedó pendiente se sube la próxima vez que abras el programa (o la web en ese navegador).
 - **En la web, los avisos de publicar decían algo falso.** Lo que se publica sí se guarda antes en el navegador, y si la subida no termina se reintenta al volver a abrir la aplicación en ese mismo navegador; ahora los avisos lo dicen así.
 

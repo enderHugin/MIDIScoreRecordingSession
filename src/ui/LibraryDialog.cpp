@@ -1023,8 +1023,8 @@ void LibraryDialog::doSaveNow()
             // En la web no hay disco donde guardarlo mientras sube: se avisa antes
             juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::WarningIcon, txt ("Publicar"),
                 txt ("La subida puede tardar un rato y sigue en segundo plano (cómo va, en la barra de estado). Antes de subir se "
-                     "guarda en este navegador: si cierras o recargas esta pestaña antes de que diga «Publicada», se reintenta sola "
-                     "la próxima vez que abras la aplicación en este mismo navegador (en otro navegador o equipo, no).\n\n¿Continuar?"),
+                     "guarda en este navegador: si cierras o recargas esta pestaña antes de que diga «Publicada», la próxima vez que "
+                     "abras la aplicación en este mismo navegador te preguntará si subirla (en otro navegador o equipo, no).\n\n¿Continuar?"),
                 txt ("Continuar"), txt ("Cancelar"), safe.getComponent(),
                 juce::ModalCallbackFunction::create ([start] (int r) { if (r != 0) start(); }));
            #else

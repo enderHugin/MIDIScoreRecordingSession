@@ -1,5 +1,6 @@
 // Style.cpp
 #include "Style.h"
+#include <BinaryData.h>
 #include <unordered_map>
 #include <tuple>
 #include <cmath>
@@ -207,6 +208,19 @@ const juce::Image& textureImageCached (int kind)
     auto& img = cache[(size_t) kind];
     if (img.isValid())
         return img;
+    if (kind >= Shape::firstSnow && kind <= Shape::lastSnow)
+    {
+        // Copos de nieve: de una imagen (blanco sobre negro, que se repite sin costura): lo blanco aclara
+        const char* data[] = { BinaryData::copos_muchos_png, BinaryData::copos_estampado_png, BinaryData::copos_sueltos_png };
+        const int sizes[] = { BinaryData::copos_muchos_pngSize, BinaryData::copos_estampado_pngSize, BinaryData::copos_sueltos_pngSize };
+        const int k = kind - Shape::firstSnow;
+        const auto src = juce::ImageFileFormat::loadFrom (data[k], (size_t) sizes[k]);
+        img = juce::Image (juce::Image::ARGB, juce::jmax (1, src.getWidth()), juce::jmax (1, src.getHeight()), true);
+        for (int y = 0; y < src.getHeight(); ++y)
+            for (int x = 0; x < src.getWidth(); ++x)
+                img.setPixelAt (x, y, juce::Colours::white.withAlpha (src.getPixelAt (x, y).getPerceivedBrightness()));
+        return img;
+    }
     const int n = kind >= 14 ? 256 : 128; // las nuevas, más grandes: se nota menos que se repiten
     img = juce::Image (juce::Image::ARGB, n, n, true);
     juce::Random rnd (1234 + kind);
@@ -1292,6 +1306,26 @@ const TextureMasks& textureMasks (int kind, bool invert, float scale)
 }
 } // namespace
 
+namespace
+{
+TextureLook windowTex, menuTex;
+}
+
+void setSurfaceTextures (const TextureLook& window, const TextureLook& menu)
+{
+    windowTex = window;
+    menuTex = menu;
+}
+
+const TextureLook& windowTexture() { return windowTex; }
+const TextureLook& menuTexture() { return menuTex; }
+
+void drawSurfaceTexture (juce::Graphics& g, juce::Rectangle<float> area, const TextureLook& look)
+{
+    if (look.kind > 0 && look.amount > 0.01f && ! area.isEmpty())
+        drawTexture (g, area, look);
+}
+
 TextureLook shapeTexture()
 {
     TextureLook t;
@@ -1842,6 +1876,7 @@ const char* textureId (int kind)
                                  "metal-vertical", "metal-martillado", "metal-rayado", "chapa-diamante",
                                  "madera-recta", "raiz", "roble", "caoba", "abeto", "ebano", "arce-atigrado", "nogal", "cerezo",
                                  "palisandro", "papel-antiguo", "lienzo",
+                                 "copos-muchos", "copos-estampado", "copos-sueltos",
                                  "propia" };
     static_assert (std::size (ids) == Shape::numTextures);
     return ids[juce::jlimit (0, Shape::numTextures - 1, kind)];
@@ -1853,6 +1888,7 @@ int textureFamily (int kind)
     if (kind == 1 || (kind >= 19 && kind <= 21)) return 2;
     if (kind == 2 || (kind >= 22 && kind <= 25)) return 3;
     if (kind == 4 || (kind >= 26 && kind <= 35)) return 4;
+    if (kind >= Shape::firstSnow && kind <= Shape::lastSnow) return 5;
     return 0;
 }
 
@@ -1865,6 +1901,7 @@ const char* textureLabel (int kind)
                                     "Metal cepillado vertical", "Metal martillado", "Metal rayado", "Chapa de rombos",
                                     "Madera de veta recta", "Raíz (lupa, de mueble de piano)", "Roble", "Caoba", "Abeto (tapa de violín, de piano)", "Ébano (diapasón, teclas)", "Arce atigrado (fondo de violín)", "Nogal (mueble de piano)", "Cerezo (veta suave)",
                                     "Palisandro", "Papel antiguo (de partitura vieja)", "Lienzo fino",
+                                    "Copos de nieve (muchos)", "Copos de nieve (estampado)", "Copos de nieve (sueltos, nevando)",
                                     "Propia (una imagen tuya)..." };
     static_assert (std::size (labels) == Shape::numTextures);
     return labels[juce::jlimit (0, Shape::numTextures - 1, kind)];

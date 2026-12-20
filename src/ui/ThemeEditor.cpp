@@ -1,5 +1,6 @@
 // ThemeEditor.cpp
 #include "ThemeEditor.h"
+#include <BinaryData.h>
 #include "Style.h"
 #include "../model/Song.h"
 #include <juce_gui_extra/juce_gui_extra.h>
@@ -146,9 +147,9 @@ class ThemeEditor::TextureExtras : public juce::Component
 {
 public:
     TextureExtras (float& s, juce::Colour& f, juce::Colour& t, int& d, std::function<void()> onChange)
-        : scale (s), from (f), to (t), direction (d), changed (std::move (onChange)),
-          fromSwatch ([this] { return from; }, [this] (juce::Colour c) { from = c; changed(); }),
-          toSwatch ([this] { return to; }, [this] (juce::Colour c) { to = c; changed(); })
+        : scale (&s), from (&f), to (&t), direction (&d), changed (std::move (onChange)),
+          fromSwatch ([this] { return *from; }, [this] (juce::Colour c) { *from = c; changed(); }),
+          toSwatch ([this] { return *to; }, [this] (juce::Colour c) { *to = c; changed(); })
     {
         zoomLabel.setText (txt ("Zoom"), juce::dontSendNotification);
         zoom.setSliderStyle (juce::Slider::LinearHorizontal);
@@ -158,7 +159,7 @@ public:
         zoom.setTextValueSuffix ("%");
         zoom.setDoubleClickReturnValue (true, 100.0);
         zoom.setTooltip (txt ("El tamaño de la textura: 100% = a su tamaño (doble clic: 100%)"));
-        zoom.onValueChange = [this] { if (! quiet) { scale = (float) zoom.getValue() / 100.0f; changed(); } };
+        zoom.onValueChange = [this] { if (! quiet) { *scale = (float) zoom.getValue() / 100.0f; changed(); } };
         lightLabel.setText (txt ("Deja ver"), juce::dontSendNotification);
         lightLabel.setTooltip (txt ("El color de lo que aclara la textura: un degradado de un color a otro (blanco y blanco: como siempre)"));
         arrow.setText (juce::String::fromUTF8 ("\xe2\x86\x92"), juce::dontSendNotification);
@@ -169,7 +170,7 @@ public:
         way.addItemList ({ txt ("De arriba abajo"), txt ("De izquierda a derecha"), txt ("En diagonal, hacia abajo"),
                            txt ("En diagonal, hacia arriba"), txt ("Del centro afuera") }, 1);
         way.setTooltip (txt ("Hacia dónde va el degradado (en cada botón o panel; en el papel, a lo largo de lo que se ve)"));
-        way.onChange = [this] { if (! quiet) { direction = way.getSelectedItemIndex(); changed(); } };
+        way.onChange = [this] { if (! quiet) { *direction = way.getSelectedItemIndex(); changed(); } };
         for (auto* c : std::initializer_list<juce::Component*> { &zoomLabel, &zoom, &lightLabel, &fromSwatch, &arrow, &toSwatch, &way })
             addAndMakeVisible (c);
         refresh();
@@ -177,11 +178,17 @@ public:
     void refresh()
     {
         const juce::ScopedValueSetter<bool> svs (quiet, true);
-        zoom.setValue (scale * 100.0, juce::dontSendNotification);
-        way.setSelectedItemIndex (juce::jlimit (0, 4, direction), juce::dontSendNotification);
-        way.setEnabled (from != to);
+        zoom.setValue (*scale * 100.0, juce::dontSendNotification);
+        way.setSelectedItemIndex (juce::jlimit (0, 4, *direction), juce::dontSendNotification);
+        way.setEnabled (*from != *to);
         fromSwatch.repaint();
         toSwatch.repaint();
+    }
+    /** Otra textura (la del papel, la del fondo o la del menú: se edita una cada vez). */
+    void bind (style::TextureLook& l)
+    {
+        scale = &l.scale; from = &l.from; to = &l.to; direction = &l.gradient;
+        refresh();
     }
     /** labelWidth: lo que ocupan las etiquetas de la izquierda en esa página (para que se alinee). */
     void layout (int labelWidth) { labelW = labelWidth; resized(); }
@@ -200,10 +207,10 @@ public:
     }
 
 private:
-    float& scale;
-    juce::Colour& from;
-    juce::Colour& to;
-    int& direction;
+    float* scale;
+    juce::Colour* from;
+    juce::Colour* to;
+    int* direction;
     std::function<void()> changed;
     bool quiet = false;
     int labelW = 130;
@@ -212,6 +219,22 @@ private:
     Swatch fromSwatch, toSwatch;
     juce::ComboBox way;
 };
+
+void ThemeEditor::fillTextureList (juce::ComboBox& box)
+{
+    // Por familias (el número de cada una no cambia: es el que guardan los temas)
+    static const char* families[] = { "Varias", "Papel", "Grano", "Metal", "Madera", "Nieve" };
+    box.addItem (txt (style::textureLabel (0)), 1);
+    for (int family : { 1, 4, 3, 2, 5, 0 })
+    {
+        box.addSectionHeading (txt (families[family]));
+        for (int i = 1; i < style::Shape::numTextures; ++i)
+            if (style::textureFamily (i) == family && i != style::Shape::customTexture)
+                box.addItem (txt (style::textureLabel (i)), i + 1);
+    }
+    box.addSeparator();
+    box.addItem (txt (style::textureLabel (style::Shape::customTexture)), style::Shape::customTexture + 1);
+}
 
 ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFolder, std::function<void()> change,
                           std::function<void()> preview)
@@ -607,20 +630,7 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
         addChildComponent (*sl);
     for (auto* l : { &bevelWidthLabel, &bevelOpacityLabel, &bevelFadeLabel })
         addChildComponent (*l);
-    {
-            // Por familias (el número de cada una no cambia: es el que guardan los temas)
-            static const char* families[] = { "Varias", "Papel", "Grano", "Metal", "Madera" };
-            textureBox.addItem (txt (style::textureLabel (0)), 1);
-            for (int family : { 1, 4, 3, 2, 0 })
-            {
-                textureBox.addSectionHeading (txt (families[family]));
-                for (int i = 1; i < style::Shape::numTextures; ++i)
-                    if (style::textureFamily (i) == family && i != style::Shape::customTexture)
-                        textureBox.addItem (txt (style::textureLabel (i)), i + 1);
-            }
-            textureBox.addSeparator();
-            textureBox.addItem (txt (style::textureLabel (style::Shape::customTexture)), style::Shape::customTexture + 1);
-        }
+    fillTextureList (textureBox);
     textureBox.setTooltip (txt ("Una textura sobre la superficie de botones, mandos y paneles"));
     textureBox.onChange = [this]
     {
@@ -647,14 +657,16 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
     textureImageButton.onClick = [this] { chooseTextureImage ([this] (bool chosen) { if (chosen) { theme.shape.texture = style::Shape::customTexture; } changed(); }); };
     paperTextureInvert.setButtonText (txt ("Invertida"));
     paperTextureInvert.setTooltip (txt ("Lo que aclaraba, oscurece; y lo que oscurecía, aclara"));
-    paperTextureInvert.onClick = [this] { if (! updating) { theme.paperTextureInvert = paperTextureInvert.getToggleState(); changed(); } };
+    paperTextureInvert.onClick = [this] { if (! updating) { editedSurface().invert = paperTextureInvert.getToggleState(); changed(); } };
     paperTextureImageButton.setButtonText (txt ("Imagen..."));
-    paperTextureImageButton.setTooltip (txt ("La imagen de la textura propia (la misma para botones y papel)"));
-    paperTextureImageButton.onClick = [this] { chooseTextureImage ([this] (bool chosen) { if (chosen) { theme.paperTexture = style::Shape::customTexture; } changed(); }); };
+    paperTextureImageButton.setTooltip (txt ("La imagen de la textura propia (la misma para botones, papel, fondo y menú)"));
+    paperTextureImageButton.onClick = [this] { chooseTextureImage ([this] (bool chosen) { if (chosen) { editedSurface().kind = style::Shape::customTexture; } changed(); }); };
     shapeExtras = std::make_unique<TextureExtras> (theme.shape.textureScale, theme.shape.textureFrom, theme.shape.textureTo,
                                                    theme.shape.textureGradient, [this] { changed(); shapeExtras->refresh(); });
-    paperExtras = std::make_unique<TextureExtras> (theme.paperTextureScale, theme.paperTextureFrom, theme.paperTextureTo,
-                                                   theme.paperTextureGradient, [this] { changed(); paperExtras->refresh(); });
+    {
+        auto& l = editedSurface();
+        paperExtras = std::make_unique<TextureExtras> (l.scale, l.from, l.to, l.gradient, [this] { changed(); paperExtras->refresh(); });
+    }
     addChildComponent (*shapeExtras);
     addChildComponent (*paperExtras);
     // El contador de la barra (display de LEDs): su tono, e invertido
@@ -699,24 +711,22 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
     paperSwatch = std::make_unique<Swatch> ([this] { return theme.paper; }, [this] (juce::Colour c) { theme.paper = c; changed(); });
     addAndMakeVisible (*windowSwatch);
     addAndMakeVisible (*paperSwatch);
-    // Textura propia del papel de la partitura
-    plain (paperTextureLabel, txt ("Textura del papel"));
-    plain (paperTextureAmountLabel, txt ("Cantidad"));
+    // Las texturas propias (aparte de la de botones y paneles): la del papel de la partitura, la del fondo
+    // de la ventana y la del menú; se elige cuál se edita
+    surfaceBox.addItemList ({ txt ("Textura del papel"), txt ("Textura del fondo"), txt ("Textura del menú") }, 1);
+    surfaceBox.setSelectedItemIndex (0, juce::dontSendNotification);
+    surfaceBox.setTooltip (txt ("Qué textura se cambia aquí: la del papel de la partitura, la del fondo de la ventana "
+                                "(alrededor de las zonas) o la del menú (la barra y los menús que se despliegan)"));
+    surfaceBox.onChange = [this]
     {
-            // Por familias (el número de cada una no cambia: es el que guardan los temas)
-            static const char* families[] = { "Varias", "Papel", "Grano", "Metal", "Madera" };
-            paperTextureBox.addItem (txt (style::textureLabel (0)), 1);
-            for (int family : { 1, 4, 3, 2, 0 })
-            {
-                paperTextureBox.addSectionHeading (txt (families[family]));
-                for (int i = 1; i < style::Shape::numTextures; ++i)
-                    if (style::textureFamily (i) == family && i != style::Shape::customTexture)
-                        paperTextureBox.addItem (txt (style::textureLabel (i)), i + 1);
-            }
-            paperTextureBox.addSeparator();
-            paperTextureBox.addItem (txt (style::textureLabel (style::Shape::customTexture)), style::Shape::customTexture + 1);
-        }
-    paperTextureBox.setTooltip (txt ("Una textura sobre el fondo de la partitura (aparte de la de botones y paneles)"));
+        surfaceEditing = juce::jlimit (0, (int) Theme::numSurfaces - 1, surfaceBox.getSelectedItemIndex());
+        paperExtras->bind (editedSurface());
+        refreshControls();
+    };
+    addAndMakeVisible (surfaceBox);
+    plain (paperTextureAmountLabel, txt ("Cantidad"));
+    fillTextureList (paperTextureBox);
+    paperTextureBox.setTooltip (txt ("Una textura propia, aparte de la de botones y paneles (la de arriba a la izquierda dice de qué)"));
     paperTextureBox.onChange = [this]
     {
         if (updating) return;
@@ -725,18 +735,18 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
         {
             chooseTextureImage ([this] (bool chosen)
             {
-                if (chosen) theme.paperTexture = style::Shape::customTexture;
+                if (chosen) editedSurface().kind = style::Shape::customTexture;
                 changed();
             });
             return;
         }
-        theme.paperTexture = kind;
+        editedSurface().kind = kind;
         changed();
     };
     paperTextureAmount.setSliderStyle (juce::Slider::LinearHorizontal);
     paperTextureAmount.setTextBoxStyle (juce::Slider::TextBoxRight, false, 46, 20);
     paperTextureAmount.setRange (0.0, 100.0, 1.0);
-    paperTextureAmount.onValueChange = [this] { if (! updating) { theme.paperTextureAmount = (float) paperTextureAmount.getValue() / 100.0f; changed(); } };
+    paperTextureAmount.onValueChange = [this] { if (! updating) { editedSurface().amount = (float) paperTextureAmount.getValue() / 100.0f; changed(); } };
     addAndMakeVisible (paperTextureBox);
     addAndMakeVisible (paperTextureAmount);
     staffSwatch = std::make_unique<Swatch> ([this] { return theme.staff; }, [this] (juce::Colour c) { theme.staff = c; changed(); });
@@ -800,7 +810,7 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
         for (size_t i = 0; i < shapeSliders.size(); ++i) { p1.push_back (&shapeLabels[i]); p1.push_back (&shapeSliders[i]); }
         auto& p2 = pages[2];
         for (auto* c : std::initializer_list<juce::Component*> { &backTitle, &windowLabel, windowSwatch.get(), &paperLabel, paperSwatch.get(),
-                                                                 &paperTextureLabel, &paperTextureBox, &paperTextureAmountLabel, &paperTextureAmount, &paperTextureInvert, &paperTextureImageButton,
+                                                                 &surfaceBox, &paperTextureBox, &paperTextureAmountLabel, &paperTextureAmount, &paperTextureInvert, &paperTextureImageButton,
                                                                  paperExtras.get(),
                                                                  &scoreLabel, &staffLabel, staffSwatch.get(), &notesLabel, notesSwatch.get(),
                                                                  &textLabel, textSwatch.get(), &accentLabel, &selectionLabel, selectionSwatch.get(),
@@ -1238,18 +1248,18 @@ void ThemeEditor::resized()
         paperLabel.setBounds (colourLine.removeFromLeft (160));
         paperSwatch->setBounds (colourLine.removeFromLeft (60).reduced (2, 4));
         auto paperLine = p.removeFromTop (32);
-        paperTextureLabel.setBounds (paperLine.removeFromLeft (150));
-        paperTextureBox.setBounds (paperLine.removeFromLeft (180).reduced (0, 3));
+        surfaceBox.setBounds (paperLine.removeFromLeft (170).reduced (0, 3).withTrimmedRight (8));
+        paperTextureBox.setBounds (paperLine.removeFromLeft (200).reduced (0, 3));
         paperLine.removeFromLeft (30);
         paperTextureAmountLabel.setBounds (paperLine.removeFromLeft (80));
         paperTextureAmount.setBounds (paperLine.removeFromLeft (juce::jmin (240, paperLine.getWidth())).reduced (0, 5));
         // Debajo, como en «Relieve y forma»: invertida e imagen propia
         auto paperLine2 = p.removeFromTop (30);
-        paperLine2.removeFromLeft (150);
+        paperLine2.removeFromLeft (170);
         paperTextureInvert.setBounds (paperLine2.removeFromLeft (110));
         paperTextureImageButton.setBounds (paperLine2.removeFromLeft (100).reduced (0, 3));
         paperExtras->setBounds (p.removeFromTop (30));
-        paperExtras->layout (150);
+        paperExtras->layout (170);
         auto scoreLine = p.removeFromTop (32);
         scoreLabel.setBounds (scoreLine.removeFromLeft (90));
         staffLabel.setBounds (scoreLine.removeFromLeft (90));
@@ -1418,9 +1428,9 @@ void ThemeEditor::refreshControls()
     textureInvert.setToggleState (theme.shape.textureInvert, juce::dontSendNotification);
     ledHue.setValue (theme.ledHue, juce::dontSendNotification);
     ledInvert.setToggleState (theme.ledInvert, juce::dontSendNotification);
-    paperTextureInvert.setToggleState (theme.paperTextureInvert, juce::dontSendNotification);
+    paperTextureInvert.setToggleState (editedSurface().invert, juce::dontSendNotification);
     if (shapeExtras) shapeExtras->refresh();
-    if (paperExtras) paperExtras->refresh();
+    if (paperExtras) paperExtras->bind (editedSurface()); // (el tema puede ser otro: se vuelve a enlazar)
     showSpotControls();
     iconSet.setSelectedItemIndex (theme.icons.set, juce::dontSendNotification);
     iconLabels.setToggleState (theme.icons.labels, juce::dontSendNotification);
@@ -1430,8 +1440,8 @@ void ThemeEditor::refreshControls()
     iconsLabel.setTooltip (withPalette ? txt ("«Botones superiores» está enlazado con «Paletas»: el color de los iconos vale también para los símbolos de la paleta")
                                        : txt ("Solo los botones de arriba. Enlaza «Botones superiores» con «Paletas» para que la paleta use el mismo color"));
     opacity.setValue (theme.imageOpacity * 100.0, juce::dontSendNotification);
-    paperTextureBox.setSelectedId (juce::jlimit (0, style::Shape::numTextures - 1, theme.paperTexture) + 1, juce::dontSendNotification);
-    paperTextureAmount.setValue (theme.paperTextureAmount * 100.0, juce::dontSendNotification);
+    paperTextureBox.setSelectedId (juce::jlimit (0, style::Shape::numTextures - 1, editedSurface().kind) + 1, juce::dontSendNotification);
+    paperTextureAmount.setValue (editedSurface().amount * 100.0, juce::dontSendNotification);
     mode.setSelectedItemIndex (theme.imageMode, juce::dontSendNotification);
     const bool hasImage = theme.imageFile.isNotEmpty();
     imageName.setText (hasImage ? theme.imageFile : txt ("(ninguna)"), juce::dontSendNotification);
@@ -2285,6 +2295,35 @@ void ThemeEditor::exportTheme()
 }
 
 void ThemeEditor::chooseImage()
+{
+    // Una tuya, o uno de los fondos que trae el programa
+    struct Builtin { const char* label; const char* file; const char* data; int size; };
+    static const Builtin builtins[] = {
+        { "Noche de Navidad (luna llena, trineo y cabaña)", "Navidad - luna llena.jpg", BinaryData::navidad_luna_jpg, BinaryData::navidad_luna_jpgSize },
+        { "Bosque nevado con aurora y luces", "Navidad - aurora.jpg", BinaryData::navidad_aurora_jpg, BinaryData::navidad_aurora_jpgSize },
+    };
+    juce::PopupMenu menu;
+    menu.addItem (1, txt ("Una imagen tuya..."));
+    menu.addSectionHeader (txt ("Fondos del programa"));
+    for (int i = 0; i < (int) std::size (builtins); ++i)
+        menu.addItem (10 + i, txt (builtins[i].label), true, theme.imageFile == builtins[i].file);
+    juce::Component::SafePointer<ThemeEditor> safe (this);
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&chooseImageButton), [safe] (int r)
+    {
+        if (safe == nullptr || r == 0) return;
+        if (r == 1) { safe->chooseOwnImage(); return; }
+        const auto& b = builtins[juce::jlimit (0, (int) std::size (builtins) - 1, r - 10)];
+        // Se deja una copia junto a los temas, como las tuyas (así el tema se exporta y comparte igual)
+        safe->images.createDirectory();
+        const auto target = safe->images.getChildFile (b.file);
+        if (target.getSize() != (juce::int64) b.size)
+            target.replaceWithData (b.data, (size_t) b.size);
+        safe->theme.imageFile = target.getFileName();
+        safe->changed();
+    });
+}
+
+void ThemeEditor::chooseOwnImage()
 {
     chooser = std::make_unique<juce::FileChooser> (txt ("Imagen tras la partitura"), juce::File::getSpecialLocation (juce::File::userPicturesDirectory),
                                                    "*.png;*.jpg;*.jpeg;*.gif;*.bmp");
