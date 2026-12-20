@@ -343,7 +343,13 @@ public:
             quit();
             return;
         }
-        window->content->maybeSave ([] { juce::JUCEApplication::quit(); });
+        window->content->maybeSave ([this]
+        {
+            if (window != nullptr && window->content != nullptr)
+                window->content->waitForPublish ([] { juce::JUCEApplication::quit(); });
+            else
+                juce::JUCEApplication::quit();
+        });
     }
 
 private:

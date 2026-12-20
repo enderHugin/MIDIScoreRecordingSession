@@ -916,6 +916,11 @@ MainComponent::MainComponent()
     setSize (1280, 820);
     projectChanged();
     startTimerHz (30);
+    // Lo que quedó sin publicar la otra vez: se reintenta al poco de abrir
+    juce::Timer::callAfterDelay (15000, [safe = juce::Component::SafePointer<MainComponent> (this)]
+    {
+        if (safe != nullptr) safe->retryPendingPublishes();
+    });
 
     // Actualizaciones, como en los programas en Python
     UpdateController::Hooks hooks;
@@ -7982,53 +7987,162 @@ void MainComponent::showWorksCacheSettings()
 
 void MainComponent::publishInBackground (const juce::String& owner, const juce::String& path, const juce::MemoryBlock& data, const juce::String& sha)
 {
-    // La subida sigue sola; lo que pasa, en la barra de estado
+    // Primero, a este equipo: si la subida falla o se sale antes de que acabe, no se pierde (se reintenta al volver)
+    const auto id = juce::String::toHexString (juce::Time::currentTimeMillis()) + juce::String::toHexString (path.hashCode());
+    const auto folder = stateFile ("por-publicar");
+    folder.createDirectory();
+    auto* meta = new juce::DynamicObject();
+    meta->setProperty ("owner", owner);
+    meta->setProperty ("path", path);
+    meta->setProperty ("sha", sha);
+    const juce::var metaVar (meta);
+    if (folder.getChildFile (id + ".dat").replaceWithData (data.getData(), data.getSize()))
+        folder.getChildFile (id + ".json").replaceWithText (juce::JSON::toString (metaVar));
+    publishQueue.push_back ({ id, owner, path, sha, data });
+    startNextPublish();
+}
+
+void MainComponent::retryPendingPublishes()
+{
+    // Lo que quedó sin subir la otra vez (falló, o se salió antes de que acabara)
+    for (auto& f : stateFile ("por-publicar").findChildFiles (juce::File::findFiles, false, "*.json"))
+    {
+        const auto v = juce::JSON::parse (f);
+        const auto dat = f.withFileExtension (".dat");
+        juce::MemoryBlock data;
+        if (! v.isObject() || ! dat.loadFileAsData (data) || data.getSize() == 0)
+        {
+            f.deleteFile();
+            dat.deleteFile();
+            continue;
+        }
+        bool queued = false;
+        for (auto& q : publishQueue)
+            if (q.id == f.getFileNameWithoutExtension()) queued = true;
+        if (! queued)
+            publishQueue.push_back ({ f.getFileNameWithoutExtension(), v["owner"].toString(), v["path"].toString(), {}, data, true });
+    }
+    startNextPublish();
+}
+
+void MainComponent::startNextPublish()
+{
+    if (publishActive || publishQueue.empty())
+        return;
     configureShareClient();
+    const auto job = publishQueue.front();
+    publishQueue.erase (publishQueue.begin());
+    publishActive = true;
+    publishPath = job.path;
+    publishFraction = 0.0;
+    // Cómo va, en la barra de estado (con su barra); y, si se está saliendo, en la ventana de salir
     auto notice = [this] (const juce::String& text, int ms)
     {
         statusNotice = text;
         statusNoticeUntil = juce::Time::getMillisecondCounter() + (juce::uint32) ms;
         updateStatus();
     };
-    notice (txt ("Publicando ") + path + txt ("... (puedes seguir trabajando)"), 60000);
-    applog::write ("Publicar: subiendo " + path + " en segundo plano");
+    auto bar = [] (double fraction)
+    {
+        const int filled = juce::jlimit (0, 12, juce::roundToInt (fraction * 12.0));
+        return juce::String::repeatedString (juce::String::fromUTF8 ("\xe2\x96\x88"), filled)
+             + juce::String::repeatedString (juce::String::fromUTF8 ("\xe2\x96\x91"), 12 - filled);
+    };
+    notice (txt ("Publicando ") + job.path + "  " + bar (0.0) + "  0 %  " + txt ("(puedes seguir trabajando)"), 120000);
+    applog::write ("Publicar: subiendo " + job.path + " en segundo plano" + (job.retry ? " (reintento)" : ""));
     juce::Component::SafePointer<MainComponent> safe (this);
-    themeShareClient.ensureRepo ([safe, owner, path, data, sha, notice] (bool ok, juce::String error)
+    auto finish = [safe, notice, job] (bool done, const juce::String& why)
     {
         if (safe == nullptr) return;
-        if (! ok)
+        safe->publishActive = false;
+        safe->publishFraction = done ? 1.0 : 0.0;
+        const auto folder = safe->stateFile ("por-publicar");
+        if (done)
         {
-            applog::write ("Publicar: no se pudo (" + error + ")");
-            notice (txt ("No se pudo publicar ") + path + ": " + error, 15000);
-            return;
-        }
-        safe->themeShareClient.upload (path, data, sha, (sha.isEmpty() ? "Nuevo: " : "Cambiado: ") + path,
-                                       [safe, owner, path, notice] (bool done, juce::String, juce::String err)
-        {
-            if (safe == nullptr) return;
-            if (! done)
+            folder.getChildFile (job.id + ".dat").deleteFile();
+            folder.getChildFile (job.id + ".json").deleteFile();
+            applog::write ("Publicar: subido " + job.path);
+            if (library::categoryOfFile (job.path) == library::Category::Music)
             {
-                applog::write ("Publicar: no se pudo subir " + path + " (" + err + ")");
-                notice (txt ("No se pudo publicar ") + path + ": " + err, 15000);
-                return;
-            }
-            applog::write ("Publicar: subido " + path);
-            if (library::categoryOfFile (path) == library::Category::Music)
-            {
-                juce::SystemClipboard::copyTextToClipboard (library::shareLink (library::Entry { owner, path, {} }));
-                notice (txt ("Publicada: ") + path + txt (". Enlace para escucharla copiado (pégalo donde quieras)."), 12000);
+                juce::SystemClipboard::copyTextToClipboard (library::shareLink (library::Entry { job.owner, job.path, {} }));
+                notice (txt ("Publicada: ") + job.path + txt (". Enlace para escucharla copiado (pégalo donde quieras)."), 12000);
             }
             else
-                notice (txt ("Guardado en tu espacio en Social: ") + path, 10000);
-        }, [safe, path, notice] (juce::int64 sent, juce::int64 total)
+                notice (txt ("Guardado en tu espacio en Social: ") + job.path, 10000);
+        }
+        else
+        {
+            // Que no pase desapercibido: una ventana, no solo la barra de estado
+            applog::write ("Publicar: no se pudo subir " + job.path + " (" + why + ")");
+            notice (txt ("No se pudo publicar ") + job.path + txt (": se reintentará al volver a abrir el programa"), 20000);
+            if (safe->publishExitDialog == nullptr)
+                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, txt ("No se pudo publicar"),
+                    txt ("«") + job.path + txt ("» no se ha podido subir") + (why.isNotEmpty() ? " (" + why + ")" : juce::String())
+                        + txt (".\n\nEstá guardada en este equipo: se reintentará sola la próxima vez que abras el programa. "
+                               "También puedes publicarla otra vez ahora."), txt ("Vale"), safe.getComponent());
+        }
+        if (safe->publishQueue.empty())
+        {
+            // Se estaba esperando para salir: ya
+            if (auto* w = safe->publishExitDialog.getComponent())
+                w->exitModalState (2);
+        }
+        else
+            safe->startNextPublish();
+    };
+    themeShareClient.ensureRepo ([safe, job, finish, notice, bar] (bool ok, juce::String error)
+    {
+        if (safe == nullptr) return;
+        if (! ok) { finish (false, error); return; }
+        auto upload = [safe, job, finish, notice, bar] (const juce::String& sha)
         {
             if (safe == nullptr) return;
-            if (total > 0 && sent < total)
-                notice (txt ("Publicando ") + path + "... " + juce::String (juce::roundToInt (100.0 * (double) sent / (double) total)) + " %", 60000);
-            else if (total > 0)
-                notice (txt ("Subido; GitHub lo está guardando..."), 60000);
+            safe->themeShareClient.upload (job.path, job.data, sha, (sha.isEmpty() ? "Nuevo: " : "Cambiado: ") + job.path,
+                                           [finish] (bool done, juce::String, juce::String err) { finish (done, err); },
+                                           [safe, job, notice, bar] (juce::int64 sent, juce::int64 total)
+            {
+                if (safe == nullptr || total <= 0) return;
+                safe->publishFraction = juce::jlimit (0.0, 1.0, (double) sent / (double) total);
+                if (sent < total)
+                    notice (txt ("Publicando ") + job.path + "  " + bar (safe->publishFraction) + "  "
+                            + juce::String (juce::roundToInt (100.0 * safe->publishFraction)) + " %", 120000);
+                else
+                    notice (txt ("Subido; GitHub lo está guardando..."), 120000);
+            });
+        };
+        if (! job.retry) { upload (job.sha); return; }
+        // Un reintento: puede haber cambiado allí desde entonces; se mira cómo está ahora
+        safe->themeShareClient.listFiles (job.owner, [job, upload] (std::vector<library::Entry> files, juce::StringArray, juce::String)
+        {
+            juce::String sha;
+            for (auto& e : files)
+                if (e.path == job.path) sha = e.sha;
+            upload (sha);
         });
     });
+}
+
+void MainComponent::waitForPublish (std::function<void()> then)
+{
+    if (! publishActive && publishQueue.empty())
+    {
+        if (then) then();
+        return;
+    }
+    // Saliendo con una publicación a medias: que se vea, con su progreso
+    auto* w = new juce::AlertWindow (txt ("Aún se está publicando"),
+                                     txt ("«") + publishPath + txt ("» todavía se está subiendo en segundo plano. Si esperas, el programa se cierra solo "
+                                          "en cuanto termine.\n\nSi sales ahora no se pierde: está guardada en este equipo y se volverá a intentar "
+                                          "la próxima vez que abras el programa."),
+                                     juce::MessageBoxIconType::InfoIcon, this);
+    w->addProgressBarComponent (publishFraction);
+    w->addButton (txt ("Salir ahora"), 1);
+    w->addButton (txt ("No salir"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    publishExitDialog = w;
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([then] (int r)
+    {
+        if (r != 0 && then) then(); // 1: salir ahora; 2: terminó
+    }), true);
 }
 
 void MainComponent::uploadCloudWork (bool retried)

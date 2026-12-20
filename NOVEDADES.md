@@ -1,6 +1,12 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.81.1 — 2026-12-20
+- **Publicar en segundo plano, sin quedarse a ciegas.**
+  - En la barra de estado, la subida lleva ahora su barra de progreso además del porcentaje.
+  - **Antes de subir, lo publicado se guarda en este equipo.** Si la subida falla, sale una ventana (no solo la barra de estado) diciéndolo, y se reintenta sola la próxima vez que abras el programa.
+  - **Al salir con una publicación a medias**, una ventana lo avisa con el mismo progreso: si esperas, el programa se cierra solo al terminar; si sales ya, no se pierde (se reintenta al volver).
+
 ## 0.81.0 — 2026-12-20
 - **Las obras publicadas ya bajadas se guardan en este equipo.** Al abrir o escuchar una obra de Explorar, queda guardada; la próxima vez se abre o suena al momento, sin bajarla otra vez (si su autor la cambia, se baja la nueva). El espacio máximo se elige en el menú de la nube › «Obras ya bajadas: espacio en este equipo...» (de fábrica 500 MB; 0 para no guardar); cuando no caben más, se quitan las que hace más que no se usan. Ahí mismo se puede vaciar. Solo en el programa de escritorio.
 - **Publicar ya no hace esperar.** Al publicar una obra (o guardar un tema o un instrumento en tu espacio), la ventana se cierra enseguida y la subida sigue en segundo plano; cómo va, y el aviso de «Publicada» con el enlace copiado, salen en la barra de estado.

@@ -57,6 +57,8 @@ public:
     void showGmMapMenu (juce::Component* target, const struct SynthPatch* shown, int shownProgram);
     /** Pregunta si hay que guardar y, si se puede continuar, llama a then(). */
     void maybeSave (std::function<void()> then);
+    /** Al salir: si aún se está publicando algo en segundo plano, lo dice (con su progreso) y espera o sale. */
+    void waitForPublish (std::function<void()> then);
     void focusScore();
     /** Coloca las ventanas flotantes como estaban la última vez. Llamar con la ventana ya visible. */
     void restoreFloatingWindows();
@@ -593,6 +595,16 @@ private:
     void showWorksCacheSettings();
     void publishInBackground (const juce::String& owner, const juce::String& path, const juce::MemoryBlock& data, const juce::String& sha);
     bool previewStored = false; // la que se escucha ya se guardó entre las bajadas
+    /** Lo que se publica en segundo plano: de uno en uno; cada cosa se guarda antes en este equipo
+        (carpeta «por-publicar») y se quita al subirse, así que lo que falle se reintenta al volver. */
+    struct PublishJob { juce::String id, owner, path, sha; juce::MemoryBlock data; bool retry = false; };
+    std::vector<PublishJob> publishQueue;
+    bool publishActive = false;
+    juce::String publishPath;
+    double publishFraction = 0.0;
+    juce::Component::SafePointer<juce::AlertWindow> publishExitDialog;
+    void startNextPublish();
+    void retryPendingPublishes();
     void writeSessionMarker();
     void autosaveIfNeeded();
     void clearAutosaves();
