@@ -7936,6 +7936,33 @@ void MainComponent::save (std::function<void (bool)> done)
         return;
     }
 
+    // El audio que llegó ya no corresponde (se cambió o añadió algo): al guardar se pierde. Se avisa una vez
+    if (! skipSoundCheck && ! saveLosesSoundConfirmed && project.song.rendered != nullptr && ! renderMatchesNow())
+    {
+        const bool recordAgain = shouldRecordSound();
+        const auto options = juce::MessageBoxOptions()
+            .withIconType (juce::MessageBoxIconType::WarningIcon)
+            .withTitle (txt ("Se pierde el audio original"))
+            .withMessage (txt ("El audio grabado que llegó con la obra ya no corresponde a ella (has cambiado o añadido algo): al guardar, "
+                               "se pierde.")
+                          + (recordAgain ? txt (" Como está activado «Guardar con su sonido grabado», se graba uno nuevo aquí, con los "
+                                                "instrumentos de este equipo.")
+                                         : txt (" Se guarda sin sonido grabado."))
+                          + txt ("\n\n¿Guardar?"))
+            .withButton (txt ("Guardar"))
+            .withButton (txt ("Cancelar"))
+            .withAssociatedComponent (this);
+        juce::Component::SafePointer<MainComponent> safe (this);
+        juce::AlertWindow::showAsync (options, [safe, done] (int answer)
+        {
+            if (safe == nullptr) return;
+            if (answer != 1) { if (done) done (false); return; }
+            safe->saveLosesSoundConfirmed = true;
+            safe->save (done);
+            safe->saveLosesSoundConfirmed = false;
+        });
+        return;
+    }
     // Con su sonido grabado: si no está al día (o no lo tiene), se graba antes
     if (! skipSoundCheck && shouldRecordSound())
     {
@@ -7957,6 +7984,14 @@ void MainComponent::save (std::function<void (bool)> done)
     const bool ok = io::saveProject (project.song, project.file, error);
     if (ok)
     {
+        // El audio que ya no correspondía no se ha guardado: desde ahora la obra no lo tiene (sin candado)
+        if (project.song.rendered != nullptr && ! project.song.renderedValid())
+        {
+            project.song.rendered.reset();
+            soundValidState.reset();
+            setListeningMode (false);
+            refreshRenderedSound();
+        }
         project.dirty = false;
         project.notifyChanged (false);
         // Los guardados automáticos ya son más viejos que el archivo: si se quedaran, al recuperar tras un

@@ -1,7 +1,10 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
-## 0.84.1 — 2026-12-21
+## 0.84.2 — 2026-12-21
+- **Añadir una pista también abre el candado**, con el mismo aviso: el audio grabado ya no corresponde a la obra (Deshacer el cambio lo devuelve y lo vuelve a cerrar). Quitar una pista, igual. Una grabación de fuera (un MP3 de un intérprete, de MuseScore) sigue valiendo aunque se añadan pistas.
+- **Al guardar, el audio que ya no corresponde se pierde, y se avisa antes** («Se pierde el audio original»): con «Guardar con su sonido grabado» activado, se graba uno nuevo aquí; si no, se guarda sin sonido. Después de guardar, la obra ya no lo tiene.
+
 - **El código QR de «Llevar la cuenta a otro dispositivo» no se veía en Windows** (salía la ventana con su texto, pero sin el código). Ahora se dibuja directamente, en blanco y negro, sea cual sea el tema.
 
 ## 0.84.0 — 2026-12-21

@@ -111,25 +111,7 @@ bool MainComponent::renderCovers (uint32_t trackId) const
 
 bool MainComponent::renderUpToDate()
 {
-    const auto& r = project.song.rendered;
-    return r != nullptr && ! renderInstrumentTouched && r->tracks == recordableTracks()
-        && currentSoundSignature (r->tracks, r->external) == r->signature;
-}
-
-bool MainComponent::renderWanted (const RenderedSound& r) const
-{
-   #if JUCE_WASM
-    juce::ignoreUnused (r);
-    return true; // en la web no están los instrumentos de quien la grabó
-   #else
-    if (listeningMode || renderFromOthers || r.external) // una grabación de fuera: es su sonido, siempre
-        return true;
-    // Aquí falta alguno de sus instrumentos o efectos: mejor lo grabado
-    for (auto id : r.tracks)
-        if (skippedInstruments.count (id) > 0 || skippedInserts.count (id) > 0)
-            return true;
-    return skippedInserts.count (AudioEngine::masterId) > 0;
-   #endif
+    return renderMatchesNow();
 }
 
 void MainComponent::resetRenderedSoundState()
@@ -160,7 +142,7 @@ void MainComponent::refreshRenderedSound()
         return; // suena otra obra (la que se escucha sin abrir, o la de quien miro): al parar, se mira
     renderCheckedChange = changeCount;
     const auto r = project.song.rendered;
-    const bool valid = r != nullptr && (r->external || ! renderInstrumentTouched) && currentSoundSignature (r->tracks, r->external) == r->signature;
+    const bool valid = renderMatchesNow();
     // Lo grabado suena solo con el candado cerrado (modo escucha); abierto, cada pista con su instrumento
     const bool use = valid && listeningMode;
     const juce::ScopedValueSetter<bool> inside (insideRenderRefresh, true);
@@ -226,7 +208,8 @@ void MainComponent::refreshRenderedSound()
         {
             Song copy = *before;
             if (! r->external) { engine.storeInstrumentIdentities (copy); keepSkippedPlugins (copy); }
-            if (! renderInstrumentTouched && soundSignature (copy, r->tracks, r->external) == r->signature)
+            if (! renderInstrumentTouched && (r->external || copy.renderedCoversAllTracks())
+                && soundSignature (copy, r->tracks, r->external) == r->signature)
                 soundValidState = std::make_unique<Song> (*before);
         }
         soundBrokeLocked = listeningMode;
@@ -260,8 +243,8 @@ void MainComponent::refreshRenderedSound()
     lockBadge.setState (listeningMode ? LockBadge::State::Locked : valid ? LockBadge::State::Open : LockBadge::State::OpenLocalSound);
     lockBadge.setTooltip (listeningMode
         ? txt ("Candado cerrado: el audio que llegó está intacto y suena él (como en el equipo de quien lo grabó). "
-               "Lo que brilla es lo que cubre. Puedes añadir pistas (suenan aparte, con tus sonidos); si cambias algo "
-               "de lo grabado, se abre. Pulsa para abrirlo y oír cada pista con su instrumento de este equipo.")
+               "Lo que brilla es lo que cubre. Si cambias algo de lo grabado o añades una pista, se abre (y al guardar "
+               "se pierde ese audio). Pulsa para abrirlo y oír cada pista con su instrumento de este equipo.")
         : valid ? txt ("Candado abierto: cada pista suena con su instrumento de este equipo; al publicar, el sonido se graba "
                        "de nuevo aquí. Pulsa para cerrarlo (vuelve a sonar lo grabado).")
                 : txt ("Candado abierto: cambiaste algo de lo grabado y ese audio ya no corresponde. Pulsa para cerrarlo "
@@ -286,8 +269,11 @@ void MainComponent::setListeningMode (bool on)
 
 bool MainComponent::renderMatchesNow()
 {
+    // El audio grabado corresponde a la obra: lo que suena en sus pistas no ha cambiado, y no se ha añadido
+    // ni quitado ninguna (una grabación de fuera solo mira la estructura: compases y repeticiones)
     const auto& r = project.song.rendered;
-    return r != nullptr && (r->external || ! renderInstrumentTouched) && currentSoundSignature (r->tracks, r->external) == r->signature;
+    return r != nullptr && (r->external || (! renderInstrumentTouched && project.song.renderedCoversAllTracks()))
+        && currentSoundSignature (r->tracks, r->external) == r->signature;
 }
 
 void MainComponent::askSoundBroken()
@@ -297,10 +283,10 @@ void MainComponent::askSoundBroken()
     const bool canUndo = soundValidState != nullptr;
     auto options = juce::MessageBoxOptions()
         .withIconType (juce::MessageBoxIconType::WarningIcon)
-        .withTitle (txt ("Has cambiado algo de lo grabado"))
-        .withMessage (txt ("El audio grabado que llegó con la obra ya no corresponde a lo que has cambiado, y no se podrá conservar: "
-                           "desde ahora cada pista suena con su instrumento de este equipo y, al publicarla con su sonido, se grabará "
-                           "de nuevo aquí.") + (soundBrokeLocked ? txt (" Se ha abierto el candado.") : juce::String())
+        .withTitle (txt ("El audio grabado ya no corresponde"))
+        .withMessage (txt ("El audio grabado que llegó con la obra ya no corresponde a lo que has cambiado (o añadido), y no se podrá "
+                           "conservar: desde ahora cada pista suena con su instrumento de este equipo y, al guardarla, ese audio se "
+                           "pierde (si la guardas o publicas con su sonido, se graba uno nuevo aquí).") + (soundBrokeLocked ? txt (" Se ha abierto el candado.") : juce::String())
                       + (canUndo ? juce::String() : txt ("\n\n(Es un cambio de instrumento o de efecto: no se puede deshacer desde aquí.)"))
                       + txt ("\n\n¿Quieres seguir?"))
         .withAssociatedComponent (this);
@@ -457,14 +443,8 @@ bool MainComponent::shouldRecordSound()
     // con los instrumentos de aquí (ni al publicar ni al guardar)
     if (project.song.rendered != nullptr && project.song.rendered->external)
         return false;
-    if (! project.song.keepRendered || renderUpToDate())
-        return false;
-    // Lo grabado de otro que aquí suena porque faltan sus instrumentos, y sigue valiendo (solo se han
-    // añadido pistas): se queda el suyo (grabarlo aquí lo empeoraría); lo añadido suena aparte
-    const auto& r = project.song.rendered;
-    if (r != nullptr && renderWanted (*r) && ! renderInstrumentTouched && currentSoundSignature (r->tracks, r->external) == r->signature)
-        return false;
-    return true;
+    // (si se ha añadido una pista, ya no está al día: el original no se conserva y se graba de nuevo aquí)
+    return project.song.keepRendered && ! renderUpToDate();
 }
 
 void MainComponent::exportRenderedMp3()

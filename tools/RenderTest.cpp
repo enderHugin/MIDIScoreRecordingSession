@@ -528,7 +528,9 @@ int main (int argc, char** argv)
         check (io && back.rendered != nullptr && back.renderedValid(), "sonido grabado: sigue valiendo al guardar y abrir");
         check (back.rendered != nullptr && std::abs (back.rendered->sampleAt (15.0) - 768.0) < 0.01, "sonido grabado: marcas de tiempo");
         back.addTrack ("nueva", Clef::Treble).notes.push_back ({});
-        check (back.renderedValid(), "sonido grabado: añadir una pista no lo invalida (suenan las dos cosas)");
+        check (! back.renderedValid(), "sonido grabado: añadir una pista lo invalida (ya no es la obra que se grabó)");
+        back.tracks.pop_back();
+        check (back.renderedValid(), "sonido grabado: quitar la añadida lo devuelve");
         back.tracks[0].name = "otro nombre";
         check (back.renderedValid(), "sonido grabado: cambiar el nombre no lo invalida");
         if (! back.tracks[0].notes.empty()) back.tracks[0].notes[0].pitch += 1;

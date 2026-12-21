@@ -321,7 +321,6 @@ private:
     bool shouldRecordSound();
     /** ¿Suena lo grabado? Lo prepara (en otro hilo) si hace falta. */
     void refreshRenderedSound();
-    bool renderWanted (const RenderedSound&) const;
     void setListeningMode (bool on);
     /** En modo escucha: ofrece abrir el candado; si se abre, then (declarada arriba). */
     /** Graba el sonido de la obra (fuera de tiempo real, con progreso) y sigue con then (ok = grabado). */
@@ -335,6 +334,7 @@ private:
     bool renderCovers (uint32_t trackId) const;
     void resetRenderedSoundState();
     bool skipSoundCheck = false;
+    bool saveLosesSoundConfirmed = false; // (ya se avisó de que al guardar se pierde el audio original)
     bool renderValidNow = false;
     bool renderBroken = false;
     /** Candado: se avisó ya de que lo grabado no corresponde (hasta que vuelva a corresponder); y la obra tal

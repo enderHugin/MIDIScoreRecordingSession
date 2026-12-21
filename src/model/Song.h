@@ -384,6 +384,9 @@ struct Song
     PlayingRead reading;             // cómo se han leído (y se vuelven a leer) las dinámicas de lo tocado
     /** ¿Lo grabado sigue siendo lo que hay (nada de lo que suena en él ha cambiado)? */
     bool renderedValid() const;
+    /** Lo grabado cubre justo las pistas que se graban ahora (ni una añadida ni una quitada). Una grabación
+        de fuera (MuseScore, un intérprete) no lo necesita: es el sonido de la obra aunque se añadan pistas. */
+    bool renderedCoversAllTracks() const;
     bool lyricBold = false, lyricItalic = false;
     uint32_t nextId = 1;
 

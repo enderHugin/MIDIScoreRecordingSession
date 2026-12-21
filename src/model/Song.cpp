@@ -589,7 +589,23 @@ juce::String soundSignature (const Song& song, const std::vector<uint32_t>& trac
 bool Song::renderedValid() const
 {
     return rendered != nullptr && ! rendered->ticks.empty() && rendered->mp3.getSize() > 0
+        && (rendered->external || renderedCoversAllTracks())
         && soundSignature (*this, rendered->tracks, rendered->external) == rendered->signature;
+}
+
+bool Song::renderedCoversAllTracks() const
+{
+    // Las pistas que se graban (las que no van a un puerto MIDI) son justo las de lo grabado: si se ha
+    // añadido o quitado una, ya no es la obra que se grabó (el orden no cuenta)
+    if (rendered == nullptr)
+        return false;
+    std::vector<uint32_t> now, then (rendered->tracks);
+    for (auto& t : tracks)
+        if (! t.usesMidiOutput())
+            now.push_back (t.id);
+    std::sort (now.begin(), now.end());
+    std::sort (then.begin(), then.end());
+    return now == then;
 }
 //==============================================================================
 metric::Kind Song::metricKindAt (int tick) const noexcept
