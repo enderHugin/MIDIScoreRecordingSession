@@ -1532,6 +1532,16 @@ public:
 juce::DialogWindow* launchDialog (juce::DialogWindow::LaunchOptions& o)
 {
     auto* d = new ThemedDialog (o);
+    // Que quepa en lo que se ve (en un iPad, con la web, la pantalla es más baja que muchas ventanas):
+    // si es más alta o más ancha, se encoge (y su contenido se recoloca) y se mete dentro
+    if (const auto* display = juce::Desktop::getInstance().getDisplays().getDisplayForRect (d->getScreenBounds()))
+    {
+        const auto area = display->userArea.reduced (4);
+        auto b = d->getBounds();
+        if (b.getHeight() > area.getHeight() || b.getWidth() > area.getWidth())
+            d->setBounds (b.withSize (juce::jmin (b.getWidth(), area.getWidth()), juce::jmin (b.getHeight(), area.getHeight()))
+                           .constrainedWithin (area));
+    }
     d->enterModalState (true, nullptr, true);
     return d;
 }

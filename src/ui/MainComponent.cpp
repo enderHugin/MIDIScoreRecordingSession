@@ -9035,7 +9035,7 @@ void MainComponent::showAudioSettings()
             recordBox.setBounds (line.reduced (0, 3));
             r.removeFromBottom (10);
             // El monitor MIDI, encima de la entrada para grabar
-            inputsText.setBounds (r.removeFromBottom (52));
+            inputsText.setBounds (r.removeFromBottom (96)); // (hasta seis líneas: lo que explica por qué no llega nada)
             monitorText.setBounds (r.removeFromBottom (24).withTrimmedLeft (22));
             auto m = r.removeFromBottom (26);
             led.setBounds (m.removeFromLeft (22));
@@ -9120,6 +9120,18 @@ void MainComponent::showAudioSettings()
             for (auto& d : juce::MidiInput::getAvailableDevices())
                 (engine.deviceManager.isMidiInputDeviceEnabled (d.identifier) ? on : off).add (d.name);
             juce::String s;
+           #if JUCE_WASM
+            // Sin MIDI en el navegador (en iPad y iPhone, ninguno lo tiene): no es el teclado ni el cable
+            if (EM_ASM_INT ({ return navigator.requestMIDIAccess ? 1 : 0; }) == 0)
+            {
+                inputsText.setText (txt ("Este navegador no deja usar teclados MIDI. En iPad y iPhone no lo permite ninguno: Safari, Chrome "
+                                         "y los demás usan por dentro el motor de Safari, que no tiene MIDI (aunque el teclado esté "
+                                         "conectado al iPad por Bluetooth o por cable). Para tocar con él: un navegador para iPad con "
+                                         "MIDI (por ejemplo MIDIWeb, gratis), o la web en un ordenador o un Android con Chrome, o el "
+                                         "programa de escritorio."), juce::dontSendNotification);
+                return;
+            }
+           #endif
             if (on.isEmpty() && off.isEmpty())
                 s = txt ("No hay ninguna entrada MIDI. Conecta el teclado (o el interfaz MIDI) y espera unos segundos.");
             else if (! off.isEmpty())

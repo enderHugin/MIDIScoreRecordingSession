@@ -1,7 +1,10 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
-## 0.84.2 — 2026-12-21
+## 0.84.3 — 2026-12-21
+- **En la web, en un navegador sin MIDI (en iPad y iPhone, todos), «Dispositivos de audio y MIDI» lo dice claro**, en vez de pedir que toques una tecla o que revises el cable: el teclado puede estar conectado al iPad, pero el navegador no deja que la página lo use. Dice qué hacer: un navegador para iPad con MIDI, la web en un ordenador o un Android con Chrome, o el programa de escritorio.
+- **Las ventanas se encogen para caber en lo que se ve** (en el iPad, la de Dispositivos de audio y MIDI quedaba cortada por abajo).
+
 - **Añadir una pista también abre el candado**, con el mismo aviso: el audio grabado ya no corresponde a la obra (Deshacer el cambio lo devuelve y lo vuelve a cerrar). Quitar una pista, igual. Una grabación de fuera (un MP3 de un intérprete, de MuseScore) sigue valiendo aunque se añadan pistas.
 - **Al guardar, el audio que ya no corresponde se pierde, y se avisa antes** («Se pierde el audio original»): con «Guardar con su sonido grabado» activado, se graba uno nuevo aquí; si no, se guarda sin sonido. Después de guardar, la obra ya no lo tiene.
 
