@@ -1,9 +1,8 @@
 # make_deb.sh
-# Empaqueta MIDI Score Recording Session para Debian (12 y 13, amd64) en dos .deb que se instalan sin
-# conexión:
-#   midi-score-recording-session_<versión>_amd64.deb                el programa y los sonidos realistas
-#   midi-score-recording-session-transcripcion_<versión>_amd64.deb  (opcional) el modelo para pasar
-#                                                                   grabaciones de piano a partitura
+# Empaqueta MIDI Score Recording Session para Debian (12 y 13, amd64) en un solo .deb que se instala sin
+# conexión, con todo: el programa, los sonidos realistas (GeneralUser GS) y el modelo para pasar
+# grabaciones de piano a partitura (Transkun y ONNX Runtime):
+#   midi-score-recording-session_<versión>_amd64.deb
 # Uso: tools/make_deb.sh <ejecutable> <GeneralUser-GS.sf2> <carpeta dl-transkun> <carpeta de salida>
 # (dl-transkun: la que publica la página en dl/transkun/, con linux-x64/libonnxruntime.so)
 set -euo pipefail
@@ -23,9 +22,9 @@ trap 'rm -rf "$WORK"' EXIT
 installed_size() { du -sk --exclude=DEBIAN "$1" | cut -f1; }
 
 #-------------------------------------------------------------------------------------------------
-# 1) El programa (con los sonidos realistas: GeneralUser GS)
+# El programa, con los sonidos realistas (GeneralUser GS)
 P=$WORK/$PKG
-install -d "$P/DEBIAN" "$P$OPT/sonidos" "$P/usr/bin" "$P/usr/share/applications" \
+install -d "$P/DEBIAN" "$P$OPT/sonidos" "$P$OPT/transkun" "$P/usr/bin" "$P/usr/share/applications" \
            "$P/usr/share/icons/hicolor/256x256/apps" "$P/usr/share/mime/packages" "$P/usr/share/doc/$PKG"
 install -m 755 "$EXE" "$P$OPT/MIDIScoreRecordingSession"
 strip --strip-unneeded "$P$OPT/MIDIScoreRecordingSession" 2>/dev/null || true
@@ -71,9 +70,18 @@ cat > "$P/usr/share/doc/$PKG/copyright" <<EOF
 MIDI Score Recording Session $VERSION
 Código fuente: https://github.com/enderHugin/MIDIScoreRecordingSession
 Licencias, en $OPT: LICENSE.txt (el programa), LICENCIA-FUENTE-BRAVURA.txt (la fuente musical, SIL OFL),
-sonidos/LICENCIA-GeneralUser-GS.txt (los sonidos realistas).
+sonidos/LICENCIA-GeneralUser-GS.txt (los sonidos realistas), transkun/LICENSE-transkun.txt (Transkun,
+Yujia Yan, MIT) y transkun/LICENSE-onnxruntime.txt (ONNX Runtime, Microsoft, MIT).
 EOF
 sed -e "s/__VERSION__/$VERSION/g" -e "1s/linux-instrucciones.md/INSTALAR.md/" "$ROOT/installer/linux-instrucciones.md" > "$P/usr/share/doc/$PKG/INSTALAR.md"
+
+# La transcripción de piano (Transkun + ONNX Runtime), con el nombre que usa el programa en la carpeta
+# del modelo: la copia a la de cada usuario la primera vez, sin descargar nada
+for f in transkun.json transkun-frontend.bin transkun-backbone.onnx transkun-pairs.onnx transkun-heads.onnx LICENSE-transkun.txt; do
+    install -m 644 "$TK/$f" "$P$OPT/transkun/$f"
+done
+install -m 644 "$TK/linux-x64/libonnxruntime.so" "$P$OPT/transkun/libonnxruntime.so"
+[ -f "$TK/LICENSE-onnxruntime.txt" ] && install -m 644 "$TK/LICENSE-onnxruntime.txt" "$P$OPT/transkun/LICENSE-onnxruntime.txt"
 
 # Lo que usa del sistema: lo trae cualquier Debian con escritorio (ALSA, fuentes, X11). En Debian 13
 # la biblioteca de ALSA se llama libasound2t64
@@ -84,46 +92,17 @@ Architecture: $ARCH
 Maintainer: $MAINT
 Installed-Size: $(installed_size "$P")
 Depends: libc6 (>= 2.36), libstdc++6 (>= 12), libgcc-s1, libasound2 | libasound2t64, libfreetype6, libfontconfig1, libx11-6, libxext6, libxrandr2, libxinerama1, libxcursor1
-Suggests: $PKG-transcripcion
+Conflicts: $PKG-transcripcion
+Replaces: $PKG-transcripcion
 Section: sound
 Priority: optional
 Homepage: $HOME_URL
 Description: secuenciador MIDI con partitura, al estilo de Midisoft Recording Session
  Escribe, graba y toca música en partitura: mezclador, plugins VST3, teclado MIDI,
  sonidos General MIDI realistas (GeneralUser GS, incluidos), dinámicas y tempo leídos
- de lo tocado, exportar a MIDI, audio y PDF. Funciona sin conexión; la nube
- (Social) necesita internet.
+ de lo tocado, pasar grabaciones de piano a partitura (Transkun, incluido), exportar
+ a MIDI, audio y PDF. Funciona sin conexión; la nube (Social) necesita internet.
 EOF
 dpkg-deb --build --root-owner-group -Zxz "$P" "$OUT/${PKG}_${VERSION}_${ARCH}.deb"
-
-#-------------------------------------------------------------------------------------------------
-# 2) La transcripción de piano (Transkun + ONNX Runtime): aparte, por lo que pesa
-T=$WORK/$PKG-transcripcion
-install -d "$T/DEBIAN" "$T$OPT/transkun" "$T/usr/share/doc/$PKG-transcripcion"
-for f in transkun.json transkun-frontend.bin transkun-backbone.onnx transkun-pairs.onnx transkun-heads.onnx LICENSE-transkun.txt; do
-    install -m 644 "$TK/$f" "$T$OPT/transkun/$f"
-done
-# (con el nombre que usa el programa en la carpeta del modelo)
-install -m 644 "$TK/linux-x64/libonnxruntime.so" "$T$OPT/transkun/libonnxruntime.so"
-[ -f "$TK/LICENSE-onnxruntime.txt" ] && install -m 644 "$TK/LICENSE-onnxruntime.txt" "$T$OPT/transkun/LICENSE-onnxruntime.txt"
-cat > "$T/usr/share/doc/$PKG-transcripcion/copyright" <<EOF
-Transkun (Yujia Yan, licencia MIT): $OPT/transkun/LICENSE-transkun.txt
-ONNX Runtime (Microsoft, licencia MIT): $OPT/transkun/LICENSE-onnxruntime.txt
-EOF
-cat > "$T/DEBIAN/control" <<EOF
-Package: $PKG-transcripcion
-Version: $VERSION
-Architecture: $ARCH
-Maintainer: $MAINT
-Installed-Size: $(installed_size "$T")
-Depends: $PKG
-Section: sound
-Priority: optional
-Homepage: $HOME_URL
-Description: pasar grabaciones de piano a partitura (MIDI Score Recording Session)
- El modelo Transkun y ONNX Runtime, para «Grabación de piano (audio a partitura)»
- sin conexión (sin este paquete, el programa los descarga la primera vez que se usa).
-EOF
-dpkg-deb --build --root-owner-group -Zxz "$T" "$OUT/${PKG}-transcripcion_${VERSION}_${ARCH}.deb"
 
 ls -la "$OUT"

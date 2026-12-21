@@ -81,14 +81,16 @@ def markdown_html(md: str) -> str:
         t = re.sub(r"`([^`]+)`", r"<code>\1</code>", t)
         t = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", t)
         return re.sub(r"(https?://[^\s<]+[^\s<.,;:)])", r'<a href="\1">\1</a>', t)
-    out, para, items, kind, code = [], [], [], "", None
+    out, para, items, kind, code, start = [], [], [], "", None, 1
     def flush():
         nonlocal para, items, kind
         if para:
             out.append("<p>" + inline(" ".join(para)) + "</p>")
             para = []
         if items:
-            out.append("<" + kind + ">" + "".join("<li>" + inline(i) + "</li>" for i in items) + "</" + kind + ">")
+            # (una lista numerada que sigue tras un bloque de código empieza en su número)
+            opening = "<ol start=\"" + str(start) + "\">" if kind == "ol" and start != 1 else "<" + kind + ">"
+            out.append(opening + "".join("<li>" + inline(i) + "</li>" for i in items) + "</" + kind + ">")
             items = []
     for line in md.splitlines():
         if code is not None:
@@ -113,6 +115,9 @@ def markdown_html(md: str) -> str:
             new_kind = "ul" if line.startswith("- ") else "ol"
             if items and new_kind != kind:
                 flush()
+            if not items:
+                number = re.match(r"^(\d+)\. ", line)
+                start = int(number.group(1)) if number else 1
             kind = new_kind
             items.append(re.sub(r"^(- |\d+\. )", "", line))
         elif not line.strip():

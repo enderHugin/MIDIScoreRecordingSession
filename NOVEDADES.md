@@ -1,6 +1,9 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.85.1 — 2026-12-21
+- **Debian: un solo archivo que lo trae todo** (el programa, los sonidos realistas y la transcripción de piano), en vez de dos. Las instrucciones, más sencillas: doble clic en el archivo y «Instalar»; y si eso no va, una sola línea en la terminal, explicada paso a paso.
+
 ## 0.85.0 — 2026-12-21
 - **Para Debian (12 y 13, 64 bits), instalable sin conexión.** En la página de descarga, «Linux» lleva a dos paquetes .deb con las instrucciones paso a paso (también en INSTALAR.md, para llevarlas en el USB):
   - **El programa**, con los sonidos realistas (GeneralUser GS) dentro: aparece en el menú de aplicaciones, abre las obras (.session) con doble clic y sale en «Abrir con» de los MIDI.
