@@ -1426,7 +1426,7 @@ window.Module = Module;
     if (offerTakeOver) {
       const b = document.createElement ('button');
       b.textContent = 'Guardar aquí';
-      b.title = 'La otra pestaña deja de guardar y esta se recarga con lo último guardado';
+      b.title = 'La otra pestaña deja de guardar y esta se recarga con tus últimos cambios';
       b.onclick = () => { b.disabled = true; takeOver(); };
       d.appendChild (b);
     }
@@ -1440,10 +1440,10 @@ window.Module = Module;
     navigator.locks.request ('msrs-almacen', { ifAvailable: true }, (lock) => {
       if (! lock) {
         // Ya la tiene otra pestaña: que decida quien usa la aplicación (nada se borra mientras)
-        storageQuestion ('La aplicación ya está abierta en otra pestaña. Si guardaran las dos, lo de una borraría '
-                         + 'lo de la otra, así que solo guarda una. ¿Con cuál sigues?',
-          [ ['Usar esta (la otra deja de guardar)', (ov) => { ov.remove(); notSavingBanner ('Pasando lo guardado a esta pestaña\u2026', false); takeOver(); }],
-            ['Seguir en la otra (esta no guarda nada)', (ov) => { ov.remove(); notSavingBanner ('Esta pestaña no guarda nada: la aplicación está abierta en otra.', true); }] ]);
+        storageQuestion ('La aplicación ya está abierta en otra pestaña. Si las dos guardaran tus cambios, una borraría '
+                         + 'los de la otra, así que solo guarda una. ¿Con cuál sigues?',
+          [ ['Usar esta (la otra deja de guardar)', (ov) => { ov.remove(); notSavingBanner ('Pasando tus datos a esta pestaña\u2026', false); takeOver(); }],
+            ['Seguir en la otra (esta no guarda tus cambios)', (ov) => { ov.remove(); notSavingBanner ('Esta pestaña no guarda tus cambios: la aplicación está abierta en otra.', true); }] ]);
         return;
       }
       saving = true;
@@ -1456,7 +1456,7 @@ window.Module = Module;
         saving = false;
         const done = () => {
           if (releaseLock) { releaseLock(); releaseLock = null; }
-          notSavingBanner ('Esta pestaña ya no guarda nada: la aplicación se está usando en otra.', true);
+          notSavingBanner ('Esta pestaña ya no guarda tus cambios: la aplicación se está usando en otra.', true);
         };
         if (storageRead && Module.FS) Module.FS.syncfs (false, done);
         else done();
@@ -1480,13 +1480,13 @@ window.Module = Module;
       console.warn ('No se pudo leer lo guardado en el navegador:', err);
       if (! secondTry) { read (true); return; } // otra vez, enseguida
       if (linkSession) { Module.removeRunDependency ('idbfs'); return; } // (esta no guarda nada de todos modos)
-      storageQuestion ('No se ha podido leer lo que tienes guardado en este navegador (tu cuenta, tus temas, tus opciones...). '
-                       + 'Suele arreglarse recargando la página. Si sigues sin ello, en esta sesión no se guardará nada, '
-                       + 'para no borrar lo guardado.',
+      storageQuestion ('No se han podido cargar tus datos de este navegador (tu cuenta de GitHub, tus temas, tus opciones, '
+                       + 'tus archivos...). Suele arreglarse recargando la página. Si sigues sin ellos, en esta sesión no se '
+                       + 'guardará ningún cambio, para no borrarlos.',
         [ ['Reintentar', () => location.reload()],
-          ['Seguir sin lo guardado', (ov) => {
+          ['Seguir sin mis datos', (ov) => {
             ov.remove();
-            notSavingBanner ('Esta sesión no guarda nada: no se pudo leer lo guardado en el navegador.', false);
+            notSavingBanner ('En esta sesión no se guarda ningún cambio: no se pudieron cargar tus datos de este navegador.', false);
             const again = document.createElement ('button');
             again.textContent = 'Recargar';
             again.onclick = () => location.reload();
