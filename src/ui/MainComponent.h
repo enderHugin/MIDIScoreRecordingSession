@@ -554,7 +554,10 @@ private:
         void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
         MainComponent& owner;
     } paletteHolder { *this };
-    double paletteZoom = DefaultSizes::palette;
+    double paletteZoom = DefaultSizes::palette; // el tamaño que se ve como «100 %», «90 %»... (Ctrl+rueda)
+    /** El tamaño de verdad de la paleta: su 100 % es más pequeño que el dibujo de partida (38 px por botón)
+        en Windows y Linux; ver Palette::baseScale. */
+    double paletteScale() const { return paletteZoom * Palette::baseScale; }
     void fitPaletteWindow();
     StepEntryPanel stepPanel { project };
     ScoreCanvas canvas { project, music };

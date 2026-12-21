@@ -48,6 +48,13 @@ public:
     int floatingWidth() const { return buttonSize * currentColumns() + 8; }
 
     static constexpr int buttonSize = 38;
+    /** Escala de su «100 %»: en Windows y Linux, lo que antes era un paso menos de Ctrl+rueda (el 91 %),
+        que va mejor en pantallas como 1366x768. En la web (tabletas y móviles, a dedo), como siempre. */
+   #if JUCE_WASM
+    static constexpr double baseScale = 1.0;
+   #else
+    static constexpr double baseScale = 1.0 / 1.1;
+   #endif
     static constexpr int rows = 12;
     static constexpr int columns = 3;
     static constexpr int preferredWidth = buttonSize * columns + 8;

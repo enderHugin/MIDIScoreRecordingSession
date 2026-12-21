@@ -4421,7 +4421,7 @@ void MainComponent::showDockHint (bool show)
         addChildComponent (dockHint);
     // Exactamente donde quedará: la columna de la izquierda, de la regla a la barra de desplazamiento
     const auto area = ruler.getBounds().getUnion (viewport.getBounds()).getUnion (hScroll.getBounds());
-    const int w = juce::roundToInt (palette.dockedWidthForHeight (juce::roundToInt (area.getHeight() / paletteZoom)) * paletteZoom);
+    const int w = juce::roundToInt (palette.dockedWidthForHeight (juce::roundToInt (area.getHeight() / paletteScale())) * paletteScale());
     dockHint.setBounds (area.withWidth (w));
     dockHint.setVisible (true);
     dockHint.toFront (false);
@@ -4436,7 +4436,7 @@ void MainComponent::setPaletteFloating (bool shouldFloat, std::optional<juce::Po
     {
         removeChildComponent (&paletteHolder);
         palette.setDocked (false);
-        paletteHolder.setSize (juce::roundToInt (palette.floatingWidth() * paletteZoom), juce::roundToInt (Palette::preferredHeight * paletteZoom));
+        paletteHolder.setSize (juce::roundToInt (palette.floatingWidth() * paletteScale()), juce::roundToInt (Palette::preferredHeight * paletteScale()));
         paletteWindow = std::make_unique<ToolWindow> ("Paleta", paletteHolder);
         paletteWindow->onClose = [this] { juce::MessageManager::callAsync ([this] { setPaletteFloating (false); }); };
         paletteWindow->onKey = [this] (const juce::KeyPress& k) { return keyPressed (k); };
@@ -4660,7 +4660,7 @@ void MainComponent::toggleFullScreen()
 void MainComponent::PaletteHolder::resized()
 {
     auto& p = owner.palette;
-    const double z = owner.paletteZoom;
+    const double z = owner.paletteScale();
     p.setBounds (0, 0, juce::roundToInt (getWidth() / z), juce::roundToInt (getHeight() / z));
     p.setTransform (juce::AffineTransform::scale ((float) z));
 }
@@ -4675,7 +4675,7 @@ void MainComponent::PaletteHolder::mouseWheelMove (const juce::MouseEvent& e, co
 void MainComponent::fitPaletteWindow()
 {
     if (paletteWindow != nullptr)
-        paletteHolder.setSize (juce::roundToInt (palette.floatingWidth() * paletteZoom), juce::roundToInt (Palette::preferredHeight * paletteZoom));
+        paletteHolder.setSize (juce::roundToInt (palette.floatingWidth() * paletteScale()), juce::roundToInt (Palette::preferredHeight * paletteScale()));
 }
 
 void MainComponent::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
@@ -4787,7 +4787,7 @@ void MainComponent::resized()
         {
             paletteHolder.setVisible (true);
             // Columna fija a la izquierda, a todo el alto: nunca tapa la partitura
-            const int w = juce::roundToInt (palette.dockedWidthForHeight (juce::roundToInt (r.getHeight() / paletteZoom)) * paletteZoom);
+            const int w = juce::roundToInt (palette.dockedWidthForHeight (juce::roundToInt (r.getHeight() / paletteScale())) * paletteScale());
             paletteHolder.setBounds (r.removeFromLeft (w));
         }
         hScroll.setBounds (r.removeFromBottom (14));
