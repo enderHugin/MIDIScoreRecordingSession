@@ -1,6 +1,9 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.84.1 — 2026-12-21
+- **El código QR de «Llevar la cuenta a otro dispositivo» no se veía en Windows** (salía la ventana con su texto, pero sin el código). Ahora se dibuja directamente, en blanco y negro, sea cual sea el tema.
+
 ## 0.84.0 — 2026-12-21
 - **El candado, rehecho: dice si está intacto el audio que llegó con la obra, y ya no bloquea nada.**
   - **Una obra con su sonido grabado llega siempre con el candado cerrado**, venga de donde venga (antes, un .session abierto del equipo llegaba abierto).

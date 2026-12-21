@@ -14,7 +14,8 @@ juce::Image makeQrImage (const juce::String& text, int moduleSize)
     const auto qr = qrcodegen::QrCode::encodeText (text.toRawUTF8(), qrcodegen::QrCode::Ecc::MEDIUM);
     const int border = 4, n = qr.getSize();
     const int side = (n + border * 2) * moduleSize;
-    juce::Image img (juce::Image::RGB, side, side, false);
+    // (ARGB y en memoria: en Windows, con Direct2D, una imagen RGB nativa no se dibujaba)
+    juce::Image img (juce::Image::ARGB, side, side, true, juce::SoftwareImageType());
     juce::Graphics g (img);
     g.fillAll (juce::Colours::white);
     g.setColour (juce::Colours::black);
@@ -42,13 +43,22 @@ juce::String webAppAddress()
 
 struct QrPanel : juce::Component
 {
-    juce::Image image;
+    // El código, como cuadros (se dibuja en vectores: nítido a cualquier escala y sin pasar por una imagen)
+    int modules = 0;
+    std::vector<bool> dark;
+    static constexpr int moduleSize = 5, quiet = 4;
+    int side() const noexcept { return (modules + quiet * 2) * moduleSize; }
     juce::Label text;
     juce::TextButton copy;
     juce::String link;
     explicit QrPanel (const juce::String& address) : link (address)
     {
-        image = makeQrImage (address, 5);
+        const auto qr = qrcodegen::QrCode::encodeText (address.toRawUTF8(), qrcodegen::QrCode::Ecc::MEDIUM);
+        modules = qr.getSize();
+        dark.resize ((size_t) (modules * modules));
+        for (int y = 0; y < modules; ++y)
+            for (int x = 0; x < modules; ++x)
+                dark[(size_t) (y * modules + x)] = qr.getModule (x, y);
         text.setJustificationType (juce::Justification::centredTop);
         text.setText (txt ("Ábrelo con la cámara del móvil (o de la tableta): la web de MIDI Score Recording Session se abre ya "
                            "conectada a tu cuenta, para abrir y guardar en Social.\n"
@@ -59,17 +69,25 @@ struct QrPanel : juce::Component
         copy.setTooltip (txt ("Para abrirlo en otro equipo (lleva tu token: no lo mandes a nadie)"));
         copy.onClick = [this] { juce::SystemClipboard::copyTextToClipboard (link); copy.setButtonText (txt ("Copiado")); };
         addAndMakeVisible (copy);
-        setSize (juce::jmax (420, image.getWidth() + 40), image.getHeight() + 150);
+        setSize (juce::jmax (420, side() + 40), side() + 150);
     }
     void paint (juce::Graphics& g) override
     {
         style::fillSurface (g, style::windowFace(), getLocalBounds());
-        g.drawImageAt (image, (getWidth() - image.getWidth()) / 2, 12);
+        // Blanco con su margen (la cámara lo necesita) y los módulos en negro, sea cual sea el tema
+        const int x0 = (getWidth() - side()) / 2, y0 = 12;
+        g.setColour (juce::Colours::white);
+        g.fillRect (x0, y0, side(), side());
+        g.setColour (juce::Colours::black);
+        for (int y = 0; y < modules; ++y)
+            for (int x = 0; x < modules; ++x)
+                if (dark[(size_t) (y * modules + x)])
+                    g.fillRect (x0 + (x + quiet) * moduleSize, y0 + (y + quiet) * moduleSize, moduleSize, moduleSize);
     }
     void resized() override
     {
         auto r = getLocalBounds().reduced (14);
-        r.removeFromTop (image.getHeight() + 8);
+        r.removeFromTop (side() + 8);
         copy.setBounds (r.removeFromBottom (28).withSizeKeepingCentre (180, 28));
         text.setBounds (r);
     }
