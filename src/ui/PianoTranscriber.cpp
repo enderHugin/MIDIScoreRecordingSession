@@ -55,6 +55,17 @@ std::vector<ModelFile> modelFiles()
 
 juce::File modelDir (const juce::File& stateDir) { return stateDir.getChildFile ("transkun"); }
 
+/** El modelo que trae el propio programa, si lo trae (el paquete de Linux con la transcripción lo deja junto
+    al ejecutable, en transkun/): se copia a la carpeta de cada usuario sin descargar nada (sirve sin conexión). */
+juce::File bundledModelDir()
+{
+   #if JUCE_WASM
+    return {};
+   #else
+    return juce::File::getSpecialLocation (juce::File::currentExecutableFile).getParentDirectory().getChildFile ("transkun");
+   #endif
+}
+
 std::atomic<int> working { 0 }; // trabajos en marcha (transcripción o descarga del modelo)
 struct Working
 {
@@ -174,7 +185,11 @@ private:
             {
                 const auto local = modelDir (v.stateDir).getChildFile (f.local);
                 const auto size = (juce::int64) v.manifest.getProperty (f.site, juce::var()).getProperty ("size", -1);
-                const bool have = local.existsAsFile() && local.getSize() > 0 && (size < 0 || local.getSize() == size);
+                bool have = local.existsAsFile() && local.getSize() > 0 && (size < 0 || local.getSize() == size);
+                // El que viene con el programa (si es el mismo que el publicado, o no se sabe: sin conexión)
+                const auto bundled = bundledModelDir().getChildFile (f.local);
+                if (! have && bundled.existsAsFile() && bundled.getSize() > 0 && (size < 0 || bundled.getSize() == size))
+                    have = local.getParentDirectory().createDirectory() && bundled.copyFileTo (local);
                 if (! have)
                 {
                     v.toDownload.push_back (f);

@@ -60,7 +60,7 @@
     </div>
   </header>
 
-  <p class="ver">Versión __VERSION__ · Windows 10 y 11 (64 bits)</p>
+  <p class="ver">Versión __VERSION__ · Windows 10 y 11 · Debian 12 y 13 (64 bits)</p>
   <div class="btns">
     <a id="main" class="main-btn" href="#">Descargar</a>
     <a id="web" class="main-btn web" href="app/">Usar en el navegador</a>
@@ -96,27 +96,30 @@
   var mine = /Win/i.test(plat + ua) ? 'windows' : /Mac/i.test(plat) && !/iPhone|iPad/.test(ua) ? 'macos' : /Linux|X11/i.test(plat + ua) && !/Android/i.test(ua) ? 'linux' : '';
   var label = { windows: 'Windows', linux: 'Linux', macos: 'macOS' };
   var how = {
-    windows: 'Abre el archivo descargado. Si Windows avisa («Windows protegió tu PC»), pulsa «Más información» y «Ejecutar de todos modos».'
+    windows: 'Abre el archivo descargado. Si Windows avisa («Windows protegió tu PC»), pulsa «Más información» y «Ejecutar de todos modos».',
+    linux: 'Para Debian 12 y 13 (64 bits): dos paquetes .deb que se instalan sin conexión, con las instrucciones paso a paso.'
   };
+  // (una carpeta con su página, como la de Linux: se abre, no se descarga)
+  function link (a, url) { a.href = url; if (! /\/$/.test (url)) a.setAttribute ('download', ''); }
   var grid = document.getElementById('grid');
   ['windows', 'linux', 'macos'].forEach(function (os) {
     var url = app.installers[os], c = document.createElement('div');
     c.className = 'card';
     c.innerHTML = '<h3>' + label[os] + '</h3>' + (url
-      ? '<p>' + how[os] + '</p><a href="' + url + '" download>Descargar</a>'
+      ? '<p>' + how[os] + '</p><a href="' + url + '"' + (/\/$/.test (url) ? '' : ' download') + '>Descargar</a>'
       : '<p>Aún no hay instalador para ' + label[os] + '. Mientras tanto, funciona en el navegador.</p><a href="app/">Usar en el navegador</a>');
     grid.appendChild(c);
   });
   var btn = document.getElementById('main'), hint = document.getElementById('hint');
   if (mine && app.installers[mine]) {
-    btn.href = app.installers[mine]; btn.setAttribute('download', '');
+    link (btn, app.installers[mine]);
     btn.textContent = 'Descargar para ' + label[mine];
     hint.innerHTML = how[mine];
   } else if (mine) {
-    // Sin instalador para este sistema (de momento solo Windows): lo principal es usarlo en el navegador
+    // Sin instalador para este sistema: lo principal es usarlo en el navegador
     btn.style.display = 'none';
     document.getElementById('web').classList.remove ('web');
-    hint.textContent = 'Aún no hay instalador para ' + label[mine] + ' (de momento, solo Windows): funciona igual en el navegador.';
+    hint.textContent = 'Aún no hay instalador para ' + label[mine] + ': funciona igual en el navegador.';
   } else {
     // Tableta o móvil: el navegador
     btn.style.display = 'none';

@@ -73,6 +73,59 @@ def updater_version() -> str:
     return m.group(1) if m else "?"
 
 
+def markdown_html(md: str) -> str:
+    """Lo poco de Markdown que usan las instrucciones: títulos, párrafos, listas (- y 1.), bloques de
+    código (```), `código`, **negrita** y direcciones."""
+    def inline(t: str) -> str:
+        t = html.escape(t)
+        t = re.sub(r"`([^`]+)`", r"<code>\1</code>", t)
+        t = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", t)
+        return re.sub(r"(https?://[^\s<]+[^\s<.,;:)])", r'<a href="\1">\1</a>', t)
+    out, para, items, kind, code = [], [], [], "", None
+    def flush():
+        nonlocal para, items, kind
+        if para:
+            out.append("<p>" + inline(" ".join(para)) + "</p>")
+            para = []
+        if items:
+            out.append("<" + kind + ">" + "".join("<li>" + inline(i) + "</li>" for i in items) + "</" + kind + ">")
+            items = []
+    for line in md.splitlines():
+        if code is not None:
+            if line.startswith("```"):
+                out.append("<pre><code>" + html.escape("\n".join(code)) + "</code></pre>")
+                code = None
+            else:
+                code.append(line)
+            continue
+        if line.startswith("<!--"):
+            continue
+        if line.startswith("```"):
+            flush()
+            code = []
+        elif line.startswith("#"):
+            flush()
+            level = len(line) - len(line.lstrip("#"))
+            out.append("<h" + str(level) + ">" + inline(line.lstrip("#").strip()) + "</h" + str(level) + ">")
+        elif re.match(r"^(- |\d+\. )", line):
+            if para:
+                flush()
+            new_kind = "ul" if line.startswith("- ") else "ol"
+            if items and new_kind != kind:
+                flush()
+            kind = new_kind
+            items.append(re.sub(r"^(- |\d+\. )", "", line))
+        elif not line.strip():
+            flush()
+        else:
+            if items:
+                items[-1] += " " + line.strip()
+            else:
+                para.append(line.strip())
+    flush()
+    return "\n".join(out)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--exe", required=True, help="MIDIScoreRecordingSession.exe compilado para Windows")
@@ -80,6 +133,7 @@ def main() -> None:
     ap.add_argument("--out", default="_site")
     ap.add_argument("--version", help="publicar con otra versión (solo para probar el actualizador)")
     ap.add_argument("--sounds", help="GeneralUser-GS.sf2: los sonidos realistas (el instalador y la web los descargan aparte)")
+    ap.add_argument("--linux", help="carpeta con los .deb de Debian (tools/make_deb.sh): van a dl/linux/, con sus instrucciones")
     args = ap.parse_args()
 
     version = args.version or (ROOT / "VERSION").read_text(encoding="utf-8").strip()
@@ -155,14 +209,36 @@ def main() -> None:
     }
     (dl / "update.json").write_text(json.dumps(update, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
+    # Debian: los .deb y una página con las instrucciones (también sin conexión: INSTALAR.md)
+    linux_url = ""
+    if args.linux:
+        ldir = dl / "linux"
+        ldir.mkdir(parents=True, exist_ok=True)
+        debs = sorted(Path(args.linux).glob("*.deb"), key=lambda d: (len(d.name), d.name))  # el programa, primero
+        for deb in debs:
+            shutil.copyfile(deb, ldir / deb.name)
+        md = (ROOT / "installer" / "linux-instrucciones.md").read_text(encoding="utf-8").replace("__VERSION__", version)
+        md = md.replace("<!-- linux-instrucciones.md -->", "<!-- INSTALAR.md -->", 1)
+        (ldir / "INSTALAR.md").write_text(md, encoding="utf-8")
+        files = "".join('<li><a href="' + html.escape(d.name) + '" download>' + html.escape(d.name) + "</a> ("
+                        + str(round(d.stat().st_size / 1048576)) + " MB)</li>" for d in debs)
+        files += '<li><a href="INSTALAR.md" download>INSTALAR.md</a> (estas instrucciones)</li>'
+        linux_page = (ROOT / "installer" / "linux.html").read_text(encoding="utf-8")
+        linux_page = (linux_page.replace("__NAME__", html.escape(APP_NAME))
+                                .replace("__VERSION__", html.escape(version))
+                                .replace("__FILES__", files)
+                                .replace("__BODY__", markdown_html(md)))
+        (ldir / "index.html").write_text(linux_page, encoding="utf-8")
+        linux_url = base + "/dl/linux/"
+
     # 4) la página
     shutil.copy(ROOT / "resources" / "icon.png", out / "favicon.png")
     shutil.copy(ROOT / "docs" / "captura.png", out / "captura.png")
     shutil.copy(ROOT / "NOVEDADES.md", out / "NOVEDADES.md")
     app = {
         "name": APP_NAME,
-        "os": ["windows"],
-        "installers": {"windows": base + "/dl/" + INSTALLER_NAME},
+        "os": ["windows"] + (["linux"] if linux_url else []),
+        "installers": {"windows": base + "/dl/" + INSTALLER_NAME, **({"linux": linux_url} if linux_url else {})},
         "repo": REPO,
     }
     # datos para buscadores: nombre y sus variantes, para que Google lo encuentre se escriba como se escriba

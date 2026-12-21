@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<!-- linux.html -->
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__NAME__ para Debian · instalar sin conexión</title>
+<link rel="icon" href="../../favicon.png">
+<style>
+  :root { --bg: #f6f5f2; --fg: #1d1d1b; --muted: #6b6a66; --card: #fff; --line: #e3e1db; --acc: #008080; --code: #eceae4; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #151514; --fg: #ecebe7; --muted: #9a9993; --card: #1e1e1c; --line: #2f2e2b; --acc: #3fb8b8; --code: #262624; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--fg); }
+  main { max-width: 760px; margin: 0 auto; padding: 40px 20px; }
+  a { color: var(--acc); }
+  h1 { font-size: 1.8rem; letter-spacing: -0.02em; margin: 0 0 8px; }
+  h2 { font-size: 1.15rem; margin: 32px 0 8px; }
+  .files { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px 12px 36px; }
+  .files li { margin: 6px 0; font-weight: 600; }
+  code { background: var(--code); padding: 1px 5px; border-radius: 4px; font-size: .92em; }
+  pre { background: var(--code); padding: 12px 14px; border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  pre code { background: none; padding: 0; }
+  .back { font-size: .95rem; }
+</style>
+</head>
+<body>
+<main>
+  <p class="back"><a href="../../">← __NAME__</a></p>
+  <h2 style="margin-top:8px">Descargas (versión __VERSION__)</h2>
+  <ul class="files">__FILES__</ul>
+  __BODY__
+</main>
+</body>
+</html>

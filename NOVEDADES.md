@@ -1,7 +1,13 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
-## 0.84.3 — 2026-12-21
+## 0.85.0 — 2026-12-21
+- **Para Debian (12 y 13, 64 bits), instalable sin conexión.** En la página de descarga, «Linux» lleva a dos paquetes .deb con las instrucciones paso a paso (también en INSTALAR.md, para llevarlas en el USB):
+  - **El programa**, con los sonidos realistas (GeneralUser GS) dentro: aparece en el menú de aplicaciones, abre las obras (.session) con doble clic y sale en «Abrir con» de los MIDI.
+  - **La transcripción de piano** (opcional): el modelo Transkun y ONNX Runtime, para pasar grabaciones de piano a partitura sin descargar nada.
+  - Se instalan con una sola orden (`sudo apt install ./...deb ./...deb`) y solo usan lo que trae cualquier Debian con escritorio. Probado: instalar, abrir sin red y transcribir sin red.
+- **El modelo de transcripción que trae el programa se usa sin descargarlo** (lo copia la primera vez a la carpeta de cada usuario).
+
 - **En la web, en un navegador sin MIDI (en iPad y iPhone, todos), «Dispositivos de audio y MIDI» lo dice claro**, en vez de pedir que toques una tecla o que revises el cable: el teclado puede estar conectado al iPad, pero el navegador no deja que la página lo use. Dice qué hacer: un navegador para iPad con MIDI, la web en un ordenador o un Android con Chrome, o el programa de escritorio.
 - **Las ventanas se encogen para caber en lo que se ve** (en el iPad, la de Dispositivos de audio y MIDI quedaba cortada por abajo).
 
