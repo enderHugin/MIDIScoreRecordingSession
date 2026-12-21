@@ -16,19 +16,21 @@ Versión __VERSION__ · Debian 12 o 13, en un PC normal de 64 bits, con escritor
 
 Si el doble clic no abre ningún instalador, o da un error, hazlo con la terminal. Es igual de rápido:
 
-1. Abre la carpeta **Descargas**, haz clic con el botón derecho en un hueco vacío y elige **Abrir en una terminal**. (Si no sale esa opción: abre «Terminal» desde el menú de aplicaciones, escribe `cd ~/Descargas` y pulsa Intro.)
-2. Copia esta línea, pégala en la terminal (botón derecho › Pegar) y pulsa Intro:
+1. Abre «Terminal» desde el menú de aplicaciones.
+2. Copia esta línea, pégala en la terminal (botón derecho › Pegar) y pulsa Intro. Primero entra en la carpeta Descargas y luego instala el archivo que hay en ella:
 
 ```
-sudo apt install ./midi-score-recording-session___VERSION___amd64.deb
+cd ~/Descargas && sudo apt install ./midi-score-recording-session___VERSION___amd64.deb
 ```
 
 3. Escribe tu contraseña (al escribirla no se ve nada; es normal) y pulsa Intro. Si pregunta «¿Desea continuar?», escribe `s` y pulsa Intro.
 
+Si dice **«fichero no admitido»** o «no existe», el archivo no está en esa carpeta (o tiene otro nombre). Mira qué hay con `ls ~/Descargas`; en un Debian en inglés la carpeta se llama `Downloads` (`cd ~/Downloads && ...`). Si el nombre es algo distinto (por ejemplo, con un `(1)` al final), escríbelo tal cual sale.
+
 Si dice que tu usuario no puede usar `sudo`, usa esta otra línea, que pide la contraseña del administrador (root) en vez de la tuya:
 
 ```
-su -c 'apt install ./midi-score-recording-session___VERSION___amd64.deb'
+cd ~/Descargas && su -c 'apt install ./midi-score-recording-session___VERSION___amd64.deb'
 ```
 
 No necesita internet: el programa solo usa lo que ya trae cualquier Debian con escritorio. Si aun así dice «dependencias incumplidas», el mensaje dice qué biblioteca del sistema falta.
