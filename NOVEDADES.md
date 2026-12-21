@@ -1,6 +1,12 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.89.1 — 2026-12-22
+- **Web: ya no se pierde lo guardado (tu cuenta de GitHub, temas, opciones...) al recargar.** Al abrirse, la página lee lo que tienes guardado en el navegador. Si esa lectura fallaba (en iPad/iPhone pasa a veces justo después de una recarga), arrancaba como recién instalada y a los pocos segundos lo guardado quedaba borrado sin preguntar. Ahora:
+  - Si no puede leerlo, lo intenta otra vez y, si sigue sin poder, **pregunta**: «Reintentar» (recarga) o «Seguir sin lo guardado». Si sigues sin ello, en esa sesión **no se guarda nada**, para no borrar lo que tenías, y una tira arriba lo recuerda.
+  - **Con la aplicación abierta en dos pestañas**, solo guarda una (antes, cada una pisaba lo de la otra). Al abrir la segunda, pregunta con cuál sigues: «Usar esta» (la otra guarda lo último y deja de guardar) o «Seguir en la otra». La pestaña que no guarda lo dice arriba, con un botón «Guardar aquí».
+  - **Tu cuenta se guarda en el navegador en cuanto te conectas**, sin esperar a la copia de cada pocos segundos.
+
 ## 0.89.0 — 2026-12-21
 - **Nueva ventana «Pista»: todo lo de una pista en un solo sitio.** Sustituye a «Ajustes de la pista». Se abre desde los mismos sitios: doble clic en el nombre de la pista en el mezclador, menú Pista › Ajustes de la pista, el menú de la pista y el instrumento cuando no tiene ventana propia.
   - A la izquierda, sus secciones y, debajo, **su tira del mezclador** en grande. La tira funciona como en el mezclador: lo que cambias en ella (volumen, pan, reverb, chorus, Mute, Solo, Rec) va al momento.

@@ -1370,6 +1370,99 @@ window.Module = Module;
 
   //============================================================================
   // Arranque: sistema de archivos guardado en el navegador
+  //
+  // Lo guardado (tus ajustes con tu cuenta, temas, obras...) vive en memoria mientras la aplicación está
+  // abierta y se copia al almacén del navegador cada poco. Esa copia deja el almacén IGUAL que la memoria:
+  // lo que no esté en memoria se borra del almacén. Así que solo se copia si al arrancar se pudo leer lo
+  // guardado, y solo desde una pestaña a la vez. Si no, una memoria vacía (porque iOS, a veces, no deja
+  // leer el almacén justo después de recargar) o la de otra pestaña borraría lo guardado sin preguntar.
+  //
+  // Abierta por un enlace a una obra (?obra=...): una sesión aparte, de solo mirar y escuchar. No se
+  // guarda nada en el almacén del navegador, que es de la sesión de siempre (y quizá de otra pestaña
+  // abierta): ni la marca de «sesión abierta», ni guardados automáticos, ni opciones. Lo que se guarde
+  // a mano va a tu equipo (descarga o el archivo que elijas), igual que siempre.
+  const linkSession = /[?&](obra|file)=/.test (location.search);
+  let storageRead = false;   // al arrancar se leyó lo guardado
+  // Qué pestaña guarda: la que tiene el «candado» del almacén (se suelta solo al cerrarla). Sin candados
+  // en el navegador, guarda siempre (como antes)
+  const canLock = !! (navigator.locks && navigator.locks.request);
+  let saving = ! canLock;
+  let releaseLock = null;
+  const tabs = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel ('msrs-almacen') : null;
+
+  // Una pregunta (por encima de todo, también de la pantalla de carga)
+  function storageQuestion (text, buttons) {
+    const ov = document.createElement ('div');
+    ov.className = 'aviso aviso-almacen sin-juce';
+    const box = document.createElement ('div');
+    box.style.flexDirection = 'column';
+    box.style.maxWidth = '460px';
+    const p = document.createElement ('p');
+    p.textContent = text;
+    p.style.margin = '0 0 10px';
+    const row = document.createElement ('div');
+    row.className = 'botones';
+    for (const [label, act] of buttons) {
+      const b = document.createElement ('button');
+      b.textContent = label;
+      b.onclick = () => act (ov);
+      row.appendChild (b);
+    }
+    box.append (p, row);
+    ov.appendChild (box);
+    document.body.appendChild (ov);
+    return ov;
+  }
+  // Mientras esta pestaña no guarda: una tira arriba que lo dice
+  function notSavingBanner (text, offerTakeOver) {
+    let d = document.getElementById ('aviso-guardado');
+    if (! d) {
+      d = document.createElement ('div');
+      d.id = 'aviso-guardado';
+      d.className = 'sin-juce';
+      document.body.appendChild (d);
+    }
+    d.textContent = text + ' ';
+    if (offerTakeOver) {
+      const b = document.createElement ('button');
+      b.textContent = 'Guardar aquí';
+      b.title = 'La otra pestaña deja de guardar y esta se recarga con lo último guardado';
+      b.onclick = () => { b.disabled = true; takeOver(); };
+      d.appendChild (b);
+    }
+  }
+  // Ser la pestaña que guarda: la otra guarda lo último y suelta el candado; esta se recarga con eso
+  function takeOver () {
+    if (tabs) tabs.postMessage ({ tipo: 'suelta' });
+    navigator.locks.request ('msrs-almacen', () => { location.reload(); return new Promise (() => {}); });
+  }
+  if (canLock && ! linkSession) {
+    navigator.locks.request ('msrs-almacen', { ifAvailable: true }, (lock) => {
+      if (! lock) {
+        // Ya la tiene otra pestaña: que decida quien usa la aplicación (nada se borra mientras)
+        storageQuestion ('La aplicación ya está abierta en otra pestaña. Si guardaran las dos, lo de una borraría '
+                         + 'lo de la otra, así que solo guarda una. ¿Con cuál sigues?',
+          [ ['Usar esta (la otra deja de guardar)', (ov) => { ov.remove(); notSavingBanner ('Pasando lo guardado a esta pestaña\u2026', false); takeOver(); }],
+            ['Seguir en la otra (esta no guarda nada)', (ov) => { ov.remove(); notSavingBanner ('Esta pestaña no guarda nada: la aplicación está abierta en otra.', true); }] ]);
+        return;
+      }
+      saving = true;
+      return new Promise ((resolve) => { releaseLock = resolve; }); // hasta soltarlo (o cerrar la pestaña)
+    });
+    if (tabs)
+      tabs.onmessage = (e) => {
+        if (! e.data || e.data.tipo !== 'suelta' || ! saving) return;
+        // Otra pestaña pasa a guardar: lo último de esta, al almacén, y se suelta el candado
+        saving = false;
+        const done = () => {
+          if (releaseLock) { releaseLock(); releaseLock = null; }
+          notSavingBanner ('Esta pestaña ya no guarda nada: la aplicación se está usando en otra.', true);
+        };
+        if (storageRead && Module.FS) Module.FS.syncfs (false, done);
+        else done();
+      };
+  }
+
   Module.preRun = Module.preRun || [];
   Module.preRun.push (function () {
     const FS = Module.FS;
@@ -1378,21 +1471,45 @@ window.Module = Module;
     try { FS.mkdirTree (HOME); } catch (e) {}
     FS.mount (FS.filesystems.IDBFS, {}, HOME);
     Module.addRunDependency ('idbfs');
-    FS.syncfs (true, () => { Module.removeRunDependency ('idbfs'); });
+    const read = (secondTry) => FS.syncfs (true, (err) => {
+      if (! err) {
+        storageRead = true;
+        Module.removeRunDependency ('idbfs');
+        return;
+      }
+      console.warn ('No se pudo leer lo guardado en el navegador:', err);
+      if (! secondTry) { read (true); return; } // otra vez, enseguida
+      if (linkSession) { Module.removeRunDependency ('idbfs'); return; } // (esta no guarda nada de todos modos)
+      storageQuestion ('No se ha podido leer lo que tienes guardado en este navegador (tu cuenta, tus temas, tus opciones...). '
+                       + 'Suele arreglarse recargando la página. Si sigues sin ello, en esta sesión no se guardará nada, '
+                       + 'para no borrar lo guardado.',
+        [ ['Reintentar', () => location.reload()],
+          ['Seguir sin lo guardado', (ov) => {
+            ov.remove();
+            notSavingBanner ('Esta sesión no guarda nada: no se pudo leer lo guardado en el navegador.', false);
+            const again = document.createElement ('button');
+            again.textContent = 'Recargar';
+            again.onclick = () => location.reload();
+            document.getElementById ('aviso-guardado').appendChild (again);
+            Module.removeRunDependency ('idbfs');
+          }] ]);
+    });
+    read (false);
   });
 
-  // Abierta por un enlace a una obra (?obra=...): una sesión aparte, de solo mirar y escuchar. No se
-  // guarda nada en el almacén del navegador, que es de la sesión de siempre (y quizá de otra pestaña
-  // abierta): ni la marca de «sesión abierta», ni guardados automáticos, ni opciones. Lo que se guarde
-  // a mano va a tu equipo (descarga o el archivo que elijas), igual que siempre.
-  const linkSession = /[?&](obra|file)=/.test (location.search);
-  let syncing = false;
+  let syncing = false, pending = false;
   function persist () {
-    if (linkSession) return;
-    if (syncing || ! Module.FS) return;
+    if (linkSession || ! storageRead || ! saving || ! Module.FS) return;
+    if (syncing) { pending = true; return; } // (en cuanto acabe la que va, otra con lo último)
     syncing = true;
-    Module.FS.syncfs (false, () => { syncing = false; });
+    Module.FS.syncfs (false, (err) => {
+      syncing = false;
+      if (err) console.warn ('No se pudo guardar en el navegador:', err);
+      if (pending) { pending = false; persist(); }
+    });
   }
+  // Lo importante (tu cuenta, al conectarte), al momento
+  Module.msrsPersistNow = persist;
   setInterval (persist, 4000);
   document.addEventListener ('visibilitychange', () => { if (document.visibilityState === 'hidden') persist(); });
   window.addEventListener ('pagehide', persist);

@@ -41,6 +41,15 @@ namespace ss
 namespace
 {
 juce::String libraryTestServer(); // más abajo
+
+/** En la web: lo guardado, al almacén del navegador ya, sin esperar a la copia de cada poco (lo que no
+    puede perderse si la página se cierra de golpe: la cuenta al conectarse). */
+void saveBrowserStorageNow()
+{
+   #if JUCE_WASM
+    MAIN_THREAD_ASYNC_EM_ASM ({ if (Module.msrsPersistNow) Module.msrsPersistNow(); });
+   #endif
+}
 }
 namespace
 {
@@ -508,6 +517,7 @@ MainComponent::MainComponent()
     {
         settings.getUserSettings()->setValue ("bibliotecaToken", token);
         settings.saveIfNeeded();
+        saveBrowserStorageNow();
         juce::MessageManager::callAsync ([]
         {
             juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Social"),
@@ -2753,6 +2763,7 @@ void MainComponent::showLibrary (bool save, int start)
     {
         settings.getUserSettings()->setValue ("bibliotecaToken", t);
         settings.saveIfNeeded();
+        saveBrowserStorageNow();
     };
     host.open = [this] (const juce::File& f)
     {

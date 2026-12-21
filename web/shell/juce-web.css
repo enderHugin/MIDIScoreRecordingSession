@@ -68,6 +68,13 @@ body.tactil #piano { bottom: calc(52px + env(safe-area-inset-bottom)); }
 @font-face { font-family: "MSRS Serif"; src: local("Times New Roman"), local("TimesNewRomanPSMT"), url(fonts/LiberationSerif-Regular.ttf); }
 @font-face { font-family: "MSRS Mono"; src: local("Courier New"), local("CourierNewPSMT"), url(fonts/LiberationMono-Regular.ttf); }
 
+/* Lo guardado en el navegador: la pregunta (por encima de la pantalla de carga) y la tira de «no guarda» */
+.aviso-almacen { z-index: 3000004; }
+.aviso .botones { padding: 0; border: 0; background: none; flex-wrap: wrap; justify-content: flex-end; }
+#aviso-guardado { position: fixed; left: 50%; top: 8px; transform: translateX(-50%); z-index: 3000003; background: #ffe9e0; border: 1px solid #c0705a;
+                  box-shadow: 0 3px 14px rgba(0,0,0,.3); padding: 6px 8px 6px 12px; font: 13px sans-serif; color: #222; display: flex; align-items: center; gap: 8px; border-radius: 4px; }
+#aviso-guardado button { height: 28px; padding: 0 10px; }
+
 /* Aviso de versión nueva descargada en segundo plano */
 #aviso-version { position: fixed; left: 50%; top: 8px; transform: translateX(-50%); z-index: 3000003; background: #fffbe0; border: 1px solid #b9a64a;
                  box-shadow: 0 3px 14px rgba(0,0,0,.3); padding: 6px 8px 6px 12px; font: 13px sans-serif; color: #222; display: flex; align-items: center; gap: 8px; border-radius: 4px; }
