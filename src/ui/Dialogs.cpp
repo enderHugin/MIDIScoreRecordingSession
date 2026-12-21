@@ -250,8 +250,8 @@ void Form::show (std::unique_ptr<Form> form, const juce::String& title, std::fun
 //==============================================================================
 TrackSettingsPanel::TrackSettingsPanel (const Track& track, const juce::String& currentInstrument,
                                         const juce::StringArray& plugins, const juce::Array<juce::MidiDeviceInfo>& outs,
-                                        bool currentIsInternalGm)
-    : pluginNames (plugins), outputs (outs), list ("Instrumentos", this)
+                                        bool currentIsInternalGm, const juce::StringArray& inputs)
+    : pluginNames (plugins), outputs (outs), list ("Instrumentos", this), inputDevices (inputs), midiInputs (track.midiInputs)
 {
     program = juce::jmax (0, track.program);
     gmInternal = startedGm = currentIsInternalGm;
@@ -343,6 +343,15 @@ TrackSettingsPanel::TrackSettingsPanel (const Track& track, const juce::String& 
     scan.onClick = [this] { if (onScanPlugins) onScanPlugins(); };
     addAndMakeVisible (scan);
 
+    inputLabel.setText (txt ("Entrada MIDI:"), juce::dontSendNotification);
+    addAndMakeVisible (inputLabel);
+    inputButton.onClick = [this] { showInputMenu(); };
+    addAndMakeVisible (inputButton);
+    inputHint.setFont (juce::FontOptions (11.5f, juce::Font::italic));
+    inputHint.setJustificationType (juce::Justification::topLeft);
+    addAndMakeVisible (inputHint);
+    updateInputButton();
+
     ok.onClick = [this] { accept(); };
     cancel.onClick = [this] { closeDialog (this); };
     addAndMakeVisible (ok);
@@ -393,6 +402,7 @@ void TrackSettingsPanel::accept()
     r.program = program;
     r.bank = (int) bank.getValue();
     r.gsBankSelect = gsBank.getToggleState();
+    r.midiInputs = midiInputs;
     if (! usingMidiPort() && gmInternal)
         r.pluginChoice = -2; // General MIDI con el sintetizador interno
     else
@@ -592,9 +602,55 @@ void TrackSettingsPanel::resized()
     clef.setBounds (382, 222, 200, 24);
     nameLabel.setBounds (300, 262, 100, 20);
     name.setBounds (300, 284, 328, 26);
+    inputLabel.setBounds (300, 320, 100, 24);
+    inputButton.setBounds (402, 320, 226, 24);
+    inputHint.setBounds (300, 346, 328, 32);
 
     ok.setBounds (430, 384, 96, 30);
     cancel.setBounds (532, 384, 96, 30);
+}
+
+void TrackSettingsPanel::updateInputButton()
+{
+    inputButton.setButtonText (midiInputs.isEmpty() ? txt ("Todos los teclados") : midiInputs.joinIntoString (", "));
+    inputHint.setText (midiInputs.isEmpty()
+                           ? txt ("Lo que se toca va a la pista elegida.")
+                           : txt ("Lo de ese teclado suena y se graba solo aquí, a la vez que las demás pistas, por el canal de esta pista."),
+                       juce::dontSendNotification);
+}
+
+void TrackSettingsPanel::showInputMenu()
+{
+    // Varios a la vez: el menú se vuelve a abrir tras marcar o desmarcar uno
+    juce::PopupMenu menu;
+    menu.addItem (1, txt ("Todos los teclados (a la pista elegida)"), true, midiInputs.isEmpty());
+    menu.addSeparator();
+    menu.addSectionHeader (txt ("Solo estos, siempre a esta pista:"));
+    juce::StringArray shown (inputDevices);
+    for (auto& d : midiInputs)
+        shown.addIfNotAlreadyThere (d); // los elegidos que ahora no están conectados, también
+    for (int i = 0; i < shown.size(); ++i)
+        menu.addItem (100 + i, shown[i] + (inputDevices.contains (shown[i]) ? juce::String() : txt (" (no conectado)")),
+                      true, midiInputs.contains (shown[i]));
+    if (inputDevices.isEmpty())
+        menu.addItem (2, txt ("(no hay teclados MIDI conectados)"), false, false);
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&inputButton),
+                        [safe = juce::Component::SafePointer<TrackSettingsPanel> (this), shown] (int result)
+    {
+        if (safe == nullptr || result == 0)
+            return;
+        if (result == 1)
+            safe->midiInputs.clear();
+        else if (result >= 100 && result - 100 < shown.size())
+        {
+            const auto device = shown[result - 100];
+            if (safe->midiInputs.contains (device)) safe->midiInputs.removeString (device);
+            else                                    safe->midiInputs.add (device);
+        }
+        safe->updateInputButton();
+        if (result >= 100)
+            juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->showInputMenu(); });
+    });
 }
 
 void TrackSettingsPanel::show (std::unique_ptr<TrackSettingsPanel> panel, const juce::String& title)

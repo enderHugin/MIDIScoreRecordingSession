@@ -198,6 +198,11 @@ struct Track
         si no, identificador de un puerto MIDI (p. ej. "Microsoft GS Wavetable Synth"). */
     juce::String midiOutput;
     juce::String midiOutputName;
+    /** Entrada: vacía = la de siempre (todos los teclados, a la pista elegida); si no, los nombres de uno o
+        más dispositivos MIDI de entrada: la pista suena y graba solo lo que llega de ellos, esté elegida o no
+        y a la vez que las demás (dos teclados, cada uno en su pista). Lo de esos dispositivos ya no va a la
+        elegida. Lo que llega se toca por el canal de la pista (sea cual sea el del teclado). */
+    juce::StringArray midiInputs;
     int program = 0;      // programa General MIDI (0-127); -1 = no enviar
     int bank = 0;
     bool gsBankSelect = true;

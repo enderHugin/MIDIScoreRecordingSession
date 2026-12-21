@@ -141,9 +141,9 @@ public:
     float trackLevel (uint32_t trackId) const;
     float masterLevel() const noexcept { return masterPeak.load(); }
 
-    /** Mensajes de un teclado MIDI, con la posición de la canción en ese momento
-        (se llama en el hilo de mensajes). */
-    std::function<void (const juce::MidiMessage& message, double tick)> onMidiInput;
+    /** Mensajes de un teclado MIDI, con la posición de la canción en ese momento y el nombre del
+        dispositivo del que llegan (se llama en el hilo de mensajes). */
+    std::function<void (const juce::MidiMessage& message, double tick, const juce::String& device)> onMidiInput;
 
     /** Lo que llega por las entradas MIDI y lo que sale por los puertos MIDI (para los pilotos In/Out y el
         monitor de Dispositivos): cuántos mensajes, el último que llegó (estado, dato 1, dato 2) y de dónde.
@@ -243,6 +243,7 @@ private:
         float chorusSend = 0.0f;
         bool audible = true;
         bool covered = false;   // suena en lo grabado: aquí no se toca
+        juce::uint32 inputLanes = 0; // con sus propios teclados (Track::midiInputs): sus carriles en inputLanes (bits)
         bool needsAllNotesOff = false;
         std::atomic<float> peak { 0.0f };
 
@@ -347,6 +348,17 @@ private:
 
     juce::MidiMessageCollector collector;
     juce::MidiBuffer liveMidi, trackMidi, fxMidi;
+    /** Las pistas con sus propios teclados (Track::midiInputs): lo que llega de ese dispositivo va a ellas (un
+        carril por dispositivo), a la vez que las demás; el resto, a la pista elegida (collector). */
+    static constexpr int maxInputLanes = 8;
+    struct InputLane
+    {
+        juce::MidiMessageCollector collector;
+        juce::MidiBuffer midi;
+    };
+    std::array<InputLane, maxInputLanes> inputLanes;
+    juce::SpinLock laneLock;
+    juce::StringArray laneDevices; // (con laneLock) el dispositivo de cada carril
     juce::AudioBuffer<float> scratch, reverbBus, chorusBus;
     juce::Reverb reverb;
     juce::dsp::Chorus<float> chorus;

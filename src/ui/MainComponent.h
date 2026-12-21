@@ -192,7 +192,8 @@ private:
     void rewindToStart();
     void toggleRecord();
     void toggleStep();
-    void handleMidiInput (const juce::MidiMessage& message, double tick);
+    void handleMidiInput (const juce::MidiMessage& message, double tick, const juce::String& device);
+    void recordMidiNote (const juce::MidiMessage& message, double tick, int trackIndex);
     void finishRecording();
     TransportBar::State transportState() const;
 
@@ -664,6 +665,7 @@ private:
     double pausedAt = -1.0;
     double lastMidiNoteTime = 0.0;
     struct PendingNote { double start; int velocity; int track; };
+    /** Las notas que se están tocando al grabar: por teclado (su pista) y altura (pista * 128 + altura). */
     std::map<int, PendingNote> pendingNotes;
     bool recordCheckpointed = false;
 

@@ -232,7 +232,7 @@ Palette::Palette (Project& p, const MusicFont& f) : project (p), music (f)
          menuButton (BarlineMenu), [] { return false; });
     add (2, 5, [] (juce::Graphics& g, juce::Rectangle<float> r)
          {
-             // Teclado pequeño con una flecha: cambiar de instrumento
+             // Teclado pequeño con una flecha: insertar un cambio de instrumento
              const auto c = r.getCentre();
              const juce::Rectangle<float> kb (c.x - 10, c.y - 6, 20, 12);
              g.drawRect (kb, 1.2f);
@@ -241,7 +241,7 @@ Palette::Palette (Project& p, const MusicFont& f) : project (p), music (f)
              for (float x : { 3.0f, 7.0f, 15.0f })
                  g.fillRect (kb.getX() + x, kb.getY(), 2.2f, 7.0f);
          },
-         txt ("Instrumento: cambiar de instrumento (programa) en el cursor, con su nombre ►"), menuButton (ProgramMenu), [] { return false; });
+         txt ("Instrumento: insertar un cambio de instrumento (programa) en el cursor, con su nombre ►"), menuButton (ProgramMenu), [] { return false; });
     add (2, 6, [this] (juce::Graphics& g, juce::Rectangle<float> r)
          {
              // Un 3/4 pequeño con las cifras de la fuente musical

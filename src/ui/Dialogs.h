@@ -73,11 +73,12 @@ public:
         int bank = 0;
         bool gsBankSelect = true;
         int pluginChoice = -1;   // -1 = no cambiar, -2 = General MIDI interno, 0 = sintetizador interno, 1.. = plugin
+        juce::StringArray midiInputs; // vacío = todos (a la pista elegida); si no, solo estos teclados
     };
 
     TrackSettingsPanel (const Track& track, const juce::String& currentInstrument,
                         const juce::StringArray& pluginNames, const juce::Array<juce::MidiDeviceInfo>& outputs,
-                        bool currentIsInternalGm = false);
+                        bool currentIsInternalGm = false, const juce::StringArray& inputDevices = {});
     ~TrackSettingsPanel() override;
 
     std::function<void (const Result&)> onOk;
@@ -108,6 +109,8 @@ private:
     bool hasGm() const { return true; } // siempre: el sintetizador interno también es General MIDI
     int gmPort() const;
     void selectQuietly (int row);
+    void updateInputButton();
+    void showInputMenu();
 
     juce::StringArray pluginNames;
     juce::Array<juce::MidiDeviceInfo> outputs;
@@ -118,6 +121,10 @@ private:
     juce::ToggleButton gsBank { "Usar Bank Select GS" }, gmNames { "Usar nombres General MIDI" };
     juce::TextEditor name;
     juce::TextButton scan { "Buscar plugins..." }, ok { "Aceptar" }, cancel { "Cancelar" };
+    // Entrada MIDI: todos los teclados (a la pista elegida) o solo los elegidos (a esta pista, siempre)
+    juce::Label inputLabel, inputHint;
+    juce::TextButton inputButton;
+    juce::StringArray inputDevices, midiInputs;
     juce::Rectangle<int> outputGroup;
     int program = 0;
     int pluginChoice = -1, currentPluginRow = 1;

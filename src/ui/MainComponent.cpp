@@ -918,7 +918,7 @@ MainComponent::MainComponent()
     status.setColour (juce::Label::backgroundColourId, face);
     addAndMakeVisible (status);
 
-    engine.onMidiInput = [this] (const juce::MidiMessage& m, double tick) { handleMidiInput (m, tick); };
+    engine.onMidiInput = [this] (const juce::MidiMessage& m, double tick, const juce::String& device) { handleMidiInput (m, tick, device); };
 
     project.addChangeListener (this);
     applyOptions();
@@ -1666,7 +1666,7 @@ void MainComponent::showProgramMenu (int ti, uint32_t eventId, juce::Component* 
                                         "Sintetizador (fondo)", "Efectos de sintetizador", "Étnicos", "Percusión",
                                         "Efectos de sonido" };
     juce::PopupMenu m;
-    m.addSectionHeader ((eventId != 0 ? txt ("Cambio de instrumento en ") : txt ("Cambiar de instrumento en "))
+    m.addSectionHeader ((eventId != 0 ? txt ("Cambio de instrumento en ") : txt ("Insertar cambio de instrumento en "))
                         + project.song.formatPosition (tick) + txt (" (ahora: ") + gmInstrumentName (current) + ")");
     for (int f = 0; f < 16; ++f)
     {
@@ -5434,47 +5434,48 @@ void MainComponent::toggleStep()
     updateStatus();
 }
 
-void MainComponent::handleMidiInput (const juce::MidiMessage& m, double tick)
+void MainComponent::handleMidiInput (const juce::MidiMessage& m, double tick, const juce::String& device)
 {
     if (! m.isNoteOnOrOff())
         return;
 
     const int pitch = m.getNoteNumber();
+    const auto& tracks = project.song.tracks;
+    const bool anyRec = std::any_of (tracks.begin(), tracks.end(), [] (const Track& t) { return t.record; });
+
+    // Un teclado con su propia pista (Entrada MIDI de la pista): a ella (a todas las que lo tengan)
+    std::vector<int> ownTracks;
+    if (device.isNotEmpty())
+        for (int i = 0; i < (int) tracks.size(); ++i)
+            if (tracks[(size_t) i].midiInputs.contains (device))
+                ownTracks.push_back (i);
 
     // Pista de destino: la(s) que tengan Rec activado, o la actual. Con "Dividir entrada en Do central",
-    // lo que está por debajo del Do central va a la pista siguiente.
-    auto targetTrack = [this, pitch]
+    // lo que está por debajo del Do central va a la pista siguiente. Las de un teclado propio: las suyas
+    // (si hay pistas con Rec, solo las suyas que lo tengan).
+    auto targetTracks = [this, pitch, &ownTracks, anyRec, &tracks]
     {
+        std::vector<int> targets;
+        if (! ownTracks.empty())
+        {
+            for (int i : ownTracks)
+                if (! anyRec || tracks[(size_t) i].record)
+                    targets.push_back (i);
+            return targets;
+        }
         int target = project.currentTrack;
-        for (int i = 0; i < (int) project.song.tracks.size(); ++i)
-            if (project.song.tracks[(size_t) i].record) { target = i; break; }
-        if (project.options.splitAtMiddleC && pitch < 60 && target + 1 < (int) project.song.tracks.size())
+        for (int i = 0; i < (int) tracks.size(); ++i)
+            if (tracks[(size_t) i].record && tracks[(size_t) i].midiInputs.isEmpty()) { target = i; break; }
+        if (project.options.splitAtMiddleC && pitch < 60 && target + 1 < (int) tracks.size())
             ++target;
-        return target;
+        targets.push_back (target);
+        return targets;
     };
 
     if (recording && engine.isPlaying())
     {
-        if (m.isNoteOn())
-        {
-            pendingNotes[pitch] = { juce::jmax ((double) playStartTick, tick), m.getVelocity(), targetTrack() };
-        }
-        else if (auto it = pendingNotes.find (pitch); it != pendingNotes.end())
-        {
-            if (! recordCheckpointed)
-            {
-                project.checkpoint();
-                recordCheckpointed = true;
-            }
-            const auto p = it->second;
-            pendingNotes.erase (it);
-            const int start = (int) p.start;
-            const int length = juce::jmax (10, (int) (tick - p.start));
-            const auto id = project.insertNote (p.track, start, pitch, length, 0, false);
-            if (auto* n = project.song.tracks[(size_t) p.track].findNote (id))
-                n->velocity = p.velocity;
-            project.notifyChanged();
-        }
+        for (const int target : targetTracks())
+            recordMidiNote (m, tick, target);
         return;
     }
 
@@ -5488,11 +5489,40 @@ void MainComponent::handleMidiInput (const juce::MidiMessage& m, double tick)
     }
 }
 
+void MainComponent::recordMidiNote (const juce::MidiMessage& m, double tick, int target)
+{
+    const int pitch = m.getNoteNumber();
+    if (target < 0 || target >= (int) project.song.tracks.size())
+        return;
+    const int key = target * 128 + pitch;
+    if (m.isNoteOn())
+    {
+        pendingNotes[key] = { juce::jmax ((double) playStartTick, tick), m.getVelocity(), target };
+    }
+    else if (auto it = pendingNotes.find (key); it != pendingNotes.end())
+    {
+        if (! recordCheckpointed)
+        {
+            project.checkpoint();
+            recordCheckpointed = true;
+        }
+        const auto p = it->second;
+        pendingNotes.erase (it);
+        const int start = (int) p.start;
+        const int length = juce::jmax (10, (int) (tick - p.start));
+        const auto id = project.insertNote (p.track, start, pitch, length, 0, false);
+        if (auto* n = project.song.tracks[(size_t) p.track].findNote (id))
+            n->velocity = p.velocity;
+        project.notifyChanged();
+    }
+}
+
 void MainComponent::finishRecording()
 {
     const double end = engine.positionTicks();
-    for (auto& [pitch, p] : pendingNotes)
+    for (auto& [key, p] : pendingNotes)
     {
+        const int pitch = key % 128;
         if (! recordCheckpointed) { project.checkpoint(); recordCheckpointed = true; }
         project.insertNote (p.track, (int) p.start, pitch, juce::jmax (10, (int) (end - p.start)), 0, false);
     }
@@ -5552,7 +5582,10 @@ void MainComponent::showTrackSettings (int trackIndex)
     else if (internalGm)         now = "General MIDI " + gmName() + txt (" (sintetizador interno)");
     else if (synth != nullptr)   now = txt ("Sintetizador interno: ") + synth->getPatch().name;
     else                         now = engine.instrumentName (track.id);
-    auto panel = std::make_unique<TrackSettingsPanel> (track, now, names, AudioEngine::midiOutputs(), internalGm);
+    juce::StringArray inputDevices;
+    for (auto& d : juce::MidiInput::getAvailableDevices())
+        inputDevices.addIfNotAlreadyThere (d.name);
+    auto panel = std::make_unique<TrackSettingsPanel> (track, now, names, AudioEngine::midiOutputs(), internalGm, inputDevices);
     const uint32_t trackId = track.id;
     panel->onScanPlugins = [this] { plugins.showScanner(); };
     panel->onOk = [this, trackId, instruments] (const TrackSettingsPanel::Result& r)
@@ -5565,6 +5598,7 @@ void MainComponent::showTrackSettings (int trackIndex)
         if (r.name.isNotEmpty()) t->name = r.name;
         t->midiOutput = r.outputId;
         t->midiOutputName = r.outputName;
+        t->midiInputs = r.midiInputs;
         t->channel = r.channel;
         t->program = r.program;
         t->bank = r.bank;

@@ -124,6 +124,8 @@ bool saveProject (const Song& song, const juce::File& file, juce::String& error)
             xt->setAttribute ("midiOutput", t.midiOutput);
             xt->setAttribute ("midiOutputName", t.midiOutputName);
         }
+        for (auto& device : t.midiInputs)
+            xt->createNewChildElement ("MidiInput")->setAttribute ("name", device);
 
         if (t.pluginXml.isNotEmpty())
         {
@@ -395,6 +397,10 @@ bool loadProjectXml (const juce::XmlElement* root, Song& song, juce::String& err
         t.dynamicsOf = (uint32_t) juce::jmax (0, xt->getIntAttribute ("dynamicsOf", 0));
         t.midiOutput = xt->getStringAttribute ("midiOutput");
         t.midiOutputName = xt->getStringAttribute ("midiOutputName");
+        t.midiInputs.clear();
+        for (auto* xi : xt->getChildWithTagNameIterator ("MidiInput"))
+            if (const auto device = xi->getStringAttribute ("name"); device.isNotEmpty())
+                t.midiInputs.addIfNotAlreadyThere (device);
 
         if (auto* inst = xt->getChildByName ("Instrument"))
         {

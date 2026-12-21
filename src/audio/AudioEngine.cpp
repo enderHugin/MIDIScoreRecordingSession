@@ -23,6 +23,8 @@ AudioEngine::AudioEngine (PluginManager& p) : plugins (p)
     masterSlot = std::make_unique<Slot>();
     masterSlot->trackId = masterId;
     collector.reset (sampleRate);
+    for (auto& lane : inputLanes)
+        lane.collector.reset (sampleRate);
     juce::Reverb::Parameters params;
     params.roomSize = 0.7f;
     params.damping = 0.4f;
@@ -340,15 +342,31 @@ void AudioEngine::updateSequence (const Song& song)
         int channel;
         float volume, pan, reverbSend, chorusSend;
         bool audible;
+        juce::uint32 inputLanes = 0;
     };
     std::vector<Prepared> prepared;
     const auto segments = song.playOrder();
+    // Los teclados propios de las pistas: un carril por dispositivo (si dos pistas eligen el mismo, las dos)
+    juce::StringArray devices;
+    for (auto& t : song.tracks)
+        for (auto& d : t.midiInputs)
+            if (! devices.contains (d) && devices.size() < maxInputLanes)
+                devices.add (d);
+    auto lanesOf = [&devices] (const Track& t)
+    {
+        juce::uint32 mask = 0;
+        for (auto& d : t.midiInputs)
+            if (const int i = devices.indexOf (d); i >= 0)
+                mask |= 1u << i;
+        return mask;
+    };
 
     for (auto& t : song.tracks)
     {
         const int ch = channelFor (t);
         Prepared p { t.id, {}, {}, openOutput (t.midiOutput), ch, t.volume, t.pan,
-                     t.reverb / 127.0f, t.chorus / 127.0f, ! t.mute && (! anySolo || t.solo) };
+                     t.reverb / 127.0f, t.chorus / 127.0f, ! t.mute && (! anySolo || t.solo),
+                     lanesOf (t) };
 
         // La partitura se toca tramo a tramo (las repeticiones repiten tramos);
         // las dinámicas y reguladores cambian la velocidad, y las marcas de pedal envían el controlador 64.
@@ -468,6 +486,10 @@ void AudioEngine::updateSequence (const Song& song)
         const juce::ScopedLock sl (lock);
         clicks = std::move (newClicks);
     }
+    {
+        const juce::SpinLock::ScopedLockType sl (laneLock);
+        laneDevices = devices;
+    }
     for (auto& p : prepared)
         if (auto* s = findSlot (p.id))
         {
@@ -488,6 +510,7 @@ void AudioEngine::updateSequence (const Song& song)
             s->reverbSend = p.reverbSend;
             s->chorusSend = p.chorusSend;
             s->audible = p.audible;
+            s->inputLanes = p.inputLanes;
             const bool covered = renderPlay != nullptr
                 && std::find (renderPlay->source->tracks.begin(), renderPlay->source->tracks.end(), s->trackId) != renderPlay->source->tracks.end();
             if (covered && ! s->covered) s->needsAllNotesOff = true;
@@ -502,6 +525,7 @@ void AudioEngine::updateSequence (const Song& song)
             std::vector<Event> none;
             s->events.swap (none);
             s->needsAllNotesOff = true;
+            s->inputLanes = 0;
         }
 }
 
@@ -973,15 +997,24 @@ void AudioEngine::handleIncomingMidiMessage (juce::MidiInput* source, const juce
                 midiActivity.lastFrom = source->getName();
         }
     }
+    // De un teclado que tiene su pista (Track::midiInputs): a ella; si no, a la pista elegida
+    int lane = -1;
+    if (source != nullptr)
+    {
+        const juce::SpinLock::ScopedLockType sl (laneLock);
+        if (! laneDevices.isEmpty())
+            lane = laneDevices.indexOf (source->getName());
+    }
     if (midiThru.load())
-        collector.addMessageToQueue (message);
+        (lane >= 0 ? inputLanes[(size_t) lane].collector : collector).addMessageToQueue (message);
 
     if ((message.isNoteOnOrOff() || message.isController() || message.isPitchWheel()) && onMidiInput)
     {
         const double tick = scoreTickFor (position.load());
-        juce::MessageManager::callAsync ([this, message, tick]
+        const auto device = source != nullptr ? source->getName() : juce::String();
+        juce::MessageManager::callAsync ([this, message, tick, device]
         {
-            if (onMidiInput) onMidiInput (message, tick);
+            if (onMidiInput) onMidiInput (message, tick, device);
         });
     }
 }
@@ -1005,6 +1038,11 @@ void AudioEngine::audioDeviceAboutToStart (juce::AudioIODevice* device)
 void AudioEngine::prepareAll()
 {
     collector.reset (sampleRate);
+    for (auto& lane : inputLanes)
+    {
+        lane.collector.reset (sampleRate);
+        lane.midi.ensureSize (1024);
+    }
     liveMidi.ensureSize (2048);
     trackMidi.ensureSize (4096);
     const int maxBlock = juce::jmax (blockSize, 4096);
@@ -1161,6 +1199,11 @@ void AudioEngine::audioDeviceIOCallbackWithContext (const float* const* inputs, 
 
     liveMidi.clear();
     collector.removeNextBlockOfMessages (liveMidi, numSamples);
+    for (auto& lane : inputLanes)
+    {
+        lane.midi.clear();
+        lane.collector.removeNextBlockOfMessages (lane.midi, numSamples);
+    }
 
     {
         const juce::ScopedLock sl (lock);
@@ -1267,8 +1310,9 @@ void AudioEngine::processBlock (float* const* outputs, int numOutputs, int numSa
                                         [] (const Event& e, double t) { return e.tick < t; });
             for (; it != slot.events.end() && it->tick < stopTick && ! (slot.covered && ! offline); ++it)
             {
-                // Pista silenciada: no se envían notas nuevas (sí los finales de nota)
-                if (! slot.audible && slot.output != nullptr && it->message.isNoteOn())
+                // Pista silenciada: no se envían notas nuevas (sí los finales de nota). También en la que
+                // tiene su teclado: suena lo que se toca en él, no lo escrito
+                if (! slot.audible && (slot.output != nullptr || (slot.inputLanes != 0 && slot.trackId != live)) && it->message.isNoteOn())
                     continue;
                 const int offset = juce::jlimit (0, numSamples - 1, (int) samplesBetween (startTick, it->tick));
                 trackMidi.addEvent (it->message, offset);
@@ -1291,7 +1335,8 @@ void AudioEngine::processBlock (float* const* outputs, int numOutputs, int numSa
             }
         }
         // Aquí, nada (salvo apagar lo que sonara al empezar a cubrirla)
-        if (slot.covered && ! offline && slot.trackId != live && ! slot.needsAllNotesOff && trackMidi.isEmpty())
+        const bool played = ! offline && (slot.trackId == live || slot.inputLanes != 0); // se toca en directo
+        if (slot.covered && ! offline && ! played && ! slot.needsAllNotesOff && trackMidi.isEmpty())
         {
             slot.peak.store (coveredLevel);
             continue;
@@ -1305,6 +1350,16 @@ void AudioEngine::processBlock (float* const* outputs, int numOutputs, int numSa
                     m.setChannel (channel);
                 trackMidi.addEvent (m, meta.samplePosition);
             }
+        if (slot.inputLanes != 0 && ! offline)
+            for (int laneIndex = 0; laneIndex < maxInputLanes; ++laneIndex)
+                if ((slot.inputLanes & (1u << laneIndex)) != 0)
+                    for (const auto meta : inputLanes[(size_t) laneIndex].midi)
+                    {
+                        auto m = meta.getMessage();
+                        if (m.getChannel() > 0)
+                            m.setChannel (slot.channel); // por el canal de la pista, sea cual sea el del teclado
+                        trackMidi.addEvent (m, meta.samplePosition);
+                    }
 
         // Pista que suena por un puerto MIDI (por ejemplo, el sintetizador GS de Windows)
         if (slot.output != nullptr)
@@ -1352,7 +1407,7 @@ void AudioEngine::processBlock (float* const* outputs, int numOutputs, int numSa
         }
         juce::AudioBuffer<float> buffer (scratch.getArrayOfWritePointers(), numChannels, numSamples);
 
-        const float gain = slot.audible || slot.trackId == live ? slot.volume : 0.0f;
+        const float gain = slot.audible || played ? slot.volume : 0.0f;
         const float angle = (slot.pan + 1.0f) * juce::MathConstants<float>::pi * 0.25f;
         const float gains[2] = { gain * std::cos (angle) * 1.41421356f, gain * std::sin (angle) * 1.41421356f };
 

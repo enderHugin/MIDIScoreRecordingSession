@@ -1,6 +1,13 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.87.0 — 2026-12-21
+- **Dos (o más) teclados a la vez, cada uno en su pista.** En Ajustes de la pista, «Entrada MIDI»: «Todos los teclados» (como siempre: lo que se toca va a la pista elegida) o uno o varios teclados concretos. La pista con sus teclados suena y graba solo lo que llega de ellos, esté elegida o no y a la vez que las demás; y lo de esos teclados ya no va a la pista elegida.
+  - Lo que llega se toca por el canal de la pista, sea cual sea el del teclado: una pista de batería (canal 10) toca batería con cualquier teclado, sin cambiar nada en él.
+  - Al grabar: si hay pistas con Rec, solo graban las marcadas; si no, cada teclado en su pista y los demás en la elegida.
+  - Se guarda con la obra. Si el teclado no está conectado, la pista lo recuerda y lo vuelve a escuchar al conectarlo.
+- **«Insertar cambio de instrumento»** (paleta y menú), en vez de «Cambiar de instrumento», que parecía cambiar el instrumento de la pista.
+
 ## 0.86.1 — 2026-12-21
 - **La paleta, más pequeña en Windows y Linux**: su 100 % es ahora lo que antes era un paso menos de Ctrl+rueda (el 91 %), que va mejor en pantallas como la de 1366x768. Es su tamaño de partida, no un zoom: el 100 % se sigue viendo como 100 %. Si la tenías a otro tamaño, se ve en la misma proporción más pequeña (Ctrl+rueda sobre ella, o Ver › tamaños de partida, para ajustarla). En la web (tabletas y móviles, a dedo), como estaba.
 

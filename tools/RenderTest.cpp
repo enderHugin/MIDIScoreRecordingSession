@@ -162,6 +162,16 @@ int main (int argc, char** argv)
                      && std::abs (b.tempo - 137.5) < 1e-9 && std::abs (b.playbackScale - 0.8) < 1e-9;
         std::cout << "tempo guardado y recuperado: " << (ok ? "ok" : "FALLO") << std::endl;
     }
+    {   // la entrada MIDI de cada pista (sus teclados), se guarda y se recupera
+        Song a = project.song, b;
+        if (! a.tracks.empty())
+            a.tracks[0].midiInputs = { "SMK25II", "nanoKEY2 & co <1>" };
+        const bool ok = ! a.tracks.empty() && io::saveProject (a, tmp.getChildFile ("entrada.session"), error)
+                     && io::loadProject (tmp.getChildFile ("entrada.session"), b, error)
+                     && b.tracks[0].midiInputs == a.tracks[0].midiInputs
+                     && (b.tracks.size() < 2 || b.tracks[1].midiInputs.isEmpty());
+        std::cout << "entrada MIDI de la pista guardada y recuperada: " << (ok ? "ok" : "FALLO") << std::endl;
+    }
     {   // proyectos guardados con el nombre anterior del programa (raíz "ScoreSession")
         auto f = tmp.getChildFile ("t.sesion");
         f.replaceWithText (f.loadFileAsString().replace ("<MIDIScoreRecordingSession", "<ScoreSession")
