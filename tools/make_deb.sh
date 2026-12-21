@@ -24,7 +24,7 @@ installed_size() { du -sk --exclude=DEBIAN "$1" | cut -f1; }
 #-------------------------------------------------------------------------------------------------
 # El programa, con los sonidos realistas (GeneralUser GS)
 P=$WORK/$PKG
-install -d "$P/DEBIAN" "$P$OPT/sonidos" "$P$OPT/transkun" "$P/usr/bin" "$P/usr/share/applications" \
+install -d "$P/DEBIAN" "$P$OPT/sonidos" "$P$OPT/transkun" "$P/usr/bin" "$P/usr/share/applications" "$P/usr/lib/systemd/system" \
            "$P/usr/share/icons/hicolor/256x256/apps" "$P/usr/share/mime/packages" "$P/usr/share/doc/$PKG"
 install -m 755 "$EXE" "$P$OPT/MIDIScoreRecordingSession"
 strip --strip-unneeded "$P$OPT/MIDIScoreRecordingSession" 2>/dev/null || true
@@ -74,6 +74,37 @@ sonidos/LICENCIA-GeneralUser-GS.txt (los sonidos realistas), transkun/LICENSE-tr
 Yujia Yan, MIT) y transkun/LICENSE-onnxruntime.txt (ONNX Runtime, Microsoft, MIT).
 EOF
 sed -e "s/__VERSION__/$VERSION/g" -e "1s/linux-instrucciones.md/INSTALAR.md/" "$ROOT/installer/linux-instrucciones.md" > "$P/usr/share/doc/$PKG/INSTALAR.md"
+
+# Actualizar solo (si se quiere): el mismo script que instala desde la página (dl/linux/instalar.sh), y un
+# temporizador de systemd que lo lanza una vez al día. Viene apagado: lo enciende ese instalador (o
+# «sudo systemctl enable --now midi-score-recording-session-actualizar.timer»)
+install -m 755 "$ROOT/installer/instalar-linux.sh" "$P$OPT/actualizar.sh"
+cat > "$P/usr/lib/systemd/system/$PKG-actualizar.service" <<EOF
+[Unit]
+Description=Actualizar MIDI Score Recording Session (si hay versión nueva)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=$OPT/actualizar.sh --temporizador
+EOF
+cat > "$P/usr/lib/systemd/system/$PKG-actualizar.timer" <<EOF
+[Unit]
+Description=Mirar una vez al día si hay versión nueva de MIDI Score Recording Session
+
+[Timer]
+OnBootSec=15min
+OnCalendar=daily
+RandomizedDelaySec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+# Al desinstalar, el temporizador se apaga (si estaba encendido)
+printf '#!/bin/sh\nset -e\nif [ "$1" = remove ] && command -v systemctl >/dev/null 2>&1; then\n    systemctl disable --now %s-actualizar.timer >/dev/null 2>&1 || true\nfi\n' "$PKG" > "$P/DEBIAN/prerm"
+chmod 755 "$P/DEBIAN/prerm"
 
 # La transcripción de piano (Transkun + ONNX Runtime), con el nombre que usa el programa en la carpeta
 # del modelo: la copia a la de cada usuario la primera vez, sin descargar nada

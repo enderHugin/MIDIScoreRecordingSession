@@ -2961,8 +2961,8 @@ void MainComponent::showLibrary (bool save, int start)
     window->setResizable (true, false);
     window->setResizeLimits (720, 420, 2000, 1400);
     window->setCentrePosition (area.getCentre());
+    style::floatAbove (*window); // (antes de mostrarla: en Linux, el gestor de ventanas lo mira al mostrarla)
     window->setVisible (true);
-    style::floatAbove (*window);
     window->enterModalState (true, nullptr, false);
     libraryWindow = std::move (window);
     dialog->start();
@@ -4389,8 +4389,8 @@ void MainComponent::showThemeEditor()
     window->setResizeLimits (400, 300, editor->getWidth() + 40, editor->getHeight() + 40);
     // Siempre en el centro y a su tamaño, aunque la última vez se cerrara en otro sitio o con otro tamaño
     window->setCentrePosition (area.getCentre());
+    style::floatAbove (*window); // (antes de mostrarla: en Linux, el gestor de ventanas lo mira al mostrarla)
     window->setVisible (true);
-    style::floatAbove (*window);
     // Con una ventana delante no se puede usar lo de detrás (menús, botones, paletas): se evita que
     // dos cosas cambien a la vez. Se cierra destruyéndola, y con eso deja de bloquear.
     window->enterModalState (true, nullptr, false);
@@ -4448,6 +4448,7 @@ void MainComponent::setPaletteFloating (bool shouldFloat, std::optional<juce::Po
         if (juce::Desktop::getInstance().getDisplays().getDisplayForPoint (pos) == nullptr)
             pos = { origin.x + 40, origin.y + 8 };
         paletteWindow->setTopLeftPosition (pos);
+        style::keepOnScreen (*paletteWindow); // (guardada en otra pantalla más grande: que no se salga)
         paletteWindow->setVisible (true);
         // Arrastrada hasta el margen izquierdo: se acopla (mientras se arrastra, una franja lo anuncia).
         // También con doble clic en su barra de título.
@@ -4507,6 +4508,7 @@ void MainComponent::updateFloatingWindows()
             pos = centred;
         stepShownThisSession = true;
         stepWindow->setTopLeftPosition (pos);
+        style::keepOnScreen (*stepWindow); // (guardada en otra pantalla más grande: que no se salga)
         stepWindow->setVisible (true);
     }
     else if (! wantStep && stepWindow != nullptr)
@@ -4532,6 +4534,7 @@ void MainComponent::updateFloatingWindows()
         if (juce::Desktop::getInstance().getDisplays().getDisplayForPoint (pos) == nullptr)
             pos = area.getCentre();
         midiListWindow->setTopLeftPosition (pos);
+        style::keepOnScreen (*midiListWindow); // (guardada en otra pantalla más grande: que no se salga)
         midiListWindow->setVisible (true);
     }
     else if (! showMidiList && midiListWindow != nullptr)
@@ -5008,12 +5011,15 @@ void MainComponent::timerCallback()
                 live.markActive();
         }
     }
+   #if JUCE_WINDOWS || JUCE_LINUX
+    // Las ventanas que se abren (paleta, diálogos, avisos...): por encima de la principal, pero no de otras
+    // aplicaciones, y se minimizan con ella
+    if (renderCheckTicks++ % 6 == 0)
+        style::keepAboveMainWindow(); // 5 veces por segundo: unas pocas llamadas al sistema
+   #endif
    #if JUCE_WINDOWS
-    // Las ventanas que se abren (paleta, diálogos, avisos...): por encima de la principal, pero no de otras aplicaciones
-    if (renderCheckTicks % 6 == 0)
-        style::keepAboveMainWindow(); // 5 veces por segundo: unas pocas llamadas a Windows
     // Las ventanas que se abren (paleta, diálogos...), con el mismo dibujo que la principal
-    if (++renderCheckTicks % 30 == 0 && ! settings.getUserSettings()->getBoolValue ("dibujoTarjeta", true))
+    if (renderCheckTicks % 30 == 0 && ! settings.getUserSettings()->getBoolValue ("dibujoTarjeta", true))
         applyRenderingEngine();
    #endif
     if (themeApplyDue && juce::Time::getMillisecondCounter() - lastThemeApply >= 66)

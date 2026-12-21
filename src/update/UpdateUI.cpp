@@ -39,8 +39,8 @@ public:
         setContentNonOwned (&content, true);
         setResizable (false, false);
         centreWithSize (content.getWidth(), content.getHeight());
+        ss::style::floatAbove (*this); // (antes de mostrarla: en Linux, el gestor de ventanas lo mira al mostrarla)
         setVisible (true);
-        ss::style::floatAbove (*this);
         enterModalState (true, nullptr, false); // lo de detrás, bloqueado mientras esté abierta
     }
 

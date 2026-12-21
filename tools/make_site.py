@@ -222,12 +222,18 @@ def main() -> None:
         debs = sorted(Path(args.linux).glob("*.deb"), key=lambda d: (len(d.name), d.name))  # el programa, primero
         for deb in debs:
             shutil.copyfile(deb, ldir / deb.name)
+        # Para instalar y actualizar con un script: la última versión (lo que mira instalar.sh) y el script
+        main_deb = debs[0]
+        (ldir / "ultima.txt").write_text("version=" + version + "\narchivo=" + main_deb.name + "\nsha256="
+                                         + sha256(ldir / main_deb.name) + "\n", encoding="utf-8")
+        shutil.copyfile(ROOT / "installer" / "instalar-linux.sh", ldir / "instalar.sh")
         md = (ROOT / "installer" / "linux-instrucciones.md").read_text(encoding="utf-8").replace("__VERSION__", version)
         md = md.replace("<!-- linux-instrucciones.md -->", "<!-- INSTALAR.md -->", 1)
         (ldir / "INSTALAR.md").write_text(md, encoding="utf-8")
         files = "".join('<li><a href="' + html.escape(d.name) + '" download>' + html.escape(d.name) + "</a> ("
                         + str(round(d.stat().st_size / 1048576)) + " MB)</li>" for d in debs)
         files += '<li><a href="INSTALAR.md" download>INSTALAR.md</a> (estas instrucciones)</li>'
+        files += '<li><a href="instalar.sh">instalar.sh</a> (otra forma: lo descarga e instala todo, y lo mantiene al día)</li>'
         linux_page = (ROOT / "installer" / "linux.html").read_text(encoding="utf-8")
         linux_page = (linux_page.replace("__NAME__", html.escape(APP_NAME))
                                 .replace("__VERSION__", html.escape(version))

@@ -49,6 +49,19 @@ void printPaintTimes (juce::Component& window)
 class MainWindow : public juce::DocumentWindow
 {
 public:
+   #if JUCE_LINUX
+    /** JUCE 8.0.4, en Linux, no marca como redimensionable una ventana con la barra de título del sistema:
+        el gestor de ventanas la dejaba de un tamaño fijo (no se podía agrandar, achicar ni maximizar; en una
+        pantalla pequeña, más grande que ella). Las versiones nuevas de JUCE ya lo hacen así. */
+    int getDesktopWindowStyleFlags() const override
+    {
+        auto flags = juce::DocumentWindow::getDesktopWindowStyleFlags();
+        if (isResizable())
+            flags |= juce::ComponentPeer::windowIsResizable;
+        return flags;
+    }
+   #endif
+
     MainWindow() : juce::DocumentWindow ("MIDI Score Recording Session", juce::Colour (0xffd9d5cc), juce::DocumentWindow::allButtons)
     {
         setUsingNativeTitleBar (true);
@@ -69,14 +82,28 @@ public:
         setResizeLimits (900, 600, 10000, 10000);
         centreWithSize (1320, 860);
         setVisible (true);
+        // En una pantalla pequeña (un portátil de 1366x768...) esa ventana no cabe (con su barra de título y
+        // la del escritorio): se abre maximizada, del tamaño de la pantalla. Una vez visible, para que el
+        // gestor de ventanas lo atienda
+        if (const auto* display = juce::Desktop::getInstance().getDisplays().getDisplayForRect (getScreenBounds()))
+            if (const auto area = display->userArea; area.getWidth() < 1320 + 40 || area.getHeight() < 860 + 60)
+            {
+                // (y, por si el gestor de ventanas no maximiza, ya de un tamaño que cabe)
+                centreWithSize (juce::jmin (1320, area.getWidth() - 40), juce::jmin (860, area.getHeight() - 60));
+                juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainWindow> (this)]
+                {
+                    if (safe != nullptr)
+                        safe->setFullScreen (true);
+                });
+            }
        #endif
         juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainWindow> (this)]
         {
             if (safe != nullptr && safe->content != nullptr)
             {
+                ss::style::setMainWindow (safe.getComponent()); // las demás ventanas, por encima de esta (antes de abrir la paleta)
                 safe->content->restoreFloatingWindows();
                 safe->content->restoreIcons();
-                ss::style::setMainWindow (safe.getComponent()); // las demás ventanas, por encima de esta
                 safe->content->focusScore();
             }
         });

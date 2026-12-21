@@ -1,6 +1,11 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.86.0 — 2026-12-21
+- **Linux: la ventana se adapta a la pantalla.** En un portátil de 1366x768 se abría más grande que la pantalla y no se podía agrandar, achicar ni maximizar (un fallo de JUCE en Linux, arreglado aquí). Ahora, si no cabe, se abre maximizada, y se puede cambiar de tamaño y maximizar como cualquier otra. La paleta y las demás ventanas flotantes, si se dejaron en una pantalla más grande, vuelven dentro.
+- **Linux: las ventanas del programa (diálogos, paleta, avisos) van con la ventana principal**, no «siempre encima» de todo: otra aplicación (Telegram...) puede ponerse delante; al volver al programa, vuelven con él, en su orden; y al minimizarlo, se minimizan con él y vuelven al restaurarlo. Un diálogo abierto sigue abierto (y a medias) al minimizar y restaurar.
+- **Linux: otra forma de instalarlo, si el Debian tiene internet**: una línea en la terminal descarga la última versión, comprueba que llega entera y la instala, y deja activadas las actualizaciones automáticas (una vez al día mira si hay versión nueva; se pueden quitar, o no activarlas). Está en las instrucciones como alternativa; el .deb y su instalación siguen igual.
+
 ## 0.85.1 — 2026-12-21
 - **Debian: un solo archivo que lo trae todo** (el programa, los sonidos realistas y la transcripción de piano), en vez de dos. Las instrucciones, más sencillas: doble clic en el archivo y «Instalar»; y si eso no va, una sola línea en la terminal, explicada paso a paso.
 

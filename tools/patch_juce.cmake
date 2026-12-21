@@ -1,0 +1,54 @@
+# patch_juce.cmake
+# Arreglos para JUCE 8.0.4 en el programa de escritorio. Se aplica al descargar JUCE, o a la copia de
+# -DJUCE_DIR. Se puede ejecutar más de una vez (lo ya arreglado no se toca).
+#   cmake -DJUCE_SRC=ruta/a/JUCE -P tools/patch_juce.cmake
+if(NOT JUCE_SRC)
+    set(JUCE_SRC "${CMAKE_CURRENT_SOURCE_DIR}") # (con -P, la carpeta desde la que se ejecuta)
+endif()
+
+function(patch_juce rel old new mark)
+    set(f "${JUCE_SRC}/${rel}")
+    file(READ "${f}" s)
+    string(FIND "${s}" "${mark}" done)
+    if(NOT done EQUAL -1)
+        return()
+    endif()
+    string(REPLACE "\r\n" "\n" s "${s}") # (en Windows, git puede haberlo bajado con CRLF)
+    string(FIND "${s}" "${old}" pos)
+    if(pos EQUAL -1)
+        message(FATAL_ERROR "patch_juce: no encuentro en ${rel}:\n${old}")
+    endif()
+    string(REPLACE "${old}" "${new}" s "${s}")
+    file(WRITE "${f}" "${s}")
+    message(STATUS "patch_juce: arreglado ${rel}")
+endfunction()
+
+# Un diálogo abierto (modal) que solo se ha minimizado, con la ventana principal de la que cuelga, sigue
+# abierto. JUCE lo daba por cerrado (como si se hubiera pulsado Cancelar): en Linux, donde los diálogos
+# cuelgan de la ventana principal y se minimizan con ella, minimizar el programa cerraba lo que hubiera
+# abierto.
+patch_juce("modules/juce_gui_basics/components/juce_ModalComponentManager.cpp"
+[=[    void componentVisibilityChanged() override
+    {
+        if (! component->isShowing())
+            cancel();
+    }
+]=]
+[=[    void componentVisibilityChanged() override
+    {
+        if (! component->isShowing() && ! isOnlyMinimised())
+            cancel();
+    }
+
+    // MSRS: visible, pero con su ventana minimizada (con la principal): sigue abierto
+    bool isOnlyMinimised() const
+    {
+        for (auto* c = component; c != nullptr; c = c->getParentComponent())
+            if (! c->isVisible())
+                return false;
+
+        auto* peer = component->getPeer();
+        return peer != nullptr && peer->isMinimised();
+    }
+]=]
+"isOnlyMinimised")

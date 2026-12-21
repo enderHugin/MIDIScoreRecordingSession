@@ -287,7 +287,7 @@ jobs:
           apt-get update -qq
           apt-get install -y -qq --no-install-recommends git ca-certificates cmake ninja-build g++ pkg-config python3 file \
             libasound2-dev libfreetype-dev libfontconfig1-dev libx11-dev libxext-dev libxrandr-dev libxinerama-dev \
-            libxcursor-dev libxcomposite-dev libxrender-dev xvfb xauth
+            libxcursor-dev libxcomposite-dev libxrender-dev xvfb xauth wget
       - uses: actions/checkout@v4
       - name: Compilar
         run: |
@@ -308,9 +308,20 @@ jobs:
           git -C gugs checkout -q 684543d5e5efaef08d02be50dcda8d552478fa60
       - name: Empaquetar (.deb)
         run: bash tools/make_deb.sh build/MIDIScoreRecordingSession_artefacts/Release/MIDIScoreRecordingSession gugs/GeneralUser-GS.sf2 dl-transkun linux-deb
-      - name: Instalar y abrir (sin red, como en un equipo sin conexión)
+      - name: Instalar con el script (instalar.sh), desde una copia local de la página
         run: |
-          apt-get install -y -qq ./linux-deb/*.deb
+          mkdir sitio && cp linux-deb/*.deb sitio/
+          f=$(cd sitio && ls *.deb | head -n 1)
+          printf 'version=%s\narchivo=%s\nsha256=%s\n' "$(dpkg-deb -f "sitio/$f" Version)" "$f" "$(sha256sum "sitio/$f" | cut -d' ' -f1)" > sitio/ultima.txt
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory sitio > /dev/null 2>&1 &
+          sleep 2
+          MSRS_BASE=http://127.0.0.1:8765 sh installer/instalar-linux.sh
+          # La segunda vez no hay nada que hacer
+          MSRS_BASE=http://127.0.0.1:8765 sh installer/instalar-linux.sh | grep "ya es la última"
+          test -x /opt/midi-score-recording-session/actualizar.sh
+          test -s /lib/systemd/system/midi-score-recording-session-actualizar.timer || test -s /usr/lib/systemd/system/midi-score-recording-session-actualizar.timer
+      - name: Abrir (sin red, como en un equipo sin conexión)
+        run: |
           test -x /opt/midi-score-recording-session/MIDIScoreRecordingSession
           test -s /opt/midi-score-recording-session/sonidos/GeneralUser-GS.sf2
           test -s /opt/midi-score-recording-session/transkun/transkun-backbone.onnx

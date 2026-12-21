@@ -241,6 +241,8 @@ const juce::Image& textureImage (int kind, bool invert = false);
 void setCustomTexture (const juce::Image& source);
 void setMainWindow (juce::Component* window);
 void floatAbove (juce::Component& window);
+/** La ventana, entera dentro de la pantalla en la que está (sin cambiar su tamaño, salvo que no quepa). */
+void keepOnScreen (juce::Component& window);
 /** Windows: con la principal delante, las demás ventanas del programa encima de ella; si se
     minimiza, se esconden con ella (como harían con dueño, sin descolocarse). */
 void keepAboveMainWindow();

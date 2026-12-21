@@ -35,6 +35,19 @@ cd ~/Descargas && su -c 'apt install ./midi-score-recording-session___VERSION___
 
 No necesita internet: el programa solo usa lo que ya trae cualquier Debian con escritorio. Si aun así dice «dependencias incumplidas», el mensaje dice qué biblioteca del sistema falta.
 
+## Otra forma, si el Debian tiene internet: que lo haga todo un script
+
+Una sola línea en la terminal descarga la última versión, comprueba que llega entera, la instala y deja activadas las **actualizaciones automáticas** (una vez al día mira si hay versión nueva y, si la hay, la instala sola):
+
+```
+wget -qO- https://enderhugin.github.io/MIDIScoreRecordingSession/dl/linux/instalar.sh | sudo sh
+```
+
+- Para instalar sin activar las actualizaciones automáticas, añade `-s -- --sin-actualizaciones` al final.
+- Para quitarlas después: `sudo systemctl disable --now midi-score-recording-session-actualizar.timer`
+- Si lo instalaste con el archivo y quieres que se actualice solo: `sudo systemctl enable --now midi-score-recording-session-actualizar.timer`
+- El script se puede leer antes de ejecutarlo: https://enderhugin.github.io/MIDIScoreRecordingSession/dl/linux/instalar.sh
+
 ## 3. Abrir
 
 - En el menú de aplicaciones: **MIDI Score Recording Session**.
@@ -62,5 +75,5 @@ Necesita internet: la nube (Social: publicar, Explorar, la cuenta) y las sesione
 
 ## 6. Actualizar y desinstalar
 
-- **Actualizar**: descarga el archivo nuevo e instálalo igual que el primero. En Linux el programa no se actualiza solo.
+- **Actualizar**: descarga el archivo nuevo e instálalo igual que el primero; o, con internet, vuelve a ejecutar la línea del script (o deja activadas sus actualizaciones automáticas).
 - **Desinstalar**: `sudo apt remove midi-score-recording-session`. Tus ajustes y temas se quedan en la carpeta `MIDIScoreRecordingSession` de tu carpeta personal.
