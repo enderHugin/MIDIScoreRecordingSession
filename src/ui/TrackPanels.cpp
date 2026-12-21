@@ -284,7 +284,7 @@ void MixerStrip::paint (juce::Graphics& g)
         bevel (g, getLocalBounds().toFloat(), false);
     }
 
-    if (compact)
+    if (small())
     {
         // Medidor en una línea
         g.setColour (juce::Colours::black.withAlpha (0.5f));
@@ -307,7 +307,7 @@ void MixerStrip::paint (juce::Graphics& g)
     // la pista y los FX (sus vecinos) un poco más oscuros
     const bool picked = project.selectedTracks.size() > 1 && project.selectedTracks.count (t->id) > 0;
 
-    if (compact)
+    if (small())
     {
         g.setFont (juce::FontOptions (11.0f));
         g.setColour (index == project.currentTrack ? style::selectionColour() : juce::Colours::white);
@@ -423,8 +423,8 @@ void MixerStrip::paint (juce::Graphics& g)
 void MixerStrip::resized()
 {
     for (auto* k : { &chorus, &reverb, &pan })
-        k->setVisible (! compact);
-    if (compact)
+        k->setVisible (! small());
+    if (small())
     {
         auto r = getLocalBounds().reduced (3);
         nameArea = r.removeFromTop (16);
@@ -487,7 +487,7 @@ void MixerStrip::resized()
 void MixerStrip::mouseDown (const juce::MouseEvent& e)
 {
     // Elegir varias pistas: Ctrl+clic añade o quita esta; Mayús+clic, de la actual a esta
-    if (auto* me = track(); me != nullptr && ! e.mods.isPopupMenu())
+    if (auto* me = track(); me != nullptr && ! e.mods.isPopupMenu() && ! embedded) // (en la ventana de la pista: solo esa)
     {
         auto& sel = project.selectedTracks;
         if (e.mods.isCommandDown() || e.mods.isCtrlDown())

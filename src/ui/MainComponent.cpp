@@ -805,7 +805,7 @@ MainComponent::MainComponent()
         for (int i = 0; i < (int) project.song.tracks.size(); ++i)
             if (engine.getProcessor (project.song.tracks[(size_t) i].id) == &synth)
             {
-                showTrackSettings (i);
+                showTrackSettings (i, TrackSettings::Instrument);
                 return;
             }
     };
@@ -1258,11 +1258,6 @@ juce::PopupMenu::Options MainComponent::menuOptions (juce::Component* target) co
 //==============================================================================
 namespace
 {
-    struct NamedColour { const char* name; juce::uint32 argb; };
-    const NamedColour trackColours[] = {
-        { "Rojo", 0xffd8473a }, { "Naranja", 0xffe8892c }, { "Amarillo", 0xffe8c832 }, { "Verde lima", 0xff8cc63e },
-        { "Verde", 0xff3a9d5a }, { "Turquesa", 0xff2fb3a8 }, { "Azul cielo", 0xff4aa3df }, { "Azul", 0xff3b5fc9 },
-        { "Violeta", 0xff7d55c7 }, { "Magenta", 0xffc94f9e }, { "Marr\xc3\xb3n", 0xff8d6239 }, { "Gris", 0xff8a8a8a } };
 
     std::unique_ptr<juce::Drawable> swatchIcon (juce::Colour c)
     {
@@ -1321,7 +1316,8 @@ void MainComponent::addTrackMenuItems (juce::PopupMenu& m, int ti)
     m.addItem (1001, txt ("Duplicar pista (clonar)"));
 
     juce::PopupMenu colours;
-    for (int i = 0; i < (int) std::size (trackColours); ++i)
+    const auto& trackColours = trackColourChoices();
+    for (int i = 0; i < (int) trackColours.size(); ++i)
     {
         juce::PopupMenu::Item it (txt (trackColours[i].name));
         it.setID (1300 + i).setTicked (t.hasColour() && t.colour == trackColours[i].argb)
@@ -1369,17 +1365,23 @@ void MainComponent::trackMenuChosen (int r, int ti)
         project.dirty = true;
         project.notifyChanged();
     };
+    const auto& trackColours = trackColourChoices();
     if (r == 1001)      project.duplicateTrack (ti, ti + 1);
-    else if (r == 1002) pickTrackColour (ti);
+    else if (r == 1002)
+    {
+        // Otro color: en la ventana de la pista, con el selector ya abierto
+        showTrackSettings (ti, TrackSettings::General);
+        juce::MessageManager::callAsync ([w = trackWindow] { if (w != nullptr) w->pickColour(); });
+    }
     else if (r == 1003) change ([] (Track& t) { t.colour = 0; });
     else if (r == 1004) showTrackSettings (ti);
     else if (r >= 1100 && r < 1100 + (int) style::Blend::Count) change ([r] (Track& t) { t.colourBlend = r - 1100; });
-    else if (r >= 1300 && r < 1300 + (int) std::size (trackColours))
-        change ([r] (Track& t) { t.colour = trackColours[r - 1300].argb; });
+    else if (r >= 1300 && r < 1300 + (int) trackColours.size())
+        change ([r, &trackColours] (Track& t) { t.colour = trackColours[(size_t) (r - 1300)].argb; });
     else if (r > 1400 && r <= 1500) change ([r] (Track& t) { t.colourAmount = r - 1400; });
     else if (r >= 1600 && r <= 1602) change ([r] (Track& t) { t.metricAccents = r - 1601; });
     else if (r == 1603) showMetricAccentsSettings();
-    else if (r == 1604) showDynamicsBlend (ti);
+    else if (r == 1604) showTrackSettings (ti, TrackSettings::Performance);
 }
 
 void MainComponent::showTrackMenu (int ti)
@@ -5552,109 +5554,75 @@ juce::String MainComponent::instrumentLabel (int trackIndex) const
     return engine.instrumentName (t.id);
 }
 
-void MainComponent::showTrackSettings (int trackIndex)
+void MainComponent::showTrackSettings (int trackIndex, TrackSettings::Section section)
 {
     if (trackIndex < 0 || trackIndex >= (int) project.song.tracks.size())
         return;
+    if (trackWindow != nullptr)
+    {
+        // Ya abierta: se ha pedido desde una ventana abierta desde ella (la del sonido: «Otros
+        // instrumentos...»). Esa se cierra (bloquea a la de la pista hasta cerrarse) y la de la pista
+        // pasa a esa sección
+        const auto id = project.song.tracks[(size_t) trackIndex].id;
+        if (trackWindow->trackId == id)
+            trackWindow->showSection (section);
+        juce::MessageManager::callAsync ([this, id, w = trackWindow]
+        {
+            closeEditor (id);
+            if (w != nullptr)
+                if (auto* top = w->getTopLevelComponent())
+                    top->toFront (true);
+        });
+        return;
+    }
     project.setCurrentTrack (trackIndex);
-    const auto& track = project.song.tracks[(size_t) trackIndex];
+    trackWindow = TrackWindow::show (project, trackWindowHost(), trackIndex, section, this);
+}
 
-    auto instruments = plugins.instruments();
-    std::sort (instruments.begin(), instruments.end(), [] (const auto& a, const auto& b)
+TrackWindow::Host MainComponent::trackWindowHost()
+{
+    TrackWindow::Host h;
+    h.changed = [this] (uint32_t id, const TrackSettings& before)
     {
-        return a.manufacturerName + a.name < b.manufacturerName + b.name;
-    });
-    juce::StringArray names;
-    for (auto& d : instruments)
-        names.add (d.name + (d.manufacturerName.isNotEmpty() ? " (" + d.manufacturerName + ")" : juce::String()));
-
-    // Qué suena ahora, dicho claro
-    auto* synth = dynamic_cast<BasicSynth*> (engine.getProcessor (track.id));
-    const bool internalGm = ! track.usesMidiOutput() && synth != nullptr && synth->isGeneralMidi();
-    auto gmName = [&track]
-    {
-        if (track.channel == 10)
-            return txt ("batería ") + (gmDrumKitName (validDrumKit (track.program)) ? gmDrumKitName (validDrumKit (track.program)) : "Standard");
-        return juce::String (track.program) + " - " + gmInstrumentName (juce::jmax (0, track.program));
-    };
-    juce::String now;
-    if (track.usesMidiOutput())  now = "General MIDI " + gmName() + " (" + track.midiOutputName + ")";
-    else if (internalGm)         now = "General MIDI " + gmName() + txt (" (sintetizador interno)");
-    else if (synth != nullptr)   now = txt ("Sintetizador interno: ") + synth->getPatch().name;
-    else                         now = engine.instrumentName (track.id);
-    juce::StringArray inputDevices;
-    for (auto& d : juce::MidiInput::getAvailableDevices())
-        inputDevices.addIfNotAlreadyThere (d.name);
-    auto panel = std::make_unique<TrackSettingsPanel> (track, now, names, AudioEngine::midiOutputs(), internalGm, inputDevices);
-    const uint32_t trackId = track.id;
-    panel->onScanPlugins = [this] { plugins.showScanner(); };
-    panel->onOk = [this, trackId, instruments] (const TrackSettingsPanel::Result& r)
-    {
-        auto* t = project.song.findTrack (trackId);
+        auto* t = project.song.findTrack (id);
         if (t == nullptr)
             return;
-
-        project.checkpoint();
-        if (r.name.isNotEmpty()) t->name = r.name;
-        t->midiOutput = r.outputId;
-        t->midiOutputName = r.outputName;
-        t->midiInputs = r.midiInputs;
-        t->channel = r.channel;
-        t->program = r.program;
-        t->bank = r.bank;
-        t->gsBankSelect = r.gsBankSelect;
-        const bool clefChanged = t->clef != r.clef;
-        t->clef = r.clef;
-
-        if (r.outputId.isEmpty() && r.pluginChoice == -2)
-        {
-            // General MIDI con el sintetizador interno
-            auto* gmSynth = dynamic_cast<BasicSynth*> (engine.getProcessor (trackId));
-            if (gmSynth == nullptr)
-            {
-                closeEditor (trackId);
-                engine.useBasicSynth (trackId);
-                gmSynth = dynamic_cast<BasicSynth*> (engine.getProcessor (trackId));
-            }
-            if (gmSynth != nullptr)
-            {
-                if (! gmSynth->isGeneralMidi())
-                    gmSynth->setPatch (SynthPatch::generalMidiPatch());
-                gmSynth->setGmProgram (r.program);
-            }
-        }
-        else if (r.outputId.isEmpty() && r.pluginChoice >= 0)
-        {
-            closeEditor (trackId);
-            if (r.pluginChoice == 0)
-                engine.useBasicSynth (trackId);
-            else if (r.pluginChoice - 1 < instruments.size())
-            {
-                const auto desc = instruments[r.pluginChoice - 1];
-                engine.loadPlugin (trackId, desc, {}, [this, trackId] (const juce::String& error)
-                {
-                    if (error.isNotEmpty())
-                    {
-                        showError ("No se pudo cargar el instrumento", error);
-                        return;
-                    }
-                    project.notifyChanged();
-                    const int index = project.song.indexOfTrack (trackId);
-                    if (index >= 0)
-                        openEditor (index);
-                });
-            }
-        }
-
-        if (clefChanged)
-        {
-            project.dirty = true;
+        // Lo que se oye: el programa General MIDI del sintetizador interno (con un aparato de fuera o un
+        // plugin, el motor lo lee de la pista)
+        if ((t->program != before.program || t->channel != before.channel) && ! t->usesMidiOutput())
+            if (auto* synth = dynamic_cast<BasicSynth*> (engine.getProcessor (id)); synth != nullptr && synth->isGeneralMidi())
+                synth->setGmProgram (juce::jmax (0, t->program));
+        if (t->clef != before.clef)
             project.structureChanged();
-        }
         else
-            project.notifyChanged();
+            project.notifyChanged (false); // (provisional: la obra no cambia hasta aplicar)
     };
-    TrackSettingsPanel::show (std::move (panel), "Ajustes de la pista " + juce::String (trackIndex + 1));
+    h.instruments = [this] (uint32_t id) { return instrumentSource (id, nullptr); };
+    h.inputDevices = []
+    {
+        juce::StringArray names;
+        for (auto& d : juce::MidiInput::getAvailableDevices())
+            names.addIfNotAlreadyThere (d.name);
+        return names;
+    };
+    h.metricSettings = [this] { showMetricAccentsSettings(); };
+    h.isTrackWindow = [this] (uint32_t id, const juce::Component& top)
+    {
+        if (auto it = editorWindows.find (id); it != editorWindows.end() && it->second.get() == &top)
+            return true;
+        for (auto& [key, w] : insertWindows)
+            if (key.first == id && w.get() == &top)
+                return true;
+        return libraryWindow != nullptr && libraryWindow.get() == &top; // (explorar sonidos de otros)
+    };
+    h.closeChoice = [this] { return juce::jlimit (0, 2, settings.getUserSettings()->getIntValue ("pistaSinAplicar", 0)); };
+    h.setCloseChoice = [this] (int c)
+    {
+        settings.getUserSettings()->setValue ("pistaSinAplicar", c);
+        settings.saveIfNeeded();
+    };
+    h.mixer = actions;
+    return h;
 }
 
 void MainComponent::openEditor (int trackIndex)
@@ -5685,14 +5653,14 @@ void MainComponent::openEditor (int trackIndex)
     if (track.usesMidiOutput())
     {
         // Puerto MIDI (p. ej. el GS Wavetable de Windows): su "instrumento" es la lista General MIDI
-        showTrackSettings (trackIndex);
+        showTrackSettings (trackIndex, TrackSettings::Instrument);
         return;
     }
     if (processor == nullptr || ! processor->hasEditor())
     {
         // Sintetizador interno (o un plugin sin ventana): los ajustes, con la lista de instrumentos
         // (plugins y los 128 de General MIDI)
-        showTrackSettings (trackIndex);
+        showTrackSettings (trackIndex, TrackSettings::Instrument);
         return;
     }
 
@@ -5866,30 +5834,19 @@ void MainComponent::applyInstrumentChoice (uint32_t trackId, int result)
         project.dirty = true;
         project.notifyChanged();
     }
-    else if (result == 3 || result == 5) showTrackSettings (index);
+    else if (result == 3 || result == 5) showTrackSettings (index, TrackSettings::Instrument);
     else if (result == 4) plugins.showScanner();
     else if (result > 200 && result <= 216) project.rechannelTrack (index, result - 200);
     else if (result >= 100 && result - 100 < instruments.size())
         loadInstrument (trackId, &instruments.getReference (result - 100));
 }
 
-void MainComponent::showInstrumentChooser (int trackIndex)
+InstrumentChooser::Source MainComponent::instrumentSource (uint32_t trackId, std::function<void()> closeLater)
 {
-    if (trackIndex < 0 || trackIndex >= (int) project.song.tracks.size())
-        return;
     using Kind = TrackActions::InstrumentKind;
-    const uint32_t trackId = project.song.tracks[(size_t) trackIndex].id;
-    auto chooserWindow = std::make_shared<juce::Component::SafePointer<juce::Component>>();
-    // Cerrar la ventana, después (no desde dentro de un clic suyo)
-    auto closeLater = [chooserWindow]
-    {
-        juce::MessageManager::callAsync ([chooserWindow]
-        {
-            if (auto* w = chooserWindow->getComponent())
-                if (auto* dw = w->findParentComponentOfClass<juce::DialogWindow>())
-                    dw->closeButtonPressed();
-        });
-    };
+    const bool embedded = closeLater == nullptr; // dentro de la ventana de la pista
+    if (embedded)
+        closeLater = [] {};
     InstrumentChooser::Source src;
     auto track = [this, trackId]() -> const Track* { return project.song.findTrack (trackId); };
     auto sortedPlugins = [this]
@@ -5926,19 +5883,28 @@ void MainComponent::showInstrumentChooser (int trackIndex)
         if (auto* synth = dynamic_cast<BasicSynth*> (p)) return synth->isGeneralMidi() ? Kind::SoundFont : Kind::Fm;
         return engine.hasPlugin (trackId) ? Kind::Plugin : Kind::SoundFont;
     };
-    src.heading = [this, trackId, track, kindOf = src.currentKind]
+    src.heading = [this, trackId, track, embedded, kindOf = src.currentKind]
     {
         auto* t = track();
         if (t == nullptr) return juce::String();
         const int i = project.song.indexOfTrack (trackId);
+        if (embedded) // (el nombre de la pista ya está en la ventana)
+            return txt ("Suena con: ") + TrackActions::kindTag (kindOf()) + "  " + instrumentLabel (i);
         return txt ("Pista ") + juce::String (i + 1) + " «" + t->name + "»" + txt (": suena con ") + TrackActions::kindTag (kindOf()) + "  " + instrumentLabel (i);
     };
-    src.items = [this, sortedPlugins, fmSounds, recentSamples] (Kind k)
+    // En el canal 10, General MIDI son los juegos de batería
+    auto drums = [track] { auto* t = track(); return t != nullptr && t->channel == 10; };
+    src.items = [this, sortedPlugins, fmSounds, recentSamples, drums] (Kind k)
     {
         juce::StringArray rows;
         switch (k)
         {
-            case Kind::SoundFont: for (int p = 0; p < 128; ++p) rows.add (juce::String (p + 1) + "   " + gmInstrumentName (p)); break;
+            case Kind::SoundFont:
+                if (drums())
+                    for (auto& kit : gmDrumKits()) rows.add (juce::String (kit.program + 1) + "   " + txt (kit.name));
+                else
+                    for (int p = 0; p < 128; ++p) rows.add (juce::String (p + 1) + "   " + gmInstrumentName (p));
+                break;
             case Kind::Fm:        rows = fmSounds(); break;
             case Kind::Samples:   for (auto& f : recentSamples()) rows.add (f.getFileName() + "   (" + f.getParentDirectory().getFileName() + ")"); break;
             case Kind::Plugin:    for (auto& d : sortedPlugins()) rows.add (pluginLabel (d)); break;
@@ -5946,13 +5912,21 @@ void MainComponent::showInstrumentChooser (int trackIndex)
         }
         return rows;
     };
-    src.currentRow = [this, trackId, track, sortedPlugins, fmSounds] (Kind k)
+    src.currentRow = [this, trackId, track, sortedPlugins, fmSounds, drums] (Kind k)
     {
         auto* t = track();
         if (t == nullptr) return -1;
         switch (k)
         {
-            case Kind::SoundFont: return juce::jlimit (0, 127, t->program);
+            case Kind::SoundFont:
+                if (drums())
+                {
+                    const auto& kits = gmDrumKits();
+                    for (size_t i = 0; i < kits.size(); ++i)
+                        if (kits[i].program == validDrumKit (t->program)) return (int) i;
+                    return 0;
+                }
+                return juce::jlimit (0, 127, t->program);
             case Kind::Fm:
                 if (auto* synth = dynamic_cast<BasicSynth*> (engine.getProcessor (trackId)))
                     return fmSounds().indexOf (synth->getPatch().name);
@@ -5975,13 +5949,18 @@ void MainComponent::showInstrumentChooser (int trackIndex)
         }
         return -1;
     };
-    src.choose = [this, trackId, recentSamples, closeLater, kindOf = src.currentKind] (Kind k, int row)
+    src.choose = [this, trackId, recentSamples, closeLater, drums, kindOf = src.currentKind] (Kind k, int row)
     {
         const int index = project.song.indexOfTrack (trackId);
         if (index < 0) return;
         switch (k)
         {
             case Kind::SoundFont:
+                if (drums())
+                {
+                    if (row < 0 || row >= (int) gmDrumKits().size()) return;
+                    row = gmDrumKits()[(size_t) row].program;
+                }
                 applyInstrumentChoice (trackId, 1000 + row);   // el programa (suena si ya es General MIDI)
                 if (kindOf() != Kind::SoundFont)
                     applyInstrumentChoice (trackId, 2);        // y si no lo era, pasa a General MIDI
@@ -6002,15 +5981,16 @@ void MainComponent::showInstrumentChooser (int trackIndex)
             }
         }
     };
-    src.actions = [] (Kind k)
+    src.actions = [embedded] (Kind k)
     {
         switch (k)
         {
-            case Kind::SoundFont: return juce::StringArray { txt ("Ajustes de la pista (banco, canal)...") };
+            // (dentro de la ventana de la pista, el canal, el programa y el banco están debajo)
+            case Kind::SoundFont: return embedded ? juce::StringArray() : juce::StringArray { txt ("Ajustes de la pista (banco, canal)...") };
             case Kind::Fm:        return juce::StringArray { txt ("Editar el sonido..."), txt ("Explorar otros"), txt ("Publicar este") };
             case Kind::Samples:   return juce::StringArray { txt ("Abrir archivo..."), txt ("Editar: bucles, teclas, envolvente..."), txt ("Explorar otros"), txt ("Publicar este") };
             case Kind::Plugin:    return juce::StringArray { txt ("Buscar plugins VST3..."), txt ("Abrir su ventana") };
-            case Kind::MidiPort:  return juce::StringArray { txt ("Ajustes de la pista (programa, banco)...") };
+            case Kind::MidiPort:  return embedded ? juce::StringArray() : juce::StringArray { txt ("Ajustes de la pista (programa, banco)...") };
         }
         return juce::StringArray();
     };
@@ -6026,7 +6006,7 @@ void MainComponent::showInstrumentChooser (int trackIndex)
             switch (k)
             {
                 case Kind::SoundFont:
-                case Kind::MidiPort: showTrackSettings (i); break;
+                case Kind::MidiPort: showTrackSettings (i, TrackSettings::Instrument); break;
                 case Kind::Fm:
                     if (action == 1 || action == 2)
                     {
@@ -6058,6 +6038,26 @@ void MainComponent::showInstrumentChooser (int trackIndex)
         });
     };
     src.close = closeLater;
+    return src;
+}
+
+void MainComponent::showInstrumentChooser (int trackIndex)
+{
+    if (trackIndex < 0 || trackIndex >= (int) project.song.tracks.size())
+        return;
+    const uint32_t trackId = project.song.tracks[(size_t) trackIndex].id;
+    auto chooserWindow = std::make_shared<juce::Component::SafePointer<juce::Component>>();
+    // Cerrar la ventana, después (no desde dentro de un clic suyo)
+    auto closeLater = [chooserWindow]
+    {
+        juce::MessageManager::callAsync ([chooserWindow]
+        {
+            if (auto* w = chooserWindow->getComponent())
+                if (auto* dw = w->findParentComponentOfClass<juce::DialogWindow>())
+                    dw->closeButtonPressed();
+        });
+    };
+    auto src = instrumentSource (trackId, closeLater);
     auto* panel = new InstrumentChooser (std::move (src));
     *chooserWindow = panel;
     juce::DialogWindow::LaunchOptions o;
@@ -9638,6 +9638,15 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
                     item (cmdPasteNew, "Pegar en pistas nuevas", "", true, pastePref == 2);
                 });
             }
+            {
+                const int closePref = settings.getUserSettings()->getIntValue ("pistaSinAplicar", 0);
+                submenu ("Al cerrar la ventana de una pista con cambios sin aplicar", [&]
+                {
+                    item (cmdTrackCloseAsk, "Preguntar", "", true, closePref == 0);
+                    item (cmdTrackCloseApply, "Aplicarlos", "", true, closePref == 1);
+                    item (cmdTrackCloseDiscard, "Descartarlos", "", true, closePref == 2);
+                });
+            }
             submenu ("Instrumentos y MIDI", [&]
             {
                #if JUCE_WASM
@@ -9774,7 +9783,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addSeparator();
             item (cmdInstrumentChooser, "Elegir su instrumento...");
             item (cmdOpenEditor, "Ventana de su instrumento");
-            item (cmdTrackSettings, "Ajustes de la pista (canal, banco, clave...)...");
+            item (cmdTrackSettings, "Ajustes de la pista (nombre, instrumento, teclados, interpretación...)...");
             break;
         case 6: // Música
             item (cmdInsertMeasure, "Insertar compás...");
@@ -9976,6 +9985,9 @@ void MainComponent::invoke (int command)
         case cmdPasteAsk:     settings.getUserSettings()->setValue ("pegarSobreNotas", 0); break;
         case cmdPasteOver:    settings.getUserSettings()->setValue ("pegarSobreNotas", 1); break;
         case cmdPasteNew:     settings.getUserSettings()->setValue ("pegarSobreNotas", 2); break;
+        case cmdTrackCloseAsk:     settings.getUserSettings()->setValue ("pistaSinAplicar", 0); break;
+        case cmdTrackCloseApply:   settings.getUserSettings()->setValue ("pistaSinAplicar", 1); break;
+        case cmdTrackCloseDiscard: settings.getUserSettings()->setValue ("pistaSinAplicar", 2); break;
         case cmdDelete:       if (project.measures.active()) project.cutMeasures(); else project.deleteSelection(); break;
 
         case cmdAutoRewind:   setPlayFrom (o.playFrom == PlayFrom::LastStart ? PlayFrom::Resume : PlayFrom::LastStart); break;

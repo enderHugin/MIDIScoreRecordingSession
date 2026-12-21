@@ -1513,7 +1513,8 @@ class ThemedDialog : public RoundedWindow<juce::DialogWindow>
 {
 public:
     explicit ThemedDialog (juce::DialogWindow::LaunchOptions& o)
-        : RoundedWindow<juce::DialogWindow> (o.dialogTitle, windowBackground(), o.escapeKeyTriggersCloseButton, false)
+        : RoundedWindow<juce::DialogWindow> (o.dialogTitle, windowBackground(), o.escapeKeyTriggersCloseButton, false),
+          escapeCloses (o.escapeKeyTriggersCloseButton)
     {
         setUsingNativeTitleBar (false);
         if (o.content.willDeleteObject())
@@ -1525,7 +1526,26 @@ public:
         floatAbove (*this); // por encima del programa (no de otras aplicaciones)
         centreAroundComponent (o.componentToCentreAround, getWidth(), getHeight());
     }
-    void closeButtonPressed() override { setVisible (false); }
+    void closeButtonPressed() override
+    {
+        if (auto* c = dynamic_cast<DialogContent*> (getContentComponent()); c != nullptr && ! c->tryToClose())
+            return;
+        setVisible (false);
+    }
+    bool escapeKeyPressed() override
+    {
+        if (! escapeCloses)
+            return false;
+        closeButtonPressed();
+        return true;
+    }
+    bool canModalEventBeSentToComponent (const juce::Component* target) override
+    {
+        auto* c = dynamic_cast<DialogContent*> (getContentComponent());
+        return c != nullptr && target != nullptr && c->allowsWindow (*target->getTopLevelComponent());
+    }
+private:
+    const bool escapeCloses;
 };
 } // namespace
 

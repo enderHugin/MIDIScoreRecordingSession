@@ -1,6 +1,18 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.89.0 — 2026-12-21
+- **Nueva ventana «Pista»: todo lo de una pista en un solo sitio.** Sustituye a «Ajustes de la pista». Se abre desde los mismos sitios: doble clic en el nombre de la pista en el mezclador, menú Pista › Ajustes de la pista, el menú de la pista y el instrumento cuando no tiene ventana propia.
+  - A la izquierda, sus secciones y, debajo, **su tira del mezclador** en grande. La tira funciona como en el mezclador: lo que cambias en ella (volumen, pan, reverb, chorus, Mute, Solo, Rec) va al momento.
+  - **General**: nombre, clave, color (con «Otro...») y cómo se ve el color en el mezclador.
+  - **Instrumento**: el elegidor de instrumentos dentro (General MIDI, FM, Muestras, Plugins, Aparato MIDI). En el canal 10, General MIDI muestra los juegos de batería. Con un aparato MIDI de fuera, también el programa, el banco y Bank Select GS.
+  - **Tocar y grabar**: qué teclados escucha (todos, o solo los que marques) y Rec.
+  - **Interpretación**: acentos del compás, fuerza de referencia y de qué pista toma las dinámicas.
+  - El **canal**, abajo, junto a Aceptar.
+- **Los cambios se ven y se oyen al momento, pero no quedan hasta que los aplicas.** **Aceptar** aplica y cierra; **Aplicar** aplica y sigue abierta (un paso de deshacer); **Cancelar** lo deja todo como estaba. Cada sección con cambios sin aplicar lleva un **●**, y «Restablecer esta sección» la deja como estaba.
+  - Si cierras con la X o con Esc y hay cambios sin aplicar, pregunta: Aplicar, Descartar o Seguir editando, con la casilla «Hacer esto siempre de aquí en adelante». Se cambia en Opciones › «Al cerrar la ventana de una pista con cambios sin aplicar».
+  - Por ahora, **elegir otro instrumento queda hecho al momento** (con su paso de deshacer): Cancelar no lo devuelve. Lo de probarlo y volver al de antes llegará después.
+
 ## 0.88.0 — 2026-12-21
 - **Nueva tira de cada pista en el mezclador**, del mismo ancho que antes:
   - Arriba, el **nombre de la pista** y, justo debajo, sus **efectos (FX)**.

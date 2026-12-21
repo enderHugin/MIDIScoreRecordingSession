@@ -75,10 +75,13 @@ public:
     /** Mezclador encogido: nombre, Mute / Solo / Rec y el volumen en horizontal (pantallas pequeñas). */
     static inline bool compact = false;
     static constexpr int compactHeight = 62;
+    /** Dentro de la ventana de la pista: siempre entera (aunque el mezclador esté encogido) y sin elegir varias pistas. */
+    bool embedded = false;
 
 private:
     class SquareButton;
     Track* track();
+    bool small() const noexcept { return compact && ! embedded; }
 
     Project& project;
     TrackActions& actions;

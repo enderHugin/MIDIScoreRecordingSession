@@ -32,6 +32,8 @@ public:
     void visibilityChanged() override;
     /** Volver a leerlo todo (después de elegir). */
     void refresh();
+    /** Dentro de la ventana de la pista: los tipos en una fila arriba (no en columna) y sin título grande. */
+    void setCompact (bool);
     static constexpr Kind order[] = { Kind::SoundFont, Kind::Fm, Kind::Samples, Kind::Plugin, Kind::MidiPort };
     static juce::String kindTitle (Kind);
     static juce::String kindHelp (Kind);
@@ -48,6 +50,7 @@ private:
     void showKind (Kind);
 
     Source source;
+    bool compact = false;
     Kind shown = Kind::SoundFont;
     juce::OwnedArray<juce::TextButton> kindButtons, actionButtons;
     juce::ListBox list;

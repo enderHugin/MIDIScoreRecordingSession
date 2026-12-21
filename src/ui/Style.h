@@ -282,6 +282,18 @@ public:
 /** Abre un diálogo como DialogWindow::LaunchOptions::launchAsync, con la barra y las esquinas del tema. */
 juce::DialogWindow* launchDialog (juce::DialogWindow::LaunchOptions&);
 
+/** Lo que puede decidir el contenido de un diálogo de launchDialog (si es también uno de estos). */
+struct DialogContent
+{
+    virtual ~DialogContent() = default;
+    /** Al cerrarlo con la X o con Esc. false: no se cierra (aún): p. ej., para preguntar antes qué
+        hacer con lo que no se ha aplicado. */
+    virtual bool tryToClose() { return true; }
+    /** Una ventana (de primer nivel) que se puede usar aunque el diálogo no deje tocar las demás: las
+        que se abren desde él (la del sonido, la de un plugin...). */
+    virtual bool allowsWindow (const juce::Component& topLevel) { juce::ignoreUnused (topLevel); return false; }
+};
+
 /** Un LookAndFeel que lleva el tinte de su zona (el de las zonas lo es; los hijos lo heredan). */
 struct TintedLook
 {

@@ -19,6 +19,7 @@
 #include "Shortcuts.h"
 #include "Theme.h"
 #include "TrackPanels.h"
+#include "TrackWindow.h"
 #include "TransportBar.h"
 #include "../update/UpdateUI.h"
 #include <map>
@@ -108,7 +109,8 @@ private:
         cmdScaleVelocity, cmdTranspose, cmdQuantize, cmdLyrics, cmdFullLyrics, cmdLyricFont, cmdArticulation, cmdSlur, cmdGliss,
         // Ayuda
         cmdHelp, cmdReference, cmdUpdates, cmdKofi, cmdAbout, cmdShowLog,
-        cmdLoopPlay, cmdLoopClear, cmdTranscribePiano, cmdAutoOctaveClefs, cmdLibraryOpen, cmdLibrarySave, cmdLibraryMine, cmdCloudAccount, cmdCopyWorkLink, cmdKeepRendered, cmdExportRendered, cmdListenLock, cmdSoundFromRecording, cmdLiveUsers, cmdLiveShare, cmdTouchAid, cmdImportScoreImage, cmdSoundOnAim, cmdGpuDrawing, cmdInstrumentChooser, cmdShowAgogics, cmdDefaultSizes, cmdCastToTv, cmdPaletteFigures, cmdMetronomeSettings, cmdAgogicTempoAlways, cmdAgogicTempoHover, cmdAgogicTempoNever, cmdMetricAccents, cmdDynamicsBlend, cmdPlayingRead, cmdWorksCache
+        cmdLoopPlay, cmdLoopClear, cmdTranscribePiano, cmdAutoOctaveClefs, cmdLibraryOpen, cmdLibrarySave, cmdLibraryMine, cmdCloudAccount, cmdCopyWorkLink, cmdKeepRendered, cmdExportRendered, cmdListenLock, cmdSoundFromRecording, cmdLiveUsers, cmdLiveShare, cmdTouchAid, cmdImportScoreImage, cmdSoundOnAim, cmdGpuDrawing, cmdInstrumentChooser, cmdShowAgogics, cmdDefaultSizes, cmdCastToTv, cmdPaletteFigures, cmdMetronomeSettings, cmdAgogicTempoAlways, cmdAgogicTempoHover, cmdAgogicTempoNever, cmdMetricAccents, cmdDynamicsBlend, cmdPlayingRead, cmdWorksCache,
+        cmdTrackCloseAsk, cmdTrackCloseApply, cmdTrackCloseDiscard
     };
 
     struct ClassicLook : public juce::LookAndFeel_V4, public style::TintedLook
@@ -198,7 +200,10 @@ private:
     TransportBar::State transportState() const;
 
     // Pistas e instrumentos
-    void showTrackSettings (int trackIndex);
+    /** La ventana de la pista (por la sección dada; si ya está abierta, pasa a esa sección). */
+    void showTrackSettings (int trackIndex, TrackSettings::Section section = TrackSettings::General);
+    TrackWindow::Host trackWindowHost();
+    juce::Component::SafePointer<TrackWindow> trackWindow;
     juce::String instrumentLabel (int trackIndex) const;
     void openEditor (int trackIndex);
     void closeEditor (uint32_t trackId);
@@ -445,6 +450,9 @@ private:
     void rememberSampleFile (const juce::File&);
     /** La ventana para elegir el instrumento de una pista, por tipos. */
     void showInstrumentChooser (int trackIndex);
+    /** Lo que muestra y hace el elegidor de instrumentos de una pista. closeLater: cerrar su ventana
+        (sin él, va dentro de la ventana de la pista: sin los botones que llevarían a ella). */
+    InstrumentChooser::Source instrumentSource (uint32_t trackId, std::function<void()> closeLater);
     void showInstrumentMenu (int trackIndex, bool selector);
     void showInsertMenu (int trackIndex, bool selector);
     void showInsertMenuFor (uint32_t id, bool selector);       // una pista o el master (AudioEngine::masterId)

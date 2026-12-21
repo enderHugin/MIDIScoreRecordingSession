@@ -66,6 +66,21 @@ InstrumentChooser::InstrumentChooser (Source s) : source (std::move (s))
     showKind (shown);
 }
 
+void InstrumentChooser::setCompact (bool c)
+{
+    compact = c;
+    static const char* const shortTitles[] = { "General MIDI", "FM", "Muestras", "Plugins", "Aparato MIDI" };
+    for (int i = 0; i < kindButtons.size(); ++i)
+    {
+        kindButtons[i]->setButtonText (c ? txt (shortTitles[i]) : TrackActions::kindTag (order[i]) + "   " + kindTitle (order[i]));
+        kindButtons[i]->setTooltip (c ? TrackActions::kindTag (order[i]) + " - " + kindTitle (order[i]) : juce::String());
+    }
+    heading.setFont (juce::FontOptions (c ? 13.0f : 15.0f, juce::Font::bold));
+    help.setFont (juce::FontOptions (c ? 12.5f : 13.0f));
+    resized();
+    repaint();
+}
+
 void InstrumentChooser::showKind (Kind k)
 {
     shown = k;
@@ -257,12 +272,15 @@ void InstrumentChooser::returnKeyPressed (int row)
 void InstrumentChooser::paint (juce::Graphics& g)
 {
     style::fillSurface (g, style::windowFace(), getLocalBounds());
-    // La marca de color de cada tipo, junto a su botón
+    // La marca de color de cada tipo, junto a su botón (en fila: debajo)
     for (int i = 0; i < kindButtons.size(); ++i)
     {
-        const auto b = kindButtons[i]->getBounds();
+        const auto b = kindButtons[i]->getBounds().toFloat();
         g.setColour (TrackActions::kindColour (order[i]));
-        g.fillRoundedRectangle (juce::Rectangle<float> (6.0f, (float) b.getHeight() - 10.0f).withPosition ((float) b.getX() - 10.0f, (float) b.getY() + 5.0f), 2.0f);
+        if (compact)
+            g.fillRoundedRectangle (b.getX() + 4.0f, b.getBottom() + 2.0f, b.getWidth() - 8.0f, 4.0f, 1.5f);
+        else
+            g.fillRoundedRectangle (juce::Rectangle<float> (6.0f, b.getHeight() - 10.0f).withPosition (b.getX() - 10.0f, b.getY() + 5.0f), 2.0f);
     }
     heading.setColour (juce::Label::textColourId, style::readable (juce::Colours::black, style::windowFace()));
     help.setColour (juce::Label::textColourId, style::readable (juce::Colour (0xff303030), style::windowFace()));
@@ -270,31 +288,51 @@ void InstrumentChooser::paint (juce::Graphics& g)
 
 void InstrumentChooser::resized()
 {
-    auto r = getLocalBounds().reduced (12);
-    auto left = r.removeFromLeft (200);
-    r.removeFromLeft (12);
-    left.removeFromLeft (14);
-    for (auto* b : kindButtons)
+    auto r = getLocalBounds().reduced (compact ? 0 : 12);
+    if (compact)
     {
-        b->setBounds (left.removeFromTop (40));
-        left.removeFromTop (6);
+        heading.setBounds (r.removeFromTop (20));
+        r.removeFromTop (2);
+        auto row = r.removeFromTop (28);
+        const int gap = 4, n = kindButtons.size();
+        const int w = (row.getWidth() - gap * (n - 1)) / juce::jmax (1, n);
+        for (auto* b : kindButtons)
+        {
+            b->setBounds (row.removeFromLeft (w));
+            row.removeFromLeft (gap);
+        }
+        r.removeFromTop (8); // (la marca de color, debajo de cada uno)
+        help.setBounds (r.removeFromTop (32));
     }
-    heading.setBounds (r.removeFromTop (24));
-    help.setBounds (r.removeFromTop (40));
+    else
+    {
+        auto left = r.removeFromLeft (200);
+        r.removeFromLeft (12);
+        left.removeFromLeft (14);
+        for (auto* b : kindButtons)
+        {
+            b->setBounds (left.removeFromTop (40));
+            left.removeFromTop (6);
+        }
+        heading.setBounds (r.removeFromTop (24));
+        help.setBounds (r.removeFromTop (40));
+    }
     r.removeFromTop (4);
-    auto buttons = r.removeFromBottom (30);
-    r.removeFromBottom (8);
+    // (en la ventana de la pista, sin botones para ese tipo no queda el hueco)
+    const bool noButtons = compact && actionButtons.isEmpty();
+    auto buttons = noButtons ? juce::Rectangle<int>() : r.removeFromBottom (compact ? 28 : 30);
+    if (! noButtons) r.removeFromBottom (compact ? 6 : 8);
     list.setBounds (r);
     emptyNote.setBounds (r);
     typedLabel.setBounds (r.getRight() - 230, r.getY() + 6, 210, 26);
     // Cada botón a su ancho; si no caben todos, se reparten el sitio (sin que se quede ninguno fuera)
     int total = 0;
     for (auto* b : actionButtons)
-        total += b->getBestWidthForHeight (30) + 20 + 8 + (dynamic_cast<style::SocialButton*> (b) != nullptr ? 30 : 0);
+        total += b->getBestWidthForHeight (buttons.getHeight()) + 20 + 8 + (dynamic_cast<style::SocialButton*> (b) != nullptr ? 30 : 0);
     const float shrink = total > buttons.getWidth() ? (float) buttons.getWidth() / (float) total : 1.0f;
     for (auto* b : actionButtons)
     {
-        b->setBounds (buttons.removeFromLeft ((int) ((float) (b->getBestWidthForHeight (30) + 20 + (dynamic_cast<style::SocialButton*> (b) != nullptr ? 30 : 0)) * shrink)));
+        b->setBounds (buttons.removeFromLeft ((int) ((float) (b->getBestWidthForHeight (buttons.getHeight()) + 20 + (dynamic_cast<style::SocialButton*> (b) != nullptr ? 30 : 0)) * shrink)));
         buttons.removeFromLeft ((int) (8 * shrink));
     }
 }
