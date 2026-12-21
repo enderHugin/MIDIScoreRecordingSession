@@ -1,6 +1,14 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.88.0 — 2026-12-21
+- **Nueva tira de cada pista en el mezclador**, del mismo ancho que antes:
+  - Arriba, el **nombre de la pista** y, justo debajo, sus **efectos (FX)**.
+  - A la izquierda, en vertical, el **instrumento** con la marca de su tipo (SF2, FM, VST, MIDI, SMP).
+  - En columnas alineadas: el **vúmetro** encima del **fader**, y las **ruedas** (Chr, Rvb, Pan) encima de **Mut, Sol y Rec**, con sus nombres de tres letras en columna. Más espacio entre las ruedas y los botones, y el fader más largo.
+  - Abajo, a la altura del final del fader, el **volumen en números** (por ejemplo, «80 %»).
+  - El mezclador encogido (pantallas pequeñas) no cambia.
+
 ## 0.87.1 — 2026-12-21
 - **Linux: «Buscar actualizaciones» ya funciona con el paquete de Debian.** Antes decía «no está instalado con su instalador: no puede actualizarse solo», aunque lo estuviera. Ahora muestra la versión publicada, **Actualizar ahora**, y la casilla de las **actualizaciones automáticas** (el sistema mira una vez al día); las dos cosas piden la contraseña de administrador en la ventana del sistema.
 - **Linux: instalador de doble clic.** En la página de descarga, `instalar-midi-score-recording-session.desktop`: doble clic, tu contraseña, y descarga la última versión, la instala y deja activadas las actualizaciones automáticas (lo mismo que la línea de la terminal). Si tu usuario no usa sudo, pide la contraseña de root.

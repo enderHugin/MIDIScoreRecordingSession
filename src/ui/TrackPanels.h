@@ -45,6 +45,8 @@ class Knob : public juce::Slider
 public:
     explicit Knob (const juce::String& label);
     void paint (juce::Graphics&) override;
+    /** La etiqueta en letra monoespaciada (las de tres letras de la tira de cada pista: en columna). */
+    bool monoLabel = false;
 private:
     juce::String label;
 };
@@ -81,11 +83,12 @@ private:
     Project& project;
     TrackActions& actions;
     const int index;
-    Knob chorus { "Chor" }, reverb { "Revb" }, pan { "Pan" };
+    Knob chorus { "Chr" }, reverb { "Rvb" }, pan { "Pan" };
     std::unique_ptr<SquareButton> mute, solo, rec;
     juce::Slider volume;
     float meter = 0.0f;
-    juce::Rectangle<int> meterArea, fxArea, instrumentArea, nameArea;
+    juce::Rectangle<int> meterArea, fxArea, instrumentArea, nameArea, volumeArea;
+    bool instrumentVertical = false; // el instrumento, en una banda vertical a la izquierda (no en el mezclador encogido)
 
     // Un clic espera un momento por si es doble clic (el doble clic abre la ventana del plugin)
     enum class Pending { None, Instrument, Fx } pending = Pending::None;

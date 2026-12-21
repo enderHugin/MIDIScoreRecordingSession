@@ -50,7 +50,8 @@ void Knob::paint (juce::Graphics& g)
     style::knob (g, knob, angle);
 
     g.setColour (style::ink());
-    g.setFont (juce::FontOptions (10.0f));
+    g.setFont (monoLabel ? juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 9.5f, juce::Font::plain)
+                         : juce::FontOptions (10.0f));
     g.drawText (label, r.withTrimmedLeft (2), juce::Justification::centredLeft);
 }
 
@@ -58,33 +59,50 @@ void Knob::paint (juce::Graphics& g)
 class MixerStrip::SquareButton : public juce::Button
 {
 public:
-    SquareButton (const juce::String& name, juce::Colour c) : juce::Button (name), colour (c)
+    SquareButton (const juce::String& name, juce::Colour c, const juce::String& shortLabel)
+        : juce::Button (name), colour (c), label (shortLabel)
     {
         setClickingTogglesState (true);
         setWantsKeyboardFocus (false);
     }
 
+    /** El ancho de la columna del cuadrado (la de las ruedas, encima): 0 = el de siempre. Con él, la etiqueta
+        corta y monoespaciada (Mut, Sol, Rec), en columna con las de las ruedas. */
+    int boxColumn = 0;
+
     void paintButton (juce::Graphics& g, bool, bool down) override
     {
         const style::TintScope scope (*this);
         auto r = getLocalBounds().toFloat();
-        auto box = style::relief() ? r.removeFromLeft (15).withSizeKeepingCentre (14, 14)
-                                   : r.removeFromLeft (12).withSizeKeepingCentre (10, 10);
+        const float side = style::relief() ? 14.0f : 10.0f;
+        auto box = r.removeFromLeft (boxColumn > 0 ? (float) boxColumn : side + (style::relief() ? 1.0f : 2.0f))
+                    .withSizeKeepingCentre (side, side);
         style::colourButton (g, box, colour, getToggleState(), down);
         g.setColour (style::ink());
-        g.setFont (juce::FontOptions (10.0f));
-        g.drawFittedText (getName(), r.withTrimmedLeft (2).toNearestInt(), juce::Justification::centredLeft, 1, 0.8f);
+        if (boxColumn > 0)
+        {
+            g.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 9.5f, juce::Font::plain));
+            g.drawText (label, r.withTrimmedLeft (2), juce::Justification::centredLeft, false);
+        }
+        else
+        {
+            g.setFont (juce::FontOptions (10.0f));
+            g.drawFittedText (getName(), r.withTrimmedLeft (2).toNearestInt(), juce::Justification::centredLeft, 1, 0.8f);
+        }
     }
 
 private:
     juce::Colour colour;
+    juce::String label;
 };
 
 MixerStrip::MixerStrip (Project& p, TrackActions& a, int i) : project (p), actions (a), index (i)
 {
-    mute = std::make_unique<SquareButton> ("Mute", juce::Colour (0xffffe000));
-    solo = std::make_unique<SquareButton> ("Solo", juce::Colour (0xff2060ff));
-    rec = std::make_unique<SquareButton> ("Rec", juce::Colour (0xffff2020));
+    mute = std::make_unique<SquareButton> ("Mute", juce::Colour (0xffffe000), "Mut");
+    solo = std::make_unique<SquareButton> ("Solo", juce::Colour (0xff2060ff), "Sol");
+    rec = std::make_unique<SquareButton> ("Rec", juce::Colour (0xffff2020), "Rec");
+    for (auto* k : { &chorus, &reverb, &pan })
+        k->monoLabel = true;
     mute->setTooltip ("Silenciar la pista");
     solo->setTooltip ("Escuchar solo esta pista");
     rec->setTooltip (txt ("Grabar en esta pista al pulsar Grabar"));
@@ -343,18 +361,44 @@ void MixerStrip::paint (juce::Graphics& g)
         g.setColour (back);
         g.fillRect (instrumentArea);
         bevel (g, instrumentArea.toFloat(), true);
-        auto r = instrumentArea.reduced (2, 2);
-        g.setFont (juce::FontOptions (8.5f, juce::Font::bold));
-        const int tagW = juce::roundToInt (juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), tag)) + 5;
-        const auto badge = r.removeFromLeft (tagW).toFloat();
-        g.setColour (mark);
-        g.fillRoundedRectangle (badge, 2.5f);
-        g.setColour (juce::Colours::white);
-        g.drawText (tag, badge, juce::Justification::centred, false);
-        r.removeFromLeft (2);
-        g.setFont (juce::FontOptions (11.0f));
-        g.setColour (picked ? style::readable (juce::Colours::white, back) : juce::Colours::black);
-        g.drawText (actions.instrumentName ? actions.instrumentName (index) : juce::String(), r, juce::Justification::centredLeft, true);
+        // La marca del tipo y el nombre, de izquierda a derecha (en la banda vertical, de abajo arriba)
+        auto drawInstrument = [&] (juce::Rectangle<float> r, float fontSize)
+        {
+            g.setFont (juce::FontOptions (8.5f, juce::Font::bold));
+            const float tagW = juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), tag) + 5.0f;
+            const auto badge = r.removeFromLeft (tagW);
+            g.setColour (mark);
+            g.fillRoundedRectangle (badge, 2.5f);
+            g.setColour (juce::Colours::white);
+            g.drawText (tag, badge, juce::Justification::centred, false);
+            r.removeFromLeft (3.0f);
+            g.setFont (juce::FontOptions (fontSize));
+            g.setColour (picked ? style::readable (juce::Colours::white, back) : juce::Colours::black);
+            g.drawText (actions.instrumentName ? actions.instrumentName (index) : juce::String(), r, juce::Justification::centredLeft, true);
+        };
+        if (instrumentVertical)
+        {
+            const juce::Graphics::ScopedSaveState state (g);
+            const auto a = instrumentArea.toFloat();
+            g.addTransform (juce::AffineTransform::rotation (-juce::MathConstants<float>::halfPi, a.getCentreX(), a.getCentreY()));
+            drawInstrument (juce::Rectangle<float> (a.getHeight(), a.getWidth()).withCentre (a.getCentre()).reduced (3.0f, 1.5f), 10.0f);
+        }
+        else
+            drawInstrument (instrumentArea.reduced (2, 2).toFloat(), 11.0f);
+    }
+
+    // El volumen, en números: abajo, a la altura del final del fader
+    if (! volumeArea.isEmpty())
+    {
+        const auto text = juce::String (juce::roundToInt (volume.getValue() * 100.0)) + " %";
+        g.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 9.0f, juce::Font::plain));
+        const float w = juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), text) + 6.0f;
+        const auto box = volumeArea.toFloat().withWidth (juce::jmin ((float) volumeArea.getWidth(), w));
+        g.setColour (juce::Colours::white.withAlpha (0.55f));
+        g.fillRect (box);
+        bevel (g, box, true);
+        g.setColour (style::ink());
+        g.drawText (text, box, juce::Justification::centred, false);
     }
 
     // Efectos de inserción (los últimos)
@@ -393,35 +437,51 @@ void MixerStrip::resized()
         row.removeFromLeft (2);
         rec->setBounds (row);
         meterArea = r.removeFromBottom (4);
-        instrumentArea = fxArea = {};
+        instrumentArea = fxArea = volumeArea = {};
+        instrumentVertical = false;
+        for (auto* b : { mute.get(), solo.get(), rec.get() })
+            b->boxColumn = 0;
         volume.setSliderStyle (juce::Slider::LinearHorizontal);
         volume.setBounds (r);
         return;
     }
     volume.setSliderStyle (juce::Slider::LinearVertical);
-    auto r = getLocalBounds().reduced (4);
-    // De arriba abajo: nombre, instrumento y efectos
-    fxArea = r.removeFromBottom (16);
-    r.removeFromBottom (1);
-    instrumentArea = r.removeFromBottom (16);
-    r.removeFromBottom (1);
-    nameArea = r.removeFromBottom (16);
-    r.removeFromBottom (3);
+    instrumentVertical = true;
+    auto r = getLocalBounds().reduced (3, 4);
+    // Arriba, el nombre y, justo debajo, los efectos (FX: lo primero por lo que pasa el sonido del instrumento)
+    nameArea = r.removeFromTop (16);
+    r.removeFromTop (2);
+    fxArea = r.removeFromTop (16);
+    r.removeFromTop (6);
 
-    auto top = r.removeFromTop (66);
-    meterArea = top.removeFromLeft (10).withTrimmedTop (2);
-    top.removeFromLeft (4);
-    chorus.setBounds (top.removeFromTop (22));
-    reverb.setBounds (top.removeFromTop (22));
-    pan.setBounds (top.removeFromTop (22));
+    // Columnas: el instrumento (en vertical) | vúmetro y, debajo, el fader | ruedas y, debajo, Mute / Solo / Rec |
+    // sus nombres (tres letras). Filas: las tres ruedas, un respiro y los tres botones; lo que sobra alarga el
+    // fader, y abajo, a su altura, el volumen en números
+    instrumentArea = r.removeFromLeft (13);
+    r.removeFromLeft (3);
+    const auto meterCol = r.removeFromLeft (16);
+    r.removeFromLeft (3);
+    const int knobCol = 18;
+    const int rowH = juce::jlimit (knobCol, 26, r.getHeight() / 9);
+    const int top = r.getY();
+    const int buttonsTop = top + rowH * 3 + rowH / 2;
 
-    auto bottom = r;
-    volume.setBounds (bottom.removeFromLeft (24));
-    bottom.removeFromLeft (4);
-    bottom = bottom.withSizeKeepingCentre (bottom.getWidth(), 60);
-    mute->setBounds (bottom.removeFromTop (20));
-    solo->setBounds (bottom.removeFromTop (20));
-    rec->setBounds (bottom.removeFromTop (20));
+    meterArea = { meterCol.getCentreX() - 5, top + 2, 10, rowH * 3 - 4 };
+    int y = top;
+    for (auto* k : { &chorus, &reverb, &pan })
+    {
+        k->setBounds (r.getX(), y + (rowH - knobCol) / 2, r.getWidth(), knobCol); // la rueda, de knobCol de lado
+        y += rowH;
+    }
+    y = buttonsTop;
+    for (auto* b : { mute.get(), solo.get(), rec.get() })
+    {
+        b->boxColumn = knobCol;
+        b->setBounds (r.getX(), y, r.getWidth(), rowH);
+        y += rowH;
+    }
+    volume.setBounds (meterCol.getX() - 2, buttonsTop, meterCol.getWidth() + 4, r.getBottom() - buttonsTop);
+    volumeArea = juce::Rectangle<int> (r.getX(), r.getBottom() - 13, r.getWidth(), 13);
 }
 
 void MixerStrip::mouseDown (const juce::MouseEvent& e)
