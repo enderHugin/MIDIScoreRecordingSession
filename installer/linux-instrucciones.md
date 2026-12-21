@@ -35,9 +35,17 @@ cd ~/Descargas && su -c 'apt install ./midi-score-recording-session___VERSION___
 
 No necesita internet: el programa solo usa lo que ya trae cualquier Debian con escritorio. Si aun así dice «dependencias incumplidas», el mensaje dice qué biblioteca del sistema falta.
 
-## Otra forma, si el Debian tiene internet: que lo haga todo un script
+## Otra forma, si el Debian tiene internet: que lo haga todo solo
 
-Una sola línea en la terminal descarga la última versión, comprueba que llega entera, la instala y deja activadas las **actualizaciones automáticas** (una vez al día mira si hay versión nueva y, si la hay, la instala sola):
+Descarga la última versión, comprueba que llega entera, la instala y deja activadas las **actualizaciones automáticas** (una vez al día mira si hay versión nueva y, si la hay, la instala sola).
+
+**Con doble clic:**
+
+1. Descarga `instalar-midi-score-recording-session.desktop` desde https://enderhugin.github.io/MIDIScoreRecordingSession/dl/linux/
+2. Haz doble clic en él. Si el escritorio avisa de que es un «lanzador no fiable» o no confiable, elige **Ejecutar de todos modos** (en XFCE) o, con el botón derecho, **Permitir lanzar** (en GNOME).
+3. Se abre una terminal: escribe tu contraseña y pulsa Intro (al escribirla no se ve nada; es normal). Al terminar, pulsa Intro para cerrarla.
+
+**O con una línea en la terminal**, que hace lo mismo:
 
 ```
 wget -qO- https://enderhugin.github.io/MIDIScoreRecordingSession/dl/linux/instalar.sh | sudo sh
@@ -75,5 +83,5 @@ Necesita internet: la nube (Social: publicar, Explorar, la cuenta) y las sesione
 
 ## 6. Actualizar y desinstalar
 
-- **Actualizar**: descarga el archivo nuevo e instálalo igual que el primero; o, con internet, vuelve a ejecutar la línea del script (o deja activadas sus actualizaciones automáticas).
+- **Actualizar**: descarga el archivo nuevo e instálalo igual que el primero; o, con internet, en el programa, **Ayuda › Buscar actualizaciones...** (con «Actualizar ahora» y la casilla de las actualizaciones automáticas; piden tu contraseña), o vuelve a abrir el instalador de doble clic.
 - **Desinstalar**: `sudo apt remove midi-score-recording-session`. Tus ajustes y temas se quedan en la carpeta `MIDIScoreRecordingSession` de tu carpeta personal.

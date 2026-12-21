@@ -1,6 +1,10 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.87.1 — 2026-12-21
+- **Linux: «Buscar actualizaciones» ya funciona con el paquete de Debian.** Antes decía «no está instalado con su instalador: no puede actualizarse solo», aunque lo estuviera. Ahora muestra la versión publicada, **Actualizar ahora**, y la casilla de las **actualizaciones automáticas** (el sistema mira una vez al día); las dos cosas piden la contraseña de administrador en la ventana del sistema.
+- **Linux: instalador de doble clic.** En la página de descarga, `instalar-midi-score-recording-session.desktop`: doble clic, tu contraseña, y descarga la última versión, la instala y deja activadas las actualizaciones automáticas (lo mismo que la línea de la terminal). Si tu usuario no usa sudo, pide la contraseña de root.
+
 ## 0.87.0 — 2026-12-21
 - **Dos (o más) teclados a la vez, cada uno en su pista.** En Ajustes de la pista, «Entrada MIDI»: «Todos los teclados» (como siempre: lo que se toca va a la pista elegida) o uno o varios teclados concretos. La pista con sus teclados suena y graba solo lo que llega de ellos, esté elegida o no y a la vez que las demás; y lo de esos teclados ya no va a la pista elegida.
   - Lo que llega se toca por el canal de la pista, sea cual sea el del teclado: una pista de batería (canal 10) toca batería con cualquier teclado, sin cambiar nada en él.

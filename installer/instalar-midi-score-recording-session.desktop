@@ -1,0 +1,14 @@
+# instalar-midi-score-recording-session.desktop
+# Instalador de doble clic para Linux (Debian, Ubuntu y derivados): abre una terminal, pide la contraseña
+# (con sudo; o la de root, con su, si el usuario no está en sudo) y ejecuta el instalador de la página
+# (instalar.sh): descarga la última versión, comprueba que llega entera, la instala y deja activadas las
+# actualizaciones automáticas. Se publica en dl/linux/.
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Instalar MIDI Score Recording Session
+Comment=Descarga la última versión, la instala y la mantiene al día (pide la contraseña de administrador)
+Icon=system-software-install
+Terminal=true
+Exec=sh -c "echo 'Instalar MIDI Score Recording Session'; echo; mkdir -p ~/.cache && cd ~/.cache && (wget -qO msrs-instalar.sh https://enderhugin.github.io/MIDIScoreRecordingSession/dl/linux/instalar.sh || curl -fsSL -o msrs-instalar.sh https://enderhugin.github.io/MIDIScoreRecordingSession/dl/linux/instalar.sh) && if id -nG | grep -qwE 'sudo|wheel|admin'; then echo 'Escribe tu contraseña y pulsa Intro:'; sudo sh msrs-instalar.sh; else echo 'Tu usuario no usa sudo: escribe la contraseña de root y pulsa Intro.'; su -c 'sh msrs-instalar.sh'; fi; rm -f msrs-instalar.sh; echo; echo 'Pulsa Intro para cerrar esta ventana.'; read fin"
+Categories=System;

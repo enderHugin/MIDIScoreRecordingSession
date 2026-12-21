@@ -227,13 +227,17 @@ def main() -> None:
         (ldir / "ultima.txt").write_text("version=" + version + "\narchivo=" + main_deb.name + "\nsha256="
                                          + sha256(ldir / main_deb.name) + "\n", encoding="utf-8")
         shutil.copyfile(ROOT / "installer" / "instalar-linux.sh", ldir / "instalar.sh")
+        desktop = "instalar-midi-score-recording-session.desktop"  # el mismo, de doble clic
+        shutil.copyfile(ROOT / "installer" / desktop, ldir / desktop)
         md = (ROOT / "installer" / "linux-instrucciones.md").read_text(encoding="utf-8").replace("__VERSION__", version)
         md = md.replace("<!-- linux-instrucciones.md -->", "<!-- INSTALAR.md -->", 1)
         (ldir / "INSTALAR.md").write_text(md, encoding="utf-8")
         files = "".join('<li><a href="' + html.escape(d.name) + '" download>' + html.escape(d.name) + "</a> ("
                         + str(round(d.stat().st_size / 1048576)) + " MB)</li>" for d in debs)
         files += '<li><a href="INSTALAR.md" download>INSTALAR.md</a> (estas instrucciones)</li>'
-        files += '<li><a href="instalar.sh">instalar.sh</a> (otra forma: lo descarga e instala todo, y lo mantiene al día)</li>'
+        files += ('<li><a href="' + desktop + '" download>' + desktop + '</a> (otra forma, con internet: doble clic, '
+                  'tu contraseña, y lo descarga, lo instala y lo mantiene al día)</li>')
+        files += '<li><a href="instalar.sh">instalar.sh</a> (lo mismo, para la terminal)</li>'
         linux_page = (ROOT / "installer" / "linux.html").read_text(encoding="utf-8")
         linux_page = (linux_page.replace("__NAME__", html.escape(APP_NAME))
                                 .replace("__VERSION__", html.escape(version))

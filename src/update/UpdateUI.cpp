@@ -16,6 +16,58 @@ juce::String stateText (const Updater::Check& r)
     return T ("Tu versión es más nueva que la publicada.");
 }
 
+#if JUCE_LINUX
+/** Instalado con el paquete de Debian (.deb, en /opt): se actualiza con el sistema, no solo. El paquete trae
+    actualizar.sh (el mismo instalador de la página) y un temporizador de systemd que lo lanza una vez al día. */
+namespace linuxpkg
+{
+const juce::File dir ("/opt/midi-score-recording-session");
+const juce::String timer ("midi-score-recording-session-actualizar.timer");
+const juce::String latestUrl ("https://enderhugin.github.io/MIDIScoreRecordingSession/dl/linux/ultima.txt");
+
+bool installed()
+{
+    return dir.getChildFile ("actualizar.sh").existsAsFile()
+        && juce::File::getSpecialLocation (juce::File::currentExecutableFile).isAChildOf (dir);
+}
+bool timerOn() { return juce::File ("/etc/systemd/system/timers.target.wants").getChildFile (timer).exists(); }
+bool canAsk() { return juce::File ("/usr/bin/pkexec").existsAsFile(); }
+
+/** La última versión publicada (en un hilo aparte: espera a la red). Vacía si no se pudo. */
+juce::String latestVersion()
+{
+    const auto text = juce::URL (latestUrl).readEntireTextStream();
+    for (auto& line : juce::StringArray::fromLines (text))
+        if (line.startsWith ("version="))
+            return line.fromFirstOccurrenceOf ("=", false, false).trim();
+    return {};
+}
+
+/** a > b, número a número (0.87.0 > 0.86.12). */
+bool newer (const juce::String& a, const juce::String& b)
+{
+    auto pa = juce::StringArray::fromTokens (a, ".", {}), pb = juce::StringArray::fromTokens (b, ".", {});
+    for (int i = 0; i < juce::jmax (pa.size(), pb.size()); ++i)
+        if (const int x = pa[i].getIntValue(), y = pb[i].getIntValue(); x != y)
+            return x > y;
+    return false;
+}
+
+/** Como administrador: el sistema pide la contraseña en su ventana (pkexec). Devuelve el código de salida
+    (126/127: no se dio la contraseña o no hay quien la pida) y lo que escribió. */
+std::pair<int, juce::String> runAsAdmin (const juce::StringArray& args)
+{
+    juce::StringArray cmd { "pkexec" };
+    cmd.addArray (args);
+    juce::ChildProcess p;
+    if (! p.start (cmd, juce::ChildProcess::wantStdOut | juce::ChildProcess::wantStdErr))
+        return { -1, {} };
+    const auto out = p.readAllProcessOutput();
+    return { (int) p.getExitCode(), out };
+}
+} // namespace linuxpkg
+#endif
+
 /** ¿Hay un arrastre, un menú o un diálogo abierto? Entonces no se reinicia todavía. */
 bool uiBusy()
 {
@@ -152,9 +204,126 @@ private:
                 for (auto* b : { &autoBox, &applyBox, &watchBox })
                     b->setEnabled (false);
             }
+           #if JUCE_LINUX
+            if (linuxpkg::installed())
+                setupLinuxPackage();
+           #endif
             setWantsKeyboardFocus (true);
             setSize (640, 470);
         }
+
+       #if JUCE_LINUX
+        /** Instalado con el .deb: la versión publicada, las actualizaciones automáticas del sistema (el
+            temporizador) y «Actualizar ahora», con la contraseña de administrador. */
+        void setupLinuxPackage()
+        {
+            linuxDeb = true;
+            applyBox.setVisible (false);
+            watchBox.setVisible (false);
+            watchHelp.setVisible (false);
+            showWatch = false;
+            backButton.setVisible (false);
+            autoBox.setButtonText (T ("Actualizar automáticamente: el sistema mira una vez al día y, si hay versión nueva, la instala"));
+            autoBox.setToggleState (linuxpkg::timerOn(), juce::dontSendNotification);
+            autoBox.setEnabled (true);
+            autoBox.onClick = [this] { setLinuxTimer (autoBox.getToggleState()); };
+            goButton.setButtonText (T ("Actualizar ahora"));
+            goButton.onClick = [this] { linuxUpdate(); };
+            notes.setText (T ("Instalado con el paquete de Debian (.deb). Se actualiza con el sistema: con la casilla de abajo, "
+                              "una vez al día, o ahora mismo con «Actualizar ahora». Las dos cosas piden la contraseña de "
+                              "administrador, como cualquier instalación.\n\nLas novedades de cada versión están en la página."), false);
+            setWorking (false);
+            linuxCheck();
+        }
+
+        juce::String linuxTimerText() const
+        {
+            return linuxpkg::timerOn() ? T ("Actualizaciones automáticas: activadas (una vez al día).")
+                                       : T ("Actualizaciones automáticas: desactivadas.");
+        }
+
+        void linuxCheck()
+        {
+            setStatus (T ("Buscando la versión publicada…"));
+            setWorking (true);
+            juce::Component::SafePointer<Content> self (this);
+            juce::Thread::launch ([self]
+            {
+                const auto latest = linuxpkg::latestVersion();
+                juce::MessageManager::callAsync ([self, latest]
+                {
+                    if (self == nullptr)
+                        return;
+                    const auto mine = self->ctl.updater().installedVersion();
+                    self->linuxLatest = latest;
+                    self->remote.setText (T ("Publicada:  ") + (latest.isEmpty() ? juce::String (T ("—")) : latest), juce::dontSendNotification);
+                    self->linuxNewer = latest.isNotEmpty() && linuxpkg::newer (latest, mine);
+                    self->setStatus ((latest.isEmpty() ? T ("No se pudo consultar la versión publicada (¿hay conexión?).")
+                                      : self->linuxNewer ? T ("Hay una versión nueva: ") + latest + "."
+                                                         : T ("Tienes la última versión."))
+                                     + "\n" + self->linuxTimerText());
+                    self->setWorking (false);
+                });
+            });
+        }
+
+        void linuxAdmin (const juce::StringArray& args, std::function<void (int, juce::String)> done)
+        {
+            if (! linuxpkg::canAsk())
+            {
+                setStatus (T ("Este sistema no tiene pkexec para pedir la contraseña desde aquí. En una terminal: sudo ") + args.joinIntoString (" "));
+                autoBox.setToggleState (linuxpkg::timerOn(), juce::dontSendNotification);
+                setWorking (false);
+                return;
+            }
+            setWorking (true);
+            juce::Component::SafePointer<Content> self (this);
+            juce::Thread::launch ([self, args, done]
+            {
+                const auto r = linuxpkg::runAsAdmin (args);
+                juce::MessageManager::callAsync ([self, r, done] { if (self != nullptr) done (r.first, r.second); });
+            });
+        }
+
+        static juce::String lastLines (const juce::String& text)
+        {
+            auto lines = juce::StringArray::fromLines (text.trim());
+            lines.removeRange (0, juce::jmax (0, lines.size() - 2));
+            return lines.joinIntoString ("\n");
+        }
+
+        void setLinuxTimer (bool on)
+        {
+            setStatus (T ("Pidiendo la contraseña de administrador…"));
+            linuxAdmin ({ "systemctl", on ? "enable" : "disable", "--now", linuxpkg::timer }, [this] (int code, juce::String out)
+            {
+                autoBox.setToggleState (linuxpkg::timerOn(), juce::dontSendNotification);
+                setStatus (code == 0 ? linuxTimerText()
+                                     : (code == 126 || code == 127 ? T ("No se cambió: no se dio la contraseña (o el sistema no pudo pedirla).")
+                                                                   : T ("No se pudo cambiar: ") + lastLines (out))
+                                           + (code == 0 ? juce::String() : "\n" + linuxTimerText()));
+                setWorking (false);
+            });
+        }
+
+        void linuxUpdate()
+        {
+            setStatus (T ("Pidiendo la contraseña de administrador…"));
+            linuxAdmin ({ linuxpkg::dir.getChildFile ("actualizar.sh").getFullPathName(), "--temporizador" }, [this] (int code, juce::String out)
+            {
+                if (code == 0)
+                {
+                    linuxNewer = false;
+                    setStatus (T ("Instalada la versión ") + linuxLatest + T (". Cierra el programa y vuelve a abrirlo para usarla.")
+                               + "\n" + linuxTimerText());
+                }
+                else
+                    setStatus (code == 126 || code == 127 ? T ("No se actualizó: no se dio la contraseña (o el sistema no pudo pedirla).")
+                                                          : T ("No se pudo actualizar: ") + lastLines (out));
+                setWorking (false);
+            });
+        }
+       #endif
 
         void resized() override
         {
@@ -173,6 +342,8 @@ private:
             // Cuatro botones de la misma altura, repartidos a lo ancho, cada uno a la medida de su texto
             auto buttons = r.removeFromBottom (30);
             juce::Array<juce::TextButton*> row { &checkButton, &backButton, &goButton, &closeButton };
+            if (linuxDeb)
+                row.removeFirstMatchingValue (&backButton);
             juce::Array<int> widths;
             int total = 0;
             for (auto* b : row)
@@ -194,7 +365,8 @@ private:
                 watchHelp.setBounds (r.removeFromBottom (34).withTrimmedLeft (24));
                 watchBox.setBounds (r.removeFromBottom (22));
             }
-            applyBox.setBounds (r.removeFromBottom (22));
+            if (! linuxDeb)
+                applyBox.setBounds (r.removeFromBottom (22));
             autoBox.setBounds (r.removeFromBottom (22));
             r.removeFromBottom (6);
             notesLabel.setBounds (r.removeFromTop (20));
@@ -224,10 +396,12 @@ private:
 
         void setWorking (bool working)
         {
-            const bool on = ! working && ctl.updater().enabled();
+            const bool on = ! working && (linuxDeb || ctl.updater().enabled());
             checkButton.setEnabled (on);
-            backButton.setEnabled (on && ctl.updater().backupAvailable());
-            goButton.setEnabled (on && pending.isObject());
+            backButton.setEnabled (on && ! linuxDeb && ctl.updater().backupAvailable());
+            goButton.setEnabled (on && (pending.isObject() || linuxNewer));
+            if (linuxDeb)
+                autoBox.setEnabled (! working);
         }
 
         void reveal()
@@ -240,6 +414,13 @@ private:
 
         void startCheck()
         {
+           #if JUCE_LINUX
+            if (linuxDeb)
+            {
+                linuxCheck();
+                return;
+            }
+           #endif
             if (! ctl.updater().enabled())
                 return;
             setStatus (T ("Buscando la versión publicada…"));
@@ -338,6 +519,8 @@ private:
         juce::TextButton checkButton, backButton, goButton, closeButton;
         juce::var pending;
         bool showWatch = false;
+        bool linuxDeb = false, linuxNewer = false; // instalado con el .deb (Linux): ver setupLinuxPackage
+        juce::String linuxLatest;
     };
 
     Content content;
