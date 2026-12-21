@@ -1129,6 +1129,62 @@ bool relief() { return reliefOn; }
 namespace { juce::Colour selectionAccent { 0xff000080 }, activeAccent { 0xff00e0e8 }; }
 void setAccents (juce::Colour selection, juce::Colour active) { selectionAccent = selection; activeAccent = active; }
 juce::Colour selectionColour() { return selectionAccent; }
+
+namespace { juce::Colour lockGlowColour { 0xffffb300 }; }
+void setLockGlow (juce::Colour c) { lockGlowColour = c; }
+juce::Colour lockGlow() { return lockGlowColour; }
+
+float lockSheenProgress (juce::uint32 ms)
+{
+    // Como el reflejo de vidrio de referencia: cada 4 s, una pasada de 1,8 s (el 45 %), con la curva
+    // «0.4 0 0.2 1» (arranca suave y frena al final); el resto, quieto fuera de la vista
+    constexpr juce::uint32 cycle = 4000, sweep = 1800;
+    const auto t = ms % cycle;
+    if (t >= sweep)
+        return -1.0f;
+    const float x = (float) t / (float) sweep;
+    // Bézier cúbica (0,0) (0.4,0) (0.2,1) (1,1): se busca el u con x(u) = x y se da y(u)
+    auto bx = [] (float u) { const float v = 1.0f - u; return 3.0f * v * v * u * 0.4f + 3.0f * v * u * u * 0.2f + u * u * u; };
+    auto by = [] (float u) { const float v = 1.0f - u; return 3.0f * v * u * u + u * u * u; };
+    float lo = 0.0f, hi = 1.0f;
+    for (int i = 0; i < 24; ++i)
+    {
+        const float mid = 0.5f * (lo + hi);
+        (bx (mid) < x ? lo : hi) = mid;
+    }
+    return by (0.5f * (lo + hi));
+}
+
+void drawLockSheen (juce::Graphics& g, juce::Rectangle<float> area, float progress)
+{
+    if (area.isEmpty())
+        return;
+    juce::Graphics::ScopedSaveState save (g);
+    g.reduceClipRegion (area.getSmallestIntegerContainer());
+    const auto c = lockGlowColour;
+    // Un filo de vidrio arriba
+    g.setGradientFill (juce::ColourGradient (c.withAlpha (0.25f), 0.0f, area.getY(), c.withAlpha (0.0f), 0.0f, area.getY() + 2.0f, false));
+    g.fillRect (area.withHeight (2.0f));
+    if (progress < 0.0f)
+        return;
+    // El haz inclinado (de las proporciones del de referencia: 180 de ancho en 800, y 180 de inclinación en 550 de alto)
+    const float w = area.getWidth(), h = area.getHeight();
+    const float band = juce::jmax (24.0f, 0.225f * w), slant = 0.327f * h;
+    const float x = area.getX() + juce::jmap (progress, -(band + slant), w);
+    juce::Path p;
+    p.startNewSubPath (x + slant, area.getY());
+    p.lineTo (x + slant + band, area.getY());
+    p.lineTo (x + band, area.getBottom());
+    p.lineTo (x, area.getBottom());
+    p.closeSubPath();
+    juce::ColourGradient grad (c.withAlpha (0.0f), x, 0.0f, c.withAlpha (0.0f), x + slant + band, 0.0f, false);
+    grad.addColour (0.30, c.withAlpha (0.12f));
+    grad.addColour (0.48, c.withAlpha (0.45f));
+    grad.addColour (0.52, c.withAlpha (0.45f));
+    grad.addColour (0.70, c.withAlpha (0.12f));
+    g.setGradientFill (grad);
+    g.fillPath (p);
+}
 juce::Colour activeColour() { return activeAccent; }
 juce::Colour markColour()
 {

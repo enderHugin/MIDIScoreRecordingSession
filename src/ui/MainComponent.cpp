@@ -2590,6 +2590,7 @@ void MainComponent::applyTheme()
     canvas.trackScoreLook = theme.trackScore;
     style::setPaletteUsesIcons (theme.linkedTogether (ThemeZone::Toolbar, ThemeZone::Palettes));
     style::setAccents (theme.selection, theme.active);
+    style::setLockGlow (theme.lockGlow);
     // Ventanas y diálogos (temas, atajos, avisos...): con el color de las paletas, como las ventanas flotantes
     style::setFieldTint (theme.zone (ThemeZone::Fields));   // los campos y las listas, con el suyo
     style::setWindowTint (theme.zone (ThemeZone::Windows)); // las ventanas, con su propio color
@@ -2797,12 +2798,55 @@ void MainComponent::showLibrary (bool save, int start)
             project.song.keepRendered = withSound; // y desde ahora, al guardar, también
             project.dirty = true;
         }
+        juce::Component::SafePointer<MainComponent> safe (this);
+        const auto r = project.song.rendered;
+        auto ask = [this] (const juce::String& title, const juce::String& message, const juce::String& yes, std::function<void()> then)
+        {
+            const auto options = juce::MessageBoxOptions()
+                .withIconType (juce::MessageBoxIconType::QuestionIcon)
+                .withTitle (title)
+                .withMessage (message)
+                .withButton (yes)
+                .withButton (txt ("Cancelar"))
+                .withAssociatedComponent (this);
+            juce::AlertWindow::showAsync (options, [then] (int answer) { if (answer == 1) then(); });
+        };
+        // Grabarlo aquí: el sonido nuevo cierra el candado (quien genera el audio lo cierra)
+        auto recordHere = [safe, go]
+        {
+            if (safe == nullptr) return;
+            safe->recordSoundThen ([safe, go] (bool ok)
+            {
+                if (safe == nullptr) return;
+                if (ok) { safe->setListeningMode (true); safe->refreshRenderedSound(); }
+                go(); // (aunque no se haya podido grabar: se publica igual)
+            });
+        };
         if (! withSound)
         {
-            go();
+            if (r == nullptr) { go(); return; }
+            ask (txt ("Publicar sin su sonido grabado"),
+                 txt ("La obra lleva su sonido grabado, pero «Con su sonido grabado» está desmarcado: se publicará sin él, y quien "
+                      "la abra la oirá con los instrumentos de su equipo.\n\n¿Publicarla sin su sonido?"),
+                 txt ("Publicar sin sonido"), go);
             return;
         }
-        withSoundIfNeeded ([go] (bool) { go(); });
+        if (r == nullptr) { recordHere(); return; }
+        // Candado cerrado: el audio que trae, tal cual
+        if (listeningMode && renderMatchesNow()) { go(); return; }
+        // Candado abierto: se graba de nuevo aquí (con los instrumentos y efectos de este equipo)
+        const bool unchanged = renderMatchesNow();
+        const auto missing = missingForRecording();
+        ask (txt ("Publicar con el candado abierto"),
+             txt ("Con el candado abierto, el sonido se graba de nuevo en este equipo, con sus instrumentos y efectos, y sustituye "
+                  "al que trae la obra") + (r->external ? txt (" (una grabación de fuera)") : juce::String()) + txt (".")
+             + (unchanged ? txt ("\n\nNo has cambiado nada de lo grabado: si prefieres publicar el que trae, cierra antes el candado.")
+                          : txt ("\n\nHas cambiado cosas de lo grabado: el que trae ya no corresponde."))
+             + (missing.isEmpty() ? juce::String()
+                                  : txt ("\n\nEn este equipo faltan instrumentos o efectos de: ") + missing.joinIntoString (", ")
+                                        + txt (". Esas pistas sonarán con un sustituto."))
+             + txt ("\n\n¿Grabarlo aquí y publicar?"),
+             txt ("Grabar aquí y publicar"), recordHere);
     };
     host.initialCategory = libraryFormat == 2 ? library::Category::Themes : libraryFormat == 3 ? library::Category::Instruments : library::Category::Music;
     host.exportCurrent = [this] (int kind, juce::MemoryBlock& out, juce::String& ext, juce::String& why)
@@ -3032,14 +3076,12 @@ void MainComponent::setupLive()
     live.onWatchersChanged = [this] { liveBadge.setWatchers ((int) live.watchers().size()); };
     addAndMakeVisible (liveBadge); // siempre: ojo gris sin emitir, aviso rojo emitiendo
     addChildComponent (lockBadge); // solo en las obras con su sonido grabado
-    lockBadge.onClick = [this]
+    lockBadge.onClick = [this] { toggleListenLock(); };
+    lockBadge.onHover = [this] (bool over)
     {
-        setListeningMode (! listeningMode);
-        refreshRenderedSound();
-        statusNotice = listeningMode ? txt ("Modo escucha: suena grabada; la partitura no se cambia")
-                                     : txt ("Modo edición: lo que añadas suena con tus sonidos junto a lo grabado; si cambias algo de lo grabado, pasa a sonar con tus sonidos");
-        statusNoticeUntil = juce::Time::getMillisecondCounter() + 8000;
-        updateStatus();
+        lockHovered = over;
+        lockHoverSince = juce::Time::getMillisecondCounter();
+        updateLockSheen();
     };
     liveBadge.onClick = [this] { showWatchersMenu(); };
     addChildComponent (toast);
@@ -4501,6 +4543,34 @@ void MainComponent::updateFloatingWindows()
     }
 }
 
+void MainComponent::updateLockSheen()
+{
+    // Al pasar el ratón por el candado: lo que cubre el audio grabado (sus pistas, en la partitura y en el
+    // mezclador) brilla con un reflejo que pasa, como diciendo «este candado me tiene atrapada a mí»
+    const auto r = project.song.rendered;
+    const bool on = lockHovered && r != nullptr;
+    const float progress = on ? style::lockSheenProgress (juce::Time::getMillisecondCounter() - lockHoverSince) : -1.0f;
+    std::set<uint32_t> covered;
+    if (on)
+        covered.insert (r->tracks.begin(), r->tracks.end());
+    const bool changed = covered != canvas.lockSheenTracks || ! juce::exactlyEqual (progress, canvas.lockSheen);
+    canvas.lockSheenTracks = covered;
+    canvas.lockSheen = progress;
+    for (int i = 0; i < strips.size() && i < (int) project.song.tracks.size(); ++i)
+    {
+        const float want = covered.count (project.song.tracks[(size_t) i].id) > 0 ? progress : -2.0f;
+        if (! juce::exactlyEqual (want, strips[i]->lockSheen))
+        {
+            strips[i]->lockSheen = want;
+            strips[i]->repaint();
+        }
+    }
+    if (changed)
+        for (int i = 0; i < (int) project.song.tracks.size(); ++i)
+            if (covered.count (project.song.tracks[(size_t) i].id) > 0 || ! on)
+                canvas.repaint (canvas.rowBounds (i));
+}
+
 void MainComponent::paint (juce::Graphics& g)
 {
     g.fillAll (theme.window); // el fondo de la ventana, con su textura propia si la tiene
@@ -4745,11 +4815,6 @@ void MainComponent::layoutTracks()
         x += MixerStrip::width;
     }
     mixerContent.setSize (juce::jmax (x, 1), h);
-    if (mixerShield.isVisible())
-    {
-        mixerShield.setBounds (mixerContent.getLocalBounds());
-        mixerShield.toFront (false);
-    }
     updateScrollBar();
 }
 
@@ -4901,6 +4966,8 @@ TransportBar::State MainComponent::transportState() const
 void MainComponent::timerCallback()
 {
     applog::alive(); // para el vigilante del registro: la ventana responde
+    if (lockHovered)
+        updateLockSheen(); // el reflejo sobre lo que cubre el audio grabado
     // Sonido grabado: tras un cambio (con el ratón suelto), ¿sigue valiendo? ¿cambió la tarjeta?
     if (! engine.isRenderingOffline()
         && ((changeCount != renderCheckedChange && juce::Time::getMillisecondCounter() - lastChangeTime > 250
@@ -7175,6 +7242,13 @@ void MainComponent::openFile (const juce::File& file)
     canvas.scrollTick = 0;
     loadInstrumentsFromSong();
     applyPlaybackScale();
+    // Con su sonido grabado: llega siempre con el candado cerrado (suena el audio que trae), venga de donde
+    // venga (los instrumentos pueden tardar en cargarse: en cuanto corresponde, suena él)
+    if (project.song.rendered != nullptr)
+    {
+        setListeningMode (true);
+        refreshRenderedSound();
+    }
     // Un MIDI (o MusicXML) importado: con el tema por defecto (si hay uno elegido)
     if (isMidi || isXml)
         applyDefaultTheme();
@@ -9690,8 +9764,6 @@ void MainComponent::invoke (int command)
 {
     // En el registro, la orden (si la ventana se queda colgada, se sabe con qué)
     applog::doing ("Orden " + juce::String (command));
-    if (blockedWhileListening (command))
-        return; // modo escucha: se ofrece abrir el candado
     auto& o = project.options;
     auto toggle = [this] (bool& flag) { flag = ! flag; saveOptions(); applyOptions(); projectChanged(); };
     auto setPlayFrom = [this, &o] (PlayFrom mode) { o.playFrom = mode; saveOptions(); projectChanged(); };
@@ -9720,13 +9792,7 @@ void MainComponent::invoke (int command)
             break;
         case cmdExportRendered: exportRenderedMp3(); break;
         case cmdSoundFromRecording: soundFromRecording(); break;
-        case cmdListenLock:
-            if (project.song.rendered != nullptr)
-            {
-                setListeningMode (! listeningMode);
-                refreshRenderedSound();
-            }
-            break;
+        case cmdListenLock: toggleListenLock(); break;
         case cmdCopyWorkLink:
             if (cloudWork.path.isNotEmpty())
             {

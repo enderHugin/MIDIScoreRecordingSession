@@ -14,6 +14,7 @@ public:
     void setState (State s) { if (s != state) { state = s; repaint(); } }
     State getState() const noexcept { return state; }
     std::function<void()> onClick;
+    std::function<void (bool over)> onHover; // al pasar el ratón: se señala lo que cubre
 
     void paint (juce::Graphics& g) override
     {
@@ -36,6 +37,8 @@ public:
         g.setColour (juce::Colour (ss::style::face));
         g.fillEllipse (body.getCentreX() - 1.2f, body.getCentreY() - 1.6f, 2.4f, 2.4f);
     }
+    void mouseEnter (const juce::MouseEvent&) override { if (onHover) onHover (true); }
+    void mouseExit (const juce::MouseEvent&) override { if (onHover) onHover (false); }
     void mouseUp (const juce::MouseEvent& e) override
     {
         if (getLocalBounds().contains (e.getPosition()) && onClick) onClick();

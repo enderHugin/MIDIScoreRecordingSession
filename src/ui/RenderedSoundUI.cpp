@@ -216,15 +216,29 @@ void MainComponent::refreshRenderedSound()
         applog::write (want != nullptr ? "Sonido grabado: suena lo grabado" : "Sonido grabado: suenan los instrumentos");
     }
 
-    // Lo que sonaba grabado ha cambiado: desde ahora, con los sonidos de aquí (deshacer lo devuelve)
-    if (renderWasUsed && r != nullptr && ! valid)
+    // Se ha cambiado algo de lo grabado: el audio ya no corresponde. Se abre el candado y se avisa (con la
+    // opción de deshacerlo). La obra de justo antes del cambio se guarda: a ella vuelve «Deshacer» y, al
+    // cerrar el candado, «descartar los cambios»
+    if (renderValidNow && r != nullptr && ! valid)
     {
+        soundValidState.reset();
+        if (const auto* before = project.lastUndoState())
+        {
+            Song copy = *before;
+            if (! r->external) { engine.storeInstrumentIdentities (copy); keepSkippedPlugins (copy); }
+            if (! renderInstrumentTouched && soundSignature (copy, r->tracks, r->external) == r->signature)
+                soundValidState = std::make_unique<Song> (*before);
+        }
+        soundBrokeLocked = listeningMode;
         if (listeningMode)
-            setListeningMode (false); // se cambió algo por un camino sin candado: ya es modo edición
+            setListeningMode (false);
         renderBroken = true;
-        statusNotice = txt ("Cambiaste algo de lo que sonaba grabado: ahora suena con tus sonidos (deshacer lo devuelve)");
-        statusNoticeUntil = juce::Time::getMillisecondCounter() + 10000;
-        updateStatus();
+        if (! soundBrokenAsked)
+        {
+            soundBrokenAsked = true;
+            juce::Component::SafePointer<MainComponent> safe (this);
+            juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->askSoundBroken(); });
+        }
     }
     else if (renderBroken && use)
     {
@@ -245,44 +259,23 @@ void MainComponent::refreshRenderedSound()
     }
     lockBadge.setState (listeningMode ? LockBadge::State::Locked : valid ? LockBadge::State::Open : LockBadge::State::OpenLocalSound);
     lockBadge.setTooltip (listeningMode
-        ? txt ("Modo escucha: suena grabada, como en el equipo de quien la hizo (sus instrumentos y efectos). "
-               "Puedes moverte por la partitura. Pulsa para editar.")
-        : valid ? txt ("Modo edición: cada pista suena con su instrumento. "
-                       "Pulsa para volver al modo escucha (suena lo grabado).")
-                : txt ("Modo edición. Ya no suena lo grabado: cambiaste algo de lo que sonaba (deshacer lo devuelve). "
-                       "Pulsa para volver al modo escucha."));
+        ? txt ("Candado cerrado: el audio que llegó está intacto y suena él (como en el equipo de quien lo grabó). "
+               "Lo que brilla es lo que cubre. Puedes añadir pistas (suenan aparte, con tus sonidos); si cambias algo "
+               "de lo grabado, se abre. Pulsa para abrirlo y oír cada pista con su instrumento de este equipo.")
+        : valid ? txt ("Candado abierto: cada pista suena con su instrumento de este equipo; al publicar, el sonido se graba "
+                       "de nuevo aquí. Pulsa para cerrarlo (vuelve a sonar lo grabado).")
+                : txt ("Candado abierto: cambiaste algo de lo grabado y ese audio ya no corresponde. Pulsa para cerrarlo "
+                       "(se ofrece descartar los cambios)."));
 }
 
 void MainComponent::setListeningMode (bool on)
 {
+    // El candado dice si está intacto el audio que llegó (y entonces suena él): no bloquea nada. Se puede
+    // añadir (pistas nuevas, que suenan aparte con los sonidos de aquí); si se cambia algo de lo grabado,
+    // se avisa y se abre (askSoundBroken)
     listeningMode = on;
-    canvas.readOnly = on;
-    canvas.listenOnly = on;
-    if (! canvas.onListenClick)
-        canvas.onListenClick = [this] (int tick)
-        {
-            // Como un clic en la regla: la reproducción va ahí (si está sonando, salta)
-            const int snapped = juce::jlimit (0, juce::jmax (0, project.song.endTick()), tick);
-            if (engine.isPlaying())
-            {
-                engine.stop();
-                playStartTick = snapped;
-                engine.play (snapped);
-            }
-            else
-                setPlayTick (snapped);
-        };
-    // El mezclador, igual a la vista; al tocar una pista, se ofrece abrir el candado
-    if (mixerShield.getParentComponent() != &mixerContent)
-        mixerContent.addChildComponent (mixerShield);
-    mixerShield.setBounds (mixerContent.getLocalBounds());
-    mixerShield.setVisible (on);
-    if (on) mixerShield.toFront (false);
-    if (on && project.tool != Tool::Select)
-    {
-        project.tool = Tool::Select;
-        project.notifyChanged (false);
-    }
+    if (on)
+        soundBrokenAsked = false;
     lockBadge.setState (on ? LockBadge::State::Locked : renderValidNow ? LockBadge::State::Open : LockBadge::State::OpenLocalSound);
     updateFloatingWindows();
     menuItemsChanged();
@@ -291,55 +284,127 @@ void MainComponent::setListeningMode (bool on)
         refreshRenderedSound();
 }
 
-void MainComponent::offerUnlock (std::function<void()> then)
+bool MainComponent::renderMatchesNow()
 {
-    if (! listeningMode)
+    const auto& r = project.song.rendered;
+    return r != nullptr && (r->external || ! renderInstrumentTouched) && currentSoundSignature (r->tracks, r->external) == r->signature;
+}
+
+void MainComponent::askSoundBroken()
+{
+    if (project.song.rendered == nullptr || renderMatchesNow())
+        return; // (ya se deshizo por otro camino)
+    const bool canUndo = soundValidState != nullptr;
+    auto options = juce::MessageBoxOptions()
+        .withIconType (juce::MessageBoxIconType::WarningIcon)
+        .withTitle (txt ("Has cambiado algo de lo grabado"))
+        .withMessage (txt ("El audio grabado que llegó con la obra ya no corresponde a lo que has cambiado, y no se podrá conservar: "
+                           "desde ahora cada pista suena con su instrumento de este equipo y, al publicarla con su sonido, se grabará "
+                           "de nuevo aquí.") + (soundBrokeLocked ? txt (" Se ha abierto el candado.") : juce::String())
+                      + (canUndo ? juce::String() : txt ("\n\n(Es un cambio de instrumento o de efecto: no se puede deshacer desde aquí.)"))
+                      + txt ("\n\n¿Quieres seguir?"))
+        .withAssociatedComponent (this);
+    if (canUndo)
+        options = options.withButton (txt ("Deshacer el cambio"));
+    options = options.withButton (txt ("Seguir")); // (el último: el de Esc, que no toca nada)
+    juce::Component::SafePointer<MainComponent> safe (this);
+    juce::AlertWindow::showAsync (options, [safe, canUndo] (int answer)
     {
-        if (then) then();
+        if (safe == nullptr || ! canUndo || answer != 1 || safe->soundValidState == nullptr)
+            return;
+        // Deshacer: la obra vuelve a como estaba cuando lo grabado correspondía, y el candado se cierra
+        safe->project.restoreState (*safe->soundValidState);
+        safe->refreshRenderedSound();
+        if (safe->renderMatchesNow())
+        {
+            safe->setListeningMode (true);
+            safe->soundValidState.reset();
+        }
+    });
+}
+
+void MainComponent::toggleListenLock()
+{
+    if (project.song.rendered == nullptr)
+        return;
+    if (listeningMode)
+    {
+        // Abrirlo: cada pista con su instrumento de este equipo (y al publicar, se graba aquí)
+        setListeningMode (false);
+        refreshRenderedSound();
+        statusNotice = txt ("Candado abierto: cada pista suena con su instrumento de este equipo; al publicar con su sonido, se graba de nuevo aquí");
+        statusNoticeUntil = juce::Time::getMillisecondCounter() + 8000;
+        updateStatus();
         return;
     }
+    if (renderMatchesNow())
+    {
+        setListeningMode (true);
+        refreshRenderedSound();
+        statusNotice = txt ("Candado cerrado: suena el audio que llegó con la obra");
+        statusNoticeUntil = juce::Time::getMillisecondCounter() + 6000;
+        updateStatus();
+        return;
+    }
+    // Con cambios: cerrarlo es descartarlos (o, si no se puede, grabar el sonido de nuevo aquí)
     juce::Component::SafePointer<MainComponent> safe (this);
+    if (soundValidState != nullptr)
+    {
+        auto options = juce::MessageBoxOptions()
+            .withIconType (juce::MessageBoxIconType::QuestionIcon)
+            .withTitle (txt ("Cerrar el candado"))
+            .withMessage (txt ("Has cambiado cosas de lo grabado desde que se abrió. Cerrar el candado las descarta: la obra vuelve a "
+                               "como estaba cuando el audio correspondía, y vuelve a sonar él (se puede deshacer).\n\n¿Descartar los cambios?"))
+            .withButton (txt ("Descartar y cerrar"))
+            .withButton (txt ("Cancelar"))
+            .withAssociatedComponent (this);
+        juce::AlertWindow::showAsync (options, [safe] (int answer)
+        {
+            if (safe == nullptr || answer != 1 || safe->soundValidState == nullptr) return;
+            safe->project.restoreState (*safe->soundValidState);
+            safe->refreshRenderedSound();
+            if (safe->renderMatchesNow())
+            {
+                safe->setListeningMode (true);
+                safe->soundValidState.reset();
+            }
+        });
+        return;
+    }
     auto options = juce::MessageBoxOptions()
         .withIconType (juce::MessageBoxIconType::QuestionIcon)
-        .withTitle (txt ("Modo escucha"))
-        .withMessage (txt ("La obra está en modo escucha (el candado de abajo a la derecha): suena grabada, como en el equipo "
-                           "de quien la hizo.\n\n¿Pasar a modo edición? Cada pista pasará a sonar con su instrumento, con los sonidos de "
-                           "este equipo. Al cerrar el candado vuelve a sonar lo grabado, mientras no cambies nada de lo que sonaba."))
-        .withButton (txt ("Editar"))
-        .withButton (txt ("Seguir escuchando"))
+        .withTitle (txt ("Cerrar el candado"))
+        .withMessage (txt ("Lo cambiado (un instrumento o un efecto) no se puede descartar desde aquí. Para cerrar el candado hay que "
+                           "grabar el sonido de nuevo, con los instrumentos de este equipo.\n\n¿Grabarlo ahora?"))
+        .withButton (txt ("Grabar ahora"))
+        .withButton (txt ("Cancelar"))
         .withAssociatedComponent (this);
-    juce::AlertWindow::showAsync (options, [safe, then] (int answer)
+    juce::AlertWindow::showAsync (options, [safe] (int answer)
     {
         if (safe == nullptr || answer != 1) return;
-        juce::Timer::callAfterDelay (60, [safe, then]
+        safe->recordSoundThen ([safe] (bool ok)
         {
-            if (safe == nullptr) return;
-            safe->setListeningMode (false);
-            safe->refreshRenderedSound();
-            if (then) then();
+            if (safe != nullptr && ok) { safe->setListeningMode (true); safe->refreshRenderedSound(); }
         });
     });
 }
 
-bool MainComponent::blockedWhileListening (int command)
+juce::StringArray MainComponent::missingForRecording()
 {
-    if (! listeningMode)
-        return false;
-    switch (command)
-    {
-        case cmdCut: case cmdPaste: case cmdDelete: case cmdPasteAsk: case cmdPasteOver: case cmdPasteNew: case cmdReviewUnsure:
-        case cmdTrackInsert: case cmdTrackDelete: case cmdTrackMove: case cmdTrackCopy: case cmdTrackCombine: case cmdTrackRechannel:
-        case cmdTrackSplit: case cmdTrackSettings: case cmdOpenEditor: case cmdInstrumentChooser:
-        case cmdInsertMeasure: case cmdDeleteMeasure: case cmdClef: case cmdTimeSignature: case cmdKeySignature: case cmdTempo: case cmdTempoFromRecording: case cmdSoundFromRecording:
-        case cmdScaleVelocity: case cmdTranspose: case cmdQuantize: case cmdLyrics: case cmdFullLyrics: case cmdLyricFont:
-        case cmdArticulation: case cmdSlur: case cmdGliss: case cmdAutoOctaveClefs:
-            break;
-        default:
-            return false;
-    }
-    juce::Component::SafePointer<MainComponent> safe (this);
-    offerUnlock ([safe, command] { if (safe != nullptr) safe->invoke (command); });
-    return true;
+    juce::StringArray out;
+    for (auto& t : project.song.tracks)
+        if (skippedInstruments.count (t.id) > 0 || skippedInserts.count (t.id) > 0)
+            out.add (t.name.isNotEmpty() ? t.name : txt ("pista sin nombre"));
+    if (skippedInserts.count (AudioEngine::masterId) > 0)
+        out.add (txt ("efectos del master"));
+    return out;
+}
+
+void MainComponent::offerUnlock (std::function<void()> then)
+{
+    // Con el candado cerrado se puede hacer todo: si lo hecho cambia algo de lo grabado, se avisa después
+    // (askSoundBroken), con la opción de deshacerlo
+    if (then) then();
 }
 
 void MainComponent::recordSoundThen (std::function<void (bool ok)> then)
@@ -400,16 +465,6 @@ bool MainComponent::shouldRecordSound()
     if (r != nullptr && renderWanted (*r) && ! renderInstrumentTouched && currentSoundSignature (r->tracks, r->external) == r->signature)
         return false;
     return true;
-}
-
-void MainComponent::withSoundIfNeeded (std::function<void (bool ok)> then)
-{
-    if (! shouldRecordSound())
-    {
-        if (then) then (true);
-        return;
-    }
-    recordSoundThen (std::move (then));
 }
 
 void MainComponent::exportRenderedMp3()
@@ -577,6 +632,7 @@ void MainComponent::useRecordingAsSound (const juce::File& audio, double offset,
     renderInstrumentTouched = false;
     project.dirty = true;
     project.notifyChanged (false);
+    setListeningMode (true); // quien trae el audio cierra el candado
     refreshRenderedSound();
     applog::write ("Su sonido: " + audio.getFileName() + ", " + how);
     statusNotice = txt ("Su sonido: «") + audio.getFileNameWithoutExtension() + txt ("», ") + how

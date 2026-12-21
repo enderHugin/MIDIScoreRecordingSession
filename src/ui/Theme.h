@@ -58,6 +58,7 @@ struct Theme
     juce::Colour playhead { 0xffd3202c }; // partitura: la línea de la reproducción
     juce::Colour selection { 0xff000080 };  // acento: lo elegido (filas de listas, menús, pista elegida)
     juce::Colour active { 0xff00e0e8 };     // acento: botón activo de la paleta
+    juce::Colour lockGlow { 0xffffb300 };   // acento: el brillo de lo que cubre el audio grabado (al pasar el ratón por el candado)
     juce::String imageFile;               // imagen tras la partitura (en la carpeta de imágenes)
     float imageOpacity = 0.35f;
     enum ImageMode { Fill, Fit, Tile, Centre };

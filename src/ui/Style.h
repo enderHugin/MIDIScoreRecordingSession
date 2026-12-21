@@ -148,6 +148,13 @@ struct Tint
 /** Colores de acento del tema: lo elegido (filas, menús) y el botón activo de la paleta. */
 void setAccents (juce::Colour selection, juce::Colour active);
 juce::Colour selectionColour();
+/** El color del brillo que señala lo que cubre el audio grabado (el candado), y ese brillo: un reflejo de
+    vidrio que cruza area en diagonal; progress 0..1 (fuera de él, no se ve). */
+void setLockGlow (juce::Colour);
+juce::Colour lockGlow();
+void drawLockSheen (juce::Graphics& g, juce::Rectangle<float> area, float progress);
+/** Cuánto ha avanzado el reflejo a los ms de empezar a pasar el ratón (-1 entre pasada y pasada). */
+float lockSheenProgress (juce::uint32 msSinceHover);
 juce::Colour activeColour();
 /** La marca de mandos y deslizadores: azul de siempre, o el acento del tema. */
 juce::Colour markColour();

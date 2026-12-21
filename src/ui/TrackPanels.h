@@ -2,6 +2,7 @@
 #pragma once
 #include "../model/Project.h"
 #include <juce_gui_basics/juce_gui_basics.h>
+#include "Style.h"
 #include <functional>
 
 namespace ss
@@ -57,6 +58,9 @@ class MixerStrip : public juce::Component,
 public:
     MixerStrip (Project& project, TrackActions& actions, int index);
     ~MixerStrip() override;
+    /** El reflejo del candado (su pista está en el audio grabado y se pasa el ratón por él): por dónde va; -2, nada. */
+    float lockSheen = -2.0f;
+    void paintOverChildren (juce::Graphics& g) override { if (lockSheen > -1.5f) style::drawLockSheen (g, getLocalBounds().toFloat(), lockSheen); }
     void refresh();
     void updateMeter();
     void paint (juce::Graphics&) override;

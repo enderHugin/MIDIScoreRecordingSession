@@ -2,6 +2,7 @@
 #pragma once
 #include <optional>
 #include <map>
+#include <set>
 #include "../model/Project.h"
 #include "../model/Notation.h"
 #include "../model/Agogics.h"
@@ -29,6 +30,11 @@ public:
     void setScoreZoom (double z);
     std::function<void (double)> onScoreZoomChanged;
     int rowHeight (const Track& t) const noexcept;
+    /** Lo que cubre el audio grabado, señalado al pasar el ratón por el candado: esas pistas y por dónde va
+        el reflejo (-1: entre pasada y pasada; vacío: nada). */
+    std::set<uint32_t> lockSheenTracks;
+    float lockSheen = -1.0f;
+    juce::Rectangle<int> rowBounds (int trackIndex) const noexcept;
     int rowTop (int trackIndex) const noexcept;
     int totalHeight() const noexcept;
     int trackAtY (int y) const noexcept;

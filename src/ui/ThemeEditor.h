@@ -184,7 +184,8 @@ private:
     std::unique_ptr<Swatch> windowSwatch, paperSwatch, iconSwatch, staffSwatch, notesSwatch, textSwatch, selectionSwatch, activeSwatch,
                             soundingSwatch, playheadSwatch;
     juce::Label playingLabel, soundingLabel, playheadLabel;
-    juce::Label accentLabel, selectionLabel, activeLabel;
+    juce::Label accentLabel, selectionLabel, activeLabel, lockGlowLabel;
+    std::unique_ptr<Swatch> lockGlowSwatch;
     juce::Label iconsLabel;
     juce::ComboBox iconSet;
     juce::ToggleButton iconLabels;

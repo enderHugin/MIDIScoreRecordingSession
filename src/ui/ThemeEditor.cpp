@@ -766,6 +766,10 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
     activeSwatch = std::make_unique<Swatch> ([this] { return theme.active; }, [this] (juce::Colour c) { theme.active = c; changed(); });
     addAndMakeVisible (*selectionSwatch);
     addAndMakeVisible (*activeSwatch);
+    lockGlowSwatch = std::make_unique<Swatch> ([this] { return theme.lockGlow; }, [this] (juce::Colour c) { theme.lockGlow = c; changed(); });
+    addAndMakeVisible (*lockGlowSwatch);
+    plain (lockGlowLabel, txt ("Lo del candado"));
+    lockGlowLabel.setTooltip (txt ("El brillo que señala, al pasar el ratón por el candado, las pistas que cubre el audio grabado"));
     plain (accentLabel, txt ("Acentos"));
     plain (selectionLabel, txt ("Lo elegido"));
     plain (activeLabel, txt ("Botón activo"));
@@ -815,7 +819,7 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
                                                                  &scoreLabel, &staffLabel, staffSwatch.get(), &notesLabel, notesSwatch.get(),
                                                                  &textLabel, textSwatch.get(), &accentLabel, &selectionLabel, selectionSwatch.get(),
                                                                  &playingLabel, &soundingLabel, soundingSwatch.get(), &playheadLabel, playheadSwatch.get(),
-                                                                 &activeLabel, activeSwatch.get(), &imageLabel, &chooseImageButton, &clearImage,
+                                                                 &activeLabel, activeSwatch.get(), &lockGlowLabel, lockGlowSwatch.get(), &imageLabel, &chooseImageButton, &clearImage,
                                                                  &imageName, &opacityLabel, &opacity, &modeLabel, &mode })
             p2.push_back (c);
         auto& p3 = pages[3];
@@ -1284,6 +1288,9 @@ void ThemeEditor::resized()
         accentLine.removeFromLeft (20);
         activeLabel.setBounds (accentLine.removeFromLeft (125));
         activeSwatch->setBounds (accentLine.removeFromLeft (50).reduced (2, 4));
+        accentLine.removeFromLeft (20);
+        lockGlowLabel.setBounds (accentLine.removeFromLeft (115));
+        lockGlowSwatch->setBounds (accentLine.removeFromLeft (50).reduced (2, 4));
         p.removeFromTop (8);
         auto imageLine = p.removeFromTop (32);
         imageLabel.setBounds (imageLine.removeFromLeft (170));

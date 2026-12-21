@@ -313,15 +313,6 @@ private:
     const RenderedSound* renderDecodingFor = nullptr;
     double renderDecodingRate = 0.0;
     void offerUnlock (std::function<void()> then);
-    /** En modo escucha, encima de las pistas del mezclador (transparente): se ven igual; al tocarlas,
-        se ofrece abrir el candado. La rueda sigue desplazando. */
-    struct MixerShield : public juce::Component
-    {
-        explicit MixerShield (MainComponent& o) : owner (o) { setOpaque (false); }
-        void mouseDown (const juce::MouseEvent&) override { owner.offerUnlock ({}); }
-        MainComponent& owner;
-    };
-    MixerShield mixerShield { *this };
     /** Huella de lo que suena ahora en esas pistas (con los instrumentos del motor). */
     juce::String currentSoundSignature (const std::vector<uint32_t>& tracks, bool external = false);
     /** Las pistas que se graban: todas menos las que suenan por un puerto MIDI. */
@@ -333,11 +324,9 @@ private:
     bool renderWanted (const RenderedSound&) const;
     void setListeningMode (bool on);
     /** En modo escucha: ofrece abrir el candado; si se abre, then (declarada arriba). */
-    bool blockedWhileListening (int command);
     /** Graba el sonido de la obra (fuera de tiempo real, con progreso) y sigue con then (ok = grabado). */
     void recordSoundThen (std::function<void (bool ok)> then);
     /** Antes de guardar: si se guarda con su sonido y no está al día, se graba primero. */
-    void withSoundIfNeeded (std::function<void (bool ok)> then);
     void exportRenderedMp3();
     /** Una grabación de la obra (de MuseScore, de un intérprete) como su sonido, de la mano de la partitura. */
     void soundFromRecording();
@@ -348,6 +337,20 @@ private:
     bool skipSoundCheck = false;
     bool renderValidNow = false;
     bool renderBroken = false;
+    /** Candado: se avisó ya de que lo grabado no corresponde (hasta que vuelva a corresponder); y la obra tal
+        como estaba cuando correspondía (para «Deshacer» y para descartar los cambios al cerrarlo). */
+    bool soundBrokenAsked = false;
+    bool soundBrokeLocked = false; // (y si el candado estaba cerrado: el cambio lo ha abierto)
+    std::unique_ptr<Song> soundValidState;
+    bool renderMatchesNow();
+    void askSoundBroken();
+    void toggleListenLock();
+    /** Instrumentos y efectos de lo grabado que en este equipo no están (sonarían con un sustituto). */
+    juce::StringArray missingForRecording();
+    /** Al pasar el ratón por el candado, lo que cubre lo grabado brilla (un reflejo que pasa). */
+    bool lockHovered = false;
+    juce::uint32 lockHoverSince = 0;
+    void updateLockSheen();
     juce::String cloudWorkMe;
     bool cloudUploading = false, cloudPending = false;
     void uploadCloudWork (bool retried = false);

@@ -173,6 +173,7 @@ juce::var Theme::toVar (bool embedImage, const juce::File& imagesDir) const
         auto* acc = new juce::DynamicObject();
         acc->setProperty ("seleccion", "#" + selection.toDisplayString (false));
         acc->setProperty ("activo", "#" + active.toDisplayString (false));
+        acc->setProperty ("candado", "#" + lockGlow.toDisplayString (false));
         root->setProperty ("acentos", juce::var (acc));
     }
     {
@@ -365,6 +366,7 @@ Theme Theme::fromVar (const juce::var& v, const juce::File& imagesDir)
         };
         t.selection = ac ("seleccion", t.selection);
         t.active = ac ("activo", t.active);
+        t.lockGlow = ac ("candado", t.lockGlow);
     }
     if (const auto score = v["partitura"]; score.isObject())
     {

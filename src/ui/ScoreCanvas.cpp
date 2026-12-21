@@ -889,7 +889,19 @@ void ScoreCanvas::paint (juce::Graphics& g)
         g.setFont (juce::FontOptions (14.0f, juce::Font::bold));
         g.drawText (txt ("Soltar aquí: pista nueva"), area, juce::Justification::centred, false);
     }
+    // Lo que cubre el audio grabado (al pasar el ratón por el candado)
+    if (! lockSheenTracks.empty())
+        for (int i = 0; i < (int) project.song.tracks.size(); ++i)
+            if (lockSheenTracks.count (project.song.tracks[(size_t) i].id) > 0)
+                style::drawLockSheen (g, rowBounds (i).toFloat(), lockSheen);
     paintWheelHint (g);
+}
+
+juce::Rectangle<int> ScoreCanvas::rowBounds (int trackIndex) const noexcept
+{
+    if (trackIndex < 0 || trackIndex >= (int) project.song.tracks.size())
+        return {};
+    return { 0, rowTop (trackIndex), getWidth(), rowHeight (project.song.tracks[(size_t) trackIndex]) };
 }
 
 ScoreCanvas::GlissDrop ScoreCanvas::glissDropAt (juce::Point<float> p) const

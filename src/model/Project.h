@@ -131,6 +131,10 @@ public:
     /** Deshace lo último sin dejarlo para rehacer (un arrastre que se cancela con Esc). */
     bool cancelEdit();
     bool canUndo() const noexcept { return ! undoStack.empty(); }
+    /** Cómo estaba la obra antes del último cambio (lo que devolvería Deshacer), o nullptr. */
+    const Song* lastUndoState() const noexcept { return undoStack.empty() ? nullptr : &undoStack.back(); }
+    /** Volver a un estado guardado antes (se puede deshacer). */
+    void restoreState (const Song& s) { checkpoint(); restore (s); notifyChanged(); }
     bool canRedo() const noexcept { return ! redoStack.empty(); }
 
     // --- Entrada de notas ---

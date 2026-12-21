@@ -1,7 +1,19 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
-## 0.83.1 — 2026-12-21
+## 0.84.0 — 2026-12-21
+- **El candado, rehecho: dice si está intacto el audio que llegó con la obra, y ya no bloquea nada.**
+  - **Una obra con su sonido grabado llega siempre con el candado cerrado**, venga de donde venga (antes, un .session abierto del equipo llegaba abierto).
+  - **Con el candado cerrado se puede añadir**: una pista nueva suena aparte, con los instrumentos de este equipo, y el candado sigue cerrado.
+  - **Si cambias algo de lo grabado, se abre**, con un aviso: el audio ya no corresponde y no se podrá conservar. Botones: Deshacer el cambio (vuelve a como estaba y se cierra) o Seguir.
+  - **El candado se abre a mano** (para oír cada pista con su instrumento de este equipo). **Al cerrarlo**, si cambiaste algo, se ofrece descartar esos cambios (se puede deshacer); si lo cambiado es un instrumento o un efecto, se ofrece grabar el sonido de nuevo.
+  - **Lo cierra quien genera el audio**: al grabarlo al publicar y al traer una grabación (MP3...).
+  - **Al pasar el ratón por el candado, brilla lo que cubre**: un reflejo que cruza cada pista grabada, en la partitura y en el mezclador (las añadidas no). Su color, en Temas › Partitura y fondo › «Lo del candado».
+- **Publicar con su sonido, según el candado:**
+  - **Cerrado**: se publica el audio que trae, tal cual.
+  - **Abierto**: se graba de nuevo en este equipo y sustituye al que trae. Antes sale un aviso: si no has cambiado nada (y que cerrando el candado se publica el que trae), y qué instrumentos o efectos faltan aquí (esas pistas sonarían con un sustituto).
+  - **Con «Con su sonido grabado» desmarcado** y una obra que lo trae: aviso de que se publicará sin él.
+
 - **Vuelve la franja de encima de la partitura, sin la palabra «Partitura».** En la 0.70.1 se quitó la franja entera, y lo que había que quitar era solo la palabra. Ahora se ve como parte de la botonera de arriba: el mismo color, brillo y contraste («Botones superiores») y la misma textura y volumen que los botones y paneles.
 
 - **Lo que quedó sin publicar ya no se sube solo: se pregunta.** Al abrir el programa (o la web en ese navegador), si quedó alguna obra sin subir, sale una lista para marcar cuáles publicar; las que no marques se descartan (solo esa copia pendiente, tu obra no se toca), y con «Más tarde» se vuelve a preguntar la próxima vez. Si hay dos con el mismo nombre, sale marcada solo la más reciente.
