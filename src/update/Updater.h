@@ -6,7 +6,7 @@ namespace ss
 {
 /** Versión del actualizador. Hace lo mismo que el de los programas en Python (py-installer 1.3.0):
     las mismas preferencias (actualizacion.json), las mismas comprobaciones, copias y ventana. */
-inline constexpr const char* kUpdaterVersion = "1.0.0";
+inline constexpr const char* kUpdaterVersion = "1.1.0";
 inline constexpr const char* kUpdaterCompat = "1.3.0"; // versión de py-installer a la que imita
 
 /** Motor de actualización, sin ventanas (check, apply y rollback se llaman desde un hilo aparte).
@@ -35,6 +35,9 @@ public:
     };
 
     bool enabled() const { return base.isNotEmpty(); }
+    /** Linux, instalado con el .deb (en /opt): la instalación la hace un servicio del sistema que el
+        paquete deja arrancar sin contraseña (ver tools/make_deb.sh). No hay vuelta atrás desde aquí. */
+    bool systemPackage() const { return deb; }
     juce::String installedVersion() const { return version; }
     juce::String baseUrl() const { return base; }
     juce::File programDir() const { return dir; }
@@ -85,7 +88,10 @@ private:
     juce::String diskVersion() const;
 
     juce::File exe, dir, dataDir, statePath, backupsDir;
+    Outcome applySystemPackage (const juce::var& info);
+
     juce::String base, version, appId;
+    bool deb = false;
     juce::var st;
     bool loaded = false;
     juce::CriticalSection lock; // las preferencias se usan desde la ventana y desde el hilo de descarga

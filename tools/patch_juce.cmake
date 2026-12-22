@@ -81,3 +81,14 @@ patch_juce("modules/juce_gui_basics/widgets/juce_ComboBox.cpp"
             mouseWheelAccumulator = 0.0f;
         }]=]
 "MSRS: una muesca")
+
+# Alt con Mayús ya pulsada (Linux): X11 llama entonces «Meta» a esa misma tecla y JUCE no la reconocía como
+# Alt: no funcionaba ningún atajo con Mayús+Alt si se pulsaba antes Mayús (p. ej. Ctrl+Mayús+Alt+F12)
+patch_juce("modules/juce_gui_basics/native/juce_XWindowSystem_linux.cpp"
+[=[        case XK_Alt_L:
+        case XK_Alt_R:     modifier = ModifierKeys::altModifier; break;]=]
+[=[        case XK_Meta_L:    // MSRS: Alt con Mayús pulsada
+        case XK_Meta_R:
+        case XK_Alt_L:
+        case XK_Alt_R:     modifier = ModifierKeys::altModifier; break;]=]
+"MSRS: Alt con Mayús pulsada")

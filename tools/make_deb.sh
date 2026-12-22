@@ -102,6 +102,21 @@ Persistent=true
 [Install]
 WantedBy=timers.target
 EOF
+# Que el propio programa pueda actualizarse sin pedir la contraseña: cualquier usuario del equipo puede
+# arrancar este servicio, y nada más (ni pararlo ni otros). El servicio no admite argumentos: solo instala la
+# versión publicada en la página si es más nueva, comprobando su huella
+install -d "$P/usr/share/polkit-1/rules.d"
+cat > "$P/usr/share/polkit-1/rules.d/50-$PKG.rules" <<EOF
+// 50-$PKG.rules
+polkit.addRule(function(action, subject) {
+    if (action.id == "org.freedesktop.systemd1.manage-units" &&
+        action.lookup("unit") == "$PKG-actualizar.service" &&
+        action.lookup("verb") == "start")
+        return polkit.Result.YES;
+});
+EOF
+printf '#!/bin/sh\nset -e\nif [ -d /run/systemd/system ]; then\n    systemctl daemon-reload >/dev/null 2>&1 || true\nfi\n' > "$P/DEBIAN/postinst"
+chmod 755 "$P/DEBIAN/postinst"
 # Al desinstalar, el temporizador se apaga (si estaba encendido)
 printf '#!/bin/sh\nset -e\nif [ "$1" = remove ] && command -v systemctl >/dev/null 2>&1; then\n    systemctl disable --now %s-actualizar.timer >/dev/null 2>&1 || true\nfi\n' "$PKG" > "$P/DEBIAN/prerm"
 chmod 755 "$P/DEBIAN/prerm"
@@ -124,7 +139,7 @@ Architecture: $ARCH
 Maintainer: $MAINT
 Installed-Size: $(installed_size "$P")
 Depends: libc6 (>= 2.36), libstdc++6 (>= 12), libgcc-s1, libasound2 | libasound2t64, libfreetype6, libfontconfig1, libx11-6, libxext6, libxrandr2, libxinerama1, libxcursor1
-Recommends: libcurl3-gnutls | libcurl3t64-gnutls | libcurl4 | libcurl4t64, ca-certificates
+Recommends: libcurl3-gnutls | libcurl3t64-gnutls | libcurl4 | libcurl4t64, ca-certificates, polkitd
 Conflicts: $PKG-transcripcion
 Replaces: $PKG-transcripcion
 Section: sound

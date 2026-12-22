@@ -344,8 +344,47 @@ jobs:
           path: linux-deb/*.deb
           if-no-files-found: error
 
+  linux-actualizar:
+    # Con systemd y polkit de verdad: un usuario normal, sin contraseña, puede arrancar el servicio que
+    # actualiza el programa (y solo eso), y el servicio instala la versión nueva de la página
+    needs: linux
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-deb
+          path: deb
+      - name: Instalar esta versión y publicar en local una más nueva (9999.0.0)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq polkitd ./deb/*.deb > /dev/null
+          dpkg-deb -R deb/*.deb nuevo
+          sed -i 's/^Version: .*/Version: 9999.0.0/' nuevo/DEBIAN/control
+          echo 9999.0.0 > nuevo/opt/midi-score-recording-session/VERSION
+          mkdir sitio
+          f=midi-score-recording-session_9999.0.0_amd64.deb
+          dpkg-deb --build --root-owner-group -Zgzip -z1 nuevo "sitio/$f"
+          printf 'version=9999.0.0\narchivo=%s\nsha256=%s\n' "$f" "$(sha256sum "sitio/$f" | cut -d' ' -f1)" > sitio/ultima.txt
+          nohup python3 -m http.server 8765 --bind 127.0.0.1 --directory sitio > /dev/null 2>&1 &
+          sudo mkdir -p /etc/systemd/system/midi-score-recording-session-actualizar.service.d
+          printf '[Service]\nEnvironment=MSRS_BASE=http://127.0.0.1:8765\n' | sudo tee /etc/systemd/system/midi-score-recording-session-actualizar.service.d/prueba.conf
+          sudo systemctl daemon-reload
+          sudo systemctl restart polkit
+          sudo useradd -m normal   # sin sudo ni grupos
+      - name: Actualizar como usuario normal, sin contraseña
+        run: |
+          S=midi-score-recording-session-actualizar.service
+          como() { sudo -u normal systemctl --no-ask-password "$@"; }
+          # nada más que arrancar ese servicio
+          ! como restart "$S"
+          ! como disable --now midi-score-recording-session-actualizar.timer
+          ! como stop cron.service
+          como start "$S" || { sudo journalctl -u "$S" --no-pager | tail -30; exit 1; }
+          test "$(cat /opt/midi-score-recording-session/VERSION)" = 9999.0.0
+          test "$(dpkg-query -W -f='${Version}' midi-score-recording-session)" = 9999.0.0
+
   build:
-    needs: [instalar, web, modelo, linux]
+    needs: [instalar, web, modelo, linux, linux-actualizar]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

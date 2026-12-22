@@ -54,6 +54,7 @@ wget -qO- https://enderhugin.github.io/MIDIScoreRecordingSession/dl/linux/instal
 - Para instalar sin activar las actualizaciones automáticas, añade `-s -- --sin-actualizaciones` al final.
 - Para quitarlas después: `sudo systemctl disable --now midi-score-recording-session-actualizar.timer`
 - Si lo instalaste con el archivo y quieres que se actualice solo: `sudo systemctl enable --now midi-score-recording-session-actualizar.timer`
+- **Desde el programa, sin contraseña:** en *Actualizaciones* (o Ctrl+Mayús+Alt+F12, con la casilla «Vigilar sola, sin avisos») busca, instala y se reinicia, igual que en Windows. La contraseña solo se pide al instalarlo la primera vez.
 - El script se puede leer antes de ejecutarlo: https://enderhugin.github.io/MIDIScoreRecordingSession/dl/linux/instalar.sh
 
 ## 3. Abrir

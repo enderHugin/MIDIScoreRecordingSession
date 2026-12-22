@@ -1,6 +1,12 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.89.8 — 2026-12-22
+- **Linux: se actualiza solo, sin pedir la contraseña.** La ventana *Actualizaciones* es ya la misma que en Windows: avisar al abrir, actualizar sin preguntar y, con **Ctrl+Mayús+Alt+F12**, «Vigilar sola, sin avisos» (mira cada 10 minutos, instala y se reinicia; si está sonando o grabando, espera). La contraseña solo hace falta al instalarlo la primera vez.
+  - Para eso, el paquete deja que los usuarios del equipo arranquen un único servicio del sistema: el que instala la versión publicada en la página, si es más nueva y llega entera. Nada más.
+  - En Linux no está «Volver a la versión anterior».
+- **Linux: los atajos con Mayús y Alt** (entre ellos Ctrl+Mayús+Alt+F12) no funcionaban si se pulsaba Mayús antes que Alt. Arreglado.
+
 ## 0.89.7 — 2026-12-22
 - **El teclado MIDI ya no deja muda una pista de General MIDI.** Muchos teclados mandan su mando de volumen (el «control 7») al conectarse o al moverlo. Con el sintetizador FM no se notaba, pero el General MIDI (SoundFont) lo obedecía: con el mando abajo, la pista dejaba de sonar al tocar, aunque al elegir el instrumento sí sonaba. Ahora el volumen del teclado no llega a los instrumentos de dentro del programa; su volumen es el del mezclador. A un aparato MIDI de fuera le sigue llegando.
 

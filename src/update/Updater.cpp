@@ -64,6 +64,17 @@ Updater::Updater (juce::File exeFile, juce::String installedVersion)
     appId = info.getProperty ("id", exe.getFileNameWithoutExtension()).toString();
     const auto data = info.getProperty ("data_dir", {}).toString();
     dataDir = data.isNotEmpty() && juce::File::isAbsolutePath (data) ? juce::File (data) : dir;
+   #if JUCE_LINUX
+    // Con el paquete de Debian no hay install_info.json, y en /opt no se puede escribir: las preferencias
+    // y el registro, en la carpeta del usuario
+    if (base.isEmpty() && dir == juce::File ("/opt/midi-score-recording-session") && dir.getChildFile ("actualizar.sh").existsAsFile())
+    {
+        deb = true;
+        base = "https://enderhugin.github.io/MIDIScoreRecordingSession";
+        appId = "MIDIScoreRecordingSession";
+        dataDir = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile (appId);
+    }
+   #endif
     statePath = dataDir.getChildFile ("actualizacion.json");
     backupsDir = dataDir.getChildFile ("backups_programa");
 }
@@ -388,8 +399,35 @@ void Updater::recordVersion (const juce::String& newVersion)
    #endif
 }
 
+Updater::Outcome Updater::applySystemPackage (const juce::var& info)
+{
+    // El servicio (root) descarga el .deb de la página, comprueba su huella y lo instala. «start» espera
+    // a que termine. Sin contraseña: lo permite la regla de polkit del paquete, y solo para este servicio.
+    Outcome r;
+    const auto wanted = label (info);
+    log ("instalar " + wanted + " con el servicio del sistema");
+    juce::ChildProcess p;
+    if (! p.start (juce::StringArray { "systemctl", "--no-ask-password", "start", "midi-score-recording-session-actualizar.service" },
+                   juce::ChildProcess::wantStdOut | juce::ChildProcess::wantStdErr))
+    {
+        r.error = "Este sistema no usa systemd.";
+        return r;
+    }
+    const auto out = p.readAllProcessOutput().trim();
+    p.waitForProcessToFinish (5000);
+    const auto now = diskVersion();
+    log ("servicio: codigo " + juce::String ((int) p.getExitCode()) + ", en el disco " + now + (out.isEmpty() ? juce::String() : ": " + out));
+    // Lo que cuenta es lo que ha quedado instalado (puede ser aún más nueva que la anunciada)
+    r.ok = compareVersions (now, wanted) >= 0;
+    if (! r.ok)
+        r.error = out.isNotEmpty() ? out : juce::String (T ("el sistema no instaló la versión nueva."));
+    return r;
+}
+
 Updater::Outcome Updater::apply (const juce::var& info)
 {
+    if (deb)
+        return applySystemPackage (info);
     Outcome r;
     if (! enabled())
     {
