@@ -306,7 +306,7 @@ jobs:
         run: |
           git clone -q https://github.com/mrbumpy409/GeneralUser-GS.git gugs
           git -C gugs checkout -q 684543d5e5efaef08d02be50dcda8d552478fa60
-      - name: Probar el motor (lo que llega del teclado suena: FM, General MIDI, muestras)
+      - name: "Probar el motor (lo que llega del teclado suena en FM, General MIDI y muestras)"
         run: |
           xvfb-run -a build/EngineTest_artefacts/Release/EngineTest gugs/GeneralUser-GS.sf2 > et.txt 2>&1 || true
           grep -v ALSA et.txt | tail -14
