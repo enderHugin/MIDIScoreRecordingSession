@@ -1,6 +1,9 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.89.7 — 2026-12-22
+- **El teclado MIDI ya no deja muda una pista de General MIDI.** Muchos teclados mandan su mando de volumen (el «control 7») al conectarse o al moverlo. Con el sintetizador FM no se notaba, pero el General MIDI (SoundFont) lo obedecía: con el mando abajo, la pista dejaba de sonar al tocar, aunque al elegir el instrumento sí sonaba. Ahora el volumen del teclado no llega a los instrumentos de dentro del programa; su volumen es el del mezclador. A un aparato MIDI de fuera le sigue llegando.
+
 ## 0.89.6 — 2026-12-22
 - **La rueda del ratón sobre una lista desplegable cambia un elemento por muesca.** En Linux la primera muesca se perdía (había que girar dos veces) y en Windows y en la web saltaba de dos en dos.
 - **Tira de la pista:** el nombre otra vez en negrita, con la letra al 30 % (lo que más se ve es el relieve hundido).

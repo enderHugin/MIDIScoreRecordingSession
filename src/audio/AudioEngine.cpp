@@ -1342,10 +1342,19 @@ void AudioEngine::processBlock (float* const* outputs, int numOutputs, int numSa
             continue;
         }
 
+        // El volumen del teclado (control 7) no llega a los instrumentos de dentro del programa: su volumen
+        // es el del mezclador. Con el SoundFont, un teclado con su mando de volumen abajo (o que lo manda al
+        // conectarse) dejaba la pista muda hasta cerrar el programa. A un aparato MIDI de fuera, sí llega.
+        const auto keyboardVolume = [&slot] (const juce::MidiMessage& m)
+        {
+            return slot.output == nullptr && m.isController() && m.getControllerNumber() == 7;
+        };
         if (slot.trackId == live)
             for (const auto meta : liveMidi)
             {
                 auto m = meta.getMessage();
+                if (keyboardVolume (m))
+                    continue;
                 if (m.getChannel() > 0)
                     m.setChannel (channel);
                 trackMidi.addEvent (m, meta.samplePosition);
@@ -1356,6 +1365,8 @@ void AudioEngine::processBlock (float* const* outputs, int numOutputs, int numSa
                     for (const auto meta : inputLanes[(size_t) laneIndex].midi)
                     {
                         auto m = meta.getMessage();
+                        if (keyboardVolume (m))
+                            continue;
                         if (m.getChannel() > 0)
                             m.setChannel (slot.channel); // por el canal de la pista, sea cual sea el del teclado
                         trackMidi.addEvent (m, meta.samplePosition);
