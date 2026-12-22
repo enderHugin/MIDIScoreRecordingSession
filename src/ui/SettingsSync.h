@@ -47,22 +47,35 @@ public:
 private:
     Host host;
     library::Client client;
-    juce::String lastStatus, lastPushedHash;
-    bool busy = false;
+    juce::String lastStatus, lastPushedHash, lastSeenHash;
+    bool busy = false, checking = false;
     int ticks = 0;
 
     void timerCallback() override;
     juce::String deviceId();
-    juce::var collect (juce::String& hashOut, bool withContent = false); // lo que se sube (con withContent), y una huella para ver si cambió
-    void apply (const juce::var& v);
+    /** Qué se recoge (se prepara en el hilo de la ventana; lo demás, en otro). */
+    struct Plan
+    {
+        struct Part { juce::String id, keysHash; juce::StringArray files; };
+        juce::File stateDir;
+        std::vector<Part> groups;
+        juce::String groupIds, options; // (options, en JSON)
+    };
+    Plan plan() const;
+    // Sin tocar nada del objeto: se llaman desde otro hilo
+    static juce::String collect (const Plan&, juce::MemoryOutputStream* files); // la huella, para ver si cambió (y los archivos, en JSON)
+    static void applyFiles (const Plan&, const juce::var& v);
+    static void applyDeletions (const juce::File& stateDir, const juce::var& deleted);
+    static juce::StringArray currentFiles (const Plan&);
+    void applyOptions (const juce::var& v);
+    void rememberRemote (const juce::String& sha, const juce::String& deleted); // lo que hay allí ahora, para no volver a bajarlo
     void withClient (std::function<void (bool ok)> then);
     void fetch (std::function<void (juce::var remote, juce::String sha, juce::String error)> done);
     void push (const juce::String& sha, const juce::var& remoteDeleted, std::function<void (bool, juce::String)> done);
     // Lo borrado también se sincroniza: los archivos que había en la última sincronización y ya
     // no están se anotan como borrados (con su hora), y en los demás aparatos se borran
-    juce::StringArray currentFiles();
     juce::StringArray lastSyncedFiles() const;
-    void rememberSyncedFiles();
-    void applyDeletions (const juce::var& deleted);
+    void rememberSyncedFiles (const juce::StringArray& files);
+    std::shared_ptr<bool> alive = std::make_shared<bool> (true);
 };
 } // namespace ss

@@ -1,5 +1,6 @@
 // Library.cpp
 #include "Library.h"
+#include "../util/FastBase64.h"
 #if JUCE_WASM
  #include <emscripten.h>
 #endif
@@ -228,18 +229,25 @@ void Client::ensureRepo (std::function<void (bool, juce::String)> done)
 void Client::upload (const juce::String& path, const juce::MemoryBlock& data, const juce::String& sha, const juce::String& message,
                      std::function<void (bool, juce::String, juce::String)> done, web::Progress progress)
 {
-    auto* o = new juce::DynamicObject();
-    o->setProperty ("message", message);
-    o->setProperty ("content", juce::Base64::toBase64 (data.getData(), data.getSize()));
-    if (sha.isNotEmpty())
-        o->setProperty ("sha", sha);
-    const auto body = juce::JSON::toString (juce::var (o), true);
-    web::request ("PUT", api + "/repos/" + me + "/" + repoName + "/contents/" + encodePath (path), headers (true),
-                  juce::MemoryBlock (body.toRawUTF8(), body.getNumBytesAsUTF8()), [done] (web::Response r)
+    // Preparar el cuerpo (el archivo en base64, dentro de un JSON) cuesta lo suyo con varios MB: en otro hilo
+    const auto url = api + "/repos/" + me + "/" + repoName + "/contents/" + encodePath (path);
+    juce::Thread::launch ([url, head = headers (true), data, sha, message, done = std::move (done), progress = std::move (progress)]
     {
-        if (! r.ok()) { done (false, {}, errorText (r)); return; }
-        done (true, r.json().getProperty ("content", {}).getProperty ("sha", {}).toString(), {});
-    }, std::move (progress));
+        auto body = std::make_shared<juce::MemoryBlock>();
+        const auto start = "{\"message\":" + juce::JSON::toString (juce::var (message), true)
+                           + (sha.isNotEmpty() ? ",\"sha\":" + juce::JSON::toString (juce::var (sha), true) : juce::String()) + ",\"content\":\"";
+        body->append (start.toRawUTF8(), start.getNumBytesAsUTF8());
+        base64::appendStandard (*body, data.getData(), data.getSize());
+        body->append ("\"}", 2);
+        juce::MessageManager::callAsync ([url, head, body, done, progress]
+        {
+            web::request ("PUT", url, head, *body, [done] (web::Response r)
+            {
+                if (! r.ok()) { done (false, {}, errorText (r)); return; }
+                done (true, r.json().getProperty ("content", {}).getProperty ("sha", {}).toString(), {});
+            }, progress);
+        });
+    });
 }
 
 void Client::readText (const juce::String& owner, const juce::String& path, std::function<void (bool, juce::String, juce::String)> done)

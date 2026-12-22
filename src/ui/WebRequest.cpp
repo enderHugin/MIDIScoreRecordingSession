@@ -1,5 +1,6 @@
 // WebRequest.cpp
 #include "WebRequest.h"
+#include "../util/ReadFile.h"
 #include "../util/AppLog.h"
 #include <juce_events/juce_events.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -58,7 +59,8 @@ extern "C" EMSCRIPTEN_KEEPALIVE void scoresession_httpDone (int id, int status)
     Response r;
     r.status = status;
     const auto file = exchangeDir().getChildFile (juce::String (id) + ".resp");
-    file.loadFileAsData (r.data);
+    if (file.existsAsFile())
+        readWholeFile (file, r.data);
     file.deleteFile();
     exchangeDir().getChildFile (juce::String (id) + ".body").deleteFile();
     if (done)

@@ -80,4 +80,27 @@ inline bool decode (const char* s, size_t length, juce::MemoryBlock& block)
 }
 
 inline bool decode (const juce::String& s, juce::MemoryBlock& block) { return decode (s.toRawUTF8(), s.getNumBytesAsUTF8(), block); }
+
+/** El base64 de siempre (RFC 4648: el de GitHub), al final de out. */
+inline void appendStandard (juce::MemoryBlock& out, const void* data, size_t size)
+{
+    static constexpr char table[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    const auto at = out.getSize();
+    out.setSize (at + (size + 2) / 3 * 4, false);
+    auto* p = static_cast<char*> (out.getData()) + at;
+    const auto* d = static_cast<const juce::uint8*> (data);
+    size_t i = 0;
+    for (; i + 3 <= size; i += 3)
+    {
+        const juce::uint32 v = ((juce::uint32) d[i] << 16) | ((juce::uint32) d[i + 1] << 8) | (juce::uint32) d[i + 2];
+        *p++ = table[v >> 18]; *p++ = table[(v >> 12) & 63]; *p++ = table[(v >> 6) & 63]; *p++ = table[v & 63];
+    }
+    if (i < size)
+    {
+        const juce::uint32 v = ((juce::uint32) d[i] << 16) | (i + 1 < size ? (juce::uint32) d[i + 1] << 8 : 0u);
+        *p++ = table[v >> 18]; *p++ = table[(v >> 12) & 63];
+        *p++ = i + 1 < size ? table[(v >> 6) & 63] : '=';
+        *p++ = '=';
+    }
+}
 } // namespace ss::base64

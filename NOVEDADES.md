@@ -1,6 +1,11 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.89.15 — 2026-12-23
+- **Cambiar de tema o mover un deslizador ya no deja el programa parado** (con la cuenta conectada, sobre todo en un iPad). Cada cambio de tema se sincroniza con tus otros aparatos, y para eso se preparaban todos tus temas con sus fotos con el programa detenido. Ahora se hace por detrás, en todas las versiones.
+- **La sincronización gasta mucho menos:** lo que hay en tu cuenta solo se baja si ha cambiado, y mientras retocas un tema se espera a que termines antes de subirlo (tarda entre 20 y 40 segundos en salir).
+- También por detrás: preparar una obra o un tema para publicarlo.
+
 ## 0.89.14 — 2026-12-22
 - **La versión web ya no se queda parada tanto al cargar,** sobre todo en tabletas antiguas:
   - **Temas con imagen:** se ven al momento con sus colores, y la foto aparece en cuanto está lista, sin parar el programa.

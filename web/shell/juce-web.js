@@ -1175,7 +1175,7 @@ window.Module = Module;
     let status = 0;
     try {
       const init = { method: method, headers: JSON.parse (headersJson || '{}'), cache: 'no-store' };
-      if (bodyPath) init.body = Module.FS.readFile (bodyPath);
+      if (bodyPath) init.body = new Blob ([Module.FS.readFile (bodyPath)]); // (como Blob: el navegador no lo copia parando la página)
       const res = await fetch (url, init);
       status = res.status;
       const data = new Uint8Array (await res.arrayBuffer());

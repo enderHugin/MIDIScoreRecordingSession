@@ -8,7 +8,9 @@
 #include "WebRequest.h"
 #include "../model/Song.h" // txt
 #include <juce_cryptography/juce_cryptography.h>
+#include "../util/ReadFile.h"
 #include <map>
+#include <mutex>
 
 namespace ss
 {
@@ -91,11 +93,27 @@ namespace
 {
 struct Cached { juce::int64 size = -1, time = 0; juce::String digest; };
 std::map<juce::String, Cached>& digestCache() { static std::map<juce::String, Cached> c; return c; }
+std::mutex digestLock; // (se recoge en otro hilo)
 
-/** Los archivos (de una carpeta, todos), al objeto out (si no es nulo) y a la huella. La huella va por
+/** El trabajo pesado (leer los temas con sus fotos, sus huellas, el JSON) en otro hilo, y luego done en el de la
+    ventana, si alive sigue vivo. Antes se hacía todo en el de la ventana, y cada cambio de tema dejaba el
+    programa parado unos segundos (en un iPad, hasta medio minuto). */
+template <typename Result>
+void inBackground (std::weak_ptr<bool> alive, std::function<Result()> work, std::function<void (Result)> done)
+{
+    juce::Thread::launch ([alive, work = std::move (work), done = std::move (done)]
+    {
+        auto result = std::make_shared<Result> (work());
+        juce::MessageManager::callAsync ([alive, result, done] { if (! alive.expired()) done (std::move (*result)); });
+    });
+}
+
+juce::String quoted (const juce::String& text) { return juce::JSON::toString (juce::var (text), true); }
+
+/** Los archivos (de una carpeta, todos), a out (si no es nulo; en JSON: "nombre": "contenido", ...) y a la huella. La huella va por
     el contenido (no por la fecha: al traerlos de otro dispositivo cambia la fecha y no el contenido),
     pero solo se vuelve a leer un archivo si cambió su tamaño o su fecha. */
-void addFiles (const juce::File& base, const juce::File& f, juce::DynamicObject* out, juce::String& hash)
+void addFiles (const juce::File& base, const juce::File& f, juce::MemoryOutputStream* out, juce::String& hash)
 {
     if (f.isDirectory())
     {
@@ -108,49 +126,78 @@ void addFiles (const juce::File& base, const juce::File& f, juce::DynamicObject*
     if (! f.existsAsFile() || f.getSize() > 8 * 1024 * 1024) // lo enorme no (una imagen de 8 MB...)
         return;
     const auto rel = f.getRelativePathFrom (base).replaceCharacter ('\\', '/');
-    auto& c = digestCache()[f.getFullPathName()];
+    Cached c;
+    {
+        const std::lock_guard<std::mutex> l (digestLock);
+        c = digestCache()[f.getFullPathName()];
+    }
     const auto size = f.getSize(), time = f.getLastModificationTime().toMilliseconds();
     juce::MemoryBlock data;
-    if (out != nullptr || c.size != size || c.time != time)
+    const bool changed = c.size != size || c.time != time;
+    if (out != nullptr || changed)
     {
-        if (! f.loadFileAsData (data))
+        if (! readWholeFile (f, data) && size > 0)
             return;
-        c = { size, time, juce::SHA256 (data).toHexString().substring (0, 16) };
+        if (changed)
+        {
+            c = { size, time, juce::SHA256 (data).toHexString().substring (0, 16) };
+            const std::lock_guard<std::mutex> l (digestLock);
+            digestCache()[f.getFullPathName()] = c;
+        }
     }
     if (out != nullptr)
-        out->setProperty (rel, ss::base64::encode (data));
+    {
+        // (a mano: el base64 no lleva nada que escapar, y el JSON de JUCE va letra a letra)
+        const auto text = ss::base64::encode (data);
+        if (out->getDataSize() > 0) *out << ",";
+        *out << quoted (rel) << ":\"";
+        out->write (text.toRawUTF8(), text.getNumBytesAsUTF8());
+        *out << "\"";
+    }
     hash << rel << ":" << c.digest << ";";
 }
 } // namespace
 
-juce::var SettingsSync::collect (juce::String& hash, bool withContent)
+SettingsSync::Plan SettingsSync::plan() const
 {
-    hash.clear();
-    auto* root = new juce::DynamicObject();
-    auto* files = new juce::DynamicObject();
+    Plan p;
+    p.stateDir = host.stateDir;
     auto* opts = new juce::DynamicObject();
     juce::StringArray groupIds;
     for (auto& g : groups())
     {
         if (! groupOn (g)) continue;
         groupIds.add (g.id);
+        juce::String keys;
         for (auto* k : g.keys)
             if (host.props->containsKey (k))
             {
                 opts->setProperty (k, host.props->getValue (k));
-                hash << k << "=" << host.props->getValue (k) << ";";
+                keys << k << "=" << host.props->getValue (k) << ";";
             }
+        juce::StringArray files;
         for (auto* f : g.files)
-            addFiles (host.stateDir, host.stateDir.getChildFile (f), withContent ? files : nullptr, hash);
+            files.add (f);
+        p.groups.push_back ({ g.id, keys, files });
     }
-    root->setProperty ("formato", 1);
-    root->setProperty ("grupos", groupIds.joinIntoString (","));
-    root->setProperty ("ajustes", juce::var (opts));
-    root->setProperty ("archivos", juce::var (files));
-    return juce::var (root);
+    p.groupIds = groupIds.joinIntoString (",");
+    p.options = juce::JSON::toString (juce::var (opts), true);
+    return p;
 }
 
-juce::StringArray SettingsSync::currentFiles()
+juce::String SettingsSync::collect (const Plan& p, juce::MemoryOutputStream* files)
+{
+    juce::String hash;
+    for (auto& g : p.groups)
+    {
+        hash << g.keysHash;
+        for (auto& f : g.files)
+            addFiles (p.stateDir, p.stateDir.getChildFile (f), files, hash);
+    }
+    return hash;
+}
+
+juce::StringArray SettingsSync::currentFiles (const Plan& p)
 {
     juce::StringArray out;
     std::function<void (const juce::File&)> walk = [&] (const juce::File& f)
@@ -162,12 +209,11 @@ juce::StringArray SettingsSync::currentFiles()
             return;
         }
         if (f.existsAsFile() && f.getSize() <= 8 * 1024 * 1024)
-            out.add (f.getRelativePathFrom (host.stateDir).replaceCharacter ('\\', '/'));
+            out.add (f.getRelativePathFrom (p.stateDir).replaceCharacter ('\\', '/'));
     };
-    for (auto& g : groups())
-        if (groupOn (g))
-            for (auto* f : g.files)
-                walk (host.stateDir.getChildFile (f));
+    for (auto& g : p.groups)
+        for (auto& f : g.files)
+            walk (p.stateDir.getChildFile (f));
     return out;
 }
 
@@ -176,13 +222,13 @@ juce::StringArray SettingsSync::lastSyncedFiles() const
     return juce::StringArray::fromLines (host.props->getValue ("sincronizadoArchivos"));
 }
 
-void SettingsSync::rememberSyncedFiles()
+void SettingsSync::rememberSyncedFiles (const juce::StringArray& files)
 {
-    host.props->setValue ("sincronizadoArchivos", currentFiles().joinIntoString ("\n"));
+    host.props->setValue ("sincronizadoArchivos", files.joinIntoString ("\n"));
     host.props->saveIfNeeded();
 }
 
-void SettingsSync::applyDeletions (const juce::var& deleted)
+void SettingsSync::applyDeletions (const juce::File& stateDir, const juce::var& deleted)
 {
     // Lo que se borró en otro aparato se borra aquí (salvo que aquí se haya cambiado después)
     if (auto* obj = deleted.getDynamicObject())
@@ -190,44 +236,52 @@ void SettingsSync::applyDeletions (const juce::var& deleted)
         {
             const auto rel = p.name.toString();
             if (rel.contains ("..")) continue;
-            const auto f = host.stateDir.getChildFile (rel);
+            const auto f = stateDir.getChildFile (rel);
             if (f.existsAsFile() && f.getLastModificationTime().toMilliseconds() < (juce::int64) (double) p.value)
                 f.deleteFile();
         }
 }
 
-void SettingsSync::apply (const juce::var& v)
+void SettingsSync::applyFiles (const Plan& p, const juce::var& v)
 {
-    applyDeletions (v.getProperty ("borrados", {}));
+    applyDeletions (p.stateDir, v.getProperty ("borrados", {}));
     // Solo lo de los grupos que este dispositivo también sincroniza
     const auto remoteGroups = juce::StringArray::fromTokens (v.getProperty ("grupos", {}).toString(), ",", {});
-    const auto opts = v.getProperty ("ajustes", {});
     const auto files = v.getProperty ("archivos", {});
-    for (auto& g : groups())
+    auto* obj = files.getDynamicObject();
+    if (obj == nullptr)
+        return;
+    for (auto& g : p.groups)
     {
-        if (! groupOn (g) || ! remoteGroups.contains (g.id)) continue;
-        for (auto* k : g.keys)
-            if (opts.hasProperty (k))
-                host.props->setValue (k, opts.getProperty (k, {}));
-        if (auto* obj = files.getDynamicObject())
-            for (auto& p : obj->getProperties())
-            {
-                const auto rel = p.name.toString();
-                bool inGroup = false;
-                for (auto* f : g.files)
-                    inGroup |= rel == f || rel.startsWith (juce::String (f) + "/");
-                if (! inGroup || rel.contains ("..")) continue;
-                juce::MemoryBlock data;
-                if (! ss::base64::decode (p.value.toString(), data)) continue;
-                auto target = host.stateDir.getChildFile (rel);
-                target.getParentDirectory().createDirectory();
-                juce::MemoryBlock old;
-                if (! target.loadFileAsData (old) || old != data)
-                    target.replaceWithData (data.getData(), data.getSize());
-            }
+        if (! remoteGroups.contains (g.id)) continue;
+        for (auto& f : obj->getProperties())
+        {
+            const auto rel = f.name.toString();
+            bool inGroup = false;
+            for (auto& mine : g.files)
+                inGroup |= rel == mine || rel.startsWith (mine + "/");
+            if (! inGroup || rel.contains ("..")) continue;
+            juce::MemoryBlock data;
+            if (! ss::base64::decode (f.value.toString(), data)) continue;
+            auto target = p.stateDir.getChildFile (rel);
+            target.getParentDirectory().createDirectory();
+            juce::MemoryBlock old;
+            if (! target.existsAsFile() || ! readWholeFile (target, old) || old != data)
+                target.replaceWithData (data.getData(), data.getSize());
+        }
     }
+}
+
+void SettingsSync::applyOptions (const juce::var& v)
+{
+    const auto remoteGroups = juce::StringArray::fromTokens (v.getProperty ("grupos", {}).toString(), ",", {});
+    const auto opts = v.getProperty ("ajustes", {});
+    for (auto& g : groups())
+        if (groupOn (g) && remoteGroups.contains (g.id))
+            for (auto* k : g.keys)
+                if (opts.hasProperty (k))
+                    host.props->setValue (k, opts.getProperty (k, {}));
     host.props->saveIfNeeded();
-    if (host.applied) host.applied();
 }
 
 void SettingsSync::withClient (std::function<void (bool)> then)
@@ -263,69 +317,102 @@ void SettingsSync::fetch (std::function<void (juce::var, juce::String, juce::Str
         if (! r.ok()) { done ({}, {}, "HTTP " + juce::String (r.status)); return; }
         const auto meta = r.json();
         const auto sha = meta.getProperty ("sha", {}).toString();
-        const auto content = meta.getProperty ("content", {}).toString().removeCharacters ("\n");
+        if (sha.isNotEmpty() && sha == host.props->getValue ("sincronizadoSha"))
+        {
+            // Lo que hay allí es lo de la última sincronización: no hace falta bajarlo (con fotos, muchos MB)
+            auto* o = new juce::DynamicObject();
+            o->setProperty ("yaVisto", true);
+            o->setProperty ("borrados", juce::JSON::parse (host.props->getValue ("sincronizadoBorrados")));
+            done (juce::var (o), sha, {});
+            return;
+        }
+        const auto content = meta.getProperty ("content", {}).toString();
         if (content.isNotEmpty())
         {
-            juce::MemoryOutputStream decoded;
-            juce::Base64::convertFromBase64 (decoded, content);
-            done (juce::JSON::parse (decoded.toString()), sha, {});
+            inBackground<juce::var> (alive, [content]
+            {
+                juce::MemoryOutputStream decoded;
+                juce::Base64::convertFromBase64 (decoded, content.removeCharacters ("\n"));
+                return juce::JSON::parse (decoded.toString());
+            }, [done, sha] (juce::var v) { done (v, sha, {}); });
             return;
         }
         // Más de 1 MB: por su blob, tal cual
         auto raw = h;
         raw.set ("Accept", "application/vnd.github.raw");
         web::request ("GET", client.api + "/repos/" + client.me + "/" + library::Client::repoName + "/git/blobs/" + sha, raw, {},
-                      [sha, done] (web::Response b)
+                      [this, sha, done] (web::Response b)
         {
             if (! b.ok()) { done ({}, sha, "HTTP " + juce::String (b.status)); return; }
-            done (juce::JSON::parse (b.text()), sha, {});
+            auto body = std::make_shared<web::Response> (std::move (b));
+            inBackground<juce::var> (alive, [body] { return juce::JSON::parse (body->text()); },
+                                     [done, sha] (juce::var v) { done (v, sha, {}); });
         });
     });
 }
 
 void SettingsSync::push (const juce::String& sha, const juce::var& remoteDeleted, std::function<void (bool, juce::String)> done)
 {
-    // Lo borrado en otro aparato, también aquí, antes de subir (si no, se volvería a subir)
-    applyDeletions (remoteDeleted);
-    juce::String hash;
-    auto v = collect (hash, true);
+    struct Ready
+    {
+        std::shared_ptr<juce::MemoryBlock> json;
+        juce::String hash, deleted;
+        juce::StringArray files;
+    };
     const auto now = juce::Time::currentTimeMillis();
-    // Los borrados: los de antes (hasta 90 días) y lo que había en la última sincronización y ya no está
-    auto* deleted = new juce::DynamicObject();
-    const auto present = currentFiles();
-    if (auto* obj = remoteDeleted.getDynamicObject())
-        for (auto& p : obj->getProperties())
-            if (! present.contains (p.name.toString()) && now - (juce::int64) (double) p.value < (juce::int64) 90 * 24 * 3600 * 1000)
-                deleted->setProperty (p.name, p.value);
-    for (auto& rel : lastSyncedFiles())
-        if (rel.isNotEmpty() && ! present.contains (rel))
-            deleted->setProperty (rel, (double) now);
-    if (auto* o = v.getDynamicObject())
+    inBackground<Ready> (alive, [p = plan(), remoteDeleted, now, last = lastSyncedFiles(), id = deviceId(), name = deviceName()]
     {
-        o->setProperty ("borrados", juce::var (deleted));
-        o->setProperty ("cuando", now);
-        o->setProperty ("dispositivo", deviceId());
-        o->setProperty ("nombreDispositivo", deviceName());
-    }
-    const auto json = juce::JSON::toString (v, true);
-    client.ensureRepo ([this, sha, json, hash, now, done] (bool ok, juce::String error)
+        // Lo borrado en otro aparato, también aquí, antes de subir (si no, se volvería a subir)
+        applyDeletions (p.stateDir, remoteDeleted);
+        Ready r;
+        juce::MemoryOutputStream files;
+        r.hash = collect (p, &files);
+        r.files = currentFiles (p);
+        // Los borrados: los de antes (hasta 90 días) y lo que había en la última sincronización y ya no está
+        juce::DynamicObject::Ptr deleted = new juce::DynamicObject();
+        if (auto* obj = remoteDeleted.getDynamicObject())
+            for (auto& d : obj->getProperties())
+                if (! r.files.contains (d.name.toString()) && now - (juce::int64) (double) d.value < (juce::int64) 90 * 24 * 3600 * 1000)
+                    deleted->setProperty (d.name, d.value);
+        for (auto& rel : last)
+            if (rel.isNotEmpty() && ! r.files.contains (rel))
+                deleted->setProperty (rel, (double) now);
+        r.deleted = juce::JSON::toString (juce::var (deleted.get()), true);
+        juce::MemoryOutputStream out;
+        out << "{\"formato\":1,\"grupos\":" << quoted (p.groupIds) << ",\"ajustes\":" << p.options << ",\"archivos\":{";
+        out.write (files.getData(), files.getDataSize());
+        out << "},\"borrados\":" << r.deleted << ",\"cuando\":" << juce::String (now) << ",\"dispositivo\":" << quoted (id)
+            << ",\"nombreDispositivo\":" << quoted (name) << "}";
+        r.json = std::make_shared<juce::MemoryBlock> (out.getMemoryBlock());
+        return r;
+    },
+    [this, sha, now, done] (Ready r)
     {
-        if (! ok) { done (false, error); return; }
-        client.upload (fileName, juce::MemoryBlock (json.toRawUTF8(), json.getNumBytesAsUTF8()), sha,
-                       "Ajustes sincronizados desde " + deviceName(),
-                       [this, hash, now, done] (bool ok2, juce::String, juce::String error2)
+        client.ensureRepo ([this, sha, r, now, done] (bool ok, juce::String error)
         {
-            if (ok2)
+            if (! ok) { done (false, error); return; }
+            client.upload (fileName, *r.json, sha, "Ajustes sincronizados desde " + deviceName(),
+                           [this, hash = r.hash, files = r.files, deleted = r.deleted, now, done] (bool ok2, juce::String newSha, juce::String error2)
             {
-                rememberSyncedFiles();
-                lastPushedHash = hash;
-                host.props->setValue ("sincronizadoHuella", hash);
-                host.props->setValue ("sincronizadoEn", (double) now);
-                host.props->saveIfNeeded();
-            }
-            done (ok2, error2);
+                if (ok2)
+                {
+                    rememberSyncedFiles (files);
+                    lastPushedHash = hash;
+                    host.props->setValue ("sincronizadoHuella", hash);
+                    host.props->setValue ("sincronizadoEn", (double) now);
+                    rememberRemote (newSha, deleted);
+                }
+                done (ok2, error2);
+            });
         });
     });
+}
+
+void SettingsSync::rememberRemote (const juce::String& sha, const juce::String& deleted)
+{
+    host.props->setValue ("sincronizadoSha", sha);
+    host.props->setValue ("sincronizadoBorrados", deleted);
+    host.props->saveIfNeeded();
 }
 
 void SettingsSync::syncNow (std::function<void (juce::String)> done)
@@ -339,34 +426,49 @@ void SettingsSync::syncNow (std::function<void (juce::String)> done)
         {
             auto finish = [this, done] (juce::String s) { lastStatus = s; busy = false; if (done) done (s); };
             if (error.isNotEmpty()) { finish (txt ("No se pudo leer: ") + error); return; }
+            const bool seen = (bool) remote.getProperty ("yaVisto", false);
             const double mine = host.props->getDoubleValue ("sincronizadoEn", 0.0);
             const double theirs = remote.isObject() ? (double) remote.getProperty ("cuando", 0.0) : 0.0;
-            const bool fromOther = remote.isObject() && remote.getProperty ("dispositivo", {}).toString() != deviceId();
-            juce::String hash;
-            collect (hash);
-            const bool localChanged = hash != lastPushedHash; // desde la última vez que se subió o se trajo
-            if (fromOther && theirs > mine && (! localChanged || mine <= 0.0))
+            const bool fromOther = remote.isObject() && ! seen && remote.getProperty ("dispositivo", {}).toString() != deviceId();
+            const auto remoteDeleted = juce::JSON::toString (remote.getProperty ("borrados", {}), true);
+            inBackground<juce::String> (alive, [p = plan()] { return collect (p, nullptr); },
+                                        [this, remote, sha, mine, theirs, fromOther, remoteDeleted, finish] (juce::String hash)
             {
-                // Lo de otro dispositivo es más nuevo (y aquí no se ha cambiado nada desde entonces): se trae
-                apply (remote);
-                rememberSyncedFiles();
-                collect (lastPushedHash); // lo que hay ahora es lo de allí
-                host.props->setValue ("sincronizadoHuella", lastPushedHash);
-                host.props->setValue ("sincronizadoEn", theirs);
-                host.props->saveIfNeeded();
-                finish (txt ("Al día: traído desde ") + remote.getProperty ("nombreDispositivo", "?").toString()
-                        + " (" + juce::Time ((juce::int64) theirs).formatted ("%d/%m %H:%M") + ")");
-                return;
-            }
-            if (remote.isObject() && ! localChanged)
-            {
-                finish (txt ("Al día"));
-                return;
-            }
-            push (sha, remote.getProperty ("borrados", {}), [finish] (bool ok2, juce::String error2)
-            {
-                finish (ok2 ? txt ("Al día: subido ahora (") + juce::Time::getCurrentTime().formatted ("%H:%M") + ")"
-                            : txt ("No se pudo subir: ") + error2);
+                const bool localChanged = hash != lastPushedHash; // desde la última vez que se subió o se trajo
+                if (fromOther && theirs > mine && (! localChanged || mine <= 0.0))
+                {
+                    // Lo de otro dispositivo es más nuevo (y aquí no se ha cambiado nada desde entonces): se trae
+                    applyOptions (remote);
+                    struct Now { juce::String hash; juce::StringArray files; };
+                    inBackground<Now> (alive, [p = plan(), remote]
+                    {
+                        applyFiles (p, remote);
+                        return Now { collect (p, nullptr), currentFiles (p) }; // lo que hay ahora es lo de allí
+                    },
+                    [this, remote, sha, theirs, remoteDeleted, finish] (Now now)
+                    {
+                        lastPushedHash = now.hash;
+                        host.props->setValue ("sincronizadoHuella", now.hash);
+                        host.props->setValue ("sincronizadoEn", theirs);
+                        rememberSyncedFiles (now.files);
+                        rememberRemote (sha, remoteDeleted);
+                        if (host.applied) host.applied();
+                        finish (txt ("Al día: traído desde ") + remote.getProperty ("nombreDispositivo", "?").toString()
+                                + " (" + juce::Time ((juce::int64) theirs).formatted ("%d/%m %H:%M") + ")");
+                    });
+                    return;
+                }
+                if (remote.isObject() && ! localChanged)
+                {
+                    rememberRemote (sha, remoteDeleted);
+                    finish (txt ("Al día"));
+                    return;
+                }
+                push (sha, remote.getProperty ("borrados", {}), [finish] (bool ok2, juce::String error2)
+                {
+                    finish (ok2 ? txt ("Al día: subido ahora (") + juce::Time::getCurrentTime().formatted ("%H:%M") + ")"
+                                : txt ("No se pudo subir: ") + error2);
+                });
             });
         });
     });
@@ -378,19 +480,25 @@ void SettingsSync::start()
     // aquí (se sube) y cada 5 minutos si cambió allí (se trae)
     lastPushedHash = host.props->getValue ("sincronizadoHuella");
     if (! host.props->containsKey ("sincronizadoArchivos"))
-        rememberSyncedFiles(); // desde aquí, lo que se borre se anota para borrarlo en los demás
+        rememberSyncedFiles (currentFiles (plan())); // desde aquí, lo que se borre se anota para borrarlo en los demás
     syncNow();
     startTimer (20000);
 }
 
 void SettingsSync::timerCallback()
 {
-    if (busy) return;
+    if (busy || checking) return;
     ++ticks;
-    juce::String hash;
-    collect (hash);
-    if (hash != lastPushedHash || ticks % 15 == 0)
-        syncNow();
+    checking = true;
+    inBackground<juce::String> (alive, [p = plan()] { return collect (p, nullptr); }, [this] (juce::String hash)
+    {
+        checking = false;
+        // Mientras se está cambiando algo (un tema, deslizador a deslizador), se espera a que se quede quieto
+        const bool settled = hash == lastSeenHash;
+        lastSeenHash = hash;
+        if ((hash != lastPushedHash && settled) || ticks % 15 == 0)
+            syncNow();
+    });
 }
 
 //==============================================================================

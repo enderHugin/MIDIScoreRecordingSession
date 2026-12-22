@@ -1265,6 +1265,9 @@ int main (int argc, char** argv)
             const auto text = ss::base64::encode (in);
             same = same && text == in.toBase64Encoding() && ss::base64::decode (text, out) && out == in
                    && theirs.fromBase64Encoding (text) && theirs == in;
+            juce::MemoryBlock standard;
+            ss::base64::appendStandard (standard, in.getData(), in.getSize());
+            same = same && standard.toString() == juce::Base64::toBase64 (in.getData(), in.getSize());
         }
         std::cout << "base64 rapido, igual que el de JUCE: " << (same ? "ok" : "FALLO") << std::endl;
     }
