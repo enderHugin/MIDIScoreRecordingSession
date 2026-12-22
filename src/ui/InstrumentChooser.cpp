@@ -140,8 +140,11 @@ void InstrumentChooser::paintListBoxItem (int row, juce::Graphics& g, int width,
     g.drawText (rows[row], r, juce::Justification::centredLeft, true);
 }
 
-void InstrumentChooser::listBoxItemClicked (int row, const juce::MouseEvent&)
+void InstrumentChooser::listBoxItemClicked (int row, const juce::MouseEvent& e)
 {
+    pendingRow = -1; // el clic ya lo pone: que no lo repita la espera de selectedRowsChanged (sonaba dos veces)
+    if (e.getNumberOfClicks() > 1)
+        return; // el segundo de un doble clic: ya está puesto
     if (source.choose && row >= 0 && row < rows.size())
         source.choose (shown, row);
     refresh();
@@ -264,7 +267,9 @@ void InstrumentChooser::search()
 
 void InstrumentChooser::returnKeyPressed (int row)
 {
-    if (source.choose && row >= 0 && row < rows.size())
+    const bool already = pendingRow < 0 && row == playingRow; // ya puesto (y ya ha sonado)
+    pendingRow = -1;
+    if (source.choose && ! already && row >= 0 && row < rows.size())
         source.choose (shown, row);
     if (source.close) source.close();
 }

@@ -1,6 +1,10 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.89.10 — 2026-12-22
+- **Al elegir un instrumento suena una vez, no dos,** y con tres notas seguidas: un Do grave, el central y uno agudo. En una pista de batería, bombo, caja y charles. Si eliges otro antes de que acabe, pasa al nuevo. De paso, cada elección es un solo paso de deshacer (antes, con un clic, eran dos).
+- **El reflejo sobre las pistas que cubre el candado** va a la velocidad de refresco de la pantalla (antes, 30 imágenes por segundo), cruza en la mitad de tiempo (0,9 s) y tiene los bordes nítidos.
+
 ## 0.89.9 — 2026-12-22
 - **Tira de la pista: el nombre, grabado de verdad.** Por dentro, el color de la tira un poco más oscuro (con su tono, no gris) al 20 %; por fuera, la sombra arriba a la izquierda y la luz abajo a la derecha, sacadas del relieve del tema (grosor y opacidad del bisel, intensidad de las sombras; sin relieve, las líneas planas de siempre).
 - **Mantener pulsada la barra espaciadora ya no arranca y para la reproducción sin fin.** La repetición de la tecla volvía a llamar a «Reproducir / parar» unas 25 veces por segundo. Ahora Espacio, Grabar, Pausa y Paso a paso cambian una vez por pulsación.

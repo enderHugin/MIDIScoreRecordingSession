@@ -3094,6 +3094,7 @@ void MainComponent::setupLive()
     {
         lockHovered = over;
         lockHoverSince = juce::Time::getMillisecondCounter();
+        lockSheenFrames = over ? std::make_unique<juce::VBlankAttachment> (this, [this] { updateLockSheen(); }) : nullptr;
         updateLockSheen();
     };
     liveBadge.onClick = [this] { showWatchersMenu(); };
@@ -4569,7 +4570,15 @@ void MainComponent::updateLockSheen()
     std::set<uint32_t> covered;
     if (on)
         covered.insert (r->tracks.begin(), r->tracks.end());
-    const bool changed = covered != canvas.lockSheenTracks || ! juce::exactlyEqual (progress, canvas.lockSheen);
+    // Del haz, solo se repinta de dónde sale y adónde llega (la partitura entera no daría para tantos pasos)
+    const auto repaintBeam = [] (juce::Component& c, juce::Rectangle<int> area, float before, float now)
+    {
+        for (const float p : { before, now })
+            if (const auto b = style::lockSheenBounds (area.toFloat(), p); ! b.isEmpty())
+                c.repaint (b.getSmallestIntegerContainer().expanded (1, 0).getIntersection (area));
+    };
+    const bool otherTracks = covered != canvas.lockSheenTracks;
+    const float before = canvas.lockSheen;
     canvas.lockSheenTracks = covered;
     canvas.lockSheen = progress;
     for (int i = 0; i < strips.size() && i < (int) project.song.tracks.size(); ++i)
@@ -4577,14 +4586,21 @@ void MainComponent::updateLockSheen()
         const float want = covered.count (project.song.tracks[(size_t) i].id) > 0 ? progress : -2.0f;
         if (! juce::exactlyEqual (want, strips[i]->lockSheen))
         {
+            const float was = strips[i]->lockSheen;
             strips[i]->lockSheen = want;
-            strips[i]->repaint();
+            if ((want < -1.5f) != (was < -1.5f))
+                strips[i]->repaint(); // aparece o se va también el filo de arriba
+            else
+                repaintBeam (*strips[i], strips[i]->getLocalBounds(), was, want);
         }
     }
-    if (changed)
-        for (int i = 0; i < (int) project.song.tracks.size(); ++i)
-            if (covered.count (project.song.tracks[(size_t) i].id) > 0 || ! on)
-                canvas.repaint (canvas.rowBounds (i));
+    for (int i = 0; i < (int) project.song.tracks.size(); ++i)
+    {
+        if (otherTracks)
+            canvas.repaint (canvas.rowBounds (i));
+        else if (! juce::exactlyEqual (progress, before) && covered.count (project.song.tracks[(size_t) i].id) > 0)
+            repaintBeam (canvas, canvas.rowBounds (i), before, progress);
+    }
 }
 
 void MainComponent::paint (juce::Graphics& g)
@@ -5796,7 +5812,7 @@ void MainComponent::applyInstrumentChoice (uint32_t trackId, int result)
         if (auto* synth = dynamic_cast<BasicSynth*> (engine.getProcessor (trackId)))
         {
             synth->setPatch (patch);
-            synth->auditionNote (60);
+            synth->auditionInstrument (project.song.tracks[(size_t) index].channel == 10);
         }
         project.dirty = true;
         project.notifyChanged();
@@ -5811,7 +5827,7 @@ void MainComponent::applyInstrumentChoice (uint32_t trackId, int result)
         if (auto* synth = dynamic_cast<BasicSynth*> (engine.getProcessor (trackId)); synth != nullptr && synth->isGeneralMidi())
         {
             synth->setGmProgram (t.program);
-            synth->auditionNote (60);
+            synth->auditionInstrument (project.song.tracks[(size_t) index].channel == 10);
         }
         project.dirty = true;
         project.notifyChanged();
@@ -5842,7 +5858,7 @@ void MainComponent::applyInstrumentChoice (uint32_t trackId, int result)
             if (! synth->isGeneralMidi())
                 synth->setPatch (SynthPatch::generalMidiPatch());
             synth->setGmProgram (juce::jmax (0, project.song.tracks[(size_t) index].program));
-            synth->auditionNote (60);
+            synth->auditionInstrument (project.song.tracks[(size_t) index].channel == 10);
         }
         project.dirty = true;
         project.notifyChanged();

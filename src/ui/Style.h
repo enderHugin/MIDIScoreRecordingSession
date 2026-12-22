@@ -153,6 +153,8 @@ juce::Colour selectionColour();
 void setLockGlow (juce::Colour);
 juce::Colour lockGlow();
 void drawLockSheen (juce::Graphics& g, juce::Rectangle<float> area, float progress);
+/** Lo que ocupa el haz con ese progress (vacío si no se ve): para repintar solo eso. */
+juce::Rectangle<float> lockSheenBounds (juce::Rectangle<float> area, float progress);
 /** Cuánto ha avanzado el reflejo a los ms de empezar a pasar el ratón (-1 entre pasada y pasada). */
 float lockSheenProgress (juce::uint32 msSinceHover);
 juce::Colour activeColour();

@@ -1136,9 +1136,9 @@ juce::Colour lockGlow() { return lockGlowColour; }
 
 float lockSheenProgress (juce::uint32 ms)
 {
-    // Como el reflejo de vidrio de referencia: cada 4 s, una pasada de 1,8 s (el 45 %), con la curva
+    // Como el reflejo de vidrio de referencia: cada 4 s, una pasada de 0,9 s, con la curva
     // «0.4 0 0.2 1» (arranca suave y frena al final); el resto, quieto fuera de la vista
-    constexpr juce::uint32 cycle = 4000, sweep = 1800;
+    constexpr juce::uint32 cycle = 4000, sweep = 900;
     const auto t = ms % cycle;
     if (t >= sweep)
         return -1.0f;
@@ -1155,6 +1155,16 @@ float lockSheenProgress (juce::uint32 ms)
     return by (0.5f * (lo + hi));
 }
 
+namespace { float lockSheenSlant (juce::Rectangle<float> area) { return 0.327f * area.getHeight(); } }
+juce::Rectangle<float> lockSheenBounds (juce::Rectangle<float> area, float progress)
+{
+    if (progress < 0.0f)
+        return {};
+    // El ancho, el de la parte que se veía del haz difuminado de antes (el 40 % de 0,225)
+    const float total = juce::jmax (10.0f, 0.09f * area.getWidth()) + lockSheenSlant (area);
+    return area.withX (area.getX() + juce::jmap (progress, -total, area.getWidth())).withWidth (total);
+}
+
 void drawLockSheen (juce::Graphics& g, juce::Rectangle<float> area, float progress)
 {
     if (area.isEmpty())
@@ -1167,22 +1177,16 @@ void drawLockSheen (juce::Graphics& g, juce::Rectangle<float> area, float progre
     g.fillRect (area.withHeight (2.0f));
     if (progress < 0.0f)
         return;
-    // El haz inclinado (de las proporciones del de referencia: 180 de ancho en 800, y 180 de inclinación en 550 de alto)
-    const float w = area.getWidth(), h = area.getHeight();
-    const float band = juce::jmax (24.0f, 0.225f * w), slant = 0.327f * h;
-    const float x = area.getX() + juce::jmap (progress, -(band + slant), w);
+    // El haz inclinado, de un solo tono y con los bordes nítidos
+    const auto b = lockSheenBounds (area, progress);
+    const float slant = lockSheenSlant (area);
     juce::Path p;
-    p.startNewSubPath (x + slant, area.getY());
-    p.lineTo (x + slant + band, area.getY());
-    p.lineTo (x + band, area.getBottom());
-    p.lineTo (x, area.getBottom());
+    p.startNewSubPath (b.getX() + slant, b.getY());
+    p.lineTo (b.getRight(), b.getY());
+    p.lineTo (b.getRight() - slant, b.getBottom());
+    p.lineTo (b.getX(), b.getBottom());
     p.closeSubPath();
-    juce::ColourGradient grad (c.withAlpha (0.0f), x, 0.0f, c.withAlpha (0.0f), x + slant + band, 0.0f, false);
-    grad.addColour (0.30, c.withAlpha (0.12f));
-    grad.addColour (0.48, c.withAlpha (0.45f));
-    grad.addColour (0.52, c.withAlpha (0.45f));
-    grad.addColour (0.70, c.withAlpha (0.12f));
-    g.setGradientFill (grad);
+    g.setColour (c.withAlpha (0.35f));
     g.fillPath (p);
 }
 juce::Colour activeColour() { return activeAccent; }

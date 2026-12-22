@@ -360,6 +360,8 @@ private:
     bool lockHovered = false;
     juce::uint32 lockHoverSince = 0;
     void updateLockSheen();
+    /** Mientras se está encima del candado: un paso del reflejo por cada refresco de la pantalla. */
+    std::unique_ptr<juce::VBlankAttachment> lockSheenFrames;
     juce::String cloudWorkMe;
     bool cloudUploading = false, cloudPending = false;
     void uploadCloudWork (bool retried = false);

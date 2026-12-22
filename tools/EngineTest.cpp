@@ -118,6 +118,34 @@ int main (int argc, char** argv)
     std::cout << "  GM tras CC121 (reiniciar controles): "
               << playKey (engine, 1, { juce::MidiMessage::controllerEvent (1, 121, 0) }) << std::endl;
 
+    // Al elegir un instrumento: tres notas, una tras otra (cada subida brusca de volumen es una)
+    {
+        auto& audio = static_cast<juce::AudioIODeviceCallback&> (engine);
+        juce::AudioBuffer<float> out (2, 512);
+        float* chans[2] = { out.getWritePointer (0), out.getWritePointer (1) };
+        for (bool drums : { false, true })
+        {
+            synth->auditionInstrument (drums);
+            int starts = 0;
+            float last = 0.0f;
+            const auto t0 = juce::Time::getMillisecondCounterHiRes();
+            double lastStart = -1000.0;
+            for (int b = 0; b < 140; ++b) // segundo y medio, al ritmo de verdad
+            {
+                while (juce::Time::getMillisecondCounterHiRes() - t0 < b * 512.0 / 48.0)
+                    juce::MessageManager::getInstance()->runDispatchLoopUntil (1);
+                audio.audioDeviceIOCallbackWithContext (nullptr, 0, chans, 2, 512, {});
+                const float now = out.getMagnitude (0, 0, 512);
+                const double ms = b * 512.0 / 48.0;
+                if (now > 0.01f && now > last * 1.3f && ms - lastStart > 150.0) { ++starts; lastStart = ms; }
+                last = now;
+            }
+            // (la batería es ruido: su volumen da saltos dentro de cada golpe, así que solo se mira que suene)
+            if (drums) check (starts >= 3, juce::String::fromUTF8 ("batería: al elegirla suenan sus golpes"));
+            else       check (starts == 3, "piano: al elegirlo suenan 3 notas (" + juce::String (starts) + ")");
+        }
+    }
+
     // FM
     synth->setPatch (SynthPatch::builtIns()[0]);
     check (playKey (engine, 1) > 0.01f, "FM: suena lo que llega del teclado");

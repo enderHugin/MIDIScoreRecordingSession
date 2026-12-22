@@ -482,6 +482,39 @@ void BasicSynth::auditionNote (int pitch)
     });
 }
 
+void BasicSynth::auditionInstrument (bool drums)
+{
+    const bool kit = drums && isGeneralMidi();
+    const int channel = kit ? 10 : 1;
+    const std::array<int, 3> notes = kit ? std::array<int, 3> { 36, 38, 42 } : std::array<int, 3> { 48, 60, 72 };
+    constexpr int step = 300, length = 600; // ms
+    const int run = ++auditionRun;
+    std::weak_ptr<bool> weak = alive;
+    auto send = [this] (const juce::MidiMessage& m)
+    {
+        const juce::SpinLock::ScopedLockType sl (auditionLock);
+        audition.addEvent (m, 0);
+    };
+    for (int n : { 36, 38, 42 }) send (juce::MidiMessage::noteOff (10, n)); // lo que quedara de la anterior
+    for (int n : { 48, 60, 72 }) send (juce::MidiMessage::noteOff (1, n));
+    send (juce::MidiMessage::noteOn (channel, notes[0], (juce::uint8) 100));
+    for (int i = 0; i < 3; ++i)
+    {
+        const int pitch = notes[(size_t) i];
+        if (i > 0)
+            juce::Timer::callAfterDelay (i * step, [this, weak, run, send, channel, pitch]
+            {
+                if (! weak.expired() && run == auditionRun)
+                    send (juce::MidiMessage::noteOn (channel, pitch, (juce::uint8) 100));
+            });
+        juce::Timer::callAfterDelay (i * step + length, [this, weak, run, send, channel, pitch]
+        {
+            if (! weak.expired() && run == auditionRun)
+                send (juce::MidiMessage::noteOff (channel, pitch));
+        });
+    }
+}
+
 void BasicSynth::prepareToPlay (double sampleRate, int samplesPerBlockHint)
 {
     synth.setCurrentPlaybackSampleRate (sampleRate);

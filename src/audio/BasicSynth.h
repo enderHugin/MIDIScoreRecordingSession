@@ -42,6 +42,9 @@ public:
     void setPatch (const SynthPatch&);
     /** Toca una nota de prueba (botón "Probar" del editor). */
     void auditionNote (int pitch);
+    /** Enseña el instrumento recién elegido: un Do en tres octavas (grave, central y agudo), uno tras otro; con
+        drums (canal 10), bombo, caja y charles. Si se elige otro antes de acabar, lo que faltaba no suena. */
+    void auditionInstrument (bool drums = false);
 
     /** Lo que compartes las voces: el sonido y la tabla de su onda. */
     struct Shared
@@ -89,6 +92,7 @@ private:
     int rpnMsb = 127, rpnLsb = 127;
     juce::SpinLock auditionLock;
     juce::MidiBuffer audition;                         // notas de prueba pendientes
+    int auditionRun = 0;                               // (hilo de la ventana) la última muestra pedida
     std::shared_ptr<bool> alive = std::make_shared<bool> (true);
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (BasicSynth)
 };
