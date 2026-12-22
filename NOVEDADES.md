@@ -1,6 +1,10 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.89.6 — 2026-12-22
+- **La rueda del ratón sobre una lista desplegable cambia un elemento por muesca.** En Linux la primera muesca se perdía (había que girar dos veces) y en Windows y en la web saltaba de dos en dos.
+- **Tira de la pista:** el nombre otra vez en negrita, con la letra al 30 % (lo que más se ve es el relieve hundido).
+
 ## 0.89.5 — 2026-12-22
 - **Tira de la pista:** el nombre en vertical, sin negrita (como Chr y Mut).
 

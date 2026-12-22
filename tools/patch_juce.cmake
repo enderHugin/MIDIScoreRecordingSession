@@ -52,3 +52,32 @@ patch_juce("modules/juce_gui_basics/components/juce_ModalComponentManager.cpp"
     }
 ]=]
 "isOnlyMinimised")
+
+# La rueda sobre una lista desplegable (ComboBox): una muesca, un elemento. JUCE sumaba la rueda y solo
+# cambiaba al pasar de 1: en Linux una muesca vale 0,98 (la primera se perdía: había que girar dos veces)
+# y en Windows 2,3 (saltaba dos elementos).
+patch_juce("modules/juce_gui_basics/widgets/juce_ComboBox.cpp"
+[=[        mouseWheelAccumulator += wheel.deltaY * 5.0f;
+
+        while (mouseWheelAccumulator > 1.0f)
+        {
+            mouseWheelAccumulator -= 1.0f;
+            nudgeSelectedItem (-1);
+        }
+
+        while (mouseWheelAccumulator < -1.0f)
+        {
+            mouseWheelAccumulator += 1.0f;
+            nudgeSelectedItem (1);
+        }]=]
+[=[        // MSRS: una muesca de la rueda = un elemento. Antes hacía falta pasar de 1: en Linux (50/256 por
+        // muesca, x5 = 0,98) la primera muesca se perdía, y en Windows (120/256) saltaba de dos en dos.
+        // Los pasos pequeños (trackpad) se van sumando hasta llegar a uno
+        mouseWheelAccumulator += wheel.deltaY * 5.0f;
+
+        if (std::abs (mouseWheelAccumulator) >= 0.9f)
+        {
+            nudgeSelectedItem (mouseWheelAccumulator > 0.0f ? -1 : 1);
+            mouseWheelAccumulator = 0.0f;
+        }]=]
+"MSRS: una muesca")

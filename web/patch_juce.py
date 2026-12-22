@@ -156,3 +156,30 @@ patch("juce_core/juce_core.cpp",
 patch("juce_core/native/juce_SystemStats_wasm.cpp",
       "uint32 juce_millisecondsSinceStartup() noexcept\n{\n    return static_cast<uint32> (emscripten_get_now());\n}",
       "uint32 juce_millisecondsSinceStartup() noexcept\n{\n    static const double start = emscripten_get_now();\n    return static_cast<uint32> (emscripten_get_now() - start);\n}")
+
+# La rueda sobre una lista desplegable (ComboBox): una muesca, un elemento (como en el escritorio:
+# tools/patch_juce.cmake). En la web cada paso vale 0,4 (x5 = 2: saltaba dos elementos)
+patch("juce_gui_basics/widgets/juce_ComboBox.cpp",
+      """        mouseWheelAccumulator += wheel.deltaY * 5.0f;
+
+        while (mouseWheelAccumulator > 1.0f)
+        {
+            mouseWheelAccumulator -= 1.0f;
+            nudgeSelectedItem (-1);
+        }
+
+        while (mouseWheelAccumulator < -1.0f)
+        {
+            mouseWheelAccumulator += 1.0f;
+            nudgeSelectedItem (1);
+        }""",
+      """        // MSRS: una muesca de la rueda = un elemento. Antes hacía falta pasar de 1: en Linux (50/256 por
+        // muesca, x5 = 0,98) la primera muesca se perdía, y en Windows (120/256) saltaba de dos en dos.
+        // Los pasos pequeños (trackpad) se van sumando hasta llegar a uno
+        mouseWheelAccumulator += wheel.deltaY * 5.0f;
+
+        if (std::abs (mouseWheelAccumulator) >= 0.9f)
+        {
+            nudgeSelectedItem (mouseWheelAccumulator > 0.0f ? -1 : 1);
+            mouseWheelAccumulator = 0.0f;
+        }""")

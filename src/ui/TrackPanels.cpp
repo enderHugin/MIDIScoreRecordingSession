@@ -323,15 +323,15 @@ void MixerStrip::paint (juce::Graphics& g)
         return;
     }
 
-    // Nombre de la pista: en vertical (de abajo arriba), suelto como Chr / Mut (sin caja ni negrita) y
-    // grabado en la franja con el relieve del tema (hundido: sombra arriba a la izquierda, luz abajo a la derecha)
+    // Nombre de la pista: en vertical (de abajo arriba), suelto como Chr / Mut (sin caja), en negrita, con la
+    // tinta al 30 % y grabado en la franja con el relieve del tema (hundido: sombra arriba a la izquierda, luz abajo a la derecha)
     {
         const juce::Graphics::ScopedSaveState state (g);
         const auto a = nameArea.toFloat();
         g.addTransform (juce::AffineTransform::rotation (-juce::MathConstants<float>::halfPi, a.getCentreX(), a.getCentreY()));
         const auto box = juce::Rectangle<float> (a.getHeight(), a.getWidth()).withCentre (a.getCentre()).reduced (2.0f, 0.0f);
         const auto text = juce::String (index + 1) + " " + t->name;
-        g.setFont (juce::FontOptions (11.0f)); // (sin negrita: como Chr y Mut)
+        g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
         if (style::relief())
         {
             // Girado: (dx, dy) aquí es (dy, -dx) en la pantalla
@@ -350,7 +350,7 @@ void MixerStrip::paint (juce::Graphics& g)
                 g.drawText (text, box.translated (0.8f, -0.8f), juce::Justification::centredLeft, true);   // arriba a la izquierda
             }
         }
-        g.setColour (style::ink());
+        g.setColour (style::ink().withMultipliedAlpha (0.3f)); // (tenue: lo que más se ve es el relieve)
         g.drawText (text, box, juce::Justification::centredLeft, true);
     }
 
