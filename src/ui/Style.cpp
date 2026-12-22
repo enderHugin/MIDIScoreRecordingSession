@@ -697,6 +697,100 @@ const juce::Image& textureImageCached (int kind)
     return img;
 }
 
+uint32_t snowSeed = 0; // (la pone TintScope: del componente que se dibuja, por su sitio entre sus hermanos)
+
+/** Nieve acumulada sobre una pieza de la forma que sea: sigue su contorno de arriba, se amontona donde es llano,
+    se acaba donde cae en vertical, y por debajo hace montoncitos. No pasa de un tercio de la pieza (ni de unos
+    píxeles, en las altas), para no tapar lo que lleva escrito. */
+void drawSnow (juce::Graphics& g, const juce::Path& shape, juce::Rectangle<float> body, float alpha)
+{
+    const float amount = juce::jlimit (0.0f, 1.0f, currentShape.gloss) * 2.0f;
+    const float deep = juce::jmin (9.0f, body.getHeight() * (body.getHeight() < 9.0f ? 0.18f : 0.27f)) * (amount < 1.0f ? amount : 1.0f + (amount - 1.0f) * 0.5f);
+    const auto area = shape.getBounds();
+    if (deep < 0.4f || area.getWidth() < 3.0f)
+        return;
+
+    // El contorno de arriba, columna a columna
+    const int n = juce::jlimit (8, 2400, (int) std::ceil (area.getWidth() * 1.5f));
+    const float dx = area.getWidth() / (float) n;
+    std::vector<float> top ((size_t) n + 1, area.getBottom());
+    for (juce::PathFlatteningIterator it (shape); it.next();)
+    {
+        const float xa = juce::jmin (it.x1, it.x2), xb = juce::jmax (it.x1, it.x2);
+        const int a = juce::jlimit (0, n, (int) std::ceil ((xa - area.getX()) / dx - 0.01f)), b = juce::jlimit (0, n, (int) std::floor ((xb - area.getX()) / dx + 0.01f));
+        for (int i = a; i <= b; ++i)
+        {
+            const float t = xb - xa < 0.0001f ? 0.0f : juce::jlimit (0.0f, 1.0f, (area.getX() + (float) i * dx - it.x1) / (it.x2 - it.x1));
+            const float y = xb - xa < 0.0001f ? juce::jmin (it.y1, it.y2) : it.y1 + (it.y2 - it.y1) * t;
+            top[(size_t) i] = juce::jmin (top[(size_t) i], y);
+        }
+    }
+    // Montoncitos: ruido suave, siempre el mismo para la misma pieza
+    const uint32_t seed = snowSeed * 2654435761u + (uint32_t) juce::roundToInt (body.getWidth() * 7.0f + body.getHeight() * 13.0f) /* (ni la x ni la y: no cambia al mover un mando) */;
+    const auto noise = [seed] (float x, uint32_t salt)
+    {
+        const auto value = [seed, salt] (int k)
+        {
+            uint32_t h = (uint32_t) k * 374761393u + (seed ^ salt) * 668265263u;
+            h = (h ^ (h >> 13)) * 1274126177u;
+            return (float) ((h ^ (h >> 16)) & 0xffff) / 65535.0f;
+        };
+        const float f = std::floor (x);
+        float t = x - f;
+        t = t * t * (3.0f - 2.0f * t);
+        return value ((int) f) + (value ((int) f + 1) - value ((int) f)) * t;
+    };
+    const float wave = juce::jmax (4.0f, deep * 1.5f);
+    std::vector<float> thick ((size_t) n + 1);
+    for (int i = 0; i <= n; ++i)
+    {
+        const float x = (float) i * dx;
+        const int back = juce::jmax (0, i - 1), next = juce::jmin (n, i + 1);
+        const float slope = (top[(size_t) next] - top[(size_t) back]) / (dx * (float) (next - back));
+        const float ends = juce::jmin (1.0f, juce::jmin (x, area.getWidth() - x) / juce::jmax (1.0f, deep * 0.7f)); // redondeada en las puntas
+        thick[(size_t) i] = deep * (0.40f + 0.28f * noise (x / (wave * 2.7f), 11) + 0.32f * noise (x / wave, 77))
+                            * std::sqrt (juce::jmax (0.0f, ends * (2.0f - ends))) / (1.0f + slope * slope * 0.8f);
+    }
+    // down: cuánto más baja por debajo; up: cuánto asoma por encima de la pieza
+    const auto blanket = [&] (float down, float up)
+    {
+        juce::Path p;
+        for (int i = 0; i <= n; ++i)
+        {
+            const float rise = up * juce::jmin (1.0f, thick[(size_t) i] / (deep * 0.5f));
+            const juce::Point<float> q (area.getX() + (float) i * dx, top[(size_t) i] - rise);
+            if (i == 0) p.startNewSubPath (q); else p.lineTo (q);
+        }
+        for (int i = n; i >= 0; --i)
+        {
+            const float more = down * juce::jmin (1.0f, thick[(size_t) i] / (deep * 0.3f));
+            p.lineTo (area.getX() + (float) i * dx, top[(size_t) i] + juce::jmax (0.0f, thick[(size_t) i] + more));
+        }
+        p.closeSubPath();
+        return p;
+    };
+    const float h = juce::jlimit (0.0f, 1.0f, currentShape.hardness);
+    const float up = juce::jmin (1.2f, deep * 0.2f);
+    // Su sombra en la pieza
+    g.setColour (juce::Colours::black.withAlpha (ca (0.20f * juce::jlimit (0.0f, 2.0f, currentShape.shadow)) * alpha));
+    g.fillPath (blanket (1.0f, 0.0f));
+    // En polvo (sin dureza), el borde de abajo se deshace un poco
+    if (h < 0.95f)
+        for (float d : { 1.4f, 0.7f })
+        {
+            g.setColour (juce::Colour (0xffeaf2fb).withAlpha (0.35f * (1.0f - h) * alpha));
+            g.fillPath (blanket (d, up));
+        }
+    // Azulada por debajo, donde no le da la luz, y blanca encima (por capas, siguiendo su propia forma)
+    g.setColour (juce::Colour (0xffc6d8eb).withAlpha (alpha));
+    g.fillPath (blanket (0.0f, up));
+    for (float k : { 0.12f, 0.24f, 0.36f })
+    {
+        g.setColour (juce::Colours::white.withAlpha (0.6f * alpha));
+        g.fillPath (blanket (-k * deep, up));
+    }
+}
+
 // (solo para rubberPiece: el reflejo con el tamaño de una parte de la pieza, y lo que sigue por debajo)
 juce::Rectangle<float> glossBody, glossTail;
 
@@ -731,6 +825,7 @@ void rubberShape (juce::Graphics& g, const juce::Path& shape, juce::Rectangle<fl
     g.fillPath (shape);
     // Todo lo de encima (bisel, brillo, sombra de dentro), recortado a la forma una sola vez:
     // recortar con una forma es caro (sobre todo con la tarjeta gráfica, en Windows)
+    {
     juce::Graphics::ScopedSaveState clipToShape (g);
     g.reduceClipRegion (shape);
     if (currentShape.volumeStyle == 3 && currentShape.bevelOpacity > 0.005f)
@@ -870,6 +965,7 @@ void rubberShape (juce::Graphics& g, const juce::Path& shape, juce::Rectangle<fl
                     g.fillRect (line);
                 break;
             }
+            case 4: break; // nieve: al final, que asoma un poco por encima de la pieza
             default:
             {
                 // Brillo de goma: franja suave en la mitad de arriba
@@ -890,6 +986,10 @@ void rubberShape (juce::Graphics& g, const juce::Path& shape, juce::Rectangle<fl
         g.setGradientFill (vertical (bottom, juce::Colours::transparentBlack, juce::Colours::black.withAlpha (ca (0.10f))));
         g.fillRect (bottom);
     }
+    }
+    // (pulsada, se le ha caído)
+    if (currentShape.glossStyle == 4 && ! pressed)
+        drawSnow (g, shape, glossBody.isEmpty() ? body : glossBody, 1.0f);
 }
 
 juce::Rectangle<float> rubber (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour fill, float radius, bool pressed, bool hover,
@@ -1070,8 +1170,15 @@ juce::Colour Tint::ink (juce::Colour normal) const noexcept
     return normal.withBrightness (juce::jlimit (0.0f, 1.0f, 0.95f - normal.getBrightness() * 0.8f));
 }
 
-TintScope::TintScope (const juce::Component& c) : previous (activeTint)
+TintScope::TintScope (const juce::Component& c) : previous (activeTint), previousSnow (snowSeed)
 {
+    if (currentShape.glossStyle == 4)
+    {
+        snowSeed = 1;
+        for (auto* p = &c; p->getParentComponent() != nullptr; p = p->getParentComponent())
+            snowSeed = snowSeed * 131u + (uint32_t) p->getParentComponent()->getIndexOfChildComponent (p) + 7u;
+    }
+
     if (auto* look = dynamic_cast<const TintedLook*> (&c.getLookAndFeel()))
         activeTint = &look->tint;
     else
@@ -1097,8 +1204,8 @@ TintScope::TintScope (const juce::Component& c) : previous (activeTint)
     }
 }
 
-TintScope::TintScope (const Tint& t) : previous (activeTint) { activeTint = &t; }
-TintScope::~TintScope() { activeTint = previous; }
+TintScope::TintScope (const Tint& t) : previous (activeTint), previousSnow (snowSeed) { activeTint = &t; }
+TintScope::~TintScope() { activeTint = previous; snowSeed = previousSnow; }
 const Tint& currentTint() { return *activeTint; }
 
 juce::Colour TrackLook::adjust (juce::Colour c, float themeLuminance) const noexcept
@@ -1774,6 +1881,7 @@ void led (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour colour, bool
                              + (lit ? "1" : "0") + shapeKey();
     const auto image = cachedImage (g, key, r.getWidth() + pad * 2.0f, r.getHeight() + pad * 2.0f, [=] (juce::Graphics& ig)
     {
+        const juce::ScopedValueSetter<uint32_t> sameSnow (snowSeed, 0); // es la misma imagen para todos
         ledUncached (ig, juce::Rectangle<float> (pad, pad, r.getWidth(), r.getHeight()), colour, lit);
     });
     g.drawImage (image, r.expanded (pad));

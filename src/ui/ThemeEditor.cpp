@@ -545,9 +545,9 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
     volumeStyleBox.addItemList ({ txt ("Degradado (claro arriba)"), txt ("Cojín (abombado)"), txt ("Cóncavo (claro abajo)"),
                                   txt ("Bisel (plano con bordes)") }, 1);
     glossStyleBox.addItemList ({ txt ("Franja arriba"), txt ("Reflejo en diagonal"), txt ("Punto de luz"),
-                                 txt ("Línea de luz arriba") }, 1);
+                                 txt ("Línea de luz arriba"), txt ("Nieve acumulada") }, 1);
     volumeStyleBox.setTooltip (txt ("Cómo se ve el volumen de botones y piezas; «Volumen» dice cuánto"));
-    glossStyleBox.setTooltip (txt ("Cómo es el brillo de botones y piezas; «Brillo» y «Dureza del brillo» dicen cuánto y lo nítido"));
+    glossStyleBox.setTooltip (txt ("Cómo es el brillo de botones y piezas; «Brillo» y «Dureza del brillo» dicen cuánto y lo nítido (con nieve: cuánta hay y si su borde es de polvo o definido)"));
     for (auto* box : { &volumeStyleBox, &glossStyleBox })
     {
         box->onChange = [this]
@@ -1422,7 +1422,7 @@ void ThemeEditor::refreshControls()
     for (size_t i = 0; i < shapeSliders.size(); ++i)
         shapeSliders[i].setValue (shapeValues[i] * 100.0, juce::dontSendNotification);
     volumeStyleBox.setSelectedItemIndex (juce::jlimit (0, 3, theme.shape.volumeStyle), juce::dontSendNotification);
-    glossStyleBox.setSelectedItemIndex (juce::jlimit (0, 3, theme.shape.glossStyle), juce::dontSendNotification);
+    glossStyleBox.setSelectedItemIndex (juce::jlimit (0, 4, theme.shape.glossStyle), juce::dontSendNotification);
     spotSize.setValue (theme.shape.spotSize * 100.0, juce::dontSendNotification);
     spotX.setValue (theme.shape.spotX * 100.0, juce::dontSendNotification);
     spotY.setValue (theme.shape.spotY * 100.0, juce::dontSendNotification);

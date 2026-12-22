@@ -25,7 +25,8 @@ struct Shape
         2 = cóncavo (claro abajo), 3 = bisel (plano con borde de luz y de sombra). */
     int volumeStyle = 0;
     /** Cómo es el brillo: 0 = franja arriba, 1 = reflejo en diagonal, 2 = punto de luz en la esquina,
-        3 = línea de luz en el borde de arriba. */
+        3 = línea de luz en el borde de arriba, 4 = nieve acumulada encima («brillo» es cuánta; «dureza», lo
+        definido de su borde). */
     int glossStyle = 0;
     /** El punto de luz (tipo de brillo 2): tamaño (1 = normal), anclaje (0..8: arriba izquierda,
         arriba centro, arriba derecha, centro izquierda... abajo derecha) y desplazamiento (-1..1, en
@@ -314,6 +315,7 @@ public:
 private:
     const Tint* previous;
     Tint local;
+    uint32_t previousSnow; // la nieve (tipo de brillo 4) cae distinta en cada componente, y siempre igual en el mismo
     JUCE_DECLARE_NON_COPYABLE (TintScope)
 };
 const Tint& currentTint();

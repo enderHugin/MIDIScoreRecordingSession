@@ -299,7 +299,7 @@ Theme Theme::fromVar (const juce::var& v, const juce::File& imagesDir)
         t.shape.shadow = pct ("sombra", 1.0f, 0.0f, 2.0f);
         t.shape.depth = pct ("volumen", 1.0f, 0.0f, 2.0f);
         t.shape.volumeStyle = juce::jlimit (0, 3, (int) form.getProperty ("tipoVolumen", 0));
-        t.shape.glossStyle = juce::jlimit (0, 3, (int) form.getProperty ("tipoBrillo", 0));
+        t.shape.glossStyle = juce::jlimit (0, 4, (int) form.getProperty ("tipoBrillo", 0));
         t.shape.spotSize = pct ("puntoTamano", 1.0f, 0.2f, 3.0f);
         t.shape.spotAnchor = juce::jlimit (0, 8, (int) form.getProperty ("puntoAnclaje", 0));
         t.shape.spotX = pct ("puntoH", 0.0f, -1.0f, 1.0f);

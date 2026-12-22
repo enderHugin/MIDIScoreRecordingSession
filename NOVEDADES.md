@@ -1,6 +1,9 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.89.13 — 2026-12-22
+- **Temas: un tipo de brillo nuevo, «Nieve acumulada»** (Ver › Temas › Relieve y forma). Botones, mandos, pestañas y franjas llevan nieve encima, que sigue su forma y hace montoncitos; al pulsar un botón, se le cae. «Brillo» dice cuánta hay y «Dureza del brillo», si su borde es de polvo o definido.
+
 ## 0.89.12 — 2026-12-22
 - **Linux: ya no sale una ventanita vacía arriba a la izquierda mientras se carga el programa.** La ventana aparece cuando está lista, ya con su tamaño.
 
