@@ -2252,10 +2252,11 @@ void ScoreCanvas::mouseDoubleClick (const juce::MouseEvent& e)
         if (onBarlineMenu) onBarlineMenu (m);
         return;
     }
-    // ...en el espacio vacío de una pista: se seleccionan todos sus eventos (notas y marcas)
+    // ...en el espacio vacío de una pista: se seleccionan todos sus eventos (notas y marcas); con Mayús, se
+    // suman a lo que ya hubiera (así se juntan varias pistas)
     if (project.currentTrack != ti)
         project.setCurrentTrack (ti);
-    project.selectAllInTrack();
+    project.selectAllInTrack (e.mods.isShiftDown());
     repaint();
 }
 

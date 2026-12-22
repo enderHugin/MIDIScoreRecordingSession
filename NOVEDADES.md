@@ -1,6 +1,9 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.89.11 — 2026-12-22
+- **Mayús+doble clic en el hueco de otra pista suma todo lo suyo a la selección** (notas y marcas), en vez de cambiarla: así se juntan varias pistas. Sin Mayús, el doble clic elige solo esa pista, como siempre.
+
 ## 0.89.10 — 2026-12-22
 - **Al elegir un instrumento suena una vez, no dos,** y con tres notas seguidas: un Do grave, el central y uno agudo. En una pista de batería, bombo, caja y charles. Si eliges otro antes de que acabe, pasa al nuevo. De paso, cada elección es un solo paso de deshacer (antes, con un clic, eran dos).
 - **El reflejo sobre las pistas que cubre el candado** va a la velocidad de refresco de la pantalla (antes, 30 imágenes por segundo), cruza en la mitad de tiempo (0,9 s) y tiene los bordes nítidos.

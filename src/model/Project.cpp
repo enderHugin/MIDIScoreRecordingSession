@@ -550,9 +550,10 @@ void Project::flipEnharmonicSelection()
     notifyChanged();
 }
 
-void Project::selectAllInTrack()
+void Project::selectAllInTrack (bool add)
 {
-    selection.clear();
+    if (! add)
+        selection.clear();
     // Varias pistas elegidas en el mezclador (y la actual entre ellas): las de todas
     auto addTrack = [this] (const Track& t)
     {

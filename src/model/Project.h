@@ -160,7 +160,8 @@ public:
     void applyAccidentalToSelection (int accidental); // -1 bemol, +1 sostenido, 2 becuadro
     void flipEnharmonicSelection();
     void selectNotesAt (int trackIndex, int fromTick, int toTick);
-    void selectAllInTrack();
+    /** Todos los eventos de la pista actual; con add, sumados a lo ya seleccionado. */
+    void selectAllInTrack (bool add = false);
     void copySelection();
     void cutSelection();
     /** Cómo pegar lo copiado (de una o varias pistas): encima, en la pista del cursor y las
