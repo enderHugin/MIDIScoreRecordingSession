@@ -1,6 +1,9 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.89.4 — 2026-12-22
+- **Tira de la pista:** el nombre en vertical va en el color normal del texto (como Chr y Mut) y **hundido** en la franja (sombra arriba a la izquierda, luz abajo a la derecha), según el relieve del tema. La **pista elegida** se ve en el fondo de su instrumento, con el color de la selección.
+
 ## 0.89.3 — 2026-12-22
 - **Tira de cada pista, en el mezclador y en la ventana «Pista»: el instrumento arriba y el nombre en vertical.**
   - Arriba, el **instrumento** con la marca de su tipo (SF2, FM, VST, MIDI, SMP) y, debajo, sus efectos (FX).

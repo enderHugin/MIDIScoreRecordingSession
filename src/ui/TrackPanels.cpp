@@ -323,17 +323,15 @@ void MixerStrip::paint (juce::Graphics& g)
         return;
     }
 
-    // Nombre de la pista: en vertical (de abajo arriba), suelto como Chr / Mut (sin caja), en negrita y con el
-    // relieve del tema (luz arriba a la izquierda, sombra abajo a la derecha). La elegida, con el color de la selección
+    // Nombre de la pista: en vertical (de abajo arriba), suelto como Chr / Mut (sin caja), en negrita y
+    // grabado en la franja con el relieve del tema (hundido: sombra arriba a la izquierda, luz abajo a la derecha)
     {
-        const bool current = index == project.currentTrack || picked;
         const juce::Graphics::ScopedSaveState state (g);
         const auto a = nameArea.toFloat();
         g.addTransform (juce::AffineTransform::rotation (-juce::MathConstants<float>::halfPi, a.getCentreX(), a.getCentreY()));
         const auto box = juce::Rectangle<float> (a.getHeight(), a.getWidth()).withCentre (a.getCentre()).reduced (2.0f, 0.0f);
         const auto text = juce::String (index + 1) + " " + t->name;
         g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
-        const auto ink = current ? style::selectionColour() : style::ink();
         if (style::relief())
         {
             // Girado: (dx, dy) aquí es (dy, -dx) en la pantalla
@@ -344,15 +342,15 @@ void MixerStrip::paint (juce::Graphics& g)
             if (light > 0.01f)
             {
                 g.setColour ((back.getPerceivedBrightness() > 0.5f ? juce::Colours::white : back.brighter (0.6f)).withAlpha (light));
-                g.drawText (text, box.translated (0.7f, -0.7f), juce::Justification::centredLeft, true);   // arriba a la izquierda
+                g.drawText (text, box.translated (-1.0f, 1.0f), juce::Justification::centredLeft, true);   // abajo a la derecha
             }
             if (dark > 0.01f)
             {
                 g.setColour (juce::Colours::black.withAlpha (dark));
-                g.drawText (text, box.translated (-1.0f, 1.0f), juce::Justification::centredLeft, true);   // abajo a la derecha
+                g.drawText (text, box.translated (0.8f, -0.8f), juce::Justification::centredLeft, true);   // arriba a la izquierda
             }
         }
-        g.setColour (ink);
+        g.setColour (style::ink());
         g.drawText (text, box, juce::Justification::centredLeft, true);
     }
 
@@ -371,7 +369,9 @@ void MixerStrip::paint (juce::Graphics& g)
             case Kind::MidiPort:  mark = juce::Colour (0xff3f6fb5); tag = "MIDI"; break;
             case Kind::Samples:   mark = juce::Colour (0xff1b8f96); tag = "SMP"; break;
         }
-        const auto back = picked ? style::selectionColour() : juce::Colours::white.interpolatedWith (mark, 0.16f);
+        // La pista elegida (o las elegidas a la vez): el fondo del instrumento con el color de la selección
+        const bool chosen = picked || index == project.currentTrack;
+        const auto back = chosen ? style::selectionColour() : juce::Colours::white.interpolatedWith (mark, 0.16f);
         g.setColour (back);
         g.fillRect (instrumentArea);
         bevel (g, instrumentArea.toFloat(), true);
@@ -387,7 +387,7 @@ void MixerStrip::paint (juce::Graphics& g)
             g.drawText (tag, badge, juce::Justification::centred, false);
             r.removeFromLeft (3.0f);
             g.setFont (juce::FontOptions (fontSize));
-            g.setColour (picked ? style::readable (juce::Colours::white, back) : juce::Colours::black);
+            g.setColour (chosen ? style::readable (juce::Colours::white, back) : juce::Colours::black);
             g.drawText (actions.instrumentName ? actions.instrumentName (index) : juce::String(), r, juce::Justification::centredLeft, true);
         };
         if (instrumentVertical)
