@@ -323,7 +323,7 @@ void MixerStrip::paint (juce::Graphics& g)
         return;
     }
 
-    // Nombre de la pista: en vertical (de abajo arriba), suelto como Chr / Mut (sin caja), en negrita y
+    // Nombre de la pista: en vertical (de abajo arriba), suelto como Chr / Mut (sin caja ni negrita) y
     // grabado en la franja con el relieve del tema (hundido: sombra arriba a la izquierda, luz abajo a la derecha)
     {
         const juce::Graphics::ScopedSaveState state (g);
@@ -331,7 +331,7 @@ void MixerStrip::paint (juce::Graphics& g)
         g.addTransform (juce::AffineTransform::rotation (-juce::MathConstants<float>::halfPi, a.getCentreX(), a.getCentreY()));
         const auto box = juce::Rectangle<float> (a.getHeight(), a.getWidth()).withCentre (a.getCentre()).reduced (2.0f, 0.0f);
         const auto text = juce::String (index + 1) + " " + t->name;
-        g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
+        g.setFont (juce::FontOptions (11.0f)); // (sin negrita: como Chr y Mut)
         if (style::relief())
         {
             // Girado: (dx, dy) aquí es (dy, -dx) en la pantalla
