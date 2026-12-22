@@ -109,9 +109,19 @@ juce_add_gui_app(MIDIScoreRecordingSession
 file(GLOB_RECURSE APP_SOURCES CONFIGURE_DEPENDS src/*.cpp src/*.h)
 target_sources(MIDIScoreRecordingSession PRIVATE ${APP_SOURCES})
 
+# Linux: HTTPS (GitHub, Social, buscar actualizaciones) con libcurl. Sin él, JUCE solo sabe hablar
+# http:// y todo lo de internet fallaba («No hay conexión con GitHub»). Se busca al usarlo (la
+# libcurl que tenga el sistema: la de GnuTLS o la de OpenSSL), así que el programa no depende de
+# ella para instalarse ni para abrirse sin conexión. (En Windows y macOS no se usa.)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(MSRS_CURL JUCE_USE_CURL=1 JUCE_LOAD_CURL_SYMBOLS_LAZILY=1)
+else()
+    set(MSRS_CURL JUCE_USE_CURL=0)
+endif()
+
 set(MIDISCORERECSESSION_DEFINITIONS
     JUCE_WEB_BROWSER=0
-    JUCE_USE_CURL=0
+    ${MSRS_CURL}
     JUCE_USE_MP3AUDIOFORMAT=1
     JUCE_PLUGINHOST_VST3=1
     JUCE_APPLICATION_NAME_STRING="MIDI Score Recording Session"

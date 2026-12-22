@@ -1,6 +1,10 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.89.2 — 2026-12-22
+- **Linux: ya se conecta a internet.** En Linux el programa no sabía usar conexiones seguras (https), así que nada de internet funcionaba: ni conectar tu cuenta de GitHub con el token («No hay conexión con GitHub»), ni Nube / Social, ni «Buscar actualizaciones». Ahora usa la biblioteca libcurl del sistema, que trae casi cualquier Debian con escritorio.
+  - Si a tu sistema le falta, al conectar lo dice y te da la orden para instalarla: `sudo apt install libcurl3-gnutls ca-certificates`. Sin ella, todo lo demás sigue funcionando, también sin conexión.
+
 ## 0.89.1 — 2026-12-22
 - **Web: tus datos (tu cuenta de GitHub, tus temas, tus opciones, tus archivos...) ya no se pierden al recargar.** Al abrirse, la página carga tus datos de este navegador. Si no podía cargarlos (en iPad/iPhone pasa a veces justo después de una recarga), arrancaba como recién instalada y a los pocos segundos los borraba sin preguntar. Ahora:
   - Si no puede cargarlos, lo intenta otra vez y, si sigue sin poder, **pregunta**: «Reintentar» (recarga la página) o «Seguir sin mis datos». Si sigues sin ellos, en esa sesión **no se guarda ningún cambio**, para no borrarlos, y una tira arriba lo recuerda.

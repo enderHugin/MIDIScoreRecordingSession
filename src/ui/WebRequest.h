@@ -24,6 +24,9 @@ using Progress = std::function<void (juce::int64 sent, juce::int64 total)>;
 void request (const juce::String& method, const juce::String& url, const juce::StringPairArray& headers,
               const juce::MemoryBlock& body, std::function<void (Response)> done, Progress progress = {});
 
+/** ¿Se puede hablar HTTPS? En Linux hace falta la libcurl del sistema (se busca al usarla); en lo demás, sí. */
+bool httpsAvailable();
+
 /** Una descarga que se entrega a trozos mientras llega (Escuchar en Explorar: empieza a sonar antes de
     acabar de bajar). onData: lo nuevo, y el tamaño total (-1 si no se sabe); onEnd: al acabar (status 0:
     no se pudo conectar). Ambos en el hilo de mensajes; después de cancel() ya no llega nada. */

@@ -69,7 +69,15 @@ juce::StringPairArray Client::headers (bool json) const
 juce::String Client::errorText (const web::Response& r)
 {
     if (r.status == 0)
+    {
+       #if JUCE_LINUX
+        // Sin libcurl en el sistema no hay HTTPS (y nada de internet funciona): se dice qué instalar
+        if (! web::httpsAvailable())
+            return juce::String::fromUTF8 ("No hay conexión con GitHub: a este Linux le falta libcurl. "
+                                           "Se instala con: sudo apt install libcurl3-gnutls ca-certificates");
+       #endif
         return juce::String::fromUTF8 ("No hay conexión con GitHub.");
+    }
     const auto msg = r.json().getProperty ("message", {}).toString();
     if (r.status == 401)
         return juce::String::fromUTF8 ("GitHub no acepta el token (¿caducado o mal copiado?).");

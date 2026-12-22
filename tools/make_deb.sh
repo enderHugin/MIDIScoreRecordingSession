@@ -115,7 +115,8 @@ install -m 644 "$TK/linux-x64/libonnxruntime.so" "$P$OPT/transkun/libonnxruntime
 [ -f "$TK/LICENSE-onnxruntime.txt" ] && install -m 644 "$TK/LICENSE-onnxruntime.txt" "$P$OPT/transkun/LICENSE-onnxruntime.txt"
 
 # Lo que usa del sistema: lo trae cualquier Debian con escritorio (ALSA, fuentes, X11). En Debian 13
-# la biblioteca de ALSA se llama libasound2t64
+# la biblioteca de ALSA se llama libasound2t64. Para internet (GitHub, Social), libcurl, que se busca al
+# usarla: recomendada, no obligatoria (sin ella se instala y funciona todo lo demás, también sin red)
 cat > "$P/DEBIAN/control" <<EOF
 Package: $PKG
 Version: $VERSION
@@ -123,6 +124,7 @@ Architecture: $ARCH
 Maintainer: $MAINT
 Installed-Size: $(installed_size "$P")
 Depends: libc6 (>= 2.36), libstdc++6 (>= 12), libgcc-s1, libasound2 | libasound2t64, libfreetype6, libfontconfig1, libx11-6, libxext6, libxrandr2, libxinerama1, libxcursor1
+Recommends: libcurl3-gnutls | libcurl3t64-gnutls | libcurl4 | libcurl4t64, ca-certificates
 Conflicts: $PKG-transcripcion
 Replaces: $PKG-transcripcion
 Section: sound

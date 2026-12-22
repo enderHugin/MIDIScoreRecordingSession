@@ -10,6 +10,26 @@
 
 namespace ss::web
 {
+bool httpsAvailable()
+{
+   #if JUCE_LINUX
+    // Las mismas que busca JUCE (juce_Network_curl.cpp)
+    static const bool found = []
+    {
+        for (auto* name : { "libcurl.so", "libcurl.so.4", "libcurl.so.3", "libcurl-gnutls.so.4", "libcurl-gnutls.so.3" })
+        {
+            juce::DynamicLibrary lib;
+            if (lib.open (name))
+                return true;
+        }
+        return false;
+    }();
+    return found;
+   #else
+    return true;
+   #endif
+}
+
 #if JUCE_WASM
 namespace
 {
