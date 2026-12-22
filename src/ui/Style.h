@@ -322,6 +322,14 @@ inline juce::Colour ink (juce::Colour normal = juce::Colours::black) { return cu
 
 /** Marco en relieve (o hundido). Con relieve: degradado suave y bordes redondeados. */
 void bevel (juce::Graphics& g, juce::Rectangle<float> r, bool sunken);
+/** Texto grabado en una superficie (hundido): por dentro, el color de la superficie un poco más oscuro
+    (no gris) y casi transparente; por fuera, la sombra arriba a la izquierda y la luz abajo a la
+    derecha, como un hueco del tema: con relieve, las de bevel (sunken) o, con volumen «bisel», las de
+    su borde (grosor y opacidad del tema); sin relieve, las líneas de siempre. `area` está en las
+    coordenadas de g; si g está girado, `angle` es ese giro (para que la luz venga siempre de arriba a la
+    izquierda de la pantalla). Con g.getCurrentFont(); corta con «...» si no cabe. */
+void engravedText (juce::Graphics& g, const juce::String& text, juce::Rectangle<float> area, juce::Justification justification,
+                   juce::Colour surface, float angle = 0.0f);
 /** Fondo de un panel (franja del mezclador, barra de herramientas). */
 void panel (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour base = face, bool textured = true);
 /** Un LED: apagado gris, encendido con brillo y reflejo. */

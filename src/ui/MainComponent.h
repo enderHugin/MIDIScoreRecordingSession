@@ -233,6 +233,9 @@ private:
     void registerShortcuts();
     void applyClipboardDefaults (bool dropOverrides);
     bool handleShortcut (const juce::KeyPress&);
+    /** La tecla de un atajo que alterna (Espacio: reproducir / parar; grabar, pausa, paso a paso) que sigue
+        pulsada desde que hizo lo suyo: mantenerla no lo repite (antes, Espacio pulsado arrancaba y paraba sin fin). */
+    int heldToggleKey = 0;
     void showShortcutEditor();
 
     // Temas (colores de las zonas, fondo e imagen tras la partitura)

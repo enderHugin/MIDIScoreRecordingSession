@@ -323,35 +323,17 @@ void MixerStrip::paint (juce::Graphics& g)
         return;
     }
 
-    // Nombre de la pista: en vertical (de abajo arriba), suelto como Chr / Mut (sin caja), en negrita, con la
-    // tinta al 30 % y grabado en la franja con el relieve del tema (hundido: sombra arriba a la izquierda, luz abajo a la derecha)
+    // Nombre de la pista: en vertical (de abajo arriba), suelto como Chr / Mut (sin caja), en negrita y
+    // grabado en la franja (hundido), con el relieve del tema
     {
         const juce::Graphics::ScopedSaveState state (g);
         const auto a = nameArea.toFloat();
-        g.addTransform (juce::AffineTransform::rotation (-juce::MathConstants<float>::halfPi, a.getCentreX(), a.getCentreY()));
+        const float angle = -juce::MathConstants<float>::halfPi;
+        g.addTransform (juce::AffineTransform::rotation (angle, a.getCentreX(), a.getCentreY()));
         const auto box = juce::Rectangle<float> (a.getHeight(), a.getWidth()).withCentre (a.getCentre()).reduced (2.0f, 0.0f);
-        const auto text = juce::String (index + 1) + " " + t->name;
         g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
-        if (style::relief())
-        {
-            // Girado: (dx, dy) aquí es (dy, -dx) en la pantalla
-            const auto& shape = style::shape();
-            const auto back = style::bg (style::face);
-            const float light = juce::jlimit (0.0f, 1.0f, 0.35f + 0.4f * shape.gloss) * juce::jmin (1.0f, shape.depth);
-            const float dark = juce::jlimit (0.0f, 1.0f, 0.3f * shape.shadow);
-            if (light > 0.01f)
-            {
-                g.setColour ((back.getPerceivedBrightness() > 0.5f ? juce::Colours::white : back.brighter (0.6f)).withAlpha (light));
-                g.drawText (text, box.translated (-1.0f, 1.0f), juce::Justification::centredLeft, true);   // abajo a la derecha
-            }
-            if (dark > 0.01f)
-            {
-                g.setColour (juce::Colours::black.withAlpha (dark));
-                g.drawText (text, box.translated (0.8f, -0.8f), juce::Justification::centredLeft, true);   // arriba a la izquierda
-            }
-        }
-        g.setColour (style::ink().withMultipliedAlpha (0.3f)); // (tenue: lo que más se ve es el relieve)
-        g.drawText (text, box, juce::Justification::centredLeft, true);
+        style::engravedText (g, juce::String (index + 1) + " " + t->name, box, juce::Justification::centredLeft,
+                             style::bg (style::face), angle);
     }
 
     // Instrumento, con la marca y el color de su tipo: SoundFont (General MIDI), FM interno,

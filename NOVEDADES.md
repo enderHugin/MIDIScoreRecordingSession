@@ -1,6 +1,10 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.89.9 — 2026-12-22
+- **Tira de la pista: el nombre, grabado de verdad.** Por dentro, el color de la tira un poco más oscuro (con su tono, no gris) al 20 %; por fuera, la sombra arriba a la izquierda y la luz abajo a la derecha, sacadas del relieve del tema (grosor y opacidad del bisel, intensidad de las sombras; sin relieve, las líneas planas de siempre).
+- **Mantener pulsada la barra espaciadora ya no arranca y para la reproducción sin fin.** La repetición de la tecla volvía a llamar a «Reproducir / parar» unas 25 veces por segundo. Ahora Espacio, Grabar, Pausa y Paso a paso cambian una vez por pulsación.
+
 ## 0.89.8 — 2026-12-22
 - **Linux: se actualiza solo, sin pedir la contraseña.** La ventana *Actualizaciones* es ya la misma que en Windows: avisar al abrir, actualizar sin preguntar y, con **Ctrl+Mayús+Alt+F12**, «Vigilar sola, sin avisos» (mira cada 10 minutos, instala y se reinicia; si está sonando o grabando, espera). La contraseña solo hace falta al instalarlo la primera vez.
   - Para eso, el paquete deja que los usuarios del equipo arranquen un único servicio del sistema: el que instala la versión publicada en la página, si es más nueva y llega entera. Nada más.

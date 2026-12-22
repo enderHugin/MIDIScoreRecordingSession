@@ -1631,6 +1631,62 @@ void bevel (juce::Graphics& g, juce::Rectangle<float> r, bool sunken)
     }
 }
 
+void engravedText (juce::Graphics& g, const juce::String& text, juce::Rectangle<float> area, juce::Justification justification,
+                   juce::Colour surface, float angle)
+{
+    if (text.isEmpty())
+        return;
+    juce::GlyphArrangement glyphs;
+    glyphs.addFittedText (g.getCurrentFont(), text, area.getX(), area.getY(), area.getWidth(), area.getHeight(), justification, 1, 1.0f);
+    juce::Path letters;
+    glyphs.createPath (letters);
+
+    // Los bordes del hueco, del tema: luz abajo a la derecha y sombra arriba a la izquierda (en la pantalla)
+    float offset = 1.0f;
+    juce::Colour light, dark;
+    if (! reliefOn)
+    {
+        light = bg (juce::Colours::white); // como flatBevel
+        dark = bg (juce::Colour (0xff808080));
+    }
+    else if (currentShape.volumeStyle == 3)
+    {
+        offset = juce::jlimit (0.5f, 2.0f, currentShape.bevelWidth);
+        light = juce::Colours::white.withAlpha (ca (juce::jmin (1.0f, currentShape.bevelOpacity)));
+        dark = juce::Colours::black.withAlpha (ca (juce::jmin (1.0f, currentShape.bevelOpacity * 0.5f * 1.1f)));
+    }
+    else
+    {
+        light = juce::Colours::white.withAlpha (ca (0.6f));
+        dark = juce::Colours::black.withAlpha (ca (0.24f * juce::jlimit (0.0f, 2.0f, currentShape.shadow)));
+    }
+    // De la pantalla a las coordenadas de g (si está girado)
+    const auto local = [angle] (float dx, float dy)
+    {
+        const float c = std::cos (-angle), s = std::sin (-angle);
+        return juce::Point<float> (dx * c - dy * s, dx * s + dy * c);
+    };
+    const auto edge = [&] (juce::Colour colour, juce::Point<float> d)
+    {
+        if (colour.getAlpha() == 0)
+            return;
+        // Solo por fuera de las letras: lo de dentro es el hueco
+        juce::Graphics::ScopedSaveState save (g);
+        juce::Path outside;
+        outside.addRectangle (letters.getBounds().expanded (offset + 2.0f));
+        outside.addPath (letters);
+        outside.setUsingNonZeroWinding (false);
+        g.reduceClipRegion (outside);
+        g.setColour (colour);
+        g.fillPath (letters, juce::AffineTransform::translation (d.x, d.y));
+    };
+    edge (light, local (offset, offset));
+    edge (dark, local (-offset, -offset));
+    // Por dentro: la superficie, más oscura (con su tono, no gris), al 20 %
+    g.setColour (surface.withMultipliedBrightness (0.3f).withMultipliedSaturation (1.2f).withAlpha (0.2f));
+    g.fillPath (letters);
+}
+
 void panel (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour base, bool textured)
 {
     base = bg (base);

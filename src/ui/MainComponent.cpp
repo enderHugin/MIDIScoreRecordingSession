@@ -4982,6 +4982,8 @@ TransportBar::State MainComponent::transportState() const
 void MainComponent::timerCallback()
 {
     applog::alive(); // para el vigilante del registro: la ventana responde
+    if (heldToggleKey != 0 && ! juce::KeyPress::isKeyCurrentlyDown (heldToggleKey))
+        heldToggleKey = 0; // soltada: la próxima pulsación vuelve a valer
     if (lockHovered)
         updateLockSheen(); // el reflejo sobre lo que cubre el audio grabado
     // Sonido grabado: tras un cambio (con el ratón suelto), ¿sigue valiendo? ¿cambió la tarjeta?

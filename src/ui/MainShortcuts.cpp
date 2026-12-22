@@ -239,6 +239,14 @@ bool MainComponent::handleShortcut (const juce::KeyPress& k)
     }
     if (const auto* a = shortcuts.find (k))
     {
+        // Las que alternan, una vez por pulsación (no con la repetición de la tecla mantenida)
+        static const juce::StringArray toggles { "transporte.reproducir_parar", "transporte.grabar", "transporte.pausa", "transporte.paso" };
+        if (toggles.contains (a->id))
+        {
+            if (heldToggleKey == k.getKeyCode() && juce::KeyPress::isKeyCurrentlyDown (heldToggleKey))
+                return true;
+            heldToggleKey = k.getKeyCode();
+        }
         a->run();
         return true;
     }
