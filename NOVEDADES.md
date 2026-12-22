@@ -1,6 +1,9 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.89.12 — 2026-12-22
+- **Linux: ya no sale una ventanita vacía arriba a la izquierda mientras se carga el programa.** La ventana aparece cuando está lista, ya con su tamaño.
+
 ## 0.89.11 — 2026-12-22
 - **Mayús+doble clic en el hueco de otra pista suma todo lo suyo a la selección** (notas y marcas), en vez de cambiarla: así se juntan varias pistas. Sin Mayús, el doble clic elige solo esa pista, como siempre.
 

@@ -62,7 +62,17 @@ public:
     }
    #endif
 
-    MainWindow() : juce::DocumentWindow ("MIDI Score Recording Session", juce::Colour (0xffd9d5cc), juce::DocumentWindow::allButtons)
+   #if JUCE_LINUX
+    /** En Linux, JUCE enseña la ventana en cuanto existe (al ponerle la barra de título la trae al frente, y eso
+        la hace visible): se veía una ventanita vacía arriba a la izquierda mientras se cargaba el programa.
+        Así que no se crea hasta que está todo dentro y con su tamaño. */
+    static constexpr bool createAtOnce = false;
+   #else
+    static constexpr bool createAtOnce = true;
+   #endif
+
+    MainWindow() : juce::DocumentWindow ("MIDI Score Recording Session", juce::Colour (0xffd9d5cc),
+                                         juce::DocumentWindow::allButtons, createAtOnce)
     {
         setUsingNativeTitleBar (true);
         content = new MainComponent();
@@ -81,6 +91,8 @@ public:
         setResizable (true, false);
         setResizeLimits (900, 600, 10000, 10000);
         centreWithSize (1320, 860);
+        if (! createAtOnce)
+            addToDesktop();
         setVisible (true);
         // En una pantalla pequeña (un portátil de 1366x768...) esa ventana no cabe (con su barra de título y
         // la del escritorio): se abre maximizada, del tamaño de la pantalla. Una vez visible, para que el
