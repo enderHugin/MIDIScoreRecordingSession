@@ -376,9 +376,9 @@ jobs:
           S=midi-score-recording-session-actualizar.service
           como() { sudo -u normal systemctl --no-ask-password "$@"; }
           # nada más que arrancar ese servicio
-          ! como restart "$S"
-          ! como disable --now midi-score-recording-session-actualizar.timer
-          ! como stop cron.service
+          if como restart "$S"; then echo "FALLO: se ha dejado"; exit 1; fi
+          if como disable --now midi-score-recording-session-actualizar.timer; then echo "FALLO: se ha dejado"; exit 1; fi
+          if como stop cron.service; then echo "FALLO: se ha dejado"; exit 1; fi
           como start "$S" || { sudo journalctl -u "$S" --no-pager | tail -30; exit 1; }
           test "$(cat /opt/midi-score-recording-session/VERSION)" = 9999.0.0
           test "$(dpkg-query -W -f='${Version}' midi-score-recording-session)" = 9999.0.0
