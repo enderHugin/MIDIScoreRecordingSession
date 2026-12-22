@@ -1,6 +1,11 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.89.3 — 2026-12-22
+- **Tira de cada pista, en el mezclador y en la ventana «Pista»: el instrumento arriba y el nombre en vertical.**
+  - Arriba, el **instrumento** con la marca de su tipo (SF2, FM, VST, MIDI, SMP) y, debajo, sus efectos (FX).
+  - A la izquierda, en vertical, el **nombre de la pista**: sin caja, como Chr, Rvb, Pan, Mut, Sol y Rec, pero con la letra normal y en negrita. Lleva el relieve del tema (luz y sombra, según el brillo y las sombras del tema; sin relieve, plano). La pista elegida, con el color de la selección.
+
 ## 0.89.2 — 2026-12-22
 - **Linux: ya se conecta a internet.** En Linux el programa no sabía usar conexiones seguras (https), así que nada de internet funcionaba: ni conectar tu cuenta de GitHub con el token («No hay conexión con GitHub»), ni Nube / Social, ni «Buscar actualizaciones». Ahora usa la biblioteca libcurl del sistema, que trae casi cualquier Debian con escritorio.
   - Si a tu sistema le falta, al conectar lo dice y te da la orden para instalarla: `sudo apt install libcurl3-gnutls ca-certificates`. Sin ella, todo lo demás sigue funcionando, también sin conexión.

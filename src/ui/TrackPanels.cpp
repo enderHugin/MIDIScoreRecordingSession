@@ -323,23 +323,37 @@ void MixerStrip::paint (juce::Graphics& g)
         return;
     }
 
-    // Nombre de la pista (primero), con el color de fondo de la propia pista; la elegida, más oscura
+    // Nombre de la pista: en vertical (de abajo arriba), suelto como Chr / Mut (sin caja), en negrita y con el
+    // relieve del tema (luz arriba a la izquierda, sombra abajo a la derecha). La elegida, con el color de la selección
     {
-        const auto stripBg = style::bg (style::face);
-        const bool current = index == project.currentTrack;
-        const auto back = current ? stripBg.darker (0.55f) : stripBg.brighter (0.12f);
-        g.setColour (back);
-        g.fillRect (nameArea);
-        bevel (g, nameArea.toFloat(), true);
-        if (t->hasColour())
+        const bool current = index == project.currentTrack || picked;
+        const juce::Graphics::ScopedSaveState state (g);
+        const auto a = nameArea.toFloat();
+        g.addTransform (juce::AffineTransform::rotation (-juce::MathConstants<float>::halfPi, a.getCentreX(), a.getCentreY()));
+        const auto box = juce::Rectangle<float> (a.getHeight(), a.getWidth()).withCentre (a.getCentre()).reduced (2.0f, 0.0f);
+        const auto text = juce::String (index + 1) + " " + t->name;
+        g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
+        const auto ink = current ? style::selectionColour() : style::ink();
+        if (style::relief())
         {
-            g.setColour (juce::Colour (t->colour));
-            g.fillRect (nameArea.withWidth (4));
+            // Girado: (dx, dy) aquí es (dy, -dx) en la pantalla
+            const auto& shape = style::shape();
+            const auto back = style::bg (style::face);
+            const float light = juce::jlimit (0.0f, 1.0f, 0.35f + 0.4f * shape.gloss) * juce::jmin (1.0f, shape.depth);
+            const float dark = juce::jlimit (0.0f, 1.0f, 0.3f * shape.shadow);
+            if (light > 0.01f)
+            {
+                g.setColour ((back.getPerceivedBrightness() > 0.5f ? juce::Colours::white : back.brighter (0.6f)).withAlpha (light));
+                g.drawText (text, box.translated (0.7f, -0.7f), juce::Justification::centredLeft, true);   // arriba a la izquierda
+            }
+            if (dark > 0.01f)
+            {
+                g.setColour (juce::Colours::black.withAlpha (dark));
+                g.drawText (text, box.translated (-1.0f, 1.0f), juce::Justification::centredLeft, true);   // abajo a la derecha
+            }
         }
-        g.setFont (juce::FontOptions (11.0f, current ? juce::Font::bold : juce::Font::plain));
-        g.setColour (style::readable (current ? juce::Colours::white : juce::Colours::black, back));
-        g.drawText (juce::String (index + 1) + " " + t->name, nameArea.reduced (2, 0).withTrimmedLeft (t->hasColour() ? 3 : 0),
-                    juce::Justification::centredLeft, true);
+        g.setColour (ink);
+        g.drawText (text, box, juce::Justification::centredLeft, true);
     }
 
     // Instrumento, con la marca y el color de su tipo: SoundFont (General MIDI), FM interno,
@@ -416,7 +430,6 @@ void MixerStrip::paint (juce::Graphics& g)
     {
         g.setColour (juce::Colours::black.withAlpha (0.18f));
         g.fillRect (fxArea);
-        g.fillRect (nameArea);
     }
 }
 
@@ -446,18 +459,19 @@ void MixerStrip::resized()
         return;
     }
     volume.setSliderStyle (juce::Slider::LinearVertical);
-    instrumentVertical = true;
+    instrumentVertical = false;
     auto r = getLocalBounds().reduced (3, 4);
-    // Arriba, el nombre y, justo debajo, los efectos (FX: lo primero por lo que pasa el sonido del instrumento)
-    nameArea = r.removeFromTop (16);
+    // Arriba, el instrumento (con la marca de su tipo) y, justo debajo, los efectos (FX: lo primero por lo
+    // que pasa el sonido del instrumento)
+    instrumentArea = r.removeFromTop (16);
     r.removeFromTop (2);
     fxArea = r.removeFromTop (16);
     r.removeFromTop (6);
 
-    // Columnas: el instrumento (en vertical) | vúmetro y, debajo, el fader | ruedas y, debajo, Mute / Solo / Rec |
-    // sus nombres (tres letras). Filas: las tres ruedas, un respiro y los tres botones; lo que sobra alarga el
-    // fader, y abajo, a su altura, el volumen en números
-    instrumentArea = r.removeFromLeft (13);
+    // Columnas: el nombre de la pista (en vertical, letras sueltas como las de Chr / Mut) | vúmetro y, debajo,
+    // el fader | ruedas y, debajo, Mute / Solo / Rec | sus nombres (tres letras). Filas: las tres ruedas, un
+    // respiro y los tres botones; lo que sobra alarga el fader, y abajo, a su altura, el volumen en números
+    nameArea = r.removeFromLeft (13);
     r.removeFromLeft (3);
     const auto meterCol = r.removeFromLeft (16);
     r.removeFromLeft (3);

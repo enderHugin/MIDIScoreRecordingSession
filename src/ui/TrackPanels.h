@@ -91,7 +91,7 @@ private:
     juce::Slider volume;
     float meter = 0.0f;
     juce::Rectangle<int> meterArea, fxArea, instrumentArea, nameArea, volumeArea;
-    bool instrumentVertical = false; // el instrumento, en una banda vertical a la izquierda (no en el mezclador encogido)
+    bool instrumentVertical = false; // el instrumento, en una banda vertical a la izquierda (ahora arriba, en horizontal)
 
     // Un clic espera un momento por si es doble clic (el doble clic abre la ventana del plugin)
     enum class Pending { None, Instrument, Fx } pending = Pending::None;
