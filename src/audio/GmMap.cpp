@@ -1,7 +1,9 @@
 // GmMap.cpp
 #include "GmMap.h"
+#include "../util/ReadFile.h"
 #include "../model/GeneralMidi.h"
 #include <atomic>
+#include <juce_events/juce_events.h>
 #include <map>
 #include <mutex>
 
@@ -203,10 +205,16 @@ void resetPatch (int program)
     changed();
 }
 
+namespace
+{
+std::atomic<int> soundFontRequest { 0 }; // la última petición: si llega otra mientras se prepara una, manda la nueva
+}
+
 bool loadSoundFont (const juce::File& file, juce::String& error)
 {
+    ++soundFontRequest;
     juce::MemoryBlock data;
-    if (! file.loadFileAsData (data) || data.getSize() < 12)
+    if (! readWholeFile (file, data) || data.getSize() < 12)
     {
         error = "No se pudo leer " + file.getFullPathName();
         return false;
@@ -230,6 +238,7 @@ bool loadSoundFont (const juce::File& file, juce::String& error)
 
 void clearSoundFont()
 {
+    ++soundFontRequest;
     {
         const std::lock_guard<std::mutex> g (lock);
         if (soundFont != nullptr)
@@ -286,8 +295,42 @@ void setRealisticSounds (bool on)
 void applyRealisticDefault()
 {
     juce::String error;
-    if (realistic && soundFontFile() == juce::File() && bundledSoundFontFile().existsAsFile())
-        loadSoundFont (bundledSoundFontFile(), error);
+    if (! (realistic && soundFontFile() == juce::File() && bundledSoundFontFile().existsAsFile()))
+        return;
+   #if JUCE_WASM
+    // En el navegador (y sobre todo en un iPad), preparar los 32 MB de muestras dejaba el programa parado al
+    // arrancar: en otro hilo. Hasta que están, los instrumentos suenan con el sintetizador interno
+    const auto file = bundledSoundFontFile();
+    const int request = ++soundFontRequest;
+    juce::Thread::launch ([file, request]
+    {
+        juce::MemoryBlock data;
+        if (! readWholeFile (file, data) || data.getSize() < 12)
+            return;
+        auto* f = tsf_load_memory (data.getData(), (int) data.getSize());
+        data.reset();
+        if (f == nullptr)
+            return;
+        juce::MessageManager::callAsync ([f, file, request]
+        {
+            if (request != soundFontRequest.load() || ! realistic)
+            {
+                tsf_close (f);
+                return;
+            }
+            {
+                const std::lock_guard<std::mutex> g (lock);
+                if (soundFont != nullptr)
+                    tsf_close (soundFont);
+                soundFont = f;
+                soundFontPath = file;
+            }
+            changed();
+        });
+    });
+   #else
+    loadSoundFont (bundledSoundFontFile(), error);
+   #endif
 }
 
 juce::File soundFontFile()

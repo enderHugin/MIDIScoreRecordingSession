@@ -1,6 +1,15 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.89.14 — 2026-12-22
+- **La versión web ya no se queda parada tanto al cargar,** sobre todo en tabletas antiguas:
+  - **Temas con imagen:** se ven al momento con sus colores, y la foto aparece en cuanto está lista, sin parar el programa.
+  - **Abrir y guardar obras con su sonido grabado:** mucho más rápido (también en Windows y Linux).
+  - **Al arrancar,** las muestras de los instrumentos se preparan mientras ya puedes usar el programa. Hasta que están (unos segundos), suena el sintetizador interno.
+  - **Muchas pistas:** cada una volvía a calcular los 128 sonidos internos; ahora se calculan una vez.
+  - Había pocos hilos reservados y podían agotarse, dejando cosas esperando. Hay más.
+- **Partitura más ligera al sonar:** los símbolos se preparan una vez y no en cada imagen.
+
 ## 0.89.13 — 2026-12-22
 - **Temas: un tipo de brillo nuevo, «Nieve acumulada»** (Ver › Temas › Relieve y forma). Botones, mandos, pestañas y franjas llevan nieve encima, que sigue su forma y hace montoncitos; al pulsar un botón, se le cae. «Brillo» dice cuánta hay y «Dureza del brillo», si su borde es de polvo o definido.
 

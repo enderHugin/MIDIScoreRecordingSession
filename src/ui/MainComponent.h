@@ -262,6 +262,8 @@ private:
     bool themeApplyDue = false;
     int renderCheckTicks = 0;
     juce::uint32 lastThemeApply = 0;
+    /** Lee una imagen de un tema (reducida a maxSide, si no es 0). done (imagen, si ha llegado después). */
+    void loadThemeImage (const juce::File& file, int maxSide, std::function<void (const juce::Image&, bool)> done);
     void applyTheme();
     class ThemeEditor* themeEditor = nullptr; // la ventana de temas, si está abierta
     void applyMixerTint();

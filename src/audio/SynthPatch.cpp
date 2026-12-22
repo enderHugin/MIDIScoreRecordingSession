@@ -2,6 +2,9 @@
 #include "SynthPatch.h"
 #include <cmath>
 #include <functional>
+#include <map>
+#include <mutex>
+#include <tuple>
 
 namespace ss
 {
@@ -69,6 +72,16 @@ bool SynthPatch::loadFrom (const juce::File& f, SynthPatch& out)
 
 std::vector<float> SynthPatch::buildTable (int size) const
 {
+    // La misma onda, una sola vez: cada pista prepara los 128 instrumentos General MIDI, y calcularlos otra vez
+    // por pista dejaba el programa parado al abrir una obra (sobre todo en un iPad)
+    static std::mutex cacheLock;
+    static std::map<std::tuple<float, float, int>, std::vector<float>> cache;
+    const auto key = std::make_tuple (brightness, hollow, size);
+    {
+        const std::lock_guard<std::mutex> l (cacheLock);
+        if (const auto it = cache.find (key); it != cache.end())
+            return it->second;
+    }
     // Onda aditiva: armónico n con amplitud brillo^(n-1)/n; "hueco" apaga los pares
     std::vector<float> table ((size_t) size, 0.0f);
     float peak = 0.0f;
@@ -88,6 +101,10 @@ std::vector<float> SynthPatch::buildTable (int size) const
     if (peak > 0.0f)
         for (auto& x : table)
             x /= peak;
+    const std::lock_guard<std::mutex> l (cacheLock);
+    if (cache.size() > 400) // (editando un sonido salen muchas)
+        cache.clear();
+    cache[key] = table;
     return table;
 }
 

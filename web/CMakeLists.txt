@@ -17,7 +17,7 @@ add_library(shine STATIC
     ${SHINE_DIR}/src/lib/l3loop.c ${SHINE_DIR}/src/lib/l3mdct.c ${SHINE_DIR}/src/lib/l3subband.c
     ${SHINE_DIR}/src/lib/layer3.c ${SHINE_DIR}/src/lib/reservoir.c ${SHINE_DIR}/src/lib/tables.c)
 target_include_directories(shine PUBLIC ${SHINE_DIR}/src/lib)
-target_compile_options(shine PRIVATE -w -pthread)
+target_compile_options(shine PRIVATE -w -pthread -fwasm-exceptions)
 
 # BinaryData (la fuente musical, las texturas de copos y los fondos) sin juceaide: los mismos recursos
 # y nombres que en ../CMakeLists.txt
@@ -44,7 +44,7 @@ target_compile_definitions(MIDIScoreRecordingSession PRIVATE
     JUCE_APPLICATION_NAME_STRING="MIDI Score Recording Session"
     JUCE_APPLICATION_VERSION_STRING="${APP_VERSION}"
     SCORESESSION_WEB=1)
-target_compile_options(MIDIScoreRecordingSession PRIVATE -pthread -sUSE_FREETYPE=1 -fexceptions)
+target_compile_options(MIDIScoreRecordingSession PRIVATE -pthread -sUSE_FREETYPE=1 -fwasm-exceptions)
 target_link_libraries(MIDIScoreRecordingSession PRIVATE shine
     juce::juce_audio_utils juce::juce_cryptography juce::juce_audio_processors juce::juce_dsp juce::juce_gui_extra)
 set_target_properties(MIDIScoreRecordingSession PROPERTIES SUFFIX ".js")
@@ -53,9 +53,11 @@ if(WEB_PROFILING)
     target_link_options(MIDIScoreRecordingSession PRIVATE --profiling-funcs -sASSERTIONS=1)
 endif()
 target_link_options(MIDIScoreRecordingSession PRIVATE
-    -pthread -sUSE_FREETYPE=1 -fexceptions
+    # Excepciones de WebAssembly (Safari 15.2, Chrome 95; la memoria compartida ya pide lo mismo): con las
+    # antiguas (-fexceptions), miles de llamadas daban un rodeo por JavaScript en cada dibujo
+    -pthread -sUSE_FREETYPE=1 -fwasm-exceptions
     -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=33554432 -sMAXIMUM_MEMORY=1073741824 -sSTACK_SIZE=1048576
-    -sPTHREAD_POOL_SIZE=4 -sEXPORTED_FUNCTIONS=_main,_malloc,_free -sEXPORTED_RUNTIME_METHODS=ccall,cwrap,FS,ENV,addRunDependency,removeRunDependency,stringToNewUTF8,UTF8ToString
+    -sPTHREAD_POOL_SIZE=8 -sEXPORTED_FUNCTIONS=_main,_malloc,_free -sEXPORTED_RUNTIME_METHODS=ccall,cwrap,FS,ENV,addRunDependency,removeRunDependency,stringToNewUTF8,UTF8ToString
     -sMODULARIZE=0 -sEXIT_RUNTIME=0 -lidbfs.js -Wl,--error-limit=0
     --embed-file ${CMAKE_CURRENT_SOURCE_DIR}/fonts@/usr/share/fonts)
 

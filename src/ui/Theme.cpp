@@ -1,5 +1,6 @@
 // Theme.cpp
 #include "Theme.h"
+#include "../util/FastBase64.h"
 
 namespace ss
 {
@@ -194,7 +195,7 @@ juce::var Theme::toVar (bool embedImage, const juce::File& imagesDir) const
         {
             juce::MemoryBlock data;
             if (imagesDir.getChildFile (textureFile).loadFileAsData (data))
-                tex->setProperty ("datos", data.toBase64Encoding());
+                tex->setProperty ("datos", base64::encode (data));
         }
         root->setProperty ("texturaImagen", juce::var (tex));
     }
@@ -208,7 +209,7 @@ juce::var Theme::toVar (bool embedImage, const juce::File& imagesDir) const
         {
             juce::MemoryBlock data;
             if (imagesDir.getChildFile (imageFile).loadFileAsData (data))
-                img->setProperty ("datos", data.toBase64Encoding());
+                img->setProperty ("datos", base64::encode (data));
         }
         root->setProperty ("imagen", juce::var (img));
     }
@@ -386,7 +387,7 @@ Theme Theme::fromVar (const juce::var& v, const juce::File& imagesDir)
         t.textureFile = juce::File::createLegalFileName (tex.getProperty ("archivo", {}).toString());
         const auto data = tex.getProperty ("datos", {}).toString();
         juce::MemoryBlock block;
-        if (data.isNotEmpty() && t.textureFile.isNotEmpty() && block.fromBase64Encoding (data))
+        if (data.isNotEmpty() && t.textureFile.isNotEmpty() && base64::decode (data, block))
         {
             imagesDir.createDirectory();
             auto target = imagesDir.getChildFile (t.textureFile);
@@ -408,7 +409,7 @@ Theme Theme::fromVar (const juce::var& v, const juce::File& imagesDir)
         {
             // Imagen dentro del tema (importado): se guarda en la carpeta de imágenes
             juce::MemoryBlock block;
-            if (block.fromBase64Encoding (data))
+            if (base64::decode (data, block))
             {
                 imagesDir.createDirectory();
                 auto target = imagesDir.getChildFile (t.imageFile);

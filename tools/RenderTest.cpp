@@ -1,6 +1,7 @@
 // RenderTest.cpp
 // Dibuja una partitura de ejemplo en un PNG, sin abrir ventanas. Sirve para comprobar
 // el dibujo de la notación y las operaciones de edición desde la línea de comandos.
+#include "../src/util/FastBase64.h"
 #include "../src/model/DynamicsFromPlaying.h"
 #include "../src/model/TempoFromPlaying.h"
 #include "audio/StreamAudio.h"
@@ -1251,6 +1252,21 @@ int main (int argc, char** argv)
         const auto old = Theme::fromVar (juce::JSON::parse (R"({"nombre":"x","zonas":{},"enlazadas":["paletas","barra"]})"), images);
         check (old.link[0] == 1 && old.link[3] == 1 && old.link[1] == 0 && old.linkedTogether (ThemeZone::Palettes, ThemeZone::Toolbar),
                "temas: enlaces de versiones anteriores");
+    }
+
+    // base64 rápido: idéntico al de JUCE, en los dos sentidos
+    {
+        bool same = true;
+        juce::Random rnd (7);
+        for (int size : { 0, 1, 2, 3, 4, 5, 6, 7, 100, 1001, 65537 })
+        {
+            juce::MemoryBlock in ((size_t) size), out, theirs;
+            for (int i = 0; i < size; ++i) in[i] = (char) rnd.nextInt (256);
+            const auto text = ss::base64::encode (in);
+            same = same && text == in.toBase64Encoding() && ss::base64::decode (text, out) && out == in
+                   && theirs.fromBase64Encoding (text) && theirs == in;
+        }
+        std::cout << "base64 rapido, igual que el de JUCE: " << (same ? "ok" : "FALLO") << std::endl;
     }
 
     // Sintetizador interno: sonidos, que suene, y que se guarde con la obra (y el tema)

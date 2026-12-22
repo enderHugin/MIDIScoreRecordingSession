@@ -1,5 +1,6 @@
 // MainComponent.cpp
 #include "MainComponent.h"
+#include "../util/ReadFile.h"
 #include "../model/DynamicsFromPlaying.h"
 #include "../model/TempoFromPlaying.h"
 #include "../audio/RenderedPlayback.h"
@@ -769,6 +770,7 @@ MainComponent::MainComponent()
             for (auto& t : project.song.tracks)
                 if (auto* synth = dynamic_cast<BasicSynth*> (engine.getProcessor (t.id)))
                     synth->refreshGeneralMidi();
+            repaint(); // (la etiqueta SF2 / FM de cada pista)
             stateFile ("mapa-gm.json").replaceWithText (juce::JSON::toString (gmmap::toVar (true)));
         };
         // Sonidos realistas (GeneralUser GS): con el programa; en la web, se ofrece descargarlos
@@ -2584,14 +2586,51 @@ void MainComponent::requestApplyTheme()
         themeApplyDue = true;
 }
 
+void MainComponent::loadThemeImage (const juce::File& file, int maxSide, std::function<void (const juce::Image&, bool)> done)
+{
+    const auto read = [file, maxSide]
+    {
+        juce::MemoryBlock data;
+        if (! readWholeFile (file, data))
+            return juce::Image();
+        auto img = juce::ImageFileFormat::loadFrom (data.getData(), data.getSize());
+        const int longest = juce::jmax (img.getWidth(), img.getHeight());
+        if (maxSide > 0 && longest > maxSide)
+            img = img.rescaled (juce::jmax (1, img.getWidth() * maxSide / longest), juce::jmax (1, img.getHeight() * maxSide / longest),
+                                juce::Graphics::highResamplingQuality);
+        return img;
+    };
+   #if JUCE_WASM
+    // En el navegador, descomprimir una foto grande dejaba el programa parado (sobre todo en un iPad): en otro
+    // hilo. El tema se ve ya con sus colores, y la imagen aparece cuando está
+    juce::Component::SafePointer<MainComponent> safe (this);
+    juce::Thread::launch ([safe, read, done = std::move (done)]
+    {
+        auto img = read();
+        juce::MessageManager::callAsync ([safe, img, done] { if (safe != nullptr) done (img, true); });
+    });
+   #else
+    done (read(), false);
+   #endif
+}
+
 void MainComponent::applyTheme()
 {
     // La textura propia: su imagen (se vuelve a leer solo si cambia)
     if (theme.textureFile != loadedTextureName)
     {
         loadedTextureName = theme.textureFile;
-        style::setCustomTexture (theme.textureFile.isNotEmpty() ? juce::ImageFileFormat::loadFrom (themeImagesFolder().getChildFile (theme.textureFile))
-                                                                : juce::Image());
+        style::setCustomTexture ({});
+        if (theme.textureFile.isNotEmpty())
+            loadThemeImage (themeImagesFolder().getChildFile (theme.textureFile), 256, [this, name = theme.textureFile] (const juce::Image& img, bool later)
+            {
+                if (name != loadedTextureName)
+                    return; // (ya se ha puesto otro tema)
+                style::setCustomTexture (img);
+                if (later)
+                    for (int i = juce::Desktop::getInstance().getNumComponents(); --i >= 0;)
+                        juce::Desktop::getInstance().getComponent (i)->repaint();
+            });
     }
     style::setShape (theme.shape);
     style::setSurfaceTextures (theme.surface (Theme::WindowSurface), theme.surface (Theme::MenuSurface));
@@ -2649,8 +2688,19 @@ void MainComponent::applyTheme()
     if (theme.imageFile != loadedImageName)
     {
         loadedImageName = theme.imageFile;
-        loadedImage = theme.imageFile.isNotEmpty() ? juce::ImageFileFormat::loadFrom (themeImagesFolder().getChildFile (theme.imageFile))
-                                                   : juce::Image();
+        loadedImage = {};
+        if (theme.imageFile.isNotEmpty())
+            loadThemeImage (themeImagesFolder().getChildFile (theme.imageFile), 0, [this, name = theme.imageFile] (const juce::Image& img, bool later)
+            {
+                if (name != loadedImageName)
+                    return;
+                loadedImage = img;
+                if (! later)
+                    return;
+                styleCanvas (canvas);
+                if (previewView != nullptr)
+                    styleCanvas (previewView->scoreCanvas());
+            });
     }
     styleCanvas (canvas);
     if (previewView != nullptr)

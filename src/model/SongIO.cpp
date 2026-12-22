@@ -1,8 +1,12 @@
 // SongIO.cpp
 #include "SongIO.h"
+#include "../util/ReadFile.h"
+#include "../util/FastBase64.h"
 #include "DynamicsFromPlaying.h"
 #include "TempoFromPlaying.h"
 #include <array>
+#include <cstring>
+#include <string_view>
 #include <set>
 #include "GeneralMidi.h"
 #include "../audio/SynthPatch.h"
@@ -13,6 +17,7 @@
 namespace ss::io
 {
 static const char* kRootTag = "MIDIScoreRecordingSession";
+static const char* kAudioHere = "@@msrs-sonido-grabado@@"; // (dentro de <Audio>, mientras se escribe el archivo)
 
 juce::MidiMessage toMidiMessage (const MidiEvent& e, int channel)
 {
@@ -245,7 +250,8 @@ bool saveProject (const Song& song, const juce::File& file, juce::String& error)
     // Su sonido grabado, lo último: solo si sigue valiendo (si la obra cambió, ya no es su sonido). Al
     // final, para que quien la baja poco a poco (Escuchar en Explorar) tenga antes la partitura y el
     // tema, y la grabación pueda sonar mientras sigue llegando (las marcas de tiempo, antes que el sonido)
-    if (song.renderedValid())
+    const bool withSound = song.renderedValid();
+    if (withSound)
     {
         const auto& r = *song.rendered;
         auto* xr = root.createNewChildElement ("Render");
@@ -259,11 +265,35 @@ bool saveProject (const Song& song, const juce::File& file, juce::String& error)
         for (auto id : r.tracks) ids.add (juce::String ((juce::int64) id));
         xr->setAttribute ("tracks", ids.joinIntoString (" "));
         juce::MemoryBlock ticks (r.ticks.data(), r.ticks.size() * sizeof (double));
-        xr->createNewChildElement ("Ticks")->addTextElement (ticks.toBase64Encoding());
-        xr->createNewChildElement ("Audio")->addTextElement (r.mp3.toBase64Encoding());
+        xr->createNewChildElement ("Ticks")->addTextElement (base64::encode (ticks));
+        xr->createNewChildElement ("Audio")->addTextElement (kAudioHere); // (el sonido, al escribir el archivo: pasarlo por el XML es lentísimo)
     }
 
-    if (! root.writeTo (file))
+    const auto write = [&]
+    {
+        if (! withSound)
+            return root.writeTo (file);
+        juce::MemoryOutputStream xml;
+        root.writeTo (xml, {});
+        const std::string_view all (static_cast<const char*> (xml.getData()), xml.getDataSize());
+        const auto at = all.rfind (kAudioHere);
+        if (at == std::string_view::npos)
+            return false;
+        const auto audio = base64::encode (song.rendered->mp3);
+        const auto after = at + std::strlen (kAudioHere);
+        juce::TemporaryFile temp (file);
+        {
+            juce::FileOutputStream out (temp.getFile());
+            if (! out.openedOk() || ! out.write (all.data(), at) || ! out.write (audio.toRawUTF8(), audio.getNumBytesAsUTF8())
+                || ! out.write (all.data() + after, all.size() - after))
+                return false;
+            out.flush();
+            if (out.getStatus().failed())
+                return false;
+        }
+        return temp.overwriteTargetFileWithTemporary();
+    };
+    if (! write())
     {
         error = "No se pudo escribir " + file.getFullPathName();
         return false;
@@ -273,6 +303,32 @@ bool saveProject (const Song& song, const juce::File& file, juce::String& error)
 
 bool loadProject (const juce::File& file, Song& song, juce::String& error)
 {
+    // El sonido grabado (varios MB en base64) se aparta antes de leer el XML, que con él dentro tarda muchísimo más
+    juce::MemoryBlock data;
+    if (readWholeFile (file, data) && data.getSize() > 0)
+    {
+        const std::string_view all (static_cast<const char*> (data.getData()), data.getSize());
+        const auto open = all.rfind ("<Audio>");
+        const auto close = open == std::string_view::npos ? open : all.find ("</Audio>", open);
+        if (close != std::string_view::npos && close - open > 1000 && all.substr (0, 5) == "<?xml")
+        {
+            const auto from = open + 7;
+            const auto text = all.substr (from, close - from);
+            if (text.find_first_of ("&<") == std::string_view::npos)
+            {
+                std::string rest;
+                rest.reserve (all.size() - text.size());
+                rest.append (all.substr (0, from)).append (all.substr (close));
+                auto root = juce::parseXML (juce::String::fromUTF8 (rest.data(), (int) rest.size()));
+                Song s;
+                if (root != nullptr && loadProjectXml (root.get(), s, error, text))
+                {
+                    song = std::move (s);
+                    return true;
+                }
+            }
+        }
+    }
     auto root = juce::parseXML (file);
     return loadProjectXml (root.get(), song, error);
 }
@@ -290,17 +346,17 @@ std::shared_ptr<RenderedSound> readRender (const juce::XmlElement& xr, bool with
         r->tracks.push_back ((uint32_t) id.getLargeIntValue());
     juce::MemoryBlock ticks;
     if (auto* xt = xr.getChildByName ("Ticks"))
-        ticks.fromBase64Encoding (xt->getAllSubText().trim());
+        base64::decode (xt->getAllSubText().trim(), ticks);
     r->ticks.resize (ticks.getSize() / sizeof (double));
     if (! r->ticks.empty())
         memcpy (r->ticks.data(), ticks.getData(), r->ticks.size() * sizeof (double));
     if (withAudio)
         if (auto* xa = xr.getChildByName ("Audio"))
-            r->mp3.fromBase64Encoding (xa->getAllSubText().trim());
+            base64::decode (xa->getAllSubText().trim(), r->mp3);
     return r;
 }
 
-bool loadProjectXml (const juce::XmlElement* root, Song& song, juce::String& error)
+bool loadProjectXml (const juce::XmlElement* root, Song& song, juce::String& error, std::string_view audio)
 {
     // Nombres anteriores del programa (ScoreSession, ScoreRecordingSession): sus proyectos se siguen abriendo.
     if (root == nullptr || ! (root->hasTagName (kRootTag) || root->hasTagName ("ScoreSession")
@@ -506,7 +562,9 @@ bool loadProjectXml (const juce::XmlElement* root, Song& song, juce::String& err
     s.reading.keep = juce::jlimit (0, 100, root->getIntAttribute ("readKeep", 100));
     if (auto* xr = root->getChildByName ("Render"))
     {
-        auto r = readRender (*xr, true);
+        auto r = readRender (*xr, audio.empty());
+        if (! audio.empty())
+            base64::decode (audio.data(), audio.size(), r->mp3);
         if (! r->ticks.empty() && r->mp3.getSize() > 0)
             s.rendered = std::move (r);
     }

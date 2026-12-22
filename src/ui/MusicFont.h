@@ -1,6 +1,8 @@
 // MusicFont.h
 #pragma once
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <map>
+#include <mutex>
 
 namespace ss
 {
@@ -58,6 +60,17 @@ public:
     float width (juce::juce_wchar symbol, float staffSpace) const;
 
 private:
+    /** Un símbolo ya colocado en (0, 0) a un tamaño: hacerlo cuesta más que dibujarlo, y la partitura repite los mismos. */
+    struct Ready
+    {
+        juce::GlyphArrangement glyphs;
+        juce::Rectangle<float> ink; // los límites de la tinta (no los de la fuente, que en Bravura son enormes)
+        float width = 0.0f;
+    };
+    std::shared_ptr<const Ready> ready (juce::juce_wchar symbol, float staffSpace) const;
+
     juce::Typeface::Ptr typeface;
+    mutable std::mutex lock; // (también se dibuja en otros hilos: el PDF, compartir)
+    mutable std::map<std::pair<juce::juce_wchar, float>, std::shared_ptr<const Ready>> cache;
 };
 } // namespace ss

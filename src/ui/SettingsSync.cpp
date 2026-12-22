@@ -1,5 +1,6 @@
 // SettingsSync.cpp
 #include "SettingsSync.h"
+#include "../util/FastBase64.h"
 #if JUCE_WASM
  #include <emscripten.h>
 #endif
@@ -117,7 +118,7 @@ void addFiles (const juce::File& base, const juce::File& f, juce::DynamicObject*
         c = { size, time, juce::SHA256 (data).toHexString().substring (0, 16) };
     }
     if (out != nullptr)
-        out->setProperty (rel, data.toBase64Encoding());
+        out->setProperty (rel, ss::base64::encode (data));
     hash << rel << ":" << c.digest << ";";
 }
 } // namespace
@@ -217,7 +218,7 @@ void SettingsSync::apply (const juce::var& v)
                     inGroup |= rel == f || rel.startsWith (juce::String (f) + "/");
                 if (! inGroup || rel.contains ("..")) continue;
                 juce::MemoryBlock data;
-                if (! data.fromBase64Encoding (p.value.toString())) continue;
+                if (! ss::base64::decode (p.value.toString(), data)) continue;
                 auto target = host.stateDir.getChildFile (rel);
                 target.getParentDirectory().createDirectory();
                 juce::MemoryBlock old;

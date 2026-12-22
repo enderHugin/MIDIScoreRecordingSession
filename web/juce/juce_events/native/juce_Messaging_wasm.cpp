@@ -29,7 +29,9 @@ namespace wasm
     static void dispatchPending()
     {
         dispatchScheduled = false;
-        for (int guard = 0; guard < 2000; ++guard)
+        // Por tandas: si hay mucho que hacer, entre una y otra el navegador atiende los toques y dibuja
+        const double until = emscripten_get_now() + 12.0;
+        for (int guard = 0; guard < 2000 && (guard == 0 || emscripten_get_now() < until); ++guard)
         {
             MessageManager::MessageBase* m = nullptr;
             {
@@ -108,8 +110,10 @@ public:
 
 void MessageManager::runDispatchLoop()
 {
-    // El navegador lleva el bucle: esto no vuelve (la pila se abandona y todo sigue vivo).
-    emscripten_set_main_loop (wasm::animationFrame, 0, 1);
+    // El navegador lleva el bucle: esto vuelve enseguida, y main() deja la aplicación viva (patch_juce.py). La otra
+    // manera (abandonar la pila con una excepción de JavaScript) destruiría la aplicación por el camino, con las
+    // excepciones de WebAssembly
+    emscripten_set_main_loop (wasm::animationFrame, 0, 0);
 }
 
 void MessageManager::stopDispatchLoop()

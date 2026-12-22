@@ -183,3 +183,19 @@ patch("juce_gui_basics/widgets/juce_ComboBox.cpp",
             nudgeSelectedItem (mouseWheelAccumulator > 0.0f ? -1 : 1);
             mouseWheelAccumulator = 0.0f;
         }""")
+
+# La aplicación, viva después de main(): el navegador lleva el bucle (ver runDispatchLoop en juce_Messaging_wasm.cpp)
+patch ("juce_events/messages/juce_ApplicationBase.cpp",
+       """int JUCEApplicationBase::main()
+{
+    ScopedJuceInitialiser_GUI libraryInitialiser;""",
+       """int JUCEApplicationBase::main()
+{
+   #if JUCE_WASM
+    new ScopedJuceInitialiser_GUI();
+    auto* const webApp = createInstance();
+    if (webApp->initialiseApp())
+        MessageManager::getInstance()->runDispatchLoop();
+    return 0;
+   #endif
+    ScopedJuceInitialiser_GUI libraryInitialiser;""")
