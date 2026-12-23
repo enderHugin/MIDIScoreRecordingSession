@@ -1471,6 +1471,134 @@ const TextureMasks& textureMasks (int kind, bool invert, float scale)
         }
     return out;
 }
+
+/** Las dos máscaras juntas (oscurece, aclara, oscurece, aclara…), ya al tamaño real de los píxeles de la
+    pantalla: así, al dibujar, solo hay que copiarlas en mosaico. */
+struct PixelMasks { int w = 0, h = 0; std::vector<juce::uint8> da; };
+
+const PixelMasks& pixelMasks (const TextureLook& t, float pixels)
+{
+    static std::map<std::tuple<int, bool, int, int, int>, PixelMasks> cache;
+    const auto key = std::make_tuple (t.kind, t.invert, juce::roundToInt (juce::jlimit (0.25f, 4.0f, t.scale) * 100.0f),
+                                      t.kind == Shape::customTexture ? customTextureVersion : 0, juce::roundToInt (pixels * 1000.0f));
+    if (auto it = cache.find (key); it != cache.end())
+        return it->second;
+    if (cache.size() > 24)
+        cache.clear();
+    auto& out = cache[key];
+    const auto& m = textureMasks (t.kind, t.invert, t.scale);
+    if (! m.light.isValid())
+        return out;
+    const int sw = m.light.getWidth(), sh = m.light.getHeight();
+    out.w = juce::jmax (1, juce::roundToInt ((float) sw * pixels));
+    out.h = juce::jmax (1, juce::roundToInt ((float) sh * pixels));
+    out.da.resize ((size_t) out.w * (size_t) out.h * 2);
+    const juce::Image::BitmapData lb (m.light, juce::Image::BitmapData::readOnly), db (m.dark, juce::Image::BitmapData::readOnly);
+    const float fx = (float) sw / (float) out.w, fy = (float) sh / (float) out.h;
+    for (int y = 0; y < out.h; ++y)
+        for (int x = 0; x < out.w; ++x)
+        {
+            const float u = ((float) x + 0.5f) * fx - 0.5f, v = ((float) y + 0.5f) * fy - 0.5f;
+            const float fu = std::floor (u), fv = std::floor (v), tx = u - fu, ty = v - fv;
+            const int x0 = ((int) fu + sw) % sw, y0 = ((int) fv + sh) % sh, x1 = (x0 + 1) % sw, y1 = (y0 + 1) % sh;
+            auto mix = [&] (const juce::Image::BitmapData& b)
+            {
+                const float a = (float) *b.getPixelPointer (x0, y0) * (1 - tx) + (float) *b.getPixelPointer (x1, y0) * tx;
+                const float c = (float) *b.getPixelPointer (x0, y1) * (1 - tx) + (float) *b.getPixelPointer (x1, y1) * tx;
+                return (juce::uint8) juce::jlimit (0, 255, juce::roundToInt (a * (1 - ty) + c * ty));
+            };
+            auto* d = &out.da[((size_t) y * (size_t) out.w + (size_t) x) * 2];
+            d[0] = mix (db);
+            d[1] = mix (lb);
+        }
+    return out;
+}
+
+/** La textura de una zona en una sola pasada, punto a punto. Con las órdenes de dibujo normales, el programa sin
+    tarjeta gráfica recorta por cada grano de la máscara, tesela a tesela: con la partitura a pantalla completa en
+    un iPad antiguo, segundos enteros por cada redibujado. */
+void drawTextureDirect (juce::Graphics& g, juce::Rectangle<float> area, juce::Rectangle<int> clip,
+                        const TextureLook& t, float amount, float pixels)
+{
+    const auto& m = pixelMasks (t, pixels);
+    if (m.w <= 0)
+        return;
+    const int px = (int) std::floor ((float) clip.getX() * pixels), py = (int) std::floor ((float) clip.getY() * pixels);
+    const int w = (int) std::ceil ((float) clip.getRight() * pixels) - px, h = (int) std::ceil ((float) clip.getBottom() * pixels) - py;
+    if (w <= 0 || h <= 0)
+        return;
+
+    // El color de lo que aclara, a lo largo del degradado (ya multiplicado por su opacidad)
+    constexpr int steps = 512;
+    struct Rgba { int r, g, b, a; };
+    std::array<Rgba, steps> ramp;
+    for (int i = 0; i < steps; ++i)
+    {
+        const auto c = t.from.interpolatedWith (t.to, (float) i / (float) (steps - 1));
+        const float a = c.getFloatAlpha() * amount;
+        ramp[(size_t) i] = { juce::roundToInt ((float) c.getRed() * a), juce::roundToInt ((float) c.getGreen() * a),
+                             juce::roundToInt ((float) c.getBlue() * a), juce::roundToInt (255.0f * a) };
+    }
+    juce::Point<float> p1 (area.getCentreX(), area.getY()), p2 (area.getCentreX(), area.getBottom());
+    switch (t.gradient)
+    {
+        case 1:  p1 = { area.getX(), area.getCentreY() }; p2 = { area.getRight(), area.getCentreY() }; break;
+        case 2:  p1 = area.getTopLeft();    p2 = area.getBottomRight(); break;
+        case 3:  p1 = area.getBottomLeft(); p2 = area.getTopRight(); break;
+        case 4:  p1 = area.getCentre();     p2 = area.getTopLeft(); break;
+        default: break;
+    }
+    const bool flat = t.from == t.to, radial = t.gradient == 4;
+    const auto dir = p2 - p1;
+    const float len2 = juce::jmax (1.0e-3f, dir.x * dir.x + dir.y * dir.y), len = std::sqrt (len2), inv = 1.0f / pixels;
+    const float stepX = dir.x * inv / len2 * (float) (steps - 1);
+    const int amount256 = juce::roundToInt (amount * 256.0f);
+
+    juce::Image layer (juce::Image::ARGB, w, h, false, juce::SoftwareImageType());
+    {
+        juce::Image::BitmapData out (layer, juce::Image::BitmapData::writeOnly);
+        const int startX = ((px % m.w) + m.w) % m.w;
+        for (int y = 0; y < h; ++y)
+        {
+            const auto* row = &m.da[(size_t) ((((py + y) % m.h) + m.h) % m.h) * (size_t) m.w * 2];
+            auto* dst = reinterpret_cast<juce::PixelARGB*> (out.getLinePointer (y));
+            const float ly = ((float) (py + y) + 0.5f) * inv - p1.y, lx = ((float) px + 0.5f) * inv - p1.x;
+            const float t0 = (lx * dir.x + ly * dir.y) / len2 * (float) (steps - 1);
+            int mx = startX;
+            for (int x = 0; x < w; ++x)
+            {
+                const int dark = (row[mx * 2] * amount256) >> 8, light = row[mx * 2 + 1];
+                if (++mx == m.w)
+                    mx = 0;
+                if (light == 0)
+                {
+                    dst[x].setARGB ((juce::uint8) dark, 0, 0, 0);
+                    continue;
+                }
+                int i = 0;
+                if (! flat)
+                {
+                    float at;
+                    if (radial)
+                    {
+                        const float dx = lx + (float) x * inv;
+                        at = std::sqrt (dx * dx + ly * ly) / len * (float) (steps - 1);
+                    }
+                    else
+                        at = t0 + (float) x * stepX;
+                    i = (int) juce::jlimit (0.0f, (float) (steps - 1), at);
+                }
+                const auto& c = ramp[(size_t) i];
+                const int k = light + (light >> 7); // 0…256
+                const int a = (c.a * k) >> 8;
+                dst[x].setARGB ((juce::uint8) (a + ((dark * (255 - a)) + 127) / 255),
+                                (juce::uint8) ((c.r * k) >> 8), (juce::uint8) ((c.g * k) >> 8), (juce::uint8) ((c.b * k) >> 8));
+            }
+        }
+    }
+    g.setOpacity (1.0f);
+    g.drawImageTransformed (layer, juce::AffineTransform::translation ((float) px, (float) py).scaled (inv));
+}
 } // namespace
 
 namespace
@@ -1519,6 +1647,12 @@ void drawTexture (juce::Graphics& g, juce::Rectangle<float> area, const TextureL
     const auto clip = g.getClipBounds();
     if (clip.isEmpty())
         return;
+    // Sin tarjeta gráfica (la web, Linux, macOS sin CoreGraphics…): punto a punto, mucho más rápido
+    if (dynamic_cast<juce::LowLevelGraphicsSoftwareRenderer*> (&g.getInternalContext()) != nullptr)
+    {
+        drawTextureDirect (g, area, clip, t, amount, g.getInternalContext().getPhysicalPixelScaleFactor());
+        return;
+    }
     const int tw = m.light.getWidth(), th = m.light.getHeight();
     auto floorTo = [] (int v, int step) { return (v >= 0 ? v / step : -((-v + step - 1) / step)) * step; };
     const int x0 = floorTo (clip.getX(), tw), y0 = floorTo (clip.getY(), th);

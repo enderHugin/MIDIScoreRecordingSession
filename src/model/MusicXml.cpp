@@ -59,14 +59,42 @@ std::unique_ptr<juce::XmlElement> readScore (const juce::File& file, juce::Strin
     return doc;
 }
 
-int stepSemitone (const juce::String& step)
+int stepIndex (const juce::String& step) // Do = 0 … Si = 6
 {
-    switch (step.toUpperCase()[0])
-    {
-        case 'C': return 0; case 'D': return 2; case 'E': return 4; case 'F': return 5;
-        case 'G': return 7; case 'A': return 9; case 'B': return 11; default: return 0;
-    }
+    return juce::jmax (0, juce::String ("CDEFGAB").indexOfChar (step.toUpperCase()[0]));
 }
+
+/** La tecla de un grado sin alteración, contando los grados desde el Do de la octava 0. */
+int naturalPitch (int degree)
+{
+    constexpr int semis[] = { 0, 2, 4, 5, 7, 9, 11 };
+    const int octave = degree >= 0 ? degree / 7 : -((6 - degree) / 7);
+    return (octave + 1) * 12 + semis[degree - 7 * octave];
+}
+
+/** Lo que suena respecto a lo escrito, en los instrumentos transpositores (trompa en fa, clarinete en si bemol,
+    contrabajo…): grados de la escala y semitonos, con la octava incluida. */
+struct Transposition
+{
+    int diatonic = 0, chromatic = 0;
+
+    static Transposition from (const juce::XmlElement& e)
+    {
+        const int octaves = e.getChildElementAllSubText ("octave-change", "0").getIntValue();
+        const int semis = juce::roundToInt (e.getChildElementAllSubText ("chromatic", "0").getDoubleValue());
+        // «diatonic» es opcional: si falta, los grados que corresponden a esos semitonos
+        const int steps = e.getChildByName ("diatonic") != nullptr ? e.getChildElementAllSubText ("diatonic", "0").getIntValue()
+                                                                   : juce::roundToInt (semis * 7.0 / 12.0);
+        return { steps + 7 * octaves, semis + 12 * octaves };
+    }
+
+    /** La armadura que suena (la trompa en fa lee una alteración más que la orquesta). */
+    int concertFifths (int written) const
+    {
+        const int f = written + 7 * chromatic - 12 * diatonic;
+        return f > 7 ? f - 12 : f < -7 ? f + 12 : f;
+    }
+};
 
 Clef clefFrom (const juce::XmlElement& c)
 {
@@ -103,13 +131,21 @@ bool importMusicXml (const juce::File& file, Song& s, juce::String& error)
 
     s = Song();
     // Nombres de las partes y su instrumento MIDI
-    struct PartInfo { juce::String name; int program = -1, channel = 0; };
+    struct PartInfo
+    {
+        juce::String name;
+        int program = -1, channel = 0;
+        std::map<juce::String, int> drums; // instrumento de percusión -> su tecla en el mapa General MIDI
+    };
     std::map<juce::String, PartInfo> info;
     if (auto* pl = doc->getChildByName ("part-list"))
         for (auto* sp : pl->getChildWithTagNameIterator ("score-part"))
         {
             auto& pi = info[sp->getStringAttribute ("id")];
             pi.name = sp->getChildElementAllSubText ("part-name", {}).trim();
+            for (auto* mi : sp->getChildWithTagNameIterator ("midi-instrument"))
+                if (const int key = mi->getChildElementAllSubText ("midi-unpitched", "0").getIntValue(); key >= 1 && key <= 128)
+                    pi.drums[mi->getStringAttribute ("id")] = key - 1; // (en MusicXML se cuenta desde 1)
             if (auto* mi = sp->getChildByName ("midi-instrument"))
             {
                 pi.program = mi->getChildElementAllSubText ("midi-program", "0").getIntValue() - 1;
@@ -151,7 +187,9 @@ bool importMusicXml (const juce::File& file, Song& s, juce::String& error)
                     }
                     if (auto* k = e->getChildByName ("key"); k != nullptr && ! keySet)
                     {
-                        s.keyFifths = juce::jlimit (-7, 7, k->getChildElementAllSubText ("fifths", "0").getIntValue());
+                        const int written = juce::jlimit (-7, 7, k->getChildElementAllSubText ("fifths", "0").getIntValue());
+                        auto* tr = e->getChildByName ("transpose");
+                        s.keyFifths = tr != nullptr ? Transposition::from (*tr).concertFifths (written) : written;
                         keySet = true;
                     }
                 }
@@ -217,6 +255,7 @@ bool importMusicXml (const juce::File& file, Song& s, juce::String& error)
         t.synthPatch = SynthPatch::generalMidiPatch().toJson();
 
         int divisions = 1, m = 0, lastStart = 0;
+        Transposition transposition; // las notas se guardan como suenan
         std::map<int, size_t> tieOpen;           // altura -> nota que sigue (ligadura de unión)
         std::map<int, int> wedgeStart;           // número de regulador -> tick donde empieza
         std::map<int, Mark::Type> wedgeType;
@@ -228,7 +267,11 @@ bool importMusicXml (const juce::File& file, Song& s, juce::String& error)
             for (auto* e : meas->getChildIterator())
             {
                 if (e->hasTagName ("attributes"))
+                {
                     divisions = juce::jmax (1, e->getChildElementAllSubText ("divisions", juce::String (divisions)).getIntValue());
+                    if (auto* tr = e->getChildByName ("transpose"))
+                        transposition = Transposition::from (*tr);
+                }
                 else if (e->hasTagName ("backup")) pos = juce::jmax (0, pos - e->getChildElementAllSubText ("duration", "0").getIntValue());
                 else if (e->hasTagName ("forward")) pos += e->getChildElementAllSubText ("duration", "0").getIntValue();
                 else if (e->hasTagName ("barline"))
@@ -319,11 +362,27 @@ bool importMusicXml (const juce::File& file, Song& s, juce::String& error)
                     const int start = chord ? lastStart : pos;
                     if (! chord) { lastStart = pos; pos += dur; }
                     auto* pitchEl = e->getChildByName ("pitch");
-                    if (e->getChildByName ("rest") != nullptr || pitchEl == nullptr || dur <= 0)
+                    auto* unpitched = e->getChildByName ("unpitched"); // percusión: su tecla la da el instrumento
+                    if (e->getChildByName ("rest") != nullptr || (pitchEl == nullptr && unpitched == nullptr) || dur <= 0)
                         continue;
-                    const int alter = juce::roundToInt (pitchEl->getChildElementAllSubText ("alter", "0").getDoubleValue());
-                    const int octave = pitchEl->getChildElementAllSubText ("octave", "4").getIntValue();
-                    const int pitch = juce::jlimit (0, 127, (octave + 1) * 12 + stepSemitone (pitchEl->getChildElementAllSubText ("step", "C")) + alter);
+                    int alter = 0, pitch = 0;
+                    if (pitchEl != nullptr)
+                    {
+                        const int step = stepIndex (pitchEl->getChildElementAllSubText ("step", "C"))
+                                       + 7 * pitchEl->getChildElementAllSubText ("octave", "4").getIntValue();
+                        const int wrote = juce::roundToInt (pitchEl->getChildElementAllSubText ("alter", "0").getDoubleValue());
+                        const int sounding = naturalPitch (step) + wrote + transposition.chromatic;
+                        alter = sounding - naturalPitch (step + transposition.diatonic);
+                        pitch = juce::jlimit (0, 127, sounding);
+                    }
+                    else
+                    {
+                        auto* ins = e->getChildByName ("instrument");
+                        auto it = ins != nullptr ? pi.drums.find (ins->getStringAttribute ("id")) : pi.drums.begin();
+                        if (it == pi.drums.end())
+                            continue; // sin decir qué instrumento es, no se sabe qué suena
+                        pitch = it->second;
+                    }
                     const int tickStart = tickAt (start), tickLen = juce::jmax (1, tickAt (start + dur) - tickStart);
 
                     bool tieStart = false, tieStop = false;

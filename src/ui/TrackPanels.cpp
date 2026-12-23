@@ -550,6 +550,12 @@ void MixerStrip::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWhe
             actions.shiftHue (index, (wheel.isReversed ? -1 : 1) * (d > 0 ? 1 : -1));
         return;
     }
+    // Sobre el volumen en números: como sobre su fader
+    if (e.eventComponent == this && ! e.mods.isAnyModifierKeyDown() && volumeArea.contains (e.getPosition()) && volume.isEnabled())
+    {
+        volume.mouseWheelMove (e.getEventRelativeTo (&volume), wheel);
+        return;
+    }
     juce::Component::mouseWheelMove (e, wheel);
 }
 

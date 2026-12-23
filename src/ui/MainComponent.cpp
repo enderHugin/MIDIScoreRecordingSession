@@ -653,6 +653,15 @@ MainComponent::MainComponent()
                     break;
                 }
         }
+        // Y sobre la casilla del número de un deslizador, lo mismo que sobre su barra (JUCE la deja sorda a la rueda)
+        void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) override
+        {
+            auto* number = dynamic_cast<juce::Label*> (e.eventComponent);
+            if (number == nullptr || number->isBeingEdited())
+                return;
+            if (auto* slider = dynamic_cast<juce::Slider*> (number->getParentComponent()); slider != nullptr && slider->isEnabled())
+                slider->mouseWheelMove (e.getEventRelativeTo (slider), wheel);
+        }
     };
     comboWheel = std::make_unique<ComboWheel>();
     juce::Desktop::getInstance().addGlobalMouseListener (comboWheel.get());

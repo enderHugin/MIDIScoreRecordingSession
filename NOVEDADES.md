@@ -1,6 +1,13 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.89.18 — 2026-12-23
+- **MusicXML: los instrumentos transpositores suenan a su altura.** Trompas en fa, clarinetes y trompetas en si♭, clarinete bajo, gaita, piccolo, celesta, contrafagot, contrabajos…: el archivo trae la nota *escrita* y cuánto se transporta, y el programa no leía lo segundo (la trompa sonaba una quinta más aguda). Ahora las notas se guardan como suenan. Las obras importadas antes hay que volver a importarlas.
+- **MusicXML: entra la percusión** (bombo, caja, platos, timbales de batería…), que se perdía entera.
+- **Texturas mucho más rápidas** en la web y en Linux. Con una textura en el papel o en los botones, cada redibujado de la partitura podía costar segundos en un equipo lento. Medido con «This is Berk» (53 pistas) y un tema con grano: unas 30 veces menos. Se ve igual.
+- **Temas: Supr borra el tema elegido** de la lista (preguntando antes), y queda elegido el siguiente: se pueden borrar varios seguidos sin el ratón.
+- **La rueda también funciona sobre los números:** la casilla de cualquier deslizador y el «80 %» de cada franja del mezclador.
+
 ## 0.89.17 — 2026-12-23
 - **Temas: mover un deslizador ya no deja el programa parado** en equipos lentos (un iPad antiguo). Cada pasito del dedo volvía a teñir y dibujar la pantalla entera. Ahora, si el equipo tarda en dibujar, mientras arrastras se mueve solo el deslizador y el tema se aplica al soltar. En los demás equipos, al momento, como siempre.
 - **Mezclador: mover un mando (volumen, panorama, coro, reverberación) redibuja solo su franja,** no la partitura, la paleta y la barra.

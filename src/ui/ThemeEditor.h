@@ -98,6 +98,7 @@ private:
     int previewedRow = -1;
     bool quietSelection = false, asking = false;
     void selectedRowsChanged (int) override;
+    void deleteKeyPressed (int) override { deleteSelected(); } // Supr (o Retroceso), como el botón «Eliminar»
 
     void fillList();
     void useSelected();

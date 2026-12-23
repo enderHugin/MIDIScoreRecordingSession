@@ -635,6 +635,33 @@ int main (int argc, char** argv)
             plain.tempoChanges[kPPQ * 8] = { 120.0, true };
             check (agogics::fromTempoMap (plain).empty(), "tempo tocado: con solo cambios escritos, nada");
         }
+        // MusicXML: los instrumentos transpositores se guardan como suenan, y la percusión lleva su tecla
+        {
+            auto part = [] (const char* id, const char* transpose, int fifths, const char* note)
+            {
+                return juce::String ("<part id=\"") + id + "\"><measure number=\"1\"><attributes><divisions>1</divisions><key><fifths>" + juce::String (fifths)
+                     + "</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time>" + transpose + "</attributes><note>" + note
+                     + "<duration>4</duration></note></measure></part>";
+            };
+            const juce::String xml = juce::String ("<?xml version=\"1.0\"?><score-partwise version=\"3.1\"><part-list>"
+                "<score-part id=\"P1\"><part-name>Horn in F</part-name></score-part><score-part id=\"P2\"><part-name>Bass Clarinet</part-name></score-part>"
+                "<score-part id=\"P3\"><part-name>Bass Drum</part-name><score-instrument id=\"P3-I37\"/><midi-instrument id=\"P3-I37\">"
+                "<midi-channel>10</midi-channel><midi-unpitched>37</midi-unpitched></midi-instrument></score-part></part-list>")
+                + part ("P1", "<transpose><diatonic>-4</diatonic><chromatic>-7</chromatic></transpose>", 1,
+                        "<pitch><step>F</step><octave>4</octave></pitch>")
+                + part ("P2", "<transpose><diatonic>-1</diatonic><chromatic>-2</chromatic><octave-change>-1</octave-change></transpose>", 2,
+                        "<pitch><step>C</step><octave>4</octave></pitch>")
+                + part ("P3", "", 0, "<unpitched/><instrument id=\"P3-I37\"/>") + "</score-partwise>";
+            juce::TemporaryFile tf (".musicxml");
+            tf.getFile().replaceWithText (xml);
+            Song x;
+            const bool read = io::importMusicXml (tf.getFile(), x, err) && x.tracks.size() == 3
+                           && x.tracks[0].notes.size() == 1 && x.tracks[1].notes.size() == 1 && x.tracks[2].notes.size() == 1;
+            check (read && x.keyFifths == 0 && x.tracks[0].notes[0].pitch == 58 && x.tracks[0].notes[0].spelling == -1
+                        && x.tracks[1].notes[0].pitch == 46 && x.tracks[1].notes[0].spelling == -1
+                        && x.tracks[2].notes[0].pitch == 36 && x.tracks[2].channel == 10,
+                   "MusicXML: transpositores como suenan y percusion con su tecla");
+        }
         // Un MIDI de verdad (MSRS_MIDI): su mapa de tempo
         const juce::File real (juce::SystemStats::getEnvironmentVariable ("MSRS_MIDI", {}));
         if (real.existsAsFile())

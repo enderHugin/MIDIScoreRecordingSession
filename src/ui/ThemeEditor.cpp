@@ -2255,7 +2255,21 @@ void ThemeEditor::deleteSelected()
                 });
             }
             file.deleteFile();
+            // Queda elegido el siguiente (sin probarlo) y la lista con el teclado: se pueden borrar varios seguidos con Supr
+            int row = list.getSelectedRow();
             fillList();
+            previewedRow = -1;
+            row = juce::jmin (row, (int) items.size() - 1);
+            if (row > 0 && isHeader (row)) --row; // era el último de su grupo: el anterior
+            selectQuietly (isHeader (row) ? -1 : row);
+            remove.setEnabled (savedIndexOf (list.getSelectedRow()) >= 0);
+            // Cuando la ventana recupera el teclado de la pregunta (el sistema tarda un poco en devolverlo)
+            juce::Timer::callAfterDelay (150, [safe = juce::Component::SafePointer<ThemeEditor> (this)]
+            {
+                if (safe == nullptr || juce::Component::getNumCurrentlyModalComponents() > 1) return;
+                if (auto* w = safe->getTopLevelComponent(); w != nullptr && ! w->hasKeyboardFocus (true)) w->toFront (true);
+                safe->list.grabKeyboardFocus();
+            });
         }));
 }
 
