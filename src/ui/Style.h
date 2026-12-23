@@ -151,9 +151,15 @@ void setAccents (juce::Colour selection, juce::Colour active);
 juce::Colour selectionColour();
 /** El color del brillo que señala lo que cubre el audio grabado (el candado), y ese brillo: un reflejo de
     vidrio que cruza area en diagonal; progress 0..1 (fuera de él, no se ve). */
-void setLockGlow (juce::Colour);
-juce::Colour lockGlow();
+struct LockGlow
+{
+    juce::Colour colour { 0xffffb300 };
+    float opacity = 0.35f;   // la del haz (el filo de arriba, en proporción)
+    float contrast = 0.0f;   // más: con los bordes marcados (uno claro y otro oscuro); menos: más apagado
+};
+void setLockGlow (const LockGlow&);
 void drawLockSheen (juce::Graphics& g, juce::Rectangle<float> area, float progress);
+void drawLockSheen (juce::Graphics& g, juce::Rectangle<float> area, float progress, const LockGlow&);
 /** Lo que ocupa el haz con ese progress (vacío si no se ve): para repintar solo eso. */
 juce::Rectangle<float> lockSheenBounds (juce::Rectangle<float> area, float progress);
 /** Cuánto ha avanzado el reflejo a los ms de empezar a pasar el ratón (-1 entre pasada y pasada). */

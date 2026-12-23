@@ -22,6 +22,34 @@ int modeFromId (const juce::String& s)
 } // namespace
 
 //==============================================================================
+std::array<ZoneTint, kNumThemeZones> Theme::defaultZones()
+{
+    std::array<ZoneTint, kNumThemeZones> z {};
+    auto& glow = z[(size_t) ThemeZone::LockGlow]; // ámbar
+    glow.hue = 42.0f;
+    glow.sat = 1.0f;
+    return z;
+}
+
+style::LockGlow Theme::lockGlow() const
+{
+    const auto& z = zone (ThemeZone::LockGlow);
+    const auto pure = juce::Colour::fromHSV (z.hue / 360.0f, z.sat, 1.0f, 1.0f);
+    style::LockGlow l;
+    l.colour = z.bri >= 0.0f ? pure.interpolatedWith (juce::Colours::white, z.bri) : pure.withMultipliedBrightness (1.0f + z.bri);
+    l.opacity = lockGlowOpacity;
+    l.contrast = z.con;
+    return l;
+}
+
+void Theme::setLockGlowColour (juce::Colour c)
+{
+    auto& z = zone (ThemeZone::LockGlow);
+    if (c.getSaturation() > 0.0f) z.hue = c.getHue() * 360.0f;
+    z.sat = c.getSaturation();
+    z.bri = c.getBrightness() - 1.0f;
+}
+
 const char* Theme::zoneName (ThemeZone z)
 {
     switch (z)
@@ -35,6 +63,7 @@ const char* Theme::zoneName (ThemeZone z)
         case ThemeZone::Fields:   return "Campos y listas";
         case ThemeZone::MarksEffect: return "Din\xc3\xa1micas con efecto";
         case ThemeZone::MarksShown:  return "Din\xc3\xa1micas solo le\xc3\xad" "das";
+        case ThemeZone::LockGlow:    return "Brillo del candado";
         case ThemeZone::count:    break;
     }
     return "";
@@ -53,6 +82,7 @@ const char* Theme::zoneId (ThemeZone z)
         case ThemeZone::Fields:   return "campos";
         case ThemeZone::MarksEffect: return "dinamicasEfecto";
         case ThemeZone::MarksShown:  return "dinamicasLeidas";
+        case ThemeZone::LockGlow:    return "candado";
         case ThemeZone::count:    break;
     }
     return "";
@@ -82,7 +112,9 @@ juce::var Theme::toVar (bool embedImage, const juce::File& imagesDir) const
         o->setProperty ("saturacion", juce::roundToInt (z.sat * 100.0f));
         o->setProperty ("brillo", juce::roundToInt (z.bri * 100.0f));
         o->setProperty ("contraste", juce::roundToInt (z.con * 100.0f));
-        if (i >= (int) ThemeZone::MarksEffect)
+        if (i == (int) ThemeZone::LockGlow)
+            o->setProperty ("opacidad", juce::roundToInt (lockGlowOpacity * 100.0f));
+        else if (i >= (int) ThemeZone::MarksEffect)
             o->setProperty ("grosor", juce::roundToInt (markWeight[(size_t) (i - (int) ThemeZone::MarksEffect)] * 100.0f));
         zonesObj->setProperty (zoneId ((ThemeZone) i), juce::var (o));
     }
@@ -174,7 +206,7 @@ juce::var Theme::toVar (bool embedImage, const juce::File& imagesDir) const
         auto* acc = new juce::DynamicObject();
         acc->setProperty ("seleccion", "#" + selection.toDisplayString (false));
         acc->setProperty ("activo", "#" + active.toDisplayString (false));
-        acc->setProperty ("candado", "#" + lockGlow.toDisplayString (false));
+        acc->setProperty ("candado", "#" + lockGlow().colour.toDisplayString (false));
         root->setProperty ("acentos", juce::var (acc));
     }
     {
@@ -258,12 +290,17 @@ Theme Theme::fromVar (const juce::var& v, const juce::File& imagesDir)
         for (int i = 0; i < kNumThemeZones; ++i)
         {
             const auto z = zonesObj->getProperty (zoneId ((ThemeZone) i));
+            if (i == (int) ThemeZone::LockGlow)
+            {
+                if (! z.isObject()) continue; // un tema de antes: su color, de los acentos (abajo)
+                t.lockGlowOpacity = juce::jlimit (0.05f, 1.0f, (float) (double) z.getProperty ("opacidad", 35) / 100.0f);
+            }
             auto& out = t.zones[(size_t) i];
             out.hue = juce::jlimit (0.0f, 360.0f, (float) (double) z.getProperty ("tono", 0));
             out.sat = juce::jlimit (0.0f, 1.0f, (float) (double) z.getProperty ("saturacion", 0) / 100.0f);
             out.bri = juce::jlimit (-1.0f, 1.0f, (float) (double) z.getProperty ("brillo", 0) / 100.0f);
             out.con = juce::jlimit (-1.0f, 1.0f, (float) (double) z.getProperty ("contraste", 0) / 100.0f);
-            if (i >= (int) ThemeZone::MarksEffect)
+            if (i >= (int) ThemeZone::MarksEffect && i != (int) ThemeZone::LockGlow)
                 t.markWeight[(size_t) (i - (int) ThemeZone::MarksEffect)] = juce::jlimit (0.5f, 4.0f, (float) (double) z.getProperty ("grosor", 100) / 100.0f);
         }
     if (auto* groups = v["grupos"].getDynamicObject())
@@ -367,7 +404,8 @@ Theme Theme::fromVar (const juce::var& v, const juce::File& imagesDir)
         };
         t.selection = ac ("seleccion", t.selection);
         t.active = ac ("activo", t.active);
-        t.lockGlow = ac ("candado", t.lockGlow);
+        if (! v["zonas"][zoneId (ThemeZone::LockGlow)].isObject()) // (los temas de antes solo tenían el color)
+            t.setLockGlowColour (ac ("candado", t.lockGlow().colour));
     }
     if (const auto score = v["partitura"]; score.isObject())
     {
@@ -466,6 +504,8 @@ const std::vector<Theme>& Theme::builtIns()
                 t.link[(size_t) z] = 0;
                 t.zones[(size_t) z] = {};
             }
+            t.link[(size_t) ThemeZone::LockGlow] = 0; // (y el brillo del candado, ámbar)
+            t.zones[(size_t) ThemeZone::LockGlow] = defaultZones()[(size_t) ThemeZone::LockGlow];
             t.window = window;
             t.paper = paper;
             t.shape = shape;

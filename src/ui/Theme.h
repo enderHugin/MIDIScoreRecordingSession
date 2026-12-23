@@ -14,7 +14,9 @@ using ZoneTint = style::Tint;
 /** Fields: los campos (cuadros de texto, listas, desplegables); sin tinte, blancos como siempre. */
 /** MarksEffect / MarksShown: las dinámicas y reguladores de la partitura que mandan, y los que solo
     representan lo leído (su color: el tinte sobre el de las notas, y sobre un gris; y su grosor). */
-enum class ThemeZone { Palettes, Mixer, Menu, Toolbar, Ruler, Windows, Fields, MarksEffect, MarksShown, count };
+/** LockGlow: el brillo que recorre lo que cubre el audio grabado al pasar por el candado (aquí el tono, la saturación
+    y el brillo son los suyos, no un tinte sobre otro color). */
+enum class ThemeZone { Palettes, Mixer, Menu, Toolbar, Ruler, Windows, Fields, MarksEffect, MarksShown, LockGlow, count };
 constexpr int kNumThemeZones = (int) ThemeZone::count;
 constexpr int kNumLinkGroups = 3;
 
@@ -32,7 +34,8 @@ struct Theme
     /** Si vino del Escaparate de otro usuario: de quién, de qué archivo y de qué versión (sha); para
         avisar cuando haya una nueva. skippedSha: una versión nueva que se probó y no se quiso. */
     juce::String originOwner, originPath, originSha, skippedSha;
-    std::array<ZoneTint, kNumThemeZones> zones {};
+    std::array<ZoneTint, kNumThemeZones> zones = defaultZones();
+    static std::array<ZoneTint, kNumThemeZones> defaultZones();
     /** Grupo de enlace de cada zona: 0 = suelta; 1..kNumLinkGroups = las zonas del mismo grupo
         cambian a la vez (puede haber varios grupos, cada uno con sus colores). */
     std::array<int, kNumThemeZones> link {};
@@ -58,7 +61,9 @@ struct Theme
     juce::Colour playhead { 0xffd3202c }; // partitura: la línea de la reproducción
     juce::Colour selection { 0xff000080 };  // acento: lo elegido (filas de listas, menús, pista elegida)
     juce::Colour active { 0xff00e0e8 };     // acento: botón activo de la paleta
-    juce::Colour lockGlow { 0xffffb300 };   // acento: el brillo de lo que cubre el audio grabado (al pasar el ratón por el candado)
+    float lockGlowOpacity = 0.35f;          // el brillo del candado (su color, en su zona)
+    style::LockGlow lockGlow() const;
+    void setLockGlowColour (juce::Colour);
     juce::String imageFile;               // imagen tras la partitura (en la carpeta de imágenes)
     float imageOpacity = 0.35f;
     enum ImageMode { Fill, Fit, Tile, Centre };

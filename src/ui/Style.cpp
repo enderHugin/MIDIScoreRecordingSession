@@ -1237,9 +1237,8 @@ namespace { juce::Colour selectionAccent { 0xff000080 }, activeAccent { 0xff00e0
 void setAccents (juce::Colour selection, juce::Colour active) { selectionAccent = selection; activeAccent = active; }
 juce::Colour selectionColour() { return selectionAccent; }
 
-namespace { juce::Colour lockGlowColour { 0xffffb300 }; }
-void setLockGlow (juce::Colour c) { lockGlowColour = c; }
-juce::Colour lockGlow() { return lockGlowColour; }
+namespace { LockGlow currentLockGlow; }
+void setLockGlow (const LockGlow& l) { currentLockGlow = l; }
 
 float lockSheenProgress (juce::uint32 ms)
 {
@@ -1272,15 +1271,18 @@ juce::Rectangle<float> lockSheenBounds (juce::Rectangle<float> area, float progr
     return area.withX (area.getX() + juce::jmap (progress, -total, area.getWidth())).withWidth (total);
 }
 
-void drawLockSheen (juce::Graphics& g, juce::Rectangle<float> area, float progress)
+void drawLockSheen (juce::Graphics& g, juce::Rectangle<float> area, float progress) { drawLockSheen (g, area, progress, currentLockGlow); }
+
+void drawLockSheen (juce::Graphics& g, juce::Rectangle<float> area, float progress, const LockGlow& look)
 {
     if (area.isEmpty())
         return;
     juce::Graphics::ScopedSaveState save (g);
     g.reduceClipRegion (area.getSmallestIntegerContainer());
-    const auto c = lockGlowColour;
+    const auto c = look.colour;
+    const float alpha = juce::jlimit (0.0f, 1.0f, look.opacity * (1.0f + 0.7f * juce::jmin (0.0f, look.contrast)));
     // Un filo de vidrio arriba
-    g.setGradientFill (juce::ColourGradient (c.withAlpha (0.25f), 0.0f, area.getY(), c.withAlpha (0.0f), 0.0f, area.getY() + 2.0f, false));
+    g.setGradientFill (juce::ColourGradient (c.withAlpha (juce::jmin (1.0f, alpha * 0.72f)), 0.0f, area.getY(), c.withAlpha (0.0f), 0.0f, area.getY() + 2.0f, false));
     g.fillRect (area.withHeight (2.0f));
     if (progress < 0.0f)
         return;
@@ -1293,8 +1295,27 @@ void drawLockSheen (juce::Graphics& g, juce::Rectangle<float> area, float progre
     p.lineTo (b.getRight() - slant, b.getBottom());
     p.lineTo (b.getX(), b.getBottom());
     p.closeSubPath();
-    g.setColour (c.withAlpha (0.35f));
+    g.setColour (c.withAlpha (alpha));
     g.fillPath (p);
+    if (look.contrast > 0.0f)
+    {
+        // El canto de delante, encendido, y el de detrás, en sombra (dentro del haz: sin salirse de lo que se repinta)
+        const float w = juce::jmin (3.0f, (b.getWidth() - slant) * 0.25f), strength = look.contrast * juce::jmin (1.0f, alpha * 2.0f);
+        auto edge = [&] (float x)
+        {
+            juce::Path e;
+            e.startNewSubPath (x + slant, b.getY());
+            e.lineTo (x + slant + w, b.getY());
+            e.lineTo (x + w, b.getBottom());
+            e.lineTo (x, b.getBottom());
+            e.closeSubPath();
+            return e;
+        };
+        g.setColour (juce::Colours::white.withAlpha (strength));
+        g.fillPath (edge (b.getRight() - slant - w));
+        g.setColour (juce::Colours::black.withAlpha (strength * 0.7f));
+        g.fillPath (edge (b.getX()));
+    }
 }
 juce::Colour activeColour() { return activeAccent; }
 juce::Colour markColour()

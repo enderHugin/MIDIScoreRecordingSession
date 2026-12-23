@@ -3019,7 +3019,7 @@ void MainComponent::applyTheme()
     canvas.trackScoreLook = theme.trackScore;
     style::setPaletteUsesIcons (theme.linkedTogether (ThemeZone::Toolbar, ThemeZone::Palettes));
     style::setAccents (theme.selection, theme.active);
-    style::setLockGlow (theme.lockGlow);
+    style::setLockGlow (theme.lockGlow());
     // Ventanas y diálogos (temas, atajos, avisos...): con el color de las paletas, como las ventanas flotantes
     style::setFieldTint (theme.zone (ThemeZone::Fields));   // los campos y las listas, con el suyo
     style::setWindowTint (theme.zone (ThemeZone::Windows)); // las ventanas, con su propio color
@@ -4774,7 +4774,7 @@ void MainComponent::showThemeEditor()
     editor->refreshZooms();
     editor->loadAvatar = [this] (const juce::String& login, std::function<void (juce::Image)> done) { themeShareClient.avatar (login, done); };
     editor->applyLayout = [this] (const juce::var& v) { applyLayout (v); };
-    editor->setSize (980, 622); // pestañas: la más alta es la de las zonas (una fila por zona)
+    editor->setSize (980, 656); // pestañas: la más alta es la de las zonas (una fila por zona)
 
     auto window = std::make_unique<ThemeWindow>();
     editor->onClose = [this]

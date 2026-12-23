@@ -68,6 +68,7 @@ public:
     void mouseUp (const juce::MouseEvent&) override;
     void paintTabPage (juce::Graphics&);
     void paintOverChildren (juce::Graphics&) override;
+    void mouseMove (const juce::MouseEvent&) override;
     void paint (juce::Graphics&) override;
 
 private:
@@ -147,6 +148,12 @@ private:
     style::SocialButton fromLibraryButton;
     void updateSelected();
     std::array<ZoneRow, kNumThemeZones> rows;
+    // El brillo del candado, de muestra: recorre su fila al pasar el ratón por ella y al tocar sus mandos
+    juce::Rectangle<int> glowRow() const;
+    void showGlow (const juce::MouseEvent*);
+    std::unique_ptr<juce::VBlankAttachment> glowFrames;
+    juce::uint32 glowSince = 0, glowUntil = 0;
+    float glowProgress = -1.0f;
     // Copiar los ajustes de una zona a otra: clic derecho (copiar / pegar) o arrastrando su nombre
     int zoneAt (juce::Point<int>) const;
     void copyZone (int from, int to);

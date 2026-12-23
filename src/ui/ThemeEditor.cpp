@@ -359,7 +359,20 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
             row.zoom.setDoubleClickReturnValue (true, 100.0 * (row.zoomKey == "barra" ? DefaultSizes::toolbar
                                                               : row.zoomKey == "mezclador" ? DefaultSizes::mixer : DefaultSizes::palette));
         }
-        if (i >= (int) ThemeZone::MarksEffect)
+        if (i == (int) ThemeZone::LockGlow)
+        {
+            auto& s = row.zoom;
+            s.setSliderStyle (juce::Slider::LinearBar);
+            s.setTextBoxStyle (juce::Slider::TextBoxLeft, false, 64, 22);
+            s.setColour (juce::Slider::trackColourId, juce::Colour (0x553a7bd5));
+            s.setRange (5.0, 100.0, 1.0);
+            s.setTextValueSuffix (" %");
+            s.setDoubleClickReturnValue (true, 35.0);
+            s.setTooltip (txt ("Opacidad del brillo (doble clic: 35 %)"));
+            s.onValueChange = [this, &row] { if (! updating) { theme.lockGlowOpacity = (float) row.zoom.getValue() / 100.0f; changed(); showGlow (nullptr); } };
+            addAndMakeVisible (s);
+        }
+        else if (i >= (int) ThemeZone::MarksEffect)
         {
             row.weightIndex = i - (int) ThemeZone::MarksEffect;
             auto& s = row.zoom;
@@ -414,6 +427,7 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
                     }
             }
             changed(); // (refresca también las enlazadas)
+            if (i == (int) ThemeZone::LockGlow) showGlow (nullptr);
         };
         row.link = std::make_unique<LinkButton>();
         row.link->setTooltip (txt ("Enlazar: cada clic pasa al grupo siguiente (suelta, A, B, C). "
@@ -765,10 +779,10 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
     activeSwatch = std::make_unique<Swatch> ([this] { return theme.active; }, [this] (juce::Colour c) { theme.active = c; changed(); });
     addAndMakeVisible (*selectionSwatch);
     addAndMakeVisible (*activeSwatch);
-    lockGlowSwatch = std::make_unique<Swatch> ([this] { return theme.lockGlow; }, [this] (juce::Colour c) { theme.lockGlow = c; changed(); });
+    lockGlowSwatch = std::make_unique<Swatch> ([this] { return theme.lockGlow().colour; }, [this] (juce::Colour c) { theme.setLockGlowColour (c); changed(); refreshControls(); });
     addAndMakeVisible (*lockGlowSwatch);
     plain (lockGlowLabel, txt ("Lo del candado"));
-    lockGlowLabel.setTooltip (txt ("El brillo que señala, al pasar el ratón por el candado, las pistas que cubre el audio grabado"));
+    lockGlowLabel.setTooltip (txt ("El brillo que señala, al pasar el ratón por el candado, las pistas que cubre el audio grabado. Con más detalle, en «Colores de las zonas» › Brillo del candado"));
     plain (accentLabel, txt ("Acentos"));
     plain (selectionLabel, txt ("Lo elegido"));
     plain (activeLabel, txt ("Botón activo"));
@@ -802,7 +816,7 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
         {
             for (auto* c : std::initializer_list<juce::Component*> { &row.label, &row.hue, &row.sat, &row.bri, &row.con, row.link.get() })
                 p0.push_back (c);
-            if (row.zoomKey.isNotEmpty() || row.weightIndex >= 0) p0.push_back (&row.zoom);
+            if (row.zoomKey.isNotEmpty() || row.weightIndex >= 0 || &row == &rows[(size_t) ThemeZone::LockGlow]) p0.push_back (&row.zoom);
         }
         auto& p1 = pages[1];
         for (auto* c : std::initializer_list<juce::Component*> { &reliefToggle, &shapeTitle, &volumeStyleLabel, &volumeStyleBox,
@@ -905,7 +919,7 @@ void ThemeEditor::paint (juce::Graphics& g)
     {
         const auto& row = rows[(size_t) i];
         const auto r = juce::Rectangle<float> ((float) row.label.getRight() + 4.0f, (float) row.label.getY() + 3.0f, 22.0f, (float) row.label.getHeight() - 6.0f);
-        g.setColour (i >= (int) ThemeZone::MarksEffect ? theme.markColour (i == (int) ThemeZone::MarksShown)
+        g.setColour (i == (int) ThemeZone::LockGlow ? theme.lockGlow().colour : i >= (int) ThemeZone::MarksEffect ? theme.markColour (i == (int) ThemeZone::MarksShown)
                      : theme.zones[(size_t) i].apply (i == (int) ThemeZone::Fields ? juce::Colours::white : faceColour));
         g.fillRoundedRectangle (r, 3.0f);
         g.setColour (juce::Colour (0xff707070));
@@ -968,6 +982,38 @@ void ThemeEditor::paintTabPage (juce::Graphics& g)
     g.strokePath (piece, juce::PathStrokeType (1.2f));
 }
 
+juce::Rectangle<int> ThemeEditor::glowRow() const
+{
+    const auto& row = rows[(size_t) ThemeZone::LockGlow];
+    return page == 0 ? row.label.getBounds().getUnion (row.zoom.getBounds()).expanded (2, 1) : juce::Rectangle<int>();
+}
+
+void ThemeEditor::showGlow (const juce::MouseEvent* over)
+{
+    const auto now = juce::Time::getMillisecondCounter();
+    if (over != nullptr && ! glowRow().contains (over->getEventRelativeTo (this).getPosition()))
+        return;
+    glowUntil = now + 4000; // una vuelta entera
+    if (glowFrames != nullptr)
+        return;
+    glowSince = now;
+    glowFrames = std::make_unique<juce::VBlankAttachment> (this, [this]
+    {
+        const auto t = juce::Time::getMillisecondCounter();
+        const float before = glowProgress;
+        glowProgress = t < glowUntil && page == 0 ? style::lockSheenProgress (t - glowSince) : -1.0f;
+        if ((before < 0.0f) != (glowProgress < 0.0f))
+            repaint (glowRow()); // aparece o se va también el filo de arriba
+        for (const float p : { before, glowProgress })
+            if (const auto b = style::lockSheenBounds (glowRow().toFloat(), p); ! b.isEmpty())
+                repaint (b.getSmallestIntegerContainer().expanded (1, 0).getIntersection (glowRow()));
+        if (t >= glowUntil)
+            juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<ThemeEditor> (this)] { if (safe != nullptr) safe->glowFrames.reset(); });
+    });
+}
+
+void ThemeEditor::mouseMove (const juce::MouseEvent& e) { showGlow (&e); }
+
 int ThemeEditor::zoneAt (juce::Point<int> p) const
 {
     if (page != 0)
@@ -1020,7 +1066,7 @@ void ThemeEditor::zoneMenu (int zone)
         {
             const auto z = *safe->zoneClipboard;
             for (int i = 0; i < kNumThemeZones; ++i)
-                if (r == 3 || i == zone)
+                if ((r == 3 && i != (int) ThemeZone::LockGlow) || i == zone) // (en todas: menos el brillo del candado, que no es un fondo)
                 {
                     safe->theme.zones[(size_t) i] = z;
                     if (const int grp = safe->theme.link[(size_t) i]; grp != 0)
@@ -1069,6 +1115,8 @@ void ThemeEditor::mouseUp (const juce::MouseEvent&)
 
 void ThemeEditor::paintOverChildren (juce::Graphics& g)
 {
+    if (glowProgress >= 0.0f && page == 0)
+        style::drawLockSheen (g, glowRow().toFloat(), glowProgress, theme.lockGlow());
     if (dragZone < 0 || page != 0)
         return;
     // La fila de destino, marcada; y la muestra de color que se lleva, bajo el ratón
@@ -1142,7 +1190,7 @@ void ThemeEditor::resized()
         for (auto& row : rows)
         {
             auto line = p.removeFromTop (34);
-            if (row.zoomKey.isNotEmpty() || row.weightIndex >= 0)
+            if (row.zoomKey.isNotEmpty() || row.weightIndex >= 0 || &row == &rows[(size_t) ThemeZone::LockGlow])
                 row.zoom.setBounds (line.removeFromRight (zoomW).reduced (4, 5));
             else
                 line.removeFromRight (zoomW);
@@ -1412,6 +1460,8 @@ void ThemeEditor::refreshControls (bool redraw)
         rows[(size_t) i].sat.setValue (z.sat * 100.0, juce::dontSendNotification);
         rows[(size_t) i].bri.setValue (z.bri * 100.0, juce::dontSendNotification);
         rows[(size_t) i].con.setValue (z.con * 100.0, juce::dontSendNotification);
+        if (i == (int) ThemeZone::LockGlow)
+            rows[(size_t) i].zoom.setValue (theme.lockGlowOpacity * 100.0, juce::dontSendNotification);
         if (rows[(size_t) i].weightIndex >= 0)
             rows[(size_t) i].zoom.setValue (theme.markWeight[(size_t) rows[(size_t) i].weightIndex] * 100.0, juce::dontSendNotification);
         if (auto& group = static_cast<LinkButton&> (*rows[(size_t) i].link).group; group != theme.link[(size_t) i])

@@ -1,6 +1,9 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.89.25 — 2026-12-23
+- **El brillo que recorre las pistas al pasar por el candado, a tu gusto:** en Temas › «Colores de las zonas», una fila nueva, «Brillo del candado», con tono, saturación, brillo, contraste (hacia arriba, le marca los cantos; hacia abajo, lo apaga) y opacidad. Pasa el ratón por la fila, o mueve un mando, y el brillo la recorre de muestra. Se guarda con el tema; los temas de antes se ven igual.
+
 ## 0.89.24 — 2026-12-23
 - **Un solo panel de Configuración,** con las secciones a la izquierda: Ratón, Pantalla táctil, Reproducción, Edición, MIDI, Audio y dispositivos, Plugins, Sonidos General MIDI, Atajos y rueda, Aspecto, Mis dispositivos y Este equipo. Sustituye a las ventanas sueltas; el menú Configuración es su índice, y los accesos de siempre (pilotos In/Out, «Buscar plugins»…) lo abren por su sección. En un móvil, las secciones son un desplegable.
 - **Menús reordenados.** En los menús, lo que se hace trabajando; en el panel, lo que se decide una vez:
