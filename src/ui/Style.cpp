@@ -1836,6 +1836,14 @@ bool paletteUsesIcons() { return paletteIconsOn; }
 void setPaletteUsesIcons (bool on) { paletteIconsOn = on; }
 void setShape (const Shape& s) { currentShape = s; }
 
+void well (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour fill)
+{
+    g.setColour (fill);
+    if (reliefOn) g.fillRoundedRectangle (r, juce::jmin (rounded (4.0f), r.getHeight() * 0.5f));
+    else          g.fillRect (r);
+    bevel (g, r, true);
+}
+
 void bevel (juce::Graphics& g, juce::Rectangle<float> r, bool sunken)
 {
     if (! reliefOn)
@@ -1905,6 +1913,9 @@ void engravedText (juce::Graphics& g, const juce::String& text, juce::Rectangle<
         light = juce::Colours::white.withAlpha (ca (0.6f));
         dark = juce::Colours::black.withAlpha (ca (0.24f * juce::jlimit (0.0f, 2.0f, currentShape.shadow)));
     }
+    // En letra pequeña, los bordes no pueden separarse más que el grosor de un trazo: con un bisel ancho la luz y la
+    // sombra se despegaban y parecían dos textos, uno encima de otro
+    offset = juce::jmin (offset, juce::jmax (0.5f, g.getCurrentFont().getHeight() * 0.065f));
     // De la pantalla a las coordenadas de g (si está girado)
     const auto local = [angle] (float dx, float dy)
     {

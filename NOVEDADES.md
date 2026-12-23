@@ -1,6 +1,10 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.89.21 — 2026-12-23
+- **Mezclador, bien rematado con temas redondeados:** cada pista y el Master terminan en sus esquinas redondeadas (antes asomaba detrás un fondo cuadrado), y lo mismo la casilla del volumen, el instrumento y la fila de FX.
+- **El nombre de la pista, grabado, ya no se ve doble** con temas de bisel ancho.
+
 ## 0.89.20 — 2026-12-23
 - **Zoom arrastrando desde la regla, como en Nuendo:** pulsa en la regla de compases y arrastra hacia abajo para ampliar o hacia arriba para reducir; a los lados, la partitura se mueve con el ratón. El punto que has pulsado se queda siempre debajo. El clic sigue eligiendo desde dónde se reproduce, y Ctrl+arrastrar sigue marcando el bucle.
 - **Sentido de la rueda al moverse por la obra:** en Configuración › «Rueda del ratón para moverse por la obra: arriba avanza (si no, abajo)». De fábrica, lo habitual: abajo avanza.

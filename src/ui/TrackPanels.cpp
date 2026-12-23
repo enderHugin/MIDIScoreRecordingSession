@@ -282,7 +282,7 @@ void MixerStrip::paint (juce::Graphics& g)
         // Cada pista, una pieza entera como la del Master: con sus cuatro esquinas redondeadas y sus
         // dos bordes, y un píxel de aire a cada lado (antes ocupaba la columna entera, de arriba abajo
         // y de lado a lado: las esquinas de abajo y el borde derecho se salían y se veían cortados)
-        style::panel (g, getLocalBounds().toFloat());
+        // Sin nada detrás: por fuera de las esquinas se ve el fondo del mezclador
         style::joinedButton (g, getLocalBounds().toFloat().reduced (1.0f, 0.0f), style::face, false, false);
     }
     else
@@ -361,9 +361,7 @@ void MixerStrip::paint (juce::Graphics& g)
         // La pista elegida (o las elegidas a la vez): el fondo del instrumento con el color de la selección
         const bool chosen = picked || index == project.currentTrack;
         const auto back = chosen ? style::selectionColour() : juce::Colours::white.interpolatedWith (mark, 0.16f);
-        g.setColour (back);
-        g.fillRect (instrumentArea);
-        bevel (g, instrumentArea.toFloat(), true);
+        style::well (g, instrumentArea.toFloat(), back);
         // La marca del tipo y el nombre, de izquierda a derecha (en la banda vertical, de abajo arriba)
         auto drawInstrument = [&] (juce::Rectangle<float> r, float fontSize)
         {
@@ -397,18 +395,14 @@ void MixerStrip::paint (juce::Graphics& g)
         g.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 9.0f, juce::Font::plain));
         const float w = juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), text) + 6.0f;
         const auto box = volumeArea.toFloat().withWidth (juce::jmin ((float) volumeArea.getWidth(), w));
-        g.setColour (juce::Colours::white.withAlpha (0.55f));
-        g.fillRect (box);
-        bevel (g, box, true);
+        style::well (g, box, juce::Colours::white.withAlpha (0.55f));
         g.setColour (style::ink());
         g.drawText (text, box, juce::Justification::centred, false);
     }
 
     // Efectos de inserción (los últimos)
     g.setFont (juce::FontOptions (11.0f));
-    g.setColour (style::bg (juce::Colour (0xffe8e6e0)));
-    g.fillRect (fxArea);
-    bevel (g, fxArea.toFloat(), true);
+    style::well (g, fxArea.toFloat(), style::bg (juce::Colour (0xffe8e6e0)));
     {
         const auto summary = actions.insertSummary ? actions.insertSummary (index) : juce::String();
         g.setColour (style::ink (summary.isEmpty() ? juce::Colour (0xff707070) : juce::Colours::black));
@@ -678,11 +672,13 @@ juce::Rectangle<float> MasterStrip::meterBounds() const
 void MasterStrip::paint (juce::Graphics& g)
 {
     const style::TintScope scope (*this);
-    style::panel (g, getLocalBounds().toFloat());
     if (style::relief())
         style::joinedButton (g, getLocalBounds().toFloat(), style::face, false, false); // como las pistas
     else
+    {
+        style::panel (g, getLocalBounds().toFloat());
         bevel (g, getLocalBounds().toFloat().reduced (1.0f), false);
+    }
 
     if (MixerStrip::compact)
     {
@@ -700,9 +696,7 @@ void MasterStrip::paint (juce::Graphics& g)
     // La fila de FX, abajo, como la de las pistas
     {
         const auto summary = fxSummary ? fxSummary() : juce::String();
-        g.setColour (style::bg (juce::Colour (0xffe8e6e0)));
-        g.fillRect (fxArea);
-        bevel (g, fxArea.toFloat(), true);
+        style::well (g, fxArea.toFloat(), style::bg (juce::Colour (0xffe8e6e0)));
         g.setFont (juce::FontOptions (11.0f));
         g.setColour (style::ink (summary.isEmpty() ? juce::Colour (0xff707070) : juce::Colours::black));
         g.drawText ("FX: " + (summary.isEmpty() ? juce::String ("-") : summary), fxArea.reduced (3, 0),

@@ -326,6 +326,8 @@ inline juce::Colour ink (juce::Colour normal = juce::Colours::black) { return cu
 
 /** Marco en relieve (o hundido). Con relieve: degradado suave y bordes redondeados. */
 void bevel (juce::Graphics& g, juce::Rectangle<float> r, bool sunken);
+/** Un hueco relleno de un color: el fondo, con las mismas esquinas que su bisel (si no, asoman por detrás). */
+void well (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour fill);
 /** Texto grabado en una superficie (hundido): por dentro, el color de la superficie un poco más oscuro
     (no gris) y casi transparente; por fuera, la sombra arriba a la izquierda y la luz abajo a la
     derecha, como un hueco del tema: con relieve, las de bevel (sunken) o, con volumen «bisel», las de
