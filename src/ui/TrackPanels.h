@@ -1,5 +1,6 @@
 // TrackPanels.h
 #pragma once
+#include <tuple>
 #include "../model/Project.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "Style.h"
@@ -64,6 +65,8 @@ public:
     float lockSheen = -2.0f;
     void paintOverChildren (juce::Graphics& g) override { if (lockSheen > -1.5f) style::drawLockSheen (g, getLocalBounds().toFloat(), lockSheen); }
     void refresh();
+    void refreshLevels(); // como refresh, pero solo si sus niveles no son los que se ven
+    std::tuple<float, float, int, int> shownLevels { -1.0f, 0.0f, 0, 0 };
     void updateMeter();
     void paint (juce::Graphics&) override;
     void resized() override;

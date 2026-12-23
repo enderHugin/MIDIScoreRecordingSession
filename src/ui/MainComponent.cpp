@@ -2576,6 +2576,14 @@ void MainComponent::requestApplyTheme()
     // Al arrastrar un deslizador del editor de temas llegan muchos cambios seguidos: aplicar el tema
     // (rehacer los colores de todas las ventanas) como mucho unas 15 veces por segundo; el último, siempre
     const auto now = juce::Time::getMillisecondCounter();
+    lastThemeRequest = now;
+    // En un equipo lento (un iPad antiguo), redibujarlo todo en cada paso del dedo dejaba el programa parado muchos
+    // segundos: allí se aplica al soltar, y mientras tanto se mueve solo el deslizador
+    if (themeApplyCost > slowTheme)
+    {
+        themeApplyDue = true;
+        return;
+    }
     if (now - lastThemeApply >= 66)
     {
         lastThemeApply = now;
@@ -2616,6 +2624,7 @@ void MainComponent::loadThemeImage (const juce::File& file, int maxSide, std::fu
 
 void MainComponent::applyTheme()
 {
+    themeJustApplied = true; // (para medir lo que tarda en dibujarse)
     // La textura propia: su imagen (se vuelve a leer solo si cambia)
     if (theme.textureFile != loadedTextureName)
     {
@@ -4655,6 +4664,8 @@ void MainComponent::updateLockSheen()
 
 void MainComponent::paint (juce::Graphics& g)
 {
+    if (std::exchange (themeJustApplied, false))
+        fullPaintStart = juce::Time::getMillisecondCounterHiRes(); // (ver paintOverChildren)
     g.fillAll (theme.window); // el fondo de la ventana, con su textura propia si la tiene
     style::drawSurfaceTexture (g, getLocalBounds().toFloat(), style::windowTexture());
     const auto titleFace = theme.zone (ThemeZone::Toolbar).apply (face);
@@ -4908,13 +4919,32 @@ void MainComponent::TracksArea::resized()
 //==============================================================================
 void MainComponent::changeListenerCallback (juce::ChangeBroadcaster*)
 {
-    projectChanged();
+    if (project.takeFullChange())
+        projectChanged();
+    else
+        levelsChanged();
+}
+
+void MainComponent::levelsChanged()
+{
+    // Moviendo un mando del mezclador: que suene ya, y solo la franja de esa pista. El resto (partitura, paleta,
+    // barra...) no cambia; al parar de mover se repasa todo, por si acaso (el candado del sonido grabado...)
+    if (live.isSharing()) liveScoreDue = true;
+    ++changeCount;
+    lastChangeTime = juce::Time::getMillisecondCounter();
+    if (firstUnsavedChangeTime == 0)
+        firstUnsavedChangeTime = lastChangeTime;
+    if (! guestPlaying)
+        engine.updateSequence (project.song);
+    for (auto* s : strips) s->refreshLevels();
+    fullRefreshDue = lastChangeTime + 300;
 }
 
 void MainComponent::projectChanged()
 {
     if (live.isSharing()) liveScoreDue = true;
     ++changeCount;
+    fullRefreshDue = 0;
     lastChangeTime = juce::Time::getMillisecondCounter();
     if (firstUnsavedChangeTime == 0)
         firstUnsavedChangeTime = lastChangeTime;
@@ -5103,8 +5133,23 @@ void MainComponent::timerCallback()
     if (renderCheckTicks % 30 == 0 && ! settings.getUserSettings()->getBoolValue ("dibujoTarjeta", true))
         applyRenderingEngine();
    #endif
-    if (themeApplyDue && juce::Time::getMillisecondCounter() - lastThemeApply >= 66)
-        requestApplyTheme();
+    {
+        const auto now = juce::Time::getMillisecondCounter();
+        if (fullRefreshDue != 0 && now >= fullRefreshDue)
+            projectChanged();
+        if (themeApplyDue && themeApplyCost > slowTheme)
+        {
+            // (con el dedo puesto no: tras un dibujo largo, los movimientos que esperan parecerían una pausa)
+            if (now - lastThemeRequest >= 200 && ! juce::Desktop::getInstance().getMainMouseSource().isDragging())
+            {
+                themeApplyDue = false;
+                lastThemeApply = now;
+                applyTheme();
+            }
+        }
+        else if (themeApplyDue && now - lastThemeApply >= 66)
+            requestApplyTheme();
+    }
     if (themeSaveDue != 0 && juce::Time::getMillisecondCounter() >= themeSaveDue)
     {
         themeSaveDue = 0;
@@ -7511,6 +7556,11 @@ bool MainComponent::isInterestedInFileDrag (const juce::StringArray& files)
 
 void MainComponent::paintOverChildren (juce::Graphics& g)
 {
+    // Lo que tarda en dibujarse la ventana entera: si es mucho, los temas no se aplican en cada paso de un
+    // deslizador, sino al parar (requestApplyTheme)
+    if (fullPaintStart > 0.0)
+        themeApplyCost = (int) (juce::Time::getMillisecondCounterHiRes() - fullPaintStart);
+    fullPaintStart = 0.0;
     if (! dropHover)
         return;
     g.setColour (juce::Colour (0xff0a5fd0).withAlpha (0.12f));

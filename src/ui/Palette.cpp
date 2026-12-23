@@ -18,11 +18,19 @@ public:
         setWantsKeyboardFocus (false);
     }
 
+    void refresh()
+    {
+        if ((isOn && isOn()) != shownOn)
+            repaint();
+    }
+    bool shownOn = false;
+
     void paintButton (juce::Graphics& g, bool over, bool down) override
     {
         const style::TintScope scope (*this);
         auto r = getLocalBounds().toFloat();
         const bool on = isOn && isOn();
+        shownOn = on;
         const bool pressed = on || down;
         // El botón activo (cian) se queda cian; sobre él, el símbolo siempre en negro
         const bool iconColour = style::paletteUsesIcons() && style::icons().set != style::Icons::Classic
@@ -297,8 +305,9 @@ void Palette::refresh()
         resized();
         if (onColumnsChanged) onColumnsChanged();
     }
+    // Solo los que cambian: con cada cambio de la obra se redibujaban los 40 (en un iPad antiguo se notaba)
     for (auto* b : buttons)
-        b->repaint();
+        static_cast<PaletteButton*> (b)->refresh();
 }
 
 void Palette::paint (juce::Graphics& g)

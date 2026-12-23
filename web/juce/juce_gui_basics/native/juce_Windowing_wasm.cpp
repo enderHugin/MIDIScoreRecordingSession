@@ -309,22 +309,34 @@ public:
         const Image::BitmapData data (image, Image::BitmapData::readOnly);
         for (auto r : region)
         {
-            std::vector<uint8> rgba ((size_t) (r.getWidth() * r.getHeight() * 4));
+            // (el hueco se reaprovecha: con toda la pantalla de un iPad son 22 MB cada vez)
+            static std::vector<uint32> rgba;
+            const auto needed = (size_t) r.getWidth() * (size_t) r.getHeight();
+            if (rgba.size() < needed)
+                rgba.resize (needed);
             auto* out = rgba.data();
             for (int y = 0; y < r.getHeight(); ++y)
             {
                 auto* src = (const PixelARGB*) data.getPixelPointer (r.getX(), r.getY() + y);
+                if (! transparent)
+                {
+                    // Opaca: solo cambia el orden de los colores (BGRA a RGBA)
+                    auto* from = reinterpret_cast<const uint32*> (src);
+                    for (int x = 0; x < r.getWidth(); ++x)
+                    {
+                        const uint32 v = from[x];
+                        *out++ = 0xff000000u | ((v & 0xffu) << 16) | (v & 0xff00u) | ((v >> 16) & 0xffu);
+                    }
+                    continue;
+                }
                 for (int x = 0; x < r.getWidth(); ++x)
                 {
                     auto p = src[x];
                     p.unpremultiply();
-                    *out++ = p.getRed();
-                    *out++ = p.getGreen();
-                    *out++ = p.getBlue();
-                    *out++ = transparent ? p.getAlpha() : 255;
+                    *out++ = (uint32) p.getRed() | ((uint32) p.getGreen() << 8) | ((uint32) p.getBlue() << 16) | ((uint32) p.getAlpha() << 24);
                 }
             }
-            EM_ASM ({ Module.juceWin.blit ($0, HEAPU8.slice ($1, $1 + $4 * $5 * 4), $2, $3, $4, $5); }, id, rgba.data(),
+            EM_ASM ({ Module.juceWin.blit ($0, HEAPU8.subarray ($1, $1 + $4 * $5 * 4), $2, $3, $4, $5); }, id, rgba.data(),
                     r.getX(), r.getY(), r.getWidth(), r.getHeight());
         }
     }

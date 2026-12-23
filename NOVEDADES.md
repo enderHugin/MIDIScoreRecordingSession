@@ -1,6 +1,11 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.89.17 — 2026-12-23
+- **Temas: mover un deslizador ya no deja el programa parado** en equipos lentos (un iPad antiguo). Cada pasito del dedo volvía a teñir y dibujar la pantalla entera. Ahora, si el equipo tarda en dibujar, mientras arrastras se mueve solo el deslizador y el tema se aplica al soltar. En los demás equipos, al momento, como siempre.
+- **Mezclador: mover un mando (volumen, panorama, coro, reverberación) redibuja solo su franja,** no la partitura, la paleta y la barra.
+- **Web:** llevar lo dibujado a la pantalla cuesta menos.
+
 ## 0.89.16 — 2026-12-23
 - **Linux: ya se puede escribir en tu cuenta de GitHub** (actualizar o borrar un tema, compartir, publicar una obra, sincronizar los ajustes). Decía «No hay conexión con GitHub» aunque la hubiera: el programa declaraba mal la longitud de lo que enviaba y GitHub cortaba. Leer sí funcionaba.
 

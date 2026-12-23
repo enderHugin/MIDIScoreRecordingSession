@@ -1,6 +1,7 @@
 // Project.h
 #pragma once
 #include "Song.h"
+#include <utility>
 #include <juce_events/juce_events.h>
 #include <set>
 
@@ -122,7 +123,12 @@ public:
     void newSong();
     void setSong (Song&& newSong, const juce::File& source);
     void notifyChanged (bool modified = true);
+    /** Solo ha cambiado un nivel del mezclador (moviendo un mando): quien dibuja la partitura no tiene que rehacerla. */
+    void notifyLevels();
+    /** ¿Ha cambiado algo más que niveles desde la última vez que se preguntó? (lo pregunta MainComponent) */
+    bool takeFullChange() { return std::exchange (fullChange, false); }
     void structureChanged();
+    bool fullChange = false; // (ver takeFullChange)
 
     // --- Historial ---
     void checkpoint();

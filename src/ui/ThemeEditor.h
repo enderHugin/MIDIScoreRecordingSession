@@ -113,7 +113,7 @@ private:
     void chooseOwnImage();
     /** La imagen de la textura propia; done: si se eligió una. */
     void chooseTextureImage (std::function<void (bool chosen)> done);
-    void refreshControls();
+    void refreshControls (bool redraw = true); // redraw: la ventana entera; si no, solo lo que cambia
     /** edit = true: se ha tocado un parámetro (queda modificado); false: se ha cargado un tema entero. */
     void changed (bool edit = true);
     // La lista, por grupos plegables: los tuyos, los de otros, los de fábrica (plegados: se recuerda)

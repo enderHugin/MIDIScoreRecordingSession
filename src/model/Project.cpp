@@ -81,11 +81,19 @@ void Project::notifyChanged (bool modified)
 {
     if (modified)
         dirty = true;
+    fullChange = true;
+    sendChangeMessage();
+}
+
+void Project::notifyLevels()
+{
+    dirty = true;
     sendChangeMessage();
 }
 
 void Project::structureChanged()
 {
+    fullChange = true;
     ++structureVersion;
     sendChangeMessage();
 }

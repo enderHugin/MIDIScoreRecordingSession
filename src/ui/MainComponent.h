@@ -260,6 +260,12 @@ private:
     /** Windows: dibujar con la tarjeta gráfica (Direct2D) o sin ella (GDI); según el ajuste. */
     void applyRenderingEngine();
     bool themeApplyDue = false;
+    static constexpr int slowTheme = 60; // ms: si dibujar la ventana entera cuesta más, un tema no se aplica en cada paso de un deslizador
+    int themeApplyCost = 0;
+    bool themeJustApplied = false;
+    double fullPaintStart = 0.0;
+    juce::uint32 lastThemeRequest = 0, fullRefreshDue = 0;
+    void levelsChanged();
     int renderCheckTicks = 0;
     juce::uint32 lastThemeApply = 0;
     /** Lee una imagen de un tema (reducida a maxSide, si no es 0). done (imagen, si ha llegado después). */

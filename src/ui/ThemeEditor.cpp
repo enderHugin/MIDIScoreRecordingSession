@@ -412,9 +412,8 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
                         else if (which == 2) o.bri = z.bri;
                         else o.con = z.con;
                     }
-                refreshControls();
             }
-            changed();
+            changed(); // (refresca también las enlazadas)
         };
         row.link = std::make_unique<LinkButton>();
         row.link->setTooltip (txt ("Enlazar: cada clic pasa al grupo siguiente (suelta, A, B, C). "
@@ -1391,7 +1390,7 @@ void ThemeEditor::showKeepState()
     trackRows[0].con.setEnabled (! theme.trackMixer.keepCon);
 }
 
-void ThemeEditor::refreshControls()
+void ThemeEditor::refreshControls (bool redraw)
 {
     refreshZooms();
     const juce::ScopedValueSetter<bool> svs (updating, true);
@@ -1415,8 +1414,11 @@ void ThemeEditor::refreshControls()
         rows[(size_t) i].con.setValue (z.con * 100.0, juce::dontSendNotification);
         if (rows[(size_t) i].weightIndex >= 0)
             rows[(size_t) i].zoom.setValue (theme.markWeight[(size_t) rows[(size_t) i].weightIndex] * 100.0, juce::dontSendNotification);
-        static_cast<LinkButton&> (*rows[(size_t) i].link).group = theme.link[(size_t) i];
-        rows[(size_t) i].link->repaint();
+        if (auto& group = static_cast<LinkButton&> (*rows[(size_t) i].link).group; group != theme.link[(size_t) i])
+        {
+            group = theme.link[(size_t) i];
+            rows[(size_t) i].link->repaint();
+        }
     }
     const float shapeValues[] = { theme.shape.roundness, theme.shape.gloss, theme.shape.hardness, theme.shape.shadow, theme.shape.depth };
     for (size_t i = 0; i < shapeSliders.size(); ++i)
@@ -1455,16 +1457,17 @@ void ThemeEditor::refreshControls()
     clearImage.setEnabled (hasImage);
     opacity.setEnabled (hasImage);
     mode.setEnabled (hasImage);
-    repaint();
+    if (redraw)
+        repaint();
 }
 
 void ThemeEditor::changed (bool edit)
 {
-    repaint();
+    // (sin repaint: al aplicar el tema se redibuja todo, esta ventana también)
     modified = edit;
     updateButton.setEnabled (savedIndexOf (list.getSelectedRow()) >= 0 && modified);
     committed.reset(); // al tocar algo, el tema que se probaba pasa a ser el elegido
-    refreshControls();
+    refreshControls (false);
     if (onChange)
         onChange();
 }

@@ -46,6 +46,7 @@ window.Module = Module;
 
   //============================================================================
   // Ventanas
+  let bigImage = null; // (ver blit)
   Module.juceWin = {
     create (id, titleBar, transparent, resizable, main) {
       const el = document.createElement ('div');
@@ -136,7 +137,15 @@ window.Module = Module;
     blit (id, pixels, x, y, width, height) {
       const w = wins.get (id);
       if (! w || width <= 0 || height <= 0) return;
-      w.ctx.putImageData (new ImageData (new Uint8ClampedArray (pixels.buffer, pixels.byteOffset, width * height * 4), width, height), x, y);
+      // pixels es la memoria del programa (compartida: hay que copiarla). El hueco de los trozos grandes se guarda,
+      // que reservar 22 MB en cada dibujo de la pantalla entera es lo que más cuesta en un iPad
+      let img = bigImage;
+      if (! img || img.width !== width || img.height !== height) {
+        img = w.ctx.createImageData (width, height);
+        if (width * height > 500000) bigImage = img;
+      }
+      img.data.set (pixels);
+      w.ctx.putImageData (img, x, y);
     },
     setCursor (id, css) {
       const w = wins.get (id);

@@ -145,7 +145,7 @@ MixerStrip::MixerStrip (Project& p, TrackActions& a, int i) : project (p), actio
             field (*me) = now;
             for (auto* t : targets (false))
                 field (*t) = juce::jlimit (lo, hi, field (*t) + delta);
-            project.notifyChanged();
+            project.notifyLevels();
         };
     };
     // Mute / Solo / Rec: Ctrl+clic = a todas las pistas; Alt+clic = solo en esta (las demás, quitado);
@@ -186,7 +186,7 @@ MixerStrip::MixerStrip (Project& p, TrackActions& a, int i) : project (p), actio
         const int now = (int) chorus.getValue(), delta = now - me->chorus;
         me->chorus = now;
         for (auto* t : targets (false)) t->chorus = juce::jlimit (0, 127, t->chorus + delta);
-        project.notifyChanged();
+        project.notifyLevels();
     };
     reverb.onValueChange = [this, targets]
     {
@@ -195,7 +195,7 @@ MixerStrip::MixerStrip (Project& p, TrackActions& a, int i) : project (p), actio
         const int now = (int) reverb.getValue(), delta = now - me->reverb;
         me->reverb = now;
         for (auto* t : targets (false)) t->reverb = juce::jlimit (0, 127, t->reverb + delta);
-        project.notifyChanged();
+        project.notifyLevels();
     };
     pan.onValueChange = onLevel ([] (Track& t) -> float& { return t.pan; }, -1.0f, 1.0f, pan);
     mute->onClick = onSwitch ([] (Track& t) -> bool& { return t.mute; }, *mute);
@@ -226,11 +226,18 @@ Track* MixerStrip::track()
     return index < (int) project.song.tracks.size() ? &project.song.tracks[(size_t) index] : nullptr;
 }
 
+void MixerStrip::refreshLevels()
+{
+    if (auto* t = track(); t != nullptr && shownLevels != std::make_tuple (t->volume, t->pan, t->chorus, t->reverb))
+        refresh();
+}
+
 void MixerStrip::refresh()
 {
     auto* t = track();
     if (t == nullptr)
         return;
+    shownLevels = std::make_tuple (t->volume, t->pan, t->chorus, t->reverb);
     chorus.setValue (t->chorus, juce::dontSendNotification);
     reverb.setValue (t->reverb, juce::dontSendNotification);
     pan.setValue (t->pan, juce::dontSendNotification);
