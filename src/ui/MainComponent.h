@@ -194,6 +194,9 @@ private:
     void rewindToStart();
     void toggleRecord();
     void toggleStep();
+    /** Los nombres puestos por el usuario a sus teclados MIDI (en los ajustes de este equipo). */
+    juce::String midiAlias (const juce::String& device);
+    void setMidiAlias (const juce::String& device, const juce::String& alias);
     void handleMidiInput (const juce::MidiMessage& message, double tick, const juce::String& device);
     void recordMidiNote (const juce::MidiMessage& message, double tick, int trackIndex);
     void finishRecording();

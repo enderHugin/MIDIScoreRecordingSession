@@ -60,6 +60,11 @@ public:
         /** El elegidor de instrumentos de esa pista, para ponerlo dentro de la ventana. */
         std::function<InstrumentChooser::Source (uint32_t trackId)> instruments;
         std::function<juce::StringArray()> inputDevices;
+        /** Un teclado: cuánto ha llegado de él (cambia al tocarlo) y si tiene alguna tecla apretada. */
+        std::function<std::pair<int, bool> (const juce::String& device)> inputActivity;
+        /** El nombre que le ha puesto el usuario (vacío: ninguno). Es de este equipo, no de la obra. */
+        std::function<juce::String (const juce::String& device)> inputAlias;
+        std::function<void (const juce::String& device, const juce::String& alias)> setInputAlias;
         std::function<void()> metricSettings;     // «Cuánto...» de los acentos del compás (Opciones)
         /** Las ventanas de la pista que se pueden usar con esta abierta (su sonido, sus FX...). */
         std::function<bool (uint32_t trackId, const juce::Component& topLevel)> isTrackWindow;

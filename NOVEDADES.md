@@ -1,6 +1,10 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.89.19 — 2026-12-23
+- **De qué teclado viene lo que tocas:** en la ventana de la pista › «Tocar y grabar», cada teclado MIDI de la lista tiene su piloto. Se enciende al tocarlo y sigue encendido mientras haya una tecla apretada.
+- **Ponerles nombre a los teclados:** con el lápiz de su línea («Teclado de arriba»). El suyo queda al lado, más apagado; en blanco, vuelve el suyo. El nombre se guarda en este equipo, no en la obra, y también lo usa el monitor de «Dispositivos de audio y MIDI».
+
 ## 0.89.18 — 2026-12-23
 - **MusicXML: los instrumentos transpositores suenan a su altura.** Trompas en fa, clarinetes y trompetas en si♭, clarinete bajo, gaita, piccolo, celesta, contrafagot, contrabajos…: el archivo trae la nota *escrita* y cuánto se transporta, y el programa no leía lo segundo (la trompa sonaba una quinta más aguda). Ahora las notas se guardan como suenan. Las obras importadas antes hay que volver a importarlas.
 - **MusicXML: entra la percusión** (bombo, caja, platos, timbales de batería…), que se perdía entera.

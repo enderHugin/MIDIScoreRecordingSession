@@ -1,5 +1,6 @@
 // AudioEngine.h
 #pragma once
+#include <bitset>
 #include "AudioInput.h"
 #include <set>
 #include "../model/Song.h"
@@ -156,6 +157,15 @@ public:
         juce::SpinLock nameLock;
         juce::String lastFrom;
         juce::String from() { const juce::SpinLock::ScopedLockType sl (nameLock); return lastFrom; }
+        /** Lo de cada entrada, por su nombre (sus pilotos): cuánto ha llegado y qué teclas siguen apretadas. */
+        struct Device { int count = 0; std::bitset<128> held; };
+        std::map<juce::String, Device> devices;
+        Device of (const juce::String& name)
+        {
+            const juce::SpinLock::ScopedLockType sl (nameLock);
+            const auto it = devices.find (name);
+            return it != devices.end() ? it->second : Device();
+        }
     };
     MidiActivity midiActivity;
 

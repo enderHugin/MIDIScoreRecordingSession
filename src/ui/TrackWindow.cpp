@@ -445,7 +445,155 @@ struct InstrumentPage : public TrackWindow::Page
 };
 
 //==============================================================================
-struct PlayPage : public TrackWindow::Page
+/** Un teclado de la lista: su casilla, su piloto (encendido mientras se toca), el nombre que le ha puesto el
+    usuario (con el suyo al lado, apagado) y el lápiz para cambiarlo. */
+class KeyboardRow : public juce::Component
+{
+public:
+    KeyboardRow (const juce::String& deviceName, bool isConnected) : device (deviceName), connected (isConnected)
+    {
+        addAndMakeVisible (tick);
+        pencil.setTooltip (txt ("Ponerle otro nombre (en blanco: el suyo)"));
+        pencil.onClick = [this] { startEdit(); };
+        addAndMakeVisible (pencil);
+    }
+
+    std::function<void (const juce::String&)> onAlias;
+    juce::ToggleButton tick;
+    const juce::String device;
+
+    void setAlias (const juce::String& a)
+    {
+        alias = a;
+        tick.setTitle (alias.isNotEmpty() ? alias : device); // (lectores de pantalla)
+        repaint();
+    }
+
+    /** Lo que ha llegado de él hasta ahora y si tiene teclas apretadas. */
+    void activity (int count, bool held)
+    {
+        const auto now = juce::Time::getMillisecondCounter();
+        if (lastCount >= 0 && count != lastCount)
+            litUntil = now + 140;
+        lastCount = count;
+        if (const bool on = held || now < litUntil; on != lit)
+        {
+            lit = on;
+            repaint();
+        }
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        const auto dot = juce::Rectangle<float> (10.0f, 10.0f).withCentre ({ 34.0f, (float) getHeight() * 0.5f });
+        const auto on = juce::Colour (0xff3cff5a), off = juce::Colour (0xff1d3a22);
+        if (lit)
+        {
+            g.setColour (on.withAlpha (0.35f));
+            g.fillEllipse (dot.expanded (3.0f));
+        }
+        g.setColour (lit ? on : off.withAlpha (connected ? 1.0f : 0.35f));
+        g.fillEllipse (dot);
+        g.setColour (juce::Colours::black.withAlpha (0.6f));
+        g.drawEllipse (dot, 0.8f);
+        if (editor != nullptr)
+            return;
+        const auto ink = findColour (juce::ToggleButton::textColourId);
+        auto r = getLocalBounds().withTrimmedLeft (46).withTrimmedRight (26);
+        const juce::Font font (juce::FontOptions (14.0f));
+        const auto name = alias.isNotEmpty() ? alias : device;
+        g.setColour (ink.withMultipliedAlpha (connected ? 1.0f : 0.6f));
+        g.setFont (font);
+        g.drawText (name, r, juce::Justification::centredLeft);
+        r.removeFromLeft (juce::roundToInt (juce::GlyphArrangement::getStringWidth (font, name)) + 8);
+        juce::String aside (alias.isNotEmpty() ? device : juce::String());
+        if (! connected) aside << (aside.isEmpty() ? "" : ", ") << txt ("no conectado");
+        if (aside.isNotEmpty() && r.getWidth() > 20)
+        {
+            g.setColour (ink.withMultipliedAlpha (0.55f));
+            g.setFont (juce::FontOptions (12.0f));
+            g.drawText (aside, r, juce::Justification::centredLeft);
+        }
+    }
+
+    void resized() override
+    {
+        tick.setBounds (0, 0, 24, getHeight());
+        pencil.setBounds (getWidth() - 24, 0, 24, getHeight());
+        if (editor != nullptr)
+            editor->setBounds (getLocalBounds().withTrimmedLeft (44).withTrimmedRight (26).reduced (0, 1));
+    }
+
+    // El nombre es también la casilla
+    void mouseUp (const juce::MouseEvent& e) override
+    {
+        if (e.mouseWasClicked() && e.getNumberOfClicks() == 1 && e.x > 42 && tick.isEnabled())
+            tick.triggerClick();
+    }
+
+private:
+    struct Pencil : juce::Button
+    {
+        Pencil() : juce::Button (txt ("Cambiar el nombre")) {}
+        void paintButton (juce::Graphics& g, bool over, bool down) override
+        {
+            // Un lápiz inclinado: el cuerpo, la punta y la goma
+            juce::Path p;
+            p.addRectangle (-2.0f, -5.0f, 4.0f, 8.5f);
+            p.addTriangle (-2.0f, 4.5f, 2.0f, 4.5f, 0.0f, 8.0f);
+            p.addRectangle (-2.0f, -8.0f, 4.0f, 2.0f);
+            g.setColour (findColour (juce::ToggleButton::textColourId).withMultipliedAlpha (down ? 1.0f : over ? 0.9f : 0.5f));
+            g.fillPath (p, juce::AffineTransform::rotation (juce::MathConstants<float>::pi * 0.25f)
+                               .translated (getLocalBounds().toFloat().getCentre()));
+        }
+    };
+
+    void startEdit()
+    {
+        editor = std::make_unique<juce::TextEditor>();
+        editor->setText (alias.isNotEmpty() ? alias : device, false);
+        editor->setInputRestrictions (60);
+        editor->onReturnKey = [this] { finishEdit (true); };
+        editor->onEscapeKey = [this] { finishEdit (false); };
+        editor->onFocusLost = [this] { finishEdit (true); };
+        addAndMakeVisible (*editor);
+        resized();
+        editor->grabKeyboardFocus();
+        editor->selectAll();
+        repaint();
+    }
+
+    void finishEdit (bool keep)
+    {
+        if (editor == nullptr)
+            return;
+        auto text = editor->getText().trim();
+        // (fuera del aviso del propio campo antes de quitarlo)
+        std::shared_ptr<juce::TextEditor> old (editor.release());
+        old->onFocusLost = nullptr;
+        old->setVisible (false);
+        juce::MessageManager::callAsync ([old] {});
+        if (keep)
+        {
+            if (text == device) text.clear();
+            setAlias (text);
+            if (onAlias) onAlias (text);
+        }
+        repaint();
+    }
+
+    const bool connected;
+    juce::String alias;
+    Pencil pencil;
+    std::unique_ptr<juce::TextEditor> editor;
+    int lastCount = -1;
+    juce::uint32 litUntil = 0;
+    bool lit = false;
+};
+
+//==============================================================================
+struct PlayPage : public TrackWindow::Page,
+                  private juce::Timer
 {
     explicit PlayPage (TrackWindow& tw) : Page (tw, TrackSettings::Play, txt ("Tocar y grabar"))
     {
@@ -488,6 +636,17 @@ struct PlayPage : public TrackWindow::Page
         };
         addAndMakeVisible (rec);
         refresh();
+        startTimerHz (30);
+    }
+
+    void timerCallback() override
+    {
+        if (isShowing() && w.host.inputActivity)
+            for (auto* row : toggles)
+            {
+                const auto [count, held] = w.host.inputActivity (row->device);
+                row->activity (count, held);
+            }
     }
 
     void refresh() override
@@ -505,13 +664,15 @@ struct PlayPage : public TrackWindow::Page
             toggles.clear();
             for (int i = 0; i < devices.size(); ++i)
             {
-                auto* b = toggles.add (new juce::ToggleButton (devices[i] + (connected.contains (devices[i]) ? juce::String() : txt (" (no conectado)"))));
-                b->onClick = [this, d = devices[i], b]
+                auto* b = toggles.add (new KeyboardRow (devices[i], connected.contains (devices[i])));
+                b->tick.onClick = [this, d = devices[i], b]
                 {
-                    const bool on = b->getToggleState();
+                    const bool on = b->tick.getToggleState();
                     w.edit ([d, on] (Track& t) { if (on) t.midiInputs.addIfNotAlreadyThere (d); else t.midiInputs.removeString (d); });
                     refresh();
                 };
+                if (w.host.inputAlias) b->setAlias (w.host.inputAlias (devices[i]));
+                b->onAlias = [this, d = devices[i]] (const juce::String& alias) { if (w.host.setInputAlias) w.host.setInputAlias (d, alias); };
                 box.addAndMakeVisible (b);
             }
             resized();
@@ -521,7 +682,7 @@ struct PlayPage : public TrackWindow::Page
         some.setEnabled (! devices.isEmpty());
         noDevices.setVisible (devices.isEmpty());
         for (int i = 0; i < toggles.size(); ++i)
-            toggles[i]->setToggleState (t->midiInputs.contains (devices[i]), juce::dontSendNotification);
+            toggles[i]->tick.setToggleState (t->midiInputs.contains (devices[i]), juce::dontSendNotification);
         channelText.setText (juce::String (t->channel) + (t->channel == 10 ? txt (" (percusión)") : juce::String())
                              + txt (", el de la pista (abajo, junto a Aceptar), envíe el teclado por el que envíe"), juce::dontSendNotification);
         rec.setToggleState (t->record, juce::dontSendNotification);
@@ -539,7 +700,7 @@ struct PlayPage : public TrackWindow::Page
         r.removeFromTop (4);
         all.setBounds (r.removeFromTop (24));
         some.setBounds (r.removeFromTop (24));
-        const int rows = juce::jmax (1, juce::jmin (6, toggles.size()));
+        const int rows = juce::jmax (1, juce::jmin (10, toggles.size()));
         auto list = r.removeFromTop (rows * 24 + 8);
         box.setBounds (list.withTrimmedLeft (24).withWidth (juce::jmin (360, list.getWidth() - 24)));
         noDevices.setBounds (list.withTrimmedLeft (28).removeFromTop (24));
@@ -574,7 +735,7 @@ struct PlayPage : public TrackWindow::Page
                        some { txt ("Solo estos, siempre a esta pista:") },
                        rec { txt ("Rec (también en el mezclador)") };
     juce::Component box;
-    juce::OwnedArray<juce::ToggleButton> toggles;
+    juce::OwnedArray<KeyboardRow> toggles;
     juce::StringArray devices;
 };
 

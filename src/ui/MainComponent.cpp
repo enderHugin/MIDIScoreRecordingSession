@@ -5712,6 +5712,24 @@ void MainComponent::showTrackSettings (int trackIndex, TrackSettings::Section se
     trackWindow = TrackWindow::show (project, trackWindowHost(), trackIndex, section, this);
 }
 
+juce::String MainComponent::midiAlias (const juce::String& device)
+{
+    const auto all = juce::JSON::parse (settings.getUserSettings()->getValue ("nombresTeclados"));
+    return all.getProperty (juce::Identifier ("n" + juce::String::toHexString (device.hashCode64())), {}).toString();
+}
+
+void MainComponent::setMidiAlias (const juce::String& device, const juce::String& alias)
+{
+    auto all = juce::JSON::parse (settings.getUserSettings()->getValue ("nombresTeclados"));
+    if (all.getDynamicObject() == nullptr)
+        all = juce::var (new juce::DynamicObject());
+    const juce::Identifier key ("n" + juce::String::toHexString (device.hashCode64()));
+    if (alias.isEmpty() || alias == device) all.getDynamicObject()->removeProperty (key);
+    else                                    all.getDynamicObject()->setProperty (key, alias);
+    settings.getUserSettings()->setValue ("nombresTeclados", juce::JSON::toString (all, true));
+    settings.saveIfNeeded();
+}
+
 TrackWindow::Host MainComponent::trackWindowHost()
 {
     TrackWindow::Host h;
@@ -5738,6 +5756,13 @@ TrackWindow::Host MainComponent::trackWindowHost()
             names.addIfNotAlreadyThere (d.name);
         return names;
     };
+    h.inputActivity = [this] (const juce::String& device)
+    {
+        const auto d = engine.midiActivity.of (device);
+        return std::make_pair (d.count, d.held.any());
+    };
+    h.inputAlias = [this] (const juce::String& device) { return midiAlias (device); };
+    h.setInputAlias = [this] (const juce::String& device, const juce::String& alias) { setMidiAlias (device, alias); };
     h.metricSettings = [this] { showMetricAccentsSettings(); };
     h.isTrackWindow = [this] (uint32_t id, const juce::Component& top)
     {
@@ -9130,6 +9155,13 @@ void MainComponent::showAudioSettings()
         juce::ComboBox recordBox;
         AudioEngine& engine;
         juce::PropertiesFile& props;
+        std::function<juce::String (const juce::String&)> aliasOf; // el nombre que le ha puesto el usuario
+        juce::String fromWho()
+        {
+            const auto device = engine.midiActivity.from();
+            const auto alias = aliasOf ? aliasOf (device) : juce::String();
+            return alias.isNotEmpty() ? alias + " (" + device + ")" : device;
+        }
         // Monitor MIDI: un piloto, lo último que ha llegado (y de dónde) y cómo están las entradas
         struct Led : juce::Component
         {
@@ -9277,14 +9309,14 @@ void MainComponent::showAudioSettings()
                 lastIn = in;
                 heardSomething = true;
                 litUntil = now + 150;
-                monitorText.setText (describe (a.last.load()) + txt (" · de ") + a.from(), juce::dontSendNotification);
+                monitorText.setText (describe (a.last.load()) + txt (" · de ") + fromWho(), juce::dontSendNotification);
             }
             if (alive != lastAlive)
             {
                 lastAlive = alive;
                 aliveUntil = now + 700;
                 if (! heardSomething && ! heardAlive)
-                    monitorText.setText (txt ("Llega la señal de vida de ") + a.from() + txt (": la conexión funciona. Toca una tecla."),
+                    monitorText.setText (txt ("Llega la señal de vida de ") + fromWho() + txt (": la conexión funciona. Toca una tecla."),
                                          juce::dontSendNotification);
                 heardAlive = true;
             }
@@ -9326,6 +9358,7 @@ void MainComponent::showAudioSettings()
         }
     };
     auto* selector = new AudioPanel (engine, *settings.getUserSettings());
+    selector->aliasOf = [this] (const juce::String& device) { return midiAlias (device); };
 
     juce::DialogWindow::LaunchOptions options;
     options.content.setOwned (selector);

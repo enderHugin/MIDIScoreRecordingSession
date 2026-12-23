@@ -995,6 +995,14 @@ void AudioEngine::handleIncomingMidiMessage (juce::MidiInput* source, const juce
             const juce::SpinLock::ScopedLockType sl (midiActivity.nameLock);
             if (midiActivity.lastFrom != source->getName())
                 midiActivity.lastFrom = source->getName();
+            if (size > 0 && raw[0] != 0xFE && raw[0] != 0xF8) // (la señal de vida no es tocar)
+            {
+                auto& d = midiActivity.devices[source->getName()];
+                ++d.count;
+                if (message.isNoteOn())       d.held.set ((size_t) message.getNoteNumber());
+                else if (message.isNoteOff()) d.held.reset ((size_t) message.getNoteNumber());
+                else if (message.isAllNotesOff() || message.isAllSoundOff()) d.held.reset();
+            }
         }
     }
     // De un teclado que tiene su pista (Track::midiInputs): a ella; si no, a la pista elegida
