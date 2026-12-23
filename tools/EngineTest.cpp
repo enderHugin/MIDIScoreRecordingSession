@@ -12,6 +12,7 @@
 #include "audio/Sampler.h"
 #include "audio/SampleInstrument.h"
 #include "audio/SynthPatch.h"
+#include "ui/WebRequest.h"
 #include <iostream>
 
 using namespace ss;
@@ -172,6 +173,74 @@ int main (int argc, char** argv)
             sampler->auditionNote (60, 0.2);
             std::cout << "  muestras, teclado por el canal 1: " << playKey (engine, 1) << std::endl;
             check (playKey (engine, 1) > 0.01f, "muestras: suena lo que llega del teclado");
+        }
+    }
+
+    // Lo que se escribe en la cuenta (PUT, PATCH, POST, DELETE con cuerpo) llega entero y con su longitud justa.
+    // El servidor de prueba lee lo que dice la cabecera: con un solo byte de más se quedaría esperando
+    {
+        juce::StreamingSocket listener;
+        const bool listening = listener.createListener (0, "127.0.0.1");
+        check (listening, "peticiones: servidor de prueba");
+        const auto url = "http://127.0.0.1:" + juce::String (listener.getBoundPort()) + "/api";
+        for (const juce::String method : { "GET", "PUT", "PATCH", "POST", "DELETE" })
+        {
+            juce::MemoryBlock body;
+            if (method != "GET")
+                for (int i = 0; i < 300000; ++i) { const char c = (char) (97 + i % 26); body.append (&c, 1); };
+            struct Got { juce::String method, head; juce::MemoryBlock body; juce::int64 length = -1; };
+            auto got = std::make_shared<Got>();
+            std::unique_ptr<juce::StreamingSocket> client;
+            std::atomic<bool> served { false };
+            juce::Thread::launch ([&listener, &client, &served, got]
+            {
+                client.reset (listener.waitForNextConnection());
+                juce::String head;
+                char c = 0;
+                while (client != nullptr && ! head.endsWith ("\r\n\r\n") && client->waitUntilReady (true, 5000) == 1 && client->read (&c, 1, true) == 1)
+                    head << juce::String::charToString ((juce::juce_wchar) (juce::uint8) c);
+                got->head = head;
+                got->method = head.upToFirstOccurrenceOf (" ", false, false);
+                for (auto& line : juce::StringArray::fromLines (head))
+                    if (line.startsWithIgnoreCase ("Content-Length:")) got->length = line.fromFirstOccurrenceOf (":", false, false).trim().getLargeIntValue();
+                if (client != nullptr && head.containsIgnoreCase ("100-continue")) client->write ("HTTP/1.1 100 Continue\r\n\r\n", 25);
+                std::vector<char> buf (65536);
+                while (client != nullptr && (juce::int64) got->body.getSize() < got->length && client->waitUntilReady (true, 3000) == 1)
+                {
+                    const int n = client->read (buf.data(), (int) juce::jmin ((juce::int64) buf.size(), got->length - (juce::int64) got->body.getSize()), false);
+                    if (n <= 0) break;
+                    got->body.append (buf.data(), (size_t) n);
+                }
+                if (client != nullptr && (got->length < 0 || (juce::int64) got->body.getSize() == got->length))
+                    client->write ("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}", 59);
+                if (client != nullptr) client->close();
+                served = true;
+            });
+            juce::StringPairArray h;
+            h.set ("Authorization", "Bearer prueba");
+            int status = -1;
+            web::request (method, url, h, body, [&status] (web::Response r) { status = r.status; });
+            const auto t0 = juce::Time::getMillisecondCounter();
+            while ((status < 0 || ! served) && juce::Time::getMillisecondCounter() - t0 < 30000)
+                juce::MessageManager::getInstance()->runDispatchLoopUntil (10);
+            // Una sola longitud (con dos distintas, GitHub corta y parece que no hay conexión)
+            int lengths = 0;
+            for (auto& line : juce::StringArray::fromLines (got->head)) lengths += line.startsWithIgnoreCase ("Content-Length:") ? 1 : 0;
+            check (lengths == (method == "GET" ? 0 : 1), "peticiones: " + method + ", la longitud una sola vez");
+            check (status == 200 && got->method == method && got->body == body, "peticiones: " + method + " (" + juce::String (status) + ", " + juce::String ((int) got->body.getSize()) + " bytes)");
+        }
+        // Con argumento «github»: lo mismo contra GitHub, sin cuenta (debe contestar 401, no quedarse sin conexión)
+        if (argc > 2 && juce::String (argv[2]) == "github")
+        {
+            int status = -1;
+            juce::StringPairArray h;
+            h.set ("Authorization", "Bearer no-es-un-token");
+            h.set ("User-Agent", "MIDIScoreRecordingSession");
+            h.set ("Content-Type", "application/json");
+            web::request ("PUT", "https://api.github.com/repos/enderHugin/MIDIScoreRecordingSession/contents/no-existe.txt", h,
+                          juce::MemoryBlock ("{\"message\":\"prueba\"}", 20), [&status] (web::Response r) { status = r.status; });
+            while (status < 0) juce::MessageManager::getInstance()->runDispatchLoopUntil (10);
+            std::cout << "  GitHub contesta: " << status << std::endl;
         }
     }
 

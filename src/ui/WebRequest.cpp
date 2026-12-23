@@ -236,12 +236,8 @@ public:
         juce::StringArray lines;
         for (auto& k : headers.getAllKeys())
             lines.add (k + ": " + headers[k]);
-       #if JUCE_LINUX
-        // JUCE en Linux (sin curl) deja una línea en blanco de más antes del cuerpo: el cuerpo llega con
-        // «\r\n» delante. Para JSON es solo espacio, pero hay que contarlo en la longitud.
-        if (body.getSize() > 0)
-            lines.add ("Content-Length: " + juce::String ((juce::int64) body.getSize() + 2));
-       #endif
+        // (la longitud del cuerpo la pone quien envía: en Linux se declaraba aquí con 2 bytes de más, de cuando no se
+        // usaba libcurl, y GitHub cortaba todo lo que escribe: «No hay conexión con GitHub»)
         const auto extra = lines.joinIntoString ("\r\n");
         auto u = juce::URL (url);
         if (body.getSize() > 0)

@@ -1,6 +1,9 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.89.16 — 2026-12-23
+- **Linux: ya se puede escribir en tu cuenta de GitHub** (actualizar o borrar un tema, compartir, publicar una obra, sincronizar los ajustes). Decía «No hay conexión con GitHub» aunque la hubiera: el programa declaraba mal la longitud de lo que enviaba y GitHub cortaba. Leer sí funcionaba.
+
 ## 0.89.15 — 2026-12-23
 - **Cambiar de tema o mover un deslizador ya no deja el programa parado** (con la cuenta conectada, sobre todo en un iPad). Cada cambio de tema se sincroniza con tus otros aparatos, y para eso se preparaban todos tus temas con sus fotos con el programa detenido. Ahora se hace por detrás, en todas las versiones.
 - **La sincronización gasta mucho menos:** lo que hay en tu cuenta solo se baja si ha cambiado, y mientras retocas un tema se espera a que termines antes de subirlo (tarda entre 20 y 40 segundos en salir).
