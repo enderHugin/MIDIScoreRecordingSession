@@ -1003,6 +1003,7 @@ void MainComponent::writeSessionMarker()
         return; // la sesión de un enlace no se recupera: la marca es de la sesión de siempre
     auto* o = new juce::DynamicObject();
     o->setProperty ("original", project.file.getFullPathName());
+    o->setProperty ("obra", backupName());
     o->setProperty ("dirty", project.dirty);
     o->setProperty ("loading", loadingPlugins);
     o->setProperty ("time", juce::Time::getCurrentTime().toISO8601 (true));
@@ -1043,6 +1044,7 @@ void MainComponent::clearAutosaves()
 
 void MainComponent::songForAutosave (Song& copy, bool full)
 {
+    copy.soundRef = backupSoundRef();
     copy.rendered.reset(); // el sonido grabado (varios MB) no va en cada guardado automático
     if (full)
     {
@@ -1092,13 +1094,99 @@ void MainComponent::autosaveIfNeeded()
     // Guardado automático aparte (el archivo del usuario no se toca). Sonando, sin pedir nada a los plugins.
     Song copy = project.song;
     songForAutosave (copy, ! engine.isPlaying());
+    keepSoundForBackups (false);
     juce::String error;
     if (io::saveProject (copy, stateFile ("autoguardado.session"), error))
     {
         autosavedChangeCount = changeCount;
         firstUnsavedChangeTime = 0;
         writeSessionMarker();
+        // Y cada 5 minutos de cambios, una copia aparte con su fecha y hora (para poder volver atrás)
+        if (nextBackup == 0)
+            nextBackup = now + 5 * 60 * 1000;
+        else if (now >= nextBackup)
+        {
+            const auto store = backupStore();
+            if (store.keep (stateFile ("autoguardado.session"), backupName(), juce::Time::getCurrentTime()))
+                store.trim();
+            nextBackup = 0;
+        }
     }
+}
+
+juce::String MainComponent::backupSoundRef()
+{
+    const auto& r = project.song.rendered;
+    if (r == nullptr || ! project.song.renderedValid())
+        return {};
+    if (backupSoundOf != r.get() || backupSoundSignature != r->signature)
+    {
+        backupSoundOf = r.get();
+        backupSoundSignature = r->signature;
+        backupSoundName = backups::Store::soundName (*r);
+    }
+    return backupSoundName;
+}
+
+void MainComponent::keepSoundForBackups (bool wait)
+{
+    const auto ref = backupSoundRef();
+    if (ref.isEmpty() || (backupSoundKept == ref && ! wait))
+        return;
+    backupSoundKept = ref;
+    auto write = [store = backupStore(), ref, song = std::make_shared<Song> (project.song)] { store.keepSound (*song, ref); };
+    if (wait) write();
+    else      juce::Thread::launch (write);
+}
+
+juce::String MainComponent::backupName() const
+{
+    return project.file.getFullPathName().isNotEmpty() ? project.file.getFileNameWithoutExtension()
+         : workName.isNotEmpty() ? workName : txt ("Sin título");
+}
+
+void MainComponent::backupNow()
+{
+    if (ephemeralSession || ! project.dirty)
+        return;
+    const auto store = backupStore();
+    if (! store.folder().createDirectory())
+        return;
+    Song copy = project.song;
+    songForAutosave (copy, true);
+    keepSoundForBackups (true);
+    juce::String error;
+    const auto file = store.freshFile (backupName(), juce::Time::getCurrentTime());
+    applog::write ("Copia de seguridad: " + (io::saveProject (copy, file, error) ? file.getFileName() : error));
+    store.trim();
+    nextBackup = 0;
+}
+
+void MainComponent::keepLeftoverAutosaves (const juce::String& work)
+{
+    const auto store = backupStore();
+    bool any = false;
+    for (auto* name : { "autoguardado.session", "autoguardado-emergencia.session", "autoguardado-emergencia-completo.session" })
+        if (const auto f = stateFile (name); f.existsAsFile())
+            any = store.keep (f, work, f.getLastModificationTime()) || any;
+    if (any)
+        store.trim();
+}
+
+void MainComponent::showBackups()
+{
+    backups::showWindow (backupStore(), [safe = juce::Component::SafePointer<MainComponent> (this)] (const backups::Store::Entry& copy)
+    {
+        if (safe == nullptr) return;
+        safe->maybeSave ([safe, copy]
+        {
+            // Sin archivo propio: Guardar pregunta dónde, y ni la copia ni la obra de la que salió cambian
+            if (safe == nullptr) return;
+            safe->openRecovered (copy.file, juce::File(), true);
+            safe->workName = copy.work;
+            safe->writeSessionMarker();
+        });
+    });
 }
 
 void MainComponent::emergencySave (std::function<void()> afterNotesSaved)
@@ -1147,6 +1235,11 @@ void MainComponent::checkRecoveryAtStartup (bool restartedAfterCrash)
         return;
     }
     juce::ignoreUnused (markerFile);
+    {
+        // Lo que dejó un cierre de golpe (o un corte de luz), a salvo con su fecha y hora antes de nada: ni el
+        // siguiente guardado automático ni «Empezar de cero» se lo pueden llevar
+        keepLeftoverAutosaves (previousMarker.getProperty ("obra", {}).toString());
+    }
     if (! previousMarkerExisted)
     {
         writeSessionMarker();
@@ -1212,6 +1305,9 @@ void MainComponent::checkRecoveryAtStartup (bool restartedAfterCrash)
     else if (original != juce::File())
         text << txt ("No hay guardado automático, pero se puede volver a abrir ") << original.getFileName() << ".";
 
+    if (recover.existsAsFile() && ! recoverIsOriginal)
+        text << txt ("\n\nElijas lo que elijas, queda una copia en Archivo › Copias de seguridad.");
+
     recoveryPending = true;
     auto* box = new juce::AlertWindow (txt ("Recuperar el trabajo"), text, juce::MessageBoxIconType::WarningIcon);
     const bool hasWork = recover.existsAsFile() || original.existsAsFile();
@@ -1237,7 +1333,10 @@ void MainComponent::checkRecoveryAtStartup (bool restartedAfterCrash)
             if (recover.existsAsFile() && recover == original)
                 self->openFile (original);
             else if (recover.existsAsFile())
+            {
                 self->openRecovered (recover, original, true);
+                self->workName = self->previousMarker.getProperty ("obra", {}).toString();
+            }
             else if (original.existsAsFile())
                 self->openFile (original);
             if (result == 2 && crashedLoading.size() > 0)
@@ -7409,7 +7508,9 @@ void MainComponent::maybeSave (std::function<void()> then)
     auto options = juce::MessageBoxOptions()
                        .withIconType (juce::MessageBoxIconType::QuestionIcon)
                        .withTitle ("Cambios sin guardar")
-                       .withMessage (txt ("¿Quieres guardar los cambios?"))
+                       .withMessage (txt ("¿Quieres guardar los cambios?")
+                                     + (ephemeralSession ? juce::String()
+                                                         : txt ("\n\n(Si eliges No guardar, queda una copia en Archivo › Copias de seguridad.)")))
                        .withButton ("Guardar")
                        .withButton ("No guardar")
                        .withButton ("Cancelar")
@@ -7427,7 +7528,10 @@ void MainComponent::maybeSave (std::function<void()> then)
             if (result == 1)
                 safe->save ([then] (bool ok) { if (ok) then(); });
             else if (result == 2)
+            {
+                safe->backupNow(); // por si era un error: queda en Archivo > Copias de seguridad
                 then();
+            }
         });
     });
 }
@@ -7448,6 +7552,7 @@ void MainComponent::newProject()
         editorWindows.clear();
         insertWindows.clear();
         project.newSong();
+        workName.clear();
         resetRenderedSoundState();
         songThemeShown = {}; // de cero: lo de tus otros dispositivos ya se puede ver
         songLayoutShown = false;
@@ -7479,6 +7584,8 @@ void MainComponent::openFile (const juce::File& file)
         showError ("No se pudo abrir el archivo", error);
         return;
     }
+    if (song.soundRef.isNotEmpty())
+        backupStore().restoreSound (song); // una copia de seguridad: su sonido grabado está aparte
 
     stopPlayback();
     resetRenderedSoundState();
@@ -7503,6 +7610,7 @@ void MainComponent::openFile (const juce::File& file)
     const auto songTheme = song.themeJson;
     const auto songLayout = song.layoutJson;
     project.setSong (std::move (song), isMidi || isXml ? juce::File() : file);
+    workName = file.getFileNameWithoutExtension();
     canvas.scrollTick = 0;
     loadInstrumentsFromSong();
     applyPlaybackScale();
@@ -8267,6 +8375,7 @@ void MainComponent::save (std::function<void (bool)> done)
         // cierre de golpe se abriría uno de ellos y se perdería lo guardado después (el tempo, por ejemplo)
         clearAutosaves();
         autosavedChangeCount = changeCount;
+        nextBackup = 0;
         writeSessionMarker();
         if (cloudWork.path.isNotEmpty())
             uploadCloudWork(); // tuya, de la nube: también allí
@@ -9788,6 +9897,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
                 m.addSubMenu (txt ("Nube / Social"), cloud, true, std::make_unique<juce::DrawableImage> (style::socialIconImage (32)));
             }
             m.addSeparator();
+            item (cmdBackups, "Copias de seguridad...");
             submenu ("Importar", [&]
             {
                 item (cmdImportMidi, "MIDI...");
@@ -10281,6 +10391,7 @@ void MainComponent::invoke (int command)
         case cmdKeyboardMode: project.pianoMode = ! project.pianoMode; project.notifyChanged (false); break;
         case cmdFloatingPalette: setPaletteFloating (paletteWindow == nullptr); break;
         case cmdOptions: showOptions(); break;
+        case cmdBackups: showBackups(); break;
         case cmdPaletteFigures:
             project.options.paletteFiguresAlways = ! project.options.paletteFiguresAlways;
             palette.setFiguresAlways (project.options.paletteFiguresAlways);

@@ -382,6 +382,9 @@ struct Song
     int lyricFontSize = 100;         // tamaño de la letra, en % del normal
     /** Su sonido grabado (vacío = no tiene). Compartido entre copias (deshacer): no cambia una vez hecho. */
     std::shared_ptr<const RenderedSound> rendered;
+    /** Solo en los guardados automáticos y las copias de seguridad: su sonido grabado está aparte, en ese archivo
+        (pesa varios MB: no se escribe en cada uno). Vacío en una obra guardada por el usuario. */
+    juce::String soundRef;
     bool keepRendered = false;       // guardarla siempre con su sonido grabado (se graba al guardar si hace falta)
     /** Cuánto matiza la fuerza de cada nota a la dinámica escrita, en %: 0 todas justo a la dinámica;
         50 el doble de fuerte que la de referencia suena un 41 % más; 100 el doble. Se guarda en la sesión. */

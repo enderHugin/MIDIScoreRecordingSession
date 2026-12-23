@@ -1,6 +1,15 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.89.23 — 2026-12-23
+- **Copias de seguridad con fecha y hora** (Archivo › «Copias de seguridad...»). El guardado automático sigue siendo continuo, y ahora además deja copias aparte que no se pisan entre sí, con el nombre de la obra y el momento («Vals 2026-12-23 15.47.13»):
+  - cada 5 minutos, mientras cambias la obra;
+  - al elegir «No guardar»;
+  - tras un cierre de golpe, un corte de luz o un reinicio: al volver a abrir, lo que hubiera se guarda con su hora **antes** de preguntar nada. «Empezar de cero» ya no lo borra.
+- Al abrir una copia entra como obra sin guardar: ni tus archivos ni la copia cambian.
+- **Recuperar una obra con su audio grabado ya no pierde el audio.** Los guardados automáticos no lo llevaban; ahora se guarda una vez, aparte, y vuelve con la copia.
+- La carpeta ocupa como mucho 500 MB (40 MB en la web, donde todo está en la memoria del navegador): al pasarse, se quitan las más viejas, nunca las 10 últimas.
+
 ## 0.89.22 — 2026-12-23
 - **Un cuadro de Opciones** (Configuración › «Opciones...»), que de momento trae las del ratón: **invertir la rueda** al moverse por la obra (antes estaba suelta en el menú) e **invertir el zoom al arrastrar desde la regla** (arriba amplía). Se aplican al momento, y debajo de cada una dice qué hace ahora.
 

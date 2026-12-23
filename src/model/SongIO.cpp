@@ -251,6 +251,8 @@ bool saveProject (const Song& song, const juce::File& file, juce::String& error)
     // final, para que quien la baja poco a poco (Escuchar en Explorar) tenga antes la partitura y el
     // tema, y la grabación pueda sonar mientras sigue llegando (las marcas de tiempo, antes que el sonido)
     const bool withSound = song.renderedValid();
+    if (! withSound && song.soundRef.isNotEmpty())
+        root.setAttribute ("soundRef", song.soundRef);
     if (withSound)
     {
         const auto& r = *song.rendered;
@@ -369,6 +371,7 @@ bool loadProjectXml (const juce::XmlElement* root, Song& song, juce::String& err
     Song s;
     s.tempo = root->getDoubleAttribute ("tempo", 100.0);
     s.playbackScale = juce::jlimit (0.25, 4.0, root->getDoubleAttribute ("playbackScale", 1.0));
+    s.soundRef = root->getStringAttribute ("soundRef");
     s.timeSigNum = root->getIntAttribute ("timeSigNum", 4);
     s.timeSigDen = root->getIntAttribute ("timeSigDen", 4);
     s.keyFifths = root->getIntAttribute ("keyFifths", 0);

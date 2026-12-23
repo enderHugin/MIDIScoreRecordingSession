@@ -1,5 +1,6 @@
 // MainComponent.h
 #pragma once
+#include "Backups.h"
 #include "SettingsSync.h"
 #include <optional>
 #include "../audio/AudioEngine.h"
@@ -110,7 +111,7 @@ private:
         // Ayuda
         cmdHelp, cmdReference, cmdUpdates, cmdKofi, cmdAbout, cmdShowLog,
         cmdLoopPlay, cmdLoopClear, cmdTranscribePiano, cmdAutoOctaveClefs, cmdLibraryOpen, cmdLibrarySave, cmdLibraryMine, cmdCloudAccount, cmdCopyWorkLink, cmdKeepRendered, cmdExportRendered, cmdListenLock, cmdSoundFromRecording, cmdLiveUsers, cmdLiveShare, cmdTouchAid, cmdImportScoreImage, cmdSoundOnAim, cmdGpuDrawing, cmdInstrumentChooser, cmdShowAgogics, cmdDefaultSizes, cmdCastToTv, cmdPaletteFigures, cmdMetronomeSettings, cmdAgogicTempoAlways, cmdAgogicTempoHover, cmdAgogicTempoNever, cmdMetricAccents, cmdDynamicsBlend, cmdPlayingRead, cmdWorksCache,
-        cmdTrackCloseAsk, cmdTrackCloseApply, cmdTrackCloseDiscard, cmdOptions
+        cmdTrackCloseAsk, cmdTrackCloseApply, cmdTrackCloseDiscard, cmdOptions, cmdBackups
     };
 
     struct ClassicLook : public juce::LookAndFeel_V4, public style::TintedLook
@@ -642,6 +643,22 @@ private:
     void writeSessionMarker();
     void autosaveIfNeeded();
     void clearAutosaves();
+    /** Las copias con fecha y hora (Archivo > Copias de seguridad). */
+    backups::Store backupStore() const { return backups::Store (stateFile ("copias-de-seguridad")); }
+    /** Con qué nombre se guardan las copias de la obra abierta. */
+    juce::String backupName() const;
+    juce::String workName; // sin archivo propio: de dónde salió (el MIDI importado, la copia abierta)
+    /** El sonido grabado de la obra, a un archivo aparte (una vez), para los guardados automáticos; wait: esperar
+        a que esté escrito (al salir). */
+    void keepSoundForBackups (bool wait);
+    juce::String backupSoundRef();
+    const void* backupSoundOf = nullptr;
+    juce::String backupSoundSignature, backupSoundName, backupSoundKept;
+    /** Lo que hay ahora mismo sin guardar, a una copia nueva (antes de descartarlo). */
+    void backupNow();
+    /** Guardados automáticos que quedaron de un cierre de golpe: cada uno a su copia, antes de tocar nada. */
+    void keepLeftoverAutosaves (const juce::String& work);
+    void showBackups();
     void keepSkippedPlugins (Song& song) const;
     void storeSongForSaving (Song& song);
     juce::StringArray loadingPlugins;      // plugins cargándose ahora mismo
@@ -649,6 +666,7 @@ private:
     std::map<uint32_t, std::pair<juce::String, juce::MemoryBlock>> skippedInstruments;
     std::map<uint32_t, std::vector<Track::InsertEffect>> skippedInserts;
     int changeCount = 0, autosavedChangeCount = 0;
+    juce::uint32 nextBackup = 0; // cuándo toca la siguiente copia con fecha (0: al próximo cambio se pone)
     juce::uint32 lastAutosaveCheck = 0, lastChangeTime = 0, firstUnsavedChangeTime = 0;
     /** El estado de los plugins del último guardado completo: mientras suena se reutiliza
         (pedírselo a un plugin en plena reproducción podría cortar el sonido). */
