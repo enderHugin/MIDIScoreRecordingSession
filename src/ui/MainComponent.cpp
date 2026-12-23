@@ -1,4 +1,5 @@
 // MainComponent.cpp
+#include "ShortcutEditor.h"
 #include "MainComponent.h"
 #include "../util/ReadFile.h"
 #include "../model/DynamicsFromPlaying.h"
@@ -435,6 +436,36 @@ void MainComponent::ClassicLook::drawPopupMenuBackground (juce::Graphics& g, int
     style::drawSurfaceTexture (g, juce::Rectangle<float> ((float) width, (float) height).reduced (1.0f), style::menuTexture());
 }
 
+juce::Font MainComponent::ClassicLook::getMenuBarFont (juce::MenuBarComponent& bar, int, const juce::String&)
+{
+    // La letra de siempre, o la que haga falta para que quepan todos los menús (un móvil en vertical)
+    const float usual = (float) bar.getHeight() * 0.7f;
+    auto* model = bar.getModel();
+    if (model == nullptr || bar.getWidth() <= 0)
+        return juce::Font (juce::FontOptions (usual));
+    const auto names = model->getMenuBarNames();
+    float text = 0.0f;
+    for (auto& n : names)
+        text += juce::GlyphArrangement::getStringWidth (juce::Font (juce::FontOptions (usual)), n);
+    const float room = (float) bar.getWidth() - (float) names.size() * 8.0f; // con el aire mínimo entre uno y otro
+    return juce::Font (juce::FontOptions (juce::jlimit (9.5f, usual, usual * room / juce::jmax (1.0f, text))));
+}
+
+int MainComponent::ClassicLook::getMenuBarItemWidth (juce::MenuBarComponent& bar, int index, const juce::String& itemText)
+{
+    const auto font = getMenuBarFont (bar, index, itemText);
+    float text = 0.0f;
+    int count = 0;
+    if (auto* model = bar.getModel())
+        for (auto& n : model->getMenuBarNames())
+        {
+            text += juce::GlyphArrangement::getStringWidth (font, n);
+            ++count;
+        }
+    const float air = count > 0 ? juce::jlimit (6.0f, (float) bar.getHeight(), ((float) bar.getWidth() - text) / (float) count - 0.5f) : (float) bar.getHeight();
+    return (int) (juce::GlyphArrangement::getStringWidth (font, itemText) + air);
+}
+
 void MainComponent::ClassicLook::drawMenuBarItem (juce::Graphics& g, int width, int height, int, const juce::String& itemText,
                                                   bool isMouseOverItem, bool isMenuOpen, bool, juce::MenuBarComponent& bar)
 {
@@ -691,7 +722,7 @@ MainComponent::MainComponent()
     {
         return TransportBar::MidiCounts { engine.midiActivity.in.load(), engine.midiActivity.out.load(), engine.midiActivity.alive.load() };
     };
-    transport.onMidiLeds = [this] { showAudioSettings(); };
+    transport.onMidiLeds = [this] { showConfig ("audio"); };
     mixerCompactButton.ink = [this] { return theme.zone (ThemeZone::Toolbar).ink(); };
     mixerCompactButton.onClick = [this] { setMixerCompact (! mixerCompact); menuItemsChanged(); };
     mixerCompactButton.pointsUp = mixerCompact;
@@ -1909,6 +1940,9 @@ void MainComponent::openRecovered (const juce::File& recovered, const juce::File
 
 MainComponent::~MainComponent()
 {
+    // El panel de Configuración usa cosas de aquí: antes que nada
+    if (configPanel != nullptr)
+        delete configPanel->findParentComponentOfClass<juce::DialogWindow>();
     watchWindows.clear();
     watchViews.clear();
     liveWindow.reset();
@@ -2500,66 +2534,227 @@ void MainComponent::showPlayingRead()
     style::launchDialog (options);
 }
 
-void MainComponent::showOptions()
+void MainComponent::showConfig (const juce::String& section)
 {
-    // Cada casilla se aplica al momento; debajo, en pequeño, qué hace ahora mismo
-    struct Panel : juce::Component
+    if (configPanel != nullptr)
     {
-        MainComponent& main;
-        juce::Label heading, wheelNote, rulerNote;
-        juce::ToggleButton wheel { txt ("Invertir la rueda del ratón al moverse por la obra") },
-                           ruler { txt ("Invertir el zoom al arrastrar desde la regla") };
-        explicit Panel (MainComponent& m) : main (m)
-        {
-            heading.setText (txt ("Ratón"), juce::dontSendNotification);
-            heading.setFont (juce::FontOptions (15.0f, juce::Font::bold));
-            for (auto* l : { &wheelNote, &rulerNote })
-            {
-                l->setFont (juce::FontOptions (12.5f));
-                l->setMinimumHorizontalScale (1.0f);
-            }
-            wheel.setToggleState (main.project.options.wheelUpForward, juce::dontSendNotification);
-            ruler.setToggleState (main.project.options.rulerZoomInverted, juce::dontSendNotification);
-            wheel.onClick = ruler.onClick = [this]
-            {
-                auto& o = main.project.options;
-                o.wheelUpForward = wheel.getToggleState();
-                o.rulerZoomInverted = ruler.getToggleState();
-                main.saveOptions();
-                describe();
-            };
-            describe();
-            for (auto* c : std::initializer_list<juce::Component*> { &heading, &wheel, &wheelNote, &ruler, &rulerNote })
-                addAndMakeVisible (c);
-            setSize (460, 158);
-        }
-        void describe()
-        {
-            wheelNote.setText (wheel.getToggleState() ? txt ("Ahora: arriba avanza, abajo retrocede.")
-                                                      : txt ("Ahora: abajo avanza, arriba retrocede (lo habitual)."), juce::dontSendNotification);
-            rulerNote.setText (ruler.getToggleState() ? txt ("Ahora: arriba amplía, abajo reduce.")
-                                                      : txt ("Ahora: abajo amplía, arriba reduce (como en Nuendo)."), juce::dontSendNotification);
-        }
-        void resized() override
-        {
-            auto r = getLocalBounds().reduced (12);
-            heading.setBounds (r.removeFromTop (24));
-            r.removeFromTop (4);
-            wheel.setBounds (r.removeFromTop (26));
-            wheelNote.setBounds (r.removeFromTop (20).withTrimmedLeft (22));
-            r.removeFromTop (8);
-            ruler.setBounds (r.removeFromTop (26));
-            rulerNote.setBounds (r.removeFromTop (20).withTrimmedLeft (22));
-        }
-    };
+        configPanel->show (section);
+        if (auto* w = configPanel->getTopLevelComponent()) w->toFront (true);
+        return;
+    }
+    auto* panel = new ConfigPanel (configSections(), section);
+    configPanel = panel;
     juce::DialogWindow::LaunchOptions options;
-    options.content.setOwned (new Panel (*this));
-    options.dialogTitle = txt ("Opciones");
+    options.content.setOwned (panel);
+    options.dialogTitle = txt ("Configuración");
     options.dialogBackgroundColour = style::windowBackground();
     options.escapeKeyTriggersCloseButton = true;
-    options.useNativeTitleBar = false;
-    options.resizable = false;
-    style::launchDialog (options);
+    options.useNativeTitleBar = false; // barra propia, con el tema (como las paletas)
+    options.resizable = true;
+    options.componentToCentreAround = this;
+    if (auto* w = style::launchDialog (options))
+        w->setResizeLimits (juce::jmin (360, w->getWidth()), juce::jmin (360, w->getHeight()), 1800, 1400);
+}
+
+std::vector<ConfigPanel::Section> MainComponent::configSections()
+{
+    auto prefs = [this]() -> juce::PropertiesFile& { return *settings.getUserSettings(); };
+    auto run = [this] (int command) { return [this, command] { invoke (command); }; };
+    std::vector<ConfigPanel::Section> all;
+
+    all.push_back ({ "raton", txt ("Ratón"), [this]
+    {
+        auto p = std::make_unique<SettingsPage>();
+        p->heading (txt ("Ratón"));
+        p->toggle (txt ("Invertir la rueda del ratón al moverse por la obra"), [this] { return project.options.wheelUpForward; },
+                   [this] { project.options.wheelUpForward = ! project.options.wheelUpForward; saveOptions(); },
+                   [] (bool on) { return on ? txt ("Ahora: arriba avanza, abajo retrocede.") : txt ("Ahora: abajo avanza, arriba retrocede (lo habitual)."); });
+        p->toggle (txt ("Invertir el zoom al arrastrar desde la regla"), [this] { return project.options.rulerZoomInverted; },
+                   [this] { project.options.rulerZoomInverted = ! project.options.rulerZoomInverted; saveOptions(); },
+                   [] (bool on) { return on ? txt ("Ahora: arriba amplía, abajo reduce.") : txt ("Ahora: abajo amplía, arriba reduce (como en Nuendo)."); });
+        p->button (txt ("Lo que hace la rueda con cada tecla..."), [this] { showConfig ("atajos"); },
+                   txt ("Con Ctrl, Alt o Mayús, la rueda hace otras cosas: se cambian con los atajos de teclado."));
+        return p;
+    } });
+    all.push_back ({ "tactil", txt ("Pantalla táctil"), [this] { return createTouchAidPanel(); }, 460, 760 });
+    all.push_back ({ "reproduccion", txt ("Reproducción"), [this, run]
+    {
+        auto p = std::make_unique<SettingsPage>();
+        p->choice (txt ("Al volver a reproducir"), { txt ("Seguir desde donde se detuvo"), txt ("Volver a donde empezó (rebobinado automático)"), txt ("Siempre desde el principio") },
+                   [this] { const auto f = project.options.playFrom; return f == PlayFrom::Resume ? 0 : f == PlayFrom::LastStart ? 1 : 2; },
+                   [this] (int i) { project.options.playFrom = i == 0 ? PlayFrom::Resume : i == 1 ? PlayFrom::LastStart : PlayFrom::SongStart; saveOptions(); projectChanged(); });
+        p->heading (txt ("Cursor de reproducción"));
+        p->toggle (txt ("Al escribir, llevar el cursor de reproducción a la nota"), [this] { return project.options.playFollowsEdit; }, run (cmdPlayFollowsEdit));
+        return p;
+    } });
+    all.push_back ({ "edicion", txt ("Edición"), [this, prefs, run]
+    {
+        auto p = std::make_unique<SettingsPage>();
+        p->heading (txt ("Escribir y copiar"));
+        p->toggle (txt ("Ctrl+X / C / V para cortar, copiar y pegar"), [this] { return project.options.modernClipboardKeys; }, run (cmdModernKeys),
+                   [] (bool on) { return on ? txt ("Ahora: las de siempre en cualquier programa.") : txt ("Ahora: los atajos de Midisoft (Mayús+Supr, Ctrl+Insert, Mayús+Insert)."); });
+        p->toggle (txt ("Al apuntar una nota nueva, oírla en cada altura"), [this] { return canvas.soundOnAim; }, run (cmdSoundOnAim),
+                   [] (bool) { return txt ("Al arrastrar una nota suena siempre."); });
+        p->choice (txt ("Al pegar sobre notas que ya hay, o en otro instrumento"),
+                   { txt ("Preguntar"), txt ("Pegar encima (en la pista del cursor y las siguientes)"), txt ("Pegar en pistas nuevas") },
+                   [prefs] { return prefs().getIntValue ("pegarSobreNotas", 0); }, [prefs] (int i) { prefs().setValue ("pegarSobreNotas", i); });
+        p->choice (txt ("Al cerrar la ventana de una pista con cambios sin aplicar"), { txt ("Preguntar"), txt ("Aplicarlos"), txt ("Descartarlos") },
+                   [prefs] { return prefs().getIntValue ("pistaSinAplicar", 0); }, [prefs] (int i) { prefs().setValue ("pistaSinAplicar", i); });
+        return p;
+    } });
+    all.push_back ({ "midi", "MIDI", [this, prefs, run]
+    {
+        juce::ignoreUnused (prefs);
+        auto p = std::make_unique<SettingsPage>();
+        p->heading ("MIDI");
+        p->toggle (txt ("Plugins y sintetizador interno: tocar siempre por el canal 1"), [this] { return project.options.ownInstrumentOnChannel1; }, run (cmdOwnChannel1),
+                   [] (bool) { return txt ("Cada pista tiene el suyo, así que no se mezclan."); });
+       #if JUCE_WASM
+        p->note (txt ("Al importar MIDI, tocarlo por el sintetizador GS de Windows: no disponible en la versión web."));
+       #else
+        p->toggle (txt ("Al importar MIDI, tocarlo por el sintetizador GS de Windows"), [prefs] { return prefs().getBoolValue ("midiImportOnPort", false); }, run (cmdMidiImportPort),
+                   [] (bool on) { return on ? txt ("Ahora: por el sintetizador de Windows.") : txt ("Ahora: por el General MIDI interno."); });
+       #endif
+        p->button (txt ("Teclados y aparatos MIDI..."), [this] { showConfig ("audio"); }, txt ("Qué entradas y salidas se usan, y qué llega de cada teclado."));
+        return p;
+    } });
+    all.push_back ({ "audio", txt ("Audio y dispositivos"), [this] { return createAudioPanel(); }, 460, 660 });
+    all.push_back ({ "plugins", "Plugins VST3", [this]() -> std::unique_ptr<juce::Component>
+    {
+       #if JUCE_WASM
+        auto p = std::make_unique<SettingsPage>();
+        p->heading ("Plugins VST3");
+        p->note (txt ("No disponibles en la versión web: un navegador no puede cargarlos. En el programa de escritorio, sí."));
+        return p;
+       #else
+        return plugins.createPanel();
+       #endif
+    }, 600, 380 });
+    all.push_back ({ "sonidos", txt ("Sonidos General MIDI"), [this]
+    {
+        auto p = std::make_unique<SettingsPage>();
+        auto which = [] { const auto sf = gmmap::soundFontFile(); return sf == juce::File() ? 1 : sf == gmmap::bundledSoundFontFile() ? 0 : 2; };
+        p->choice (txt ("Con qué suenan los instrumentos General MIDI"),
+                   { gmmap::bundledSoundFontFile().existsAsFile() ? txt ("Sonidos realistas (GeneralUser GS, muestras grabadas)")
+                                                                  : txt ("Sonidos realistas (se descargan: 32 MB, una vez)"),
+                     txt ("Sintetizador interno (ligero, sin muestras)"), txt ("Otro SoundFont (.sf2)") },
+                   which, [this] (int i) { gmMapAction (i == 0 ? 8 : i == 1 ? 7 : 6, -1, nullptr); });
+        p->button (txt ("Elegir otro SoundFont..."), [this] { gmMapAction (6, -1, nullptr); });
+        p->note ({}, [which] { return which() == 2 ? txt ("Ahora: ") + gmmap::soundFontFile().getFileName() : juce::String(); });
+        p->note (txt ("Lo usan las pistas en modo General MIDI: las de los MIDI importados y las que eligen un instrumento GM interno."));
+        p->heading (txt ("El mapa: qué sonido lleva cada uno de los 128 instrumentos y la batería"));
+        p->button (txt ("Exportar el mapa completo..."), [this] { gmMapAction (3, -1, nullptr); });
+        p->button (txt ("Importar un mapa..."), [this] { gmMapAction (4, -1, nullptr); });
+        p->button (txt ("Volver al mapa de fábrica..."), [this]
+        {
+            juce::AlertWindow::showAsync (juce::MessageBoxOptions().withIconType (juce::MessageBoxIconType::QuestionIcon)
+                                              .withTitle (txt ("Volver al mapa de fábrica"))
+                                              .withMessage (txt ("Se pierden los sonidos que hayas puesto en el mapa. Si los quieres guardar, expórtalo antes."))
+                                              .withButton (txt ("Volver al de fábrica")).withButton (txt ("Cancelar")),
+                [safe = juce::Component::SafePointer<MainComponent> (this)] (int r) { if (r == 1 && safe != nullptr) safe->gmMapAction (5, -1, nullptr); });
+        },
+                   txt ("Para cambiar el sonido de un solo instrumento: en la ventana de su sonido, botón del mapa GM."));
+        return p;
+    } });
+    all.push_back ({ "atajos", txt ("Atajos y rueda"), [this]() -> std::unique_ptr<juce::Component>
+        { return std::make_unique<ShortcutEditor> (shortcuts, stateFile ("esquemas-atajos")); }, 700, 420, true });
+    all.push_back ({ "aspecto", txt ("Aspecto"), [this, prefs, run]
+    {
+        auto p = std::make_unique<SettingsPage>();
+        p->heading (txt ("Temas"));
+        auto keys = std::make_shared<juce::StringArray>();
+        p->list (txt ("Tema por defecto"), [this, keys] (juce::ComboBox& c)
+        {
+            auto addKey = [&] (const juce::String& key, const juce::String& label) { keys->add (key); c.addItem (label, keys->size()); };
+            addKey ({}, txt ("Ninguno (se queda el que esté)"));
+            c.addSeparator();
+            auto files = themesFolder().findChildFiles (juce::File::findFiles, false, "*.json");
+            files.sort();
+            for (auto& f : files) addKey ("tuyo:" + f.getFileNameWithoutExtension(), f.getFileNameWithoutExtension());
+            c.addSeparator();
+            for (auto& t : Theme::builtIns()) addKey ("fabrica:" + t.name, t.name + txt (" (de fábrica)"));
+        }, [prefs, keys] { return keys->indexOf (prefs().getValue ("temaPorDefecto")) + 1; }, [this, keys] (int id) { setDefaultTheme ((*keys)[id - 1]); });
+        p->note (txt ("El que se pone al empezar de cero o al importar un MIDI."));
+        p->toggle (txt ("Al abrir una obra, usar el tema con que se guardó"), [prefs] { return prefs().getBoolValue ("useSongTheme", true); }, run (cmdSongTheme));
+        p->note (txt ("Los colores, el relieve, las texturas y el fondo se cambian en Ver › Temas, viendo la partitura."));
+
+        p->heading (txt ("Tamaños y paleta"));
+        p->button (txt ("Tamaños de partida"), run (cmdDefaultSizes), txt ("El mezclador, los botones y la paleta, al 100 %, sin escalar."));
+        p->toggle (txt ("Paleta: figuras siempre a la vista"), [this] { return project.options.paletteFiguresAlways; }, run (cmdPaletteFigures),
+                   [] (bool on) { return on ? txt ("Ahora: siempre.") : txt ("Ahora: solo con la nota elegida, como el original."); });
+
+        p->heading (txt ("Partitura"));
+        p->list (txt ("\xe2\x99\xa9\xe2\x89\x88 del tempo tocado"), [] (juce::ComboBox& c)
+        {
+            c.addItem (txt ("Al pasar el ratón por la palabra"), 1);
+            c.addItem (txt ("Siempre"), 2);
+            c.addItem (txt ("Nunca"), 3);
+        }, [this] { const int a = project.options.agogicTempo; return a == 1 ? 1 : a == 2 ? 2 : 3; },
+           [this] (int id) { invoke (id == 1 ? cmdAgogicTempoHover : id == 2 ? cmdAgogicTempoAlways : cmdAgogicTempoNever); });
+        p->note (txt ("Junto a rit., a tempo y calderones. Se ve si está puesto Ver › Indicaciones del tempo tocado."));
+       #if JUCE_WASM
+        p->toggle (txt ("Letras dibujadas por el navegador"), [] { return juce::BrowserGlyphs::isEnabled(); }, run (cmdBrowserText),
+                   [] (bool on) { return on ? txt ("Ahora: por el navegador.") : txt ("Ahora: por el programa."); });
+       #endif
+
+        p->heading (txt ("Iconos del programa y de sus archivos"));
+        p->list (txt ("Juego de iconos"), [] (juce::ComboBox& c)
+        {
+            auto* menu = c.getRootMenu();
+            auto addSet = [menu] (int id, const juce::String& name, const juce::String& set)
+            {
+                juce::PopupMenu::Item it (name);
+                it.itemID = id;
+                it.image = iconsets::preview (set);
+                menu->addItem (std::move (it));
+            };
+            addSet (1, txt ("Los de siempre"), {});
+            const auto& sets = iconsets::builtInData();
+            bool sectionSmall = false;
+            for (size_t i = 0; i < sets.size(); ++i)
+            {
+                if (sets[i].forSmallSizes && ! sectionSmall)
+                {
+                    sectionSmall = true;
+                    menu->addSectionHeader (txt ("Pensados para verse bien en pequeño"));
+                }
+                addSet ((int) i + 2, juce::String::fromUTF8 (sets[i].name), sets[i].id);
+            }
+        }, []
+        {
+            const auto now = iconsets::current();
+            const auto& sets = iconsets::builtInData();
+            for (size_t i = 0; i < sets.size(); ++i) if (now == sets[i].id) return (int) i + 2;
+            return 1;
+        }, [prefs] (int id) { iconsets::choose (prefs(), id <= 1 ? juce::String() : juce::String (iconsets::builtInData()[(size_t) id - 2].id)); });
+       #if JUCE_WINDOWS
+        p->note (txt ("Cambian la ventana, los accesos directos y los .mid y .session de Windows."));
+       #elif JUCE_WASM
+        p->note (txt ("En el navegador, cambia el icono de la pestaña."));
+       #endif
+        return p;
+    } });
+    if (settingsSync != nullptr)
+        all.push_back ({ "sincronizar", txt ("Mis dispositivos"), [this] { return SettingsSync::createPanel (*settingsSync); }, 460, 420 });
+    all.push_back ({ "equipo", txt ("Este equipo"), [this, prefs, run]
+    {
+        auto p = std::make_unique<SettingsPage>();
+        p->heading (txt ("Tipos de archivo (abrir con doble clic)"));
+       #if JUCE_WASM
+        p->note (txt ("No disponible en la versión web: lo decide el sistema con los programas instalados."));
+       #else
+        auto files = std::make_unique<FileAssociationsPanel>();
+        const int h = files->getHeight();
+        p->panel (std::move (files), h);
+       #endif
+       #if JUCE_WINDOWS
+        p->heading (txt ("Dibujo"));
+        p->toggle (txt ("Dibujar con la tarjeta gráfica"), [prefs] { return prefs().getBoolValue ("dibujoTarjeta", true); }, run (cmdGpuDrawing),
+                   [] (bool) { return txt ("Si va lento, prueba a quitarlo."); });
+       #endif
+        return p;
+    } });
+    return all;
 }
 
 void MainComponent::showMetricAccentsSettings()
@@ -3703,7 +3898,7 @@ void MainComponent::showLiveWindow()
     };
     host.openMusic = [this] { showLibrary (false); };
     host.publishMusic = [this] { showLibrary (true); };
-    host.syncSettings = [this] { if (settingsSync != nullptr) SettingsSync::showWindow (*settingsSync, this); };
+    host.syncSettings = [this] { showConfig ("sincronizar"); };
     if (host.name().isEmpty() && host.account().isNotEmpty())
         host.setName (host.account()); // tu nombre de GitHub, para empezar
     if (host.name().isEmpty())
@@ -4059,9 +4254,9 @@ void MainComponent::applyLayout (const juce::var& v)
     menuItemsChanged();
 }
 
-void MainComponent::showTouchAid()
+std::unique_ptr<juce::Component> MainComponent::createTouchAidPanel()
 {
-    auto* editor = new TouchAidEditor (canvas.touchAid, [this] (const TouchAid& t)
+    return std::make_unique<TouchAidEditor> (canvas.touchAid, [this] (const TouchAid& t)
     {
         canvas.touchAid = t;
         settings.getUserSettings()->setValue ("ayudaTactil", juce::JSON::toString (t.toVar(), true));
@@ -4069,17 +4264,6 @@ void MainComponent::showTouchAid()
         EM_ASM ({ Module.juceTouchAid = $0; }, t.mode != TouchAid::Off ? 1 : 0);
        #endif
     });
-    const auto screen = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea;
-    editor->setSize (560, juce::jmin (900, screen.getHeight() - 60));
-    juce::DialogWindow::LaunchOptions o;
-    o.content.setOwned (editor);
-    o.dialogTitle = txt ("Pantalla táctil: puntero o lupa");
-    o.dialogBackgroundColour = style::windowBackground();
-    o.escapeKeyTriggersCloseButton = true;
-    o.useNativeTitleBar = false; // barra propia, con el tema (como las paletas)
-    o.resizable = false;
-    o.componentToCentreAround = this;
-    style::launchDialog (o);
 }
 
 void MainComponent::openInstrumentFile (const juce::File& f)
@@ -5439,7 +5623,7 @@ void MainComponent::pasteChecked()
                       txt (check.tracks > 1 ? "En pistas nuevas, tras la del cursor (con los instrumentos de donde se copió)"
                                             : "En una pista nueva, tras la del cursor (con el instrumento de donde se copió)") },
                     1);
-    form->addCheck ("siempre", txt ("Hacer siempre esto y no volver a preguntar (se cambia en Opciones > Al pegar sobre notas...)"), false);
+    form->addCheck ("siempre", txt ("Hacer siempre esto y no volver a preguntar (se cambia en Configuración › Edición)"), false);
     Form::show (std::move (form), txt ("Pegar"), [this] (Form& f)
     {
         const bool asNew = f.getInt ("modo") == 1;
@@ -5560,10 +5744,10 @@ void MainComponent::startPlayback()
     {
         // Sin salida de audio no suena nada (ni avanza): decirlo, en vez de no hacer nada
         applog::write ("No hay salida de audio elegida");
-        statusNotice = txt ("No hay salida de audio: elígela en Configuración › Dispositivos de audio y MIDI");
+        statusNotice = txt ("No hay salida de audio: elígela en Configuración › Audio y dispositivos");
         statusNoticeUntil = juce::Time::getMillisecondCounter() + 9000;
         updateStatus();
-        showAudioSettings();
+        showConfig ("audio");
         return;
     }
     stopGuestPlayback(); // si sonaba lo de quien miro, ahora suena lo mío
@@ -6158,7 +6342,7 @@ void MainComponent::applyInstrumentChoice (uint32_t trackId, int result)
         project.notifyChanged();
     }
     else if (result == 3 || result == 5) showTrackSettings (index, TrackSettings::Instrument);
-    else if (result == 4) plugins.showScanner();
+    else if (result == 4) showConfig ("plugins");
     else if (result > 200 && result <= 216) project.rechannelTrack (index, result - 200);
     else if (result >= 100 && result - 100 < instruments.size())
         loadInstrument (trackId, &instruments.getReference (result - 100));
@@ -6356,7 +6540,7 @@ InstrumentChooser::Source MainComponent::instrumentSource (uint32_t trackId, std
                     else
                         useSamples (i, action == 0);
                     break;
-                case Kind::Plugin:   if (action == 0) plugins.showScanner(); else openEditor (i); break;
+                case Kind::Plugin:   if (action == 0) showConfig ("plugins"); else openEditor (i); break;
             }
         });
     };
@@ -6739,7 +6923,7 @@ void MainComponent::showInsertMenuFor (uint32_t id, bool selector)
         add.addItem (999999, txt ("Buscar plugins VST3..."));
         add.showMenuAsync (juce::PopupMenu::Options().withMousePosition(), [this, id, freeSlot, effects] (int r)
         {
-            if (r == 999999) plugins.showScanner();
+            if (r == 999999) showConfig ("plugins");
             else if (r >= 100 && r - 100 < effects.size() && insertTargetExists (id))
                 loadInsertAt (id, freeSlot, effects[r - 100]);
         });
@@ -6783,7 +6967,7 @@ void MainComponent::showInsertMenuFor (uint32_t id, bool selector)
         {
             if (result <= 0 || ! insertTargetExists (id))
                 return;
-            if (result == 999999) { plugins.showScanner(); return; }
+            if (result == 999999) { showConfig ("plugins"); return; }
             if (result == 999998) { openAllInsertsFor (id); return; }
             if (result >= 900000)
             {
@@ -6995,8 +7179,8 @@ void MainComponent::dialogSelectMeasures()
     auto f = std::make_unique<Form>();
     const int last = project.song.numMeasures();
     const int cur = project.song.measureAt (project.cursorTick) + 1;
-    f->addNumber ("from", "Del compás:", 1, 9999, cur);
-    f->addNumber ("to", "Al compás:", 1, 9999, juce::jmin (cur, last));
+    f->addNumber ("from", txt ("Del compás:"), 1, 9999, cur);
+    f->addNumber ("to", txt ("Al compás:"), 1, 9999, juce::jmin (cur, last));
     f->addRadio ("mode", "", { txt ("Nueva selección"), txt ("Añadir a la selección") }, 0);
     Form::show (std::move (f), "Seleccionar compases", [this] (Form& form)
     {
@@ -7039,7 +7223,7 @@ void MainComponent::dialogClef()
 void MainComponent::dialogTimeSignature()
 {
     auto f = std::make_unique<Form>();
-    f->addNumber ("num", "Pulsos por compás:", 1, 32, project.song.timeSigNum);
+    f->addNumber ("num", txt ("Pulsos por compás:"), 1, 32, project.song.timeSigNum);
     const juce::StringArray dens { "2", "4", "8", "16" };
     f->addCombo ("den", "Figura del pulso:", { "2 (blanca)", "4 (negra)", "8 (corchea)", "16 (semicorchea)" },
                  dens.indexOf (juce::String (project.song.timeSigDen)));
@@ -7328,7 +7512,7 @@ void MainComponent::dialogTempoAt (int tick)
         places.add (txt ("Desde aquí (") + where + txt ("): cambio de tempo"));
     if (hereIsChange)
         places.add (txt ("Quitar el cambio de tempo de aquí (") + where + ")");
-    f->addCombo ("where", "Dónde:", places, tick > 0 ? 1 : 0);
+    f->addCombo ("where", txt ("Dónde:"), places, tick > 0 ? 1 : 0);
     f->addNumber ("tempo", "Negras por minuto:", 10, 400, tick > 0 ? song.tempoAt (tick) : song.tempo);
     if (! song.tempoChanges.empty())
     {
@@ -7643,7 +7827,7 @@ void MainComponent::openFile (const juce::File& file)
                                              + txt (" extra, atenuados) se han leído de cómo está tocado.\n\n") + how
                                              + txt ("\n\nSi cambias esas marcas, o pides menos exactitud, dejará de ser idéntico "
                                                     "(también al exportarlo a MIDI). El original se guarda siempre en la sesión y se puede volver "
-                                                    "a leer.\n\nSe ajusta o se desactiva en Opciones > Instrumentos y MIDI > «Lectura de lo tocado»."))
+                                                    "a leer.\n\nSe ajusta o se desactiva en Reproducir › «Lectura de lo tocado»."))
                                .withButton (txt ("Ajustar..."))
                                .withButton (txt ("No avisar más"))
                                .withButton (txt ("Vale")) // (el último es el de Esc: que cerrar sin más no quite el aviso)
@@ -7935,9 +8119,16 @@ void MainComponent::showGmMapMenu (juce::Component* target, const SynthPatch* sh
     m.showMenuAsync (target != nullptr ? juce::PopupMenu::Options().withTargetComponent (target) : juce::PopupMenu::Options().withMousePosition(),
                      [safe, patch, prog] (int r)
     {
-        if (safe == nullptr || r == 0) return;
-        auto& self = *safe;
-        switch (r)
+        if (safe != nullptr && r != 0) safe->gmMapAction (r, prog, patch);
+    });
+}
+
+void MainComponent::gmMapAction (int what, int prog, std::shared_ptr<SynthPatch> patch)
+{
+    juce::Component::SafePointer<MainComponent> safe (this);
+    {
+        auto& self = *this;
+        switch (what)
         {
             case 1: gmmap::setPatch (prog, *patch); break;
             case 2: gmmap::resetPatch (prog); break;
@@ -8001,7 +8192,7 @@ void MainComponent::showGmMapMenu (juce::Component* target, const SynthPatch* sh
                 break;
             default: break;
         }
-    });
+    }
 }
 
 namespace
@@ -8226,19 +8417,6 @@ void MainComponent::showNoteProperties (int ti, uint32_t noteId)
         project.notifyChanged();
         layoutTracks();
     }), true);
-}
-
-void MainComponent::showFileAssociations()
-{
-    auto* panel = new FileAssociationsPanel();
-    juce::DialogWindow::LaunchOptions options;
-    options.content.setOwned (panel);
-    options.dialogTitle = txt ("Tipos de archivo");
-    options.dialogBackgroundColour = style::windowBackground();
-    options.escapeKeyTriggersCloseButton = true;
-    options.useNativeTitleBar = false; // barra propia, con el tema (como las paletas)
-    options.resizable = false;
-    style::launchDialog (options);
 }
 
 void MainComponent::openDialog()
@@ -9319,7 +9497,7 @@ void MainComponent::printDialog (bool toPrinter)
     }), true);
 }
 
-void MainComponent::showAudioSettings()
+std::unique_ptr<juce::Component> MainComponent::createAudioPanel()
 {
     // La salida (y MIDI) con el selector de JUCE; debajo, la entrada para grabar muestras (va aparte,
     // a su propia frecuencia: no tiene que coincidir con la de la salida)
@@ -9532,17 +9710,9 @@ void MainComponent::showAudioSettings()
             inputsText.setText (s, juce::dontSendNotification);
         }
     };
-    auto* selector = new AudioPanel (engine, *settings.getUserSettings());
-    selector->aliasOf = [this] (const juce::String& device) { return midiAlias (device); };
-
-    juce::DialogWindow::LaunchOptions options;
-    options.content.setOwned (selector);
-    options.dialogTitle = "Dispositivos de audio y MIDI";
-    options.dialogBackgroundColour = style::windowBackground();
-    options.escapeKeyTriggersCloseButton = true;
-    options.useNativeTitleBar = false; // barra propia, con el tema (como las paletas)
-    options.resizable = true;
-    style::launchDialog (options);
+    auto panel = std::make_unique<AudioPanel> (engine, *settings.getUserSettings());
+    panel->aliasOf = [this] (const juce::String& device) { return midiAlias (device); };
+    return panel;
 }
 
 double MainComponent::castDelay() const
@@ -9825,7 +9995,7 @@ void MainComponent::showError (const juce::String& title, const juce::String& me
 //==============================================================================
 juce::StringArray MainComponent::getMenuBarNames()
 {
-    return { "Archivo", txt ("Edición"), "Opciones", txt ("Configuración"), "Ver", "Pista", txt ("Música"), "Ayuda" };
+    return { "Archivo", txt ("Edición"), "Ver", "Reproducir", "Pista", txt ("Música"), txt ("Configuración"), "Ayuda" };
 }
 
 juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
@@ -9872,8 +10042,6 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
                 item (cmdSaveAs, "Guardar como...");
                 item (cmdKeepRendered, "Guardar con su sonido grabado (suena igual en cualquier equipo)", "", true, project.song.keepRendered);
                 item (cmdSoundFromRecording, "Su sonido: una grabación de la obra (MP3 de MuseScore, de un intérprete...)...");
-                if (project.song.rendered != nullptr)
-                    item (cmdListenLock, "Modo escucha (candado cerrado: suena lo grabado)", "", true, listeningMode);
                 m.addSeparator();
                 // Nube / Social: lo tuyo en la nube y lo que es con los demás, cada cosa con su entrada
                 juce::PopupMenu cloud;
@@ -9889,9 +10057,6 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
                 item (cmdCloudAccount, "Mi cuenta...");
                #if ! JUCE_WASM
                 item (cmdWorksCache, "Obras ya bajadas: espacio en este equipo...");
-               #endif
-               #if ! JUCE_WASM
-                item (cmdSettingsSync, "Mis ajustes, iguales en todos mis aparatos...");
                #endif
                 target = &m;
                 m.addSubMenu (txt ("Nube / Social"), cloud, true, std::make_unique<juce::DrawableImage> (style::socialIconImage (32)));
@@ -9949,103 +10114,16 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdPaste, "Pegar", modern ? "Ctrl+V" : "Mayús+Insert");
             item (cmdDelete, "Borrar", "Supr", hasSelection);
             break;
-        case 2: // Opciones: cómo se toca y cómo se reproduce
-            submenu ("Reproducción", [&]
-            {
-                item (cmdPlayResume, "Seguir desde donde se detuvo", "", true, o.playFrom == PlayFrom::Resume);
-                item (cmdAutoRewind, "Volver a donde empezó (rebobinado automático)", "Ctrl+W", true, o.playFrom == PlayFrom::LastStart);
-                item (cmdPlaySongStart, "Siempre desde el principio", "", true, o.playFrom == PlayFrom::SongStart);
-                target->addSeparator();
-                item (cmdLoopPlay, "En bucle (en la regla: Ctrl+clic = principio, Alt+clic = final)", "", project.song.hasLoop(), loopPlaying && engine.isPlaying());
-                item (cmdLoopClear, "Quitar el bucle", "Ctrl+doble clic en la regla", project.song.loopStart >= 0);
-                target->addSeparator();
-                item (cmdMetronome, "Metrónomo", "Ctrl+M", true, o.metronome);
-                item (cmdMetronomeSettings, "Metrónomo: cuándo, sonido y volumen...");
-                item (cmdLeadIn, "Compás de entrada al grabar", "", true, o.leadIn);
-                target->addSeparator();
-                item (cmdMetricAccents, "Acentos del compás (tiempo fuerte, semifuerte, débil)...", "", true, o.metricMode != 0);
-                item (cmdDynamicsBlend, "Dinámicas y fuerza de las notas (de esta obra)...");
-            });
-            submenu ("Entrada", [&]
-            {
-                item (cmdKeyboardMode, "Teclado del ordenador como piano", "F12", true, project.pianoMode);
-                item (cmdSplitInput, "Dividir la entrada en el Do central", "Ctrl+B", true, o.splitAtMiddleC);
-                item (cmdSoundOnAim, "Al apuntar una nota nueva, oírla en cada altura (al arrastrar suena siempre)", "", true, canvas.soundOnAim);
-                item (cmdPlayFollowsEdit, "Al escribir, llevar el cursor de reproducción a la nota", "", true, o.playFollowsEdit);
-                item (cmdMidiThru, "MIDI Thru", "", true, o.midiThru);
-            });
-            m.addSeparator();
-            item (cmdModernKeys, "Ctrl+X / C / V para cortar, copiar y pegar (si no, los atajos de Midisoft)", "", true, o.modernClipboardKeys);
-            {
-                const int pastePref = settings.getUserSettings()->getIntValue ("pegarSobreNotas", 0);
-                submenu ("Al pegar sobre notas que ya hay, o en otro instrumento", [&]
-                {
-                    item (cmdPasteAsk, "Preguntar", "", true, pastePref == 0);
-                    item (cmdPasteOver, "Pegar encima (en la pista del cursor y las siguientes)", "", true, pastePref == 1);
-                    item (cmdPasteNew, "Pegar en pistas nuevas", "", true, pastePref == 2);
-                });
-            }
-            {
-                const int closePref = settings.getUserSettings()->getIntValue ("pistaSinAplicar", 0);
-                submenu ("Al cerrar la ventana de una pista con cambios sin aplicar", [&]
-                {
-                    item (cmdTrackCloseAsk, "Preguntar", "", true, closePref == 0);
-                    item (cmdTrackCloseApply, "Aplicarlos", "", true, closePref == 1);
-                    item (cmdTrackCloseDiscard, "Descartarlos", "", true, closePref == 2);
-                });
-            }
-            submenu ("Instrumentos y MIDI", [&]
-            {
-               #if JUCE_WASM
-                notInBrowser ("Al importar MIDI, tocarlo por el sintetizador GS de Windows");
-               #else
-                item (cmdMidiImportPort, "Al importar MIDI, tocarlo por el sintetizador GS de Windows (si no, el General MIDI interno)", "", true,
-                      settings.getUserSettings()->getBoolValue ("midiImportOnPort", false));
-               #endif
-                item (cmdPlayingRead, "Lectura de lo tocado: dinámicas leídas de un MIDI (detalle, exactitud, aviso)...");
-                item (cmdOwnChannel1, "Plugins y sintetizador interno: tocar siempre por el canal 1 (cada pista tiene el suyo)", "", true, o.ownInstrumentOnChannel1);
-            });
-            break;
-        case 3: // Configuración
-            item (cmdOptions, "Opciones...");
-            m.addSeparator();
-            item (cmdAudioSettings, "Dispositivos de audio y MIDI...");
-            item (cmdCastToTv, "El sonido, a la tele (Chromecast, DLNA)...", "", true, cast::isRunning());
-           #if JUCE_WASM   // en el navegador no hay plugins ni tipos de archivo del sistema
-            notInBrowser ("Plugins VST3...");
-           #else
-            item (cmdScanPlugins, "Plugins VST3...");
-           #endif
-            item (cmdGmMap, "Sonidos General MIDI (mapa completo, SoundFont .sf2)...");
-           #if JUCE_WASM
-            notInBrowser ("Tipos de archivo (abrir con doble clic)...");
-           #else
-            item (cmdFileAssociations, "Tipos de archivo (abrir con doble clic)...");
-           #endif
-            m.addSeparator();
-            item (cmdShortcuts, "Atajos de teclado y rueda del ratón...");
-            item (cmdSettingsSync, "Ajustes iguales en todos tus dispositivos...");
-           #if JUCE_WINDOWS
-            m.addSeparator();
-            item (cmdGpuDrawing, "Dibujar con la tarjeta gráfica (si va lento, prueba a quitarlo)", "", true,
-                  settings.getUserSettings()->getBoolValue ("dibujoTarjeta", true));
-           #endif
-            break;
-        case 4: // Ver: lo que cambia lo que se ve
+        case 2: // Ver: lo que cambia lo que se ve
             item (cmdViewScore, "Partitura", "Ctrl+1", true, showScore);
             item (cmdViewMixer, "Mezclador", "Ctrl+2", true, showMixer);
             item (cmdViewMidiList, "Lista MIDI", "Ctrl+3", true, showMidiList);
             item (cmdFloatingPalette, "Paleta flotante (si no, acoplada a la izquierda)", "", true, paletteWindow != nullptr);
-            item (cmdPaletteFigures, "Paleta: figuras siempre a la vista (si no, solo con la nota, como el original)", "", true, project.options.paletteFiguresAlways);
             item (cmdShowStepEntry, "Parámetros de entrada por pasos", "", true, o.showStepEntry);
             m.addSeparator();
             item (cmdFollowNotes, "Seguir las notas en la partitura", "", true, o.followNotes);
             item (cmdShowMeters, "Vúmetros", "", true, o.showMeters);
             item (cmdShowAgogics, "Indicaciones del tempo tocado (rit., a tempo, calderones)", "", true, o.showAgogics);
-            // El «♩≈ N» que resulta de cada sección (no es lo que se manda: es lo que sale)
-            item (cmdAgogicTempoHover,  "    \xe2\x99\xa9\xe2\x89\x88 del tempo tocado: al pasar el ratón por la palabra", "", o.showAgogics, o.agogicTempo == 1);
-            item (cmdAgogicTempoAlways, "    \xe2\x99\xa9\xe2\x89\x88 del tempo tocado: siempre", "", o.showAgogics, o.agogicTempo == 2);
-            item (cmdAgogicTempoNever,  "    \xe2\x99\xa9\xe2\x89\x88 del tempo tocado: nunca", "", o.showAgogics, o.agogicTempo == 0);
             m.addSeparator();
             item (cmdFullScreen, "Pantalla completa", "F11");
             item (cmdCompactToolbar, "Barra de botones encogida (solo iconos)", "", true, toolbarCompact);
@@ -10053,88 +10131,41 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdTouchAid, "Pantalla táctil: puntero o lupa para el dedo...", "", true, canvas.touchAid.mode != TouchAid::Off);
             m.addSeparator();
             item (cmdThemes, "Temas (colores, forma, texturas y fondo)...");
-            submenu ("Aspecto", [&]
-            {
-                item (cmdRelief, "Con relieve (3D) (del tema)", "", true, theme.relief);
-                item (cmdDefaultSizes, "Tamaños de partida: todo al 100 % (mezclador, botones y paleta, sin escalar)");
-                item (cmdSongTheme, "Al abrir una obra, usar el tema con que se guardó", "", true,
-                      settings.getUserSettings()->getBoolValue ("useSongTheme", true));
-                // Tema por defecto: al empezar de cero o importar un MIDI
-                {
-                    const auto now = settings.getUserSettings()->getValue ("temaPorDefecto");
-                    juce::PopupMenu d;
-                    defaultThemeKeys.clear();
-                    auto add = [&d, this, &now] (const juce::String& key, const juce::String& label)
-                    {
-                        defaultThemeKeys.add (key);
-                        d.addItem (cmdDefaultThemeFirst + defaultThemeKeys.size() - 1, label, true, now == key);
-                    };
-                    add ({}, txt ("Ninguno (se queda el que esté)"));
-                    d.addSeparator();
-                    auto files = themesFolder().findChildFiles (juce::File::findFiles, false, "*.json");
-                    files.sort();
-                    for (auto& f : files)
-                        add ("tuyo:" + f.getFileNameWithoutExtension(), f.getFileNameWithoutExtension());
-                    d.addSeparator();
-                    for (auto& t : Theme::builtIns())
-                        add ("fabrica:" + t.name, t.name + txt (" (de fábrica)"));
-                    target->addSubMenu (txt ("Tema por defecto (al empezar de cero o importar un MIDI)"), d);
-                }
-               #if JUCE_WASM
-                item (cmdBrowserText, "Letras dibujadas por el navegador (si no, por el programa)", "", true, juce::BrowserGlyphs::isEnabled());
-               #endif
-            });
-            submenu ("Iconos del programa y de sus archivos", [&]
-            {
-                auto iconItem = [&target] (int id, const juce::String& name, bool ticked, std::unique_ptr<juce::Drawable> image)
-                {
-                    // Con dibujo, el menú no pone la marca: lo dice el texto
-                    juce::PopupMenu::Item it (ticked ? name + "   " + txt ("(el que hay)") : name);
-                    it.itemID = id;
-                    it.isTicked = ticked;
-                    it.image = std::move (image);
-                    target->addItem (std::move (it));
-                };
-                const auto now = iconsets::current();
-                iconItem (cmdIconSetFirst, txt ("Los de siempre"), now.isEmpty(), iconsets::preview ({}));
-                const auto& sets = iconsets::builtInData();
-                bool sectionSmall = false;
-                for (size_t i = 0; i < sets.size(); ++i)
-                {
-                    if (sets[i].forSmallSizes && ! sectionSmall)
-                    {
-                        sectionSmall = true;
-                        target->addSectionHeader (txt ("Pensados para verse bien en pequeño"));
-                    }
-                    iconItem (cmdIconSetFirst + 1 + (int) i, juce::String::fromUTF8 (sets[i].name), now == sets[i].id, iconsets::preview (sets[i].id));
-                }
-               #if JUCE_WINDOWS
-                target->addSeparator();
-                juce::PopupMenu::Item note (txt ("Cambian la ventana, los accesos directos y los .mid y .session de Windows"));
-                note.isEnabled = false;
-                target->addItem (note);
-               #elif JUCE_WASM
-                target->addSeparator();
-                juce::PopupMenu::Item note (txt ("En el navegador, cambia el icono de la pestaña"));
-                note.isEnabled = false;
-                target->addItem (note);
-               #endif
-            });
             break;
-        case 5: // Pista
+        case 3: // Reproducir: lo que se usa al tocar, al grabar y al escuchar
+            item (cmdLoopPlay, "En bucle (en la regla: Ctrl+clic = principio, Alt+clic = final)", "", project.song.hasLoop(), loopPlaying && engine.isPlaying());
+            item (cmdLoopClear, "Quitar el bucle", "Ctrl+doble clic en la regla", project.song.loopStart >= 0);
+            m.addSeparator();
+            item (cmdMetronome, "Metrónomo", "Ctrl+M", true, o.metronome);
+            item (cmdMetronomeSettings, "Metrónomo: cuándo, sonido y volumen...");
+            item (cmdLeadIn, "Compás de entrada al grabar", "", true, o.leadIn);
+            m.addSeparator();
+            item (cmdKeyboardMode, "Teclado del ordenador como piano", "F12", true, project.pianoMode);
+            item (cmdSplitInput, "Dividir la entrada en el Do central", "Ctrl+B", true, o.splitAtMiddleC);
+            item (cmdMidiThru, "MIDI Thru", "", true, o.midiThru);
+            m.addSeparator();
+            item (cmdMetricAccents, "Acentos del compás (tiempo fuerte, semifuerte, débil)...", "", true, o.metricMode != 0);
+            item (cmdDynamicsBlend, "Dinámicas y fuerza de las notas (de esta obra)...");
+            item (cmdPlayingRead, "Lectura de lo tocado: dinámicas leídas de un MIDI (de esta obra)...");
+            m.addSeparator();
+            if (project.song.rendered != nullptr)
+                item (cmdListenLock, "Modo escucha (candado cerrado: suena lo grabado)", "", true, listeningMode);
+            item (cmdCastToTv, "El sonido, a la tele (Chromecast, DLNA)...", "", true, cast::isRunning());
+            m.addSeparator();
+            item (cmdConfigPlay, "Desde dónde se reproduce y más ajustes...");
+            break;
+        case 4: // Pista
             item (cmdTrackInsert, "Insertar nueva...", "Ctrl+I");
             item (cmdTrackDelete, "Borrar...", "Ctrl+D", project.song.tracks.size() > 1);
             item (cmdTrackMove, "Mover...", "", project.song.tracks.size() > 1);
             item (cmdTrackCopy, "Copiar...");
             item (cmdTrackCombine, "Combinar...", "", project.song.tracks.size() > 1);
-            item (cmdTrackRechannel, "Cambiar canal...");
             item (cmdTrackSplit, "Dividir por altura...");
             m.addSeparator();
-            item (cmdInstrumentChooser, "Elegir su instrumento...");
             item (cmdOpenEditor, "Ventana de su instrumento");
             item (cmdTrackSettings, "Ajustes de la pista (nombre, instrumento, teclados, interpretación...)...");
             break;
-        case 6: // Música
+        case 5: // Música
             item (cmdInsertMeasure, "Insertar compás...");
             item (cmdDeleteMeasure, "Borrar compás...");
             m.addSeparator();
@@ -10158,6 +10189,26 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdLyrics, "Escribir letra (Espacio o - = nota siguiente, Intro = terminar)", "Ctrl+L");
             item (cmdFullLyrics, "Poner letra completa (separa las sílabas)...", "Ctrl+Mayús+L");
             item (cmdLyricFont, "Fuente de la letra...");
+            break;
+        case 6: // Configuración: un índice del panel, cada línea por su sección
+            item (cmdOptions, "Ratón...");
+            item (cmdTouchAid, "Pantalla táctil...", "", true, canvas.touchAid.mode != TouchAid::Off);
+            item (cmdConfigPlay, "Reproducción...");
+            item (cmdConfigEdit, "Edición...");
+            m.addSeparator();
+            item (cmdConfigMidi, "MIDI...");
+            item (cmdAudioSettings, "Audio y dispositivos (y teclados MIDI)...");
+           #if JUCE_WASM
+            notInBrowser ("Plugins VST3...");
+           #else
+            item (cmdScanPlugins, "Plugins VST3...");
+           #endif
+            item (cmdGmMap, "Sonidos General MIDI (mapa completo, SoundFont .sf2)...");
+            m.addSeparator();
+            item (cmdShortcuts, "Atajos de teclado y rueda del ratón...");
+            item (cmdConfigLook, "Aspecto (tema por defecto, tamaños, iconos)...");
+            item (cmdSettingsSync, "Mis dispositivos: ajustes iguales en todos...");
+            item (cmdConfigComputer, "Este equipo (tipos de archivo...)...");
             break;
         case 7: // Ayuda
             item (cmdHelp, "Atajos de teclado", "F1");
@@ -10191,17 +10242,6 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
 
 void MainComponent::menuItemSelected (int itemId, int)
 {
-    if (itemId >= cmdDefaultThemeFirst && itemId < cmdDefaultThemeFirst + defaultThemeKeys.size())
-    {
-        setDefaultTheme (defaultThemeKeys[itemId - cmdDefaultThemeFirst]);
-        return;
-    }
-    if (itemId >= cmdIconSetFirst && itemId <= cmdIconSetFirst + (int) iconsets::builtInData().size())
-    {
-        const int i = itemId - cmdIconSetFirst;
-        iconsets::choose (*settings.getUserSettings(), i == 0 ? juce::String() : juce::String (iconsets::builtInData()[(size_t) i - 1].id));
-        return;
-    }
     invoke (itemId);
 }
 
@@ -10250,7 +10290,7 @@ void MainComponent::invoke (int command)
         case cmdLibrarySave:  showLibrary (true); break;
         case cmdLiveUsers:    showLiveWindow(); break;
         case cmdLiveShare:    setLiveSharing (! live.isSharing()); break;
-        case cmdTouchAid:     showTouchAid(); break;
+        case cmdTouchAid:     showConfig ("tactil"); break;
         case cmdImportScoreImage: importScoreImage(); break;
         case cmdSoundOnAim:
             canvas.soundOnAim = ! canvas.soundOnAim;
@@ -10298,8 +10338,8 @@ void MainComponent::invoke (int command)
         case cmdExportAudio:  exportAudioDialog(); break;
         case cmdPrint:        printDialog (true); break;
         case cmdExportPdf:    printDialog (false); break;
-        case cmdFileAssociations: showFileAssociations(); break;
-        case cmdGmMap:        showGmMapMenu (nullptr, nullptr, -1); break;
+        case cmdFileAssociations: showConfig ("equipo"); break;
+        case cmdGmMap:        showConfig ("sonidos"); break;
         case cmdQuit:         juce::JUCEApplication::getInstance()->systemRequestedQuit(); break;
 
         case cmdUndo:         project.undo(); break;
@@ -10390,15 +10430,20 @@ void MainComponent::invoke (int command)
             break;
         case cmdKeyboardMode: project.pianoMode = ! project.pianoMode; project.notifyChanged (false); break;
         case cmdFloatingPalette: setPaletteFloating (paletteWindow == nullptr); break;
-        case cmdOptions: showOptions(); break;
+        case cmdOptions: showConfig ("raton"); break;
+        case cmdConfigPlay: showConfig ("reproduccion"); break;
+        case cmdConfigEdit: showConfig ("edicion"); break;
+        case cmdConfigMidi: showConfig ("midi"); break;
+        case cmdConfigLook: showConfig ("aspecto"); break;
+        case cmdConfigComputer: showConfig ("equipo"); break;
         case cmdBackups: showBackups(); break;
         case cmdPaletteFigures:
             project.options.paletteFiguresAlways = ! project.options.paletteFiguresAlways;
             palette.setFiguresAlways (project.options.paletteFiguresAlways);
             saveOptions();
             break;
-        case cmdShortcuts:    showShortcutEditor(); break;
-        case cmdSettingsSync: if (settingsSync != nullptr) SettingsSync::showWindow (*settingsSync, this); break;
+        case cmdShortcuts:    showConfig ("atajos"); break;
+        case cmdSettingsSync: showConfig ("sincronizar"); break;
         case cmdThemes:       showThemeEditor(); break;
         case cmdPlayingRead: showPlayingRead(); break;
         case cmdMidiImportPort:
@@ -10410,9 +10455,9 @@ void MainComponent::invoke (int command)
             menuItemsChanged();
             break;
 
-        case cmdAudioSettings: showAudioSettings(); break;
+        case cmdAudioSettings: showConfig ("audio"); break;
         case cmdCastToTv:      showCastToTv(); break;
-        case cmdScanPlugins:   plugins.showScanner(); break;
+        case cmdScanPlugins:   showConfig ("plugins"); break;
 
         case cmdViewScore:    showScore = ! showScore; resized(); menuItemsChanged(); break;
         case cmdViewMixer:    showMixer = ! showMixer; saveOptions(); resized(); menuItemsChanged(); break;

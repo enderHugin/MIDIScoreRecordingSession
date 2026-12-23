@@ -1168,7 +1168,7 @@ void TrackWindow::askBeforeClosing()
         {
             setupLabel (text, txt ("Hay cambios en esta pista sin aplicar. ¿Qué hago con ellos?"), 14.0f);
             addAndMakeVisible (text);
-            always.setTooltip (txt ("Se cambia en Opciones > Al cerrar la ventana de una pista con cambios sin aplicar"));
+            always.setTooltip (txt ("Se cambia en Configuración › Edición"));
             addAndMakeVisible (always);
             applyB.onClick = [this] { finish (1); };
             discardB.onClick = [this] { finish (2); };

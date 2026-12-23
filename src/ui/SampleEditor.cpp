@@ -530,7 +530,7 @@ void SampleEditor::finishRecording()
     if (to - from < (int) (rec->rate * 0.05))
     {
         juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Grabar audio"),
-                                                txt ("No ha llegado sonido. Mira que la entrada (micrófono, línea...) sea la buena en Configuración › Dispositivos de audio y MIDI."));
+                                                txt ("No ha llegado sonido. Mira que la entrada (micrófono, línea...) sea la buena en Configuración › Audio y dispositivos."));
         return;
     }
     SampleInstrument::Sample smp;
@@ -591,7 +591,7 @@ SampleEditor::SampleEditor (Sampler& s) : juce::AudioProcessorEditor (s), sample
         changed();
     }, txt ("Quitar la muestra elegida"));
     button (recordButton, juce::String::fromUTF8 ("\xe2\x97\x8f ") + txt ("Grabar audio"), [this] { toggleRecording(); },
-            txt ("Grabar por el micrófono o la entrada de línea (la de Configuración › Dispositivos de audio y MIDI) una muestra nueva, hasta 3 minutos"));
+            txt ("Grabar por el micrófono o la entrada de línea (la de Configuración › Audio y dispositivos) una muestra nueva, hasta 3 minutos"));
     button (exportButton, txt ("Exportar WAV..."), [this] { exportWav(); }, txt ("Guardar la muestra elegida como WAV (con su bucle y su nota)"));
     button (testButton, txt ("Probar"), [this]
     {

@@ -507,7 +507,7 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
     // Relieve y forma
     title (shapeTitle, txt ("Forma de las piezas con relieve"));
     reliefToggle.setButtonText (txt ("Con relieve (3D): botones, mandos y paneles con volumen, brillo y sombra"));
-    reliefToggle.setTooltip (txt ("Sin marcar: aspecto plano. Es parte del tema (también en Ver > Aspecto con relieve)"));
+    reliefToggle.setTooltip (txt ("Sin marcar: aspecto plano. Es parte del tema"));
     reliefToggle.onClick = [this] { if (! updating) { theme.relief = reliefToggle.getToggleState(); changed(); } };
     addAndMakeVisible (reliefToggle);
     static const char* shapeNames[] = { "Redondeo", "Brillo", "Dureza del brillo", "Sombra", "Volumen" };

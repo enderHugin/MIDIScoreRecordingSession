@@ -42,7 +42,7 @@ public:
     static juce::String deviceName();                     // este aparato, para los demás
     bool groupOn (const Group& g) const;
     void setGroupOn (const Group& g, bool on);
-    static void showWindow (SettingsSync&, juce::Component* centreAround);
+    static std::unique_ptr<juce::Component> createPanel (SettingsSync&);
 
 private:
     Host host;

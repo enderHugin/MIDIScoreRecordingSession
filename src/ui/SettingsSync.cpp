@@ -555,16 +555,5 @@ struct SyncPanel : juce::Component, private juce::Timer
 };
 } // namespace
 
-void SettingsSync::showWindow (SettingsSync& s, juce::Component* centreAround)
-{
-    juce::DialogWindow::LaunchOptions o;
-    o.content.setOwned (new SyncPanel (s));
-    o.dialogTitle = txt ("Ajustes iguales en todos tus dispositivos");
-    o.dialogBackgroundColour = style::windowBackground();
-    o.escapeKeyTriggersCloseButton = true;
-    o.useNativeTitleBar = false;
-    o.resizable = false;
-    o.componentToCentreAround = centreAround;
-    style::launchDialog (o);
-}
+std::unique_ptr<juce::Component> SettingsSync::createPanel (SettingsSync& s) { return std::make_unique<SyncPanel> (s); }
 } // namespace ss

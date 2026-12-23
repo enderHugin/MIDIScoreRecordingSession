@@ -1,6 +1,15 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.89.24 — 2026-12-23
+- **Un solo panel de Configuración,** con las secciones a la izquierda: Ratón, Pantalla táctil, Reproducción, Edición, MIDI, Audio y dispositivos, Plugins, Sonidos General MIDI, Atajos y rueda, Aspecto, Mis dispositivos y Este equipo. Sustituye a las ventanas sueltas; el menú Configuración es su índice, y los accesos de siempre (pilotos In/Out, «Buscar plugins»…) lo abren por su sección. En un móvil, las secciones son un desplegable.
+- **Menús reordenados.** En los menús, lo que se hace trabajando; en el panel, lo que se decide una vez:
+  - Nuevo menú **Reproducir**: bucle, metrónomo, compás de entrada, teclado como piano, MIDI Thru, acentos, dinámicas, modo escucha, sonido a la tele.
+  - Desaparece el menú Opciones, y lo que estaba repetido: «Mis ajustes» en Nube, «Con relieve» (está en Temas), «Cambiar canal» y «Elegir su instrumento» (están en Ajustes de la pista).
+  - Los atajos de teclado, también los personalizados, siguen igual.
+- **En un móvil en vertical caben todos los menús:** la letra se ajusta.
+- «Volver al mapa de fábrica» pregunta antes. Corregidos unos textos mal escritos («DÃ³nde») en los cuadros de Tempo y Compás.
+
 ## 0.89.23 — 2026-12-23
 - **Copias de seguridad con fecha y hora** (Archivo › «Copias de seguridad...»). El guardado automático sigue siendo continuo, y ahora además deja copias aparte que no se pisan entre sí, con el nombre de la obra y el momento («Vals 2026-12-23 15.47.13»):
   - cada 5 minutos, mientras cambias la obra;

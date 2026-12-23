@@ -1,6 +1,7 @@
 // MainComponent.h
 #pragma once
 #include "Backups.h"
+#include "ConfigPanel.h"
 #include "SettingsSync.h"
 #include <optional>
 #include "../audio/AudioEngine.h"
@@ -51,7 +52,6 @@ public:
     void paintOverChildren (juce::Graphics&) override;
     bool dropHover = false;
     void openDroppedFile (const juce::File& file);
-    void showFileAssociations();
     void showNoteProperties (int trackIndex, uint32_t noteId);
     void showUnsureReview();
     std::unique_ptr<juce::DocumentWindow> reviewWindow;
@@ -86,9 +86,6 @@ public:
     void menuItemSelected (int itemId, int topLevelMenuIndex) override;
 
 private:
-    static constexpr int cmdIconSetFirst = 5000; // + juego de iconos (0 = los de siempre)
-    static constexpr int cmdDefaultThemeFirst = 6000; // + tema de la lista (tema por defecto)
-    juce::StringArray defaultThemeKeys;
     enum Command
     {
         // Archivo
@@ -111,7 +108,7 @@ private:
         // Ayuda
         cmdHelp, cmdReference, cmdUpdates, cmdKofi, cmdAbout, cmdShowLog,
         cmdLoopPlay, cmdLoopClear, cmdTranscribePiano, cmdAutoOctaveClefs, cmdLibraryOpen, cmdLibrarySave, cmdLibraryMine, cmdCloudAccount, cmdCopyWorkLink, cmdKeepRendered, cmdExportRendered, cmdListenLock, cmdSoundFromRecording, cmdLiveUsers, cmdLiveShare, cmdTouchAid, cmdImportScoreImage, cmdSoundOnAim, cmdGpuDrawing, cmdInstrumentChooser, cmdShowAgogics, cmdDefaultSizes, cmdCastToTv, cmdPaletteFigures, cmdMetronomeSettings, cmdAgogicTempoAlways, cmdAgogicTempoHover, cmdAgogicTempoNever, cmdMetricAccents, cmdDynamicsBlend, cmdPlayingRead, cmdWorksCache,
-        cmdTrackCloseAsk, cmdTrackCloseApply, cmdTrackCloseDiscard, cmdOptions, cmdBackups
+        cmdTrackCloseAsk, cmdTrackCloseApply, cmdTrackCloseDiscard, cmdOptions, cmdBackups, cmdConfigPlay, cmdConfigEdit, cmdConfigMidi, cmdConfigLook, cmdConfigComputer
     };
 
     struct ClassicLook : public juce::LookAndFeel_V4, public style::TintedLook
@@ -143,6 +140,8 @@ private:
                                float maxSliderPos, juce::Slider::SliderStyle, juce::Slider&) override;
         void drawMenuBarBackground (juce::Graphics&, int width, int height, bool isMouseOverBar, juce::MenuBarComponent&) override;
         void drawPopupMenuBackground (juce::Graphics&, int width, int height) override;
+        juce::Font getMenuBarFont (juce::MenuBarComponent&, int itemIndex, const juce::String& itemText) override;
+        int getMenuBarItemWidth (juce::MenuBarComponent&, int itemIndex, const juce::String& itemText) override;
         void drawMenuBarItem (juce::Graphics&, int width, int height, int itemIndex, const juce::String& itemText,
                               bool isMouseOverItem, bool isMenuOpen, bool isMouseOverBar, juce::MenuBarComponent&) override;
         // Ventanas sueltas: con relieve, esquinas redondeadas
@@ -240,7 +239,6 @@ private:
     /** La tecla de un atajo que alterna (Espacio: reproducir / parar; grabar, pausa, paso a paso) que sigue
         pulsada desde que hizo lo suyo: mantenerla no lo repite (antes, Espacio pulsado arrancaba y paraba sin fin). */
     int heldToggleKey = 0;
-    void showShortcutEditor();
 
     // Temas (colores de las zonas, fondo e imagen tras la partitura)
     Theme theme;
@@ -444,7 +442,6 @@ private:
     /** Biblioteca compartida (GitHub): abrir (save = false) o guardar lo actual. */
     void showLibrary (bool save, int start = 0);   // start: 1 = en lo mío, 2 = en lo de otros
     void showCloudAccount();
-    void showTouchAid();
     /** Disposición de la ventana (para temas y obras): paleta anclada o flotante, mezclador y barra
         encogidos o no, mezclador visible y, solo si se guardó en el mismo tipo de aparato, los tamaños. */
     juce::var captureLayout() const;
@@ -521,12 +518,17 @@ private:
     void printDialog (bool toPrinter);
     juce::File importedFrom; // MIDI del que viene la obra (para el título al imprimir)
     void exportAudio (const juce::File& file, int formatIndex, double rate, bool avoidClipping);
-    void showAudioSettings();
     /** El metrónomo: encender, cuándo (siempre o solo al grabar), sonido, volumen, acento. */
     void showMetronomeSettings();
     void showMetricAccentsSettings();
-    /** El cuadro «Opciones» (Configuración): el ratón. */
-    void showOptions();
+    /** El panel de Configuración, por esa sección (si ya está abierto, va a ella). */
+    void showConfig (const juce::String& section);
+    std::vector<ConfigPanel::Section> configSections();
+    juce::Component::SafePointer<ConfigPanel> configPanel;
+    std::unique_ptr<juce::Component> createAudioPanel();
+    std::unique_ptr<juce::Component> createTouchAidPanel();
+    /** Lo que se puede hacer con los sonidos General MIDI (los números, los de su menú). */
+    void gmMapAction (int what, int program, std::shared_ptr<SynthPatch> patch);
     void showDynamicsBlend (int focusTrack = -1);
     void showPlayingRead();
     void updateMetronome();

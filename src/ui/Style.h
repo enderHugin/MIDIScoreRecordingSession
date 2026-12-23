@@ -3,7 +3,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 /** Aspecto: "clásico" (plano, como Midisoft en Windows 3.1) o "con relieve" (LEDs con brillo,
-    botones con degradado, sombras suaves). Se cambia en Ver > Aspecto con relieve. */
+    botones con degradado, sombras suaves). Es parte del tema (Ver > Temas). */
 namespace ss::style
 {
 bool relief();
@@ -292,6 +292,8 @@ struct DialogContent
     /** Al cerrarlo con la X o con Esc. false: no se cierra (aún): p. ej., para preguntar antes qué
         hacer con lo que no se ha aplicado. */
     virtual bool tryToClose() { return true; }
+    /** Si Esc cierra la ventana ahora mismo (no, donde Esc puede ser una tecla que se está eligiendo). */
+    virtual bool escapeCloses() { return true; }
     /** Una ventana (de primer nivel) que se puede usar aunque el diálogo no deje tocar las demás: las
         que se abren desde él (la del sonido, la de un plugin...). */
     virtual bool allowsWindow (const juce::Component& topLevel) { juce::ignoreUnused (topLevel); return false; }

@@ -18,7 +18,8 @@ public:
     juce::Array<juce::PluginDescription> instruments() const;
     juce::Array<juce::PluginDescription> effects() const;
     /** Abre la ventana para buscar y gestionar plugins. */
-    void showScanner();
+    /** La lista de plugins y sus botones (Configuración > Plugins VST3). */
+    std::unique_ptr<juce::Component> createPanel();
     juce::File deadMansPedalFile() const;
 
     /** Registro de la búsqueda de plugins (qué se probó, qué falló y por qué). */

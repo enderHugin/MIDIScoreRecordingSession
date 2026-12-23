@@ -65,7 +65,7 @@ public:
         /** El nombre que le ha puesto el usuario (vacío: ninguno). Es de este equipo, no de la obra. */
         std::function<juce::String (const juce::String& device)> inputAlias;
         std::function<void (const juce::String& device, const juce::String& alias)> setInputAlias;
-        std::function<void()> metricSettings;     // «Cuánto...» de los acentos del compás (Opciones)
+        std::function<void()> metricSettings;     // «Cuánto...» de los acentos del compás (Reproducir)
         /** Las ventanas de la pista que se pueden usar con esta abierta (su sonido, sus FX...). */
         std::function<bool (uint32_t trackId, const juce::Component& topLevel)> isTrackWindow;
         /** Al cerrar con cambios sin aplicar: 0 preguntar, 1 aplicarlos, 2 descartarlos. */

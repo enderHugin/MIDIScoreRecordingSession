@@ -141,7 +141,7 @@ struct PlayingRead
 
 /** Acentos del compás al tocar: el tiempo fuerte algo más fuerte, el semifuerte un poco, lo que cae
     a contratiempo algo más suave. Lo tocado a mano ya los lleva; las notas escritas a mano (todas con la
-    misma fuerza) suenan planas sin ellos. Los ajustes son de cada usuario (Opciones > Reproducción) y
+    misma fuerza) suenan planas sin ellos. Los ajustes son de cada usuario (Reproducir > Acentos del compás) y
     cada pista puede decir sí o no por su cuenta. */
 namespace metric
 {

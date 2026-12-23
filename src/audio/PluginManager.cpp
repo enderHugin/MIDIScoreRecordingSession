@@ -282,7 +282,7 @@ int PluginManager::runScanHelper (const juce::String& formatName, const juce::St
     return 2;
 }
 
-void PluginManager::showScanner()
+std::unique_ptr<juce::Component> PluginManager::createPanel()
 {
     installSpanishPluginTexts();
     {
@@ -303,7 +303,6 @@ void PluginManager::showScanner()
             info.setText (T ("Cada plugin se prueba en un proceso aparte: si uno falla, el programa no se cierra y sigue con el siguiente."),
                           juce::dontSendNotification);
             info.setFont (juce::FontOptions (12.0f));
-            info.setColour (juce::Label::textColourId, juce::Colours::white);
             for (auto* c : std::initializer_list<juce::Component*> { &scanButton, &retryButton, &logButton, &info })
                 addAndMakeVisible (c);
             scanButton.onClick = [this]
@@ -381,13 +380,6 @@ void PluginManager::showScanner()
         juce::Label info;
     };
 
-    juce::DialogWindow::LaunchOptions options;
-    options.content.setOwned (new Panel (*this));
-    options.dialogTitle = T ("Plugins VST3");
-    options.dialogBackgroundColour = juce::Colours::darkgrey;
-    options.escapeKeyTriggersCloseButton = true;
-    options.useNativeTitleBar = true;
-    options.resizable = true;
-    options.launchAsync();
+    return std::make_unique<Panel> (*this);
 }
 } // namespace ss

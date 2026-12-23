@@ -1758,7 +1758,8 @@ class ThemedDialog : public RoundedWindow<juce::DialogWindow>
 {
 public:
     explicit ThemedDialog (juce::DialogWindow::LaunchOptions& o)
-        : RoundedWindow<juce::DialogWindow> (o.dialogTitle, windowBackground(), o.escapeKeyTriggersCloseButton, false),
+        // (sin decírselo a JUCE: le pondría Esc al botón de cerrar, saltándose escapeKeyPressed)
+        : RoundedWindow<juce::DialogWindow> (o.dialogTitle, windowBackground(), false, false),
           escapeCloses (o.escapeKeyTriggersCloseButton)
     {
         setUsingNativeTitleBar (false);
@@ -1781,6 +1782,8 @@ public:
     {
         if (! escapeCloses)
             return false;
+        if (auto* c = dynamic_cast<DialogContent*> (getContentComponent()); c != nullptr && ! c->escapeCloses())
+            return true;
         closeButtonPressed();
         return true;
     }

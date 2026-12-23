@@ -76,8 +76,8 @@ REPRODUCIR (teclas de función de Midisoft)
   F3 ........ rebobinar un compás (Mayús+F3 o clic derecho en Rebob. = al principio)
   F4 ........ avanzar un compás      F6 ... grabar        F8 ... entrada por pasos
   La reproducción empieza en el triángulo rojo de la regla (no en el cursor de escritura).
-  Opciones > Reproducción: seguir desde donde se detuvo / volver a donde empezó /
-  siempre desde el principio. Y Opciones > Entrada > "Al escribir, llevar el cursor de reproducción a la nota"
+  Configuración > Reproducción: seguir desde donde se detuvo / volver a donde empezó /
+  siempre desde el principio. Y "Al escribir, llevar el cursor de reproducción a la nota"
   (desactivado de serie) para que siga a lo que escribes.
 
 RATÓN

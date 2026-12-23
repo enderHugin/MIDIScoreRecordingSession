@@ -111,19 +111,21 @@ void MainComponent::registerShortcuts()
     edit (acc, "alteracion.becuadro", "Becuadro", { ch ('=') });
     edit (acc, "alteracion.enarmonico", "Cambiar a la nota enarm\xc3\xb3nica", { key ('J') });
 
-    const char* opt = "Opciones";
-    cmd (opt, "opciones.rebobinado_automatico", cmdAutoRewind, "Reproducir: volver a donde empez\xc3\xb3", { key ('W', ctrl) });
-    cmd (opt, "opciones.seguir", cmdPlayResume, "Reproducir: seguir desde donde se detuvo");
-    cmd (opt, "opciones.desde_principio", cmdPlaySongStart, "Reproducir: siempre desde el principio");
-    cmd (opt, "opciones.bucle", cmdLoopPlay, "Reproducir en bucle");
-    cmd (opt, "opciones.quitar_bucle", cmdLoopClear, "Quitar el bucle");
-    cmd (opt, "opciones.metronomo", cmdMetronome, "Metr\xc3\xb3nomo", { key ('M', ctrl) });
-    cmd (opt, "opciones.dividir", cmdSplitInput, "Dividir la entrada en el Do central", { key ('B', ctrl) });
-    cmd (opt, "opciones.midi_thru", cmdMidiThru, "MIDI Thru");
+    // (los ids son los de antes de reordenar los menús: los atajos guardados siguen valiendo)
+    const char* play = "Reproducir y grabar";
+    const char* opt = "Configuraci\xc3\xb3n";
+    cmd (play, "opciones.rebobinado_automatico", cmdAutoRewind, "Reproducir: volver a donde empez\xc3\xb3", { key ('W', ctrl) });
+    cmd (play, "opciones.seguir", cmdPlayResume, "Reproducir: seguir desde donde se detuvo");
+    cmd (play, "opciones.desde_principio", cmdPlaySongStart, "Reproducir: siempre desde el principio");
+    cmd (play, "opciones.bucle", cmdLoopPlay, "Reproducir en bucle");
+    cmd (play, "opciones.quitar_bucle", cmdLoopClear, "Quitar el bucle");
+    cmd (play, "opciones.metronomo", cmdMetronome, "Metr\xc3\xb3nomo", { key ('M', ctrl) });
+    cmd (play, "opciones.dividir", cmdSplitInput, "Dividir la entrada en el Do central", { key ('B', ctrl) });
+    cmd (play, "opciones.midi_thru", cmdMidiThru, "MIDI Thru");
     cmd (opt, "opciones.canal1", cmdOwnChannel1, "Plugins y sintetizador interno por el canal 1");
     cmd (opt, "opciones.importar_gs", cmdMidiImportPort, "Al importar MIDI, usar el sintetizador GS de Windows");
-    cmd (opt, "opciones.compas_entrada", cmdLeadIn, "Comp\xc3\xa1s de entrada al grabar");
-    cmd (opt, "opciones.piano", cmdKeyboardMode, "Teclado del ordenador como piano", { key (KP::F12Key) });
+    cmd (play, "opciones.compas_entrada", cmdLeadIn, "Comp\xc3\xa1s de entrada al grabar");
+    cmd (play, "opciones.piano", cmdKeyboardMode, "Teclado del ordenador como piano", { key (KP::F12Key) });
     cmd (opt, "opciones.atajos", cmdShortcuts, "Atajos de teclado y rueda del rat\xc3\xb3n...");
 
     const char* view = "Ver";
@@ -142,11 +144,11 @@ void MainComponent::registerShortcuts()
     cmd (view, "ver.mezclador_encogido", cmdCompactMixer, "Mezclador encogido");
     cmd (view, "ver.relieve", cmdRelief, "Aspecto con relieve (3D)");
     cmd (view, "ver.temas", cmdThemes, "Temas (colores, forma y fondo)...");
-    cmd (view, "ver.tema_obra", cmdSongTheme, "Al abrir una obra, usar su tema");
-    cmd (view, "ver.audio", cmdAudioSettings, "Dispositivos de audio y MIDI...");
-    cmd (view, "ver.plugins", cmdScanPlugins, "Plugins VST3...");
-    cmd (view, "ver.mapa_gm", cmdGmMap, "Sonidos General MIDI (mapa y SoundFont)...");
-    cmd (view, "ver.asociaciones", cmdFileAssociations, "Tipos de archivo (abrir con doble clic)...");
+    cmd (opt, "ver.tema_obra", cmdSongTheme, "Al abrir una obra, usar su tema");
+    cmd (opt, "ver.audio", cmdAudioSettings, "Dispositivos de audio y MIDI...");
+    cmd (opt, "ver.plugins", cmdScanPlugins, "Plugins VST3...");
+    cmd (opt, "ver.mapa_gm", cmdGmMap, "Sonidos General MIDI (mapa y SoundFont)...");
+    cmd (opt, "ver.asociaciones", cmdFileAssociations, "Tipos de archivo (abrir con doble clic)...");
 
     const char* track = "Pista";
     cmd (track, "pista.insertar", cmdTrackInsert, "Insertar nueva...", { key ('I', ctrl) });
@@ -253,17 +255,4 @@ bool MainComponent::handleShortcut (const juce::KeyPress& k)
     return false;
 }
 
-void MainComponent::showShortcutEditor()
-{
-    auto* editor = new ShortcutEditor (shortcuts, stateFile ("esquemas-atajos"));
-    editor->setSize (900, 640);
-    juce::DialogWindow::LaunchOptions options;
-    options.content.setOwned (editor);
-    options.dialogTitle = txt ("Atajos de teclado y rueda del rat\xc3\xb3n");
-    options.dialogBackgroundColour = style::windowBackground();
-    options.escapeKeyTriggersCloseButton = false;
-    options.useNativeTitleBar = false; // barra propia, con el tema (como las paletas)
-    options.resizable = true;
-    style::launchDialog (options);
-}
 } // namespace ss
