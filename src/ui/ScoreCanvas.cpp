@@ -4399,9 +4399,9 @@ void Ruler::mouseDrag (const juce::MouseEvent& e)
 {
     if (zoomGesture && (zoomDragging || e.getDistanceFromDragStart() >= 4))
     {
-        // El punto que se pulsó sigue debajo del ratón; cada 60 píxeles hacia abajo, el doble de ancho
+        // El punto que se pulsó sigue debajo del ratón; cada 60 píxeles hacia abajo (o hacia arriba, invertido), el doble de ancho
         zoomDragging = true;
-        const double octaves = (double) (e.position.y - e.mouseDownPosition.y) / 60.0;
+        const double octaves = (double) (e.position.y - e.mouseDownPosition.y) / (project.options.rulerZoomInverted ? -60.0 : 60.0);
         canvas.zoomTo (zoomDownScale * std::pow (2.0, octaves), zoomDownTick, e.position.x - (float) leftInset);
         return;
     }

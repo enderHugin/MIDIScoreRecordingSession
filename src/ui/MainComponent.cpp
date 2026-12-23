@@ -1894,6 +1894,7 @@ void MainComponent::loadOptionsFromSettings()
     o.showAgogics = props->getBoolValue ("showAgogics", o.showAgogics);
     o.agogicTempo = juce::jlimit (0, 2, props->getIntValue ("agogicTempo", o.agogicTempo));
     o.wheelUpForward = props->getBoolValue ("ruedaArribaAvanza", o.wheelUpForward);
+    o.rulerZoomInverted = props->getBoolValue ("reglaZoomInvertido", o.rulerZoomInverted);
     o.paletteFiguresAlways = props->getBoolValue ("paletteFiguresAlways", o.paletteFiguresAlways);
     o.modernClipboardKeys = props->getBoolValue ("modernClipboardKeys", o.modernClipboardKeys);
     o.ownInstrumentOnChannel1 = props->getBoolValue ("ownInstrumentOnChannel1", o.ownInstrumentOnChannel1);
@@ -2400,6 +2401,68 @@ void MainComponent::showPlayingRead()
     style::launchDialog (options);
 }
 
+void MainComponent::showOptions()
+{
+    // Cada casilla se aplica al momento; debajo, en pequeño, qué hace ahora mismo
+    struct Panel : juce::Component
+    {
+        MainComponent& main;
+        juce::Label heading, wheelNote, rulerNote;
+        juce::ToggleButton wheel { txt ("Invertir la rueda del ratón al moverse por la obra") },
+                           ruler { txt ("Invertir el zoom al arrastrar desde la regla") };
+        explicit Panel (MainComponent& m) : main (m)
+        {
+            heading.setText (txt ("Ratón"), juce::dontSendNotification);
+            heading.setFont (juce::FontOptions (15.0f, juce::Font::bold));
+            for (auto* l : { &wheelNote, &rulerNote })
+            {
+                l->setFont (juce::FontOptions (12.5f));
+                l->setMinimumHorizontalScale (1.0f);
+            }
+            wheel.setToggleState (main.project.options.wheelUpForward, juce::dontSendNotification);
+            ruler.setToggleState (main.project.options.rulerZoomInverted, juce::dontSendNotification);
+            wheel.onClick = ruler.onClick = [this]
+            {
+                auto& o = main.project.options;
+                o.wheelUpForward = wheel.getToggleState();
+                o.rulerZoomInverted = ruler.getToggleState();
+                main.saveOptions();
+                describe();
+            };
+            describe();
+            for (auto* c : std::initializer_list<juce::Component*> { &heading, &wheel, &wheelNote, &ruler, &rulerNote })
+                addAndMakeVisible (c);
+            setSize (460, 158);
+        }
+        void describe()
+        {
+            wheelNote.setText (wheel.getToggleState() ? txt ("Ahora: arriba avanza, abajo retrocede.")
+                                                      : txt ("Ahora: abajo avanza, arriba retrocede (lo habitual)."), juce::dontSendNotification);
+            rulerNote.setText (ruler.getToggleState() ? txt ("Ahora: arriba amplía, abajo reduce.")
+                                                      : txt ("Ahora: abajo amplía, arriba reduce (como en Nuendo)."), juce::dontSendNotification);
+        }
+        void resized() override
+        {
+            auto r = getLocalBounds().reduced (12);
+            heading.setBounds (r.removeFromTop (24));
+            r.removeFromTop (4);
+            wheel.setBounds (r.removeFromTop (26));
+            wheelNote.setBounds (r.removeFromTop (20).withTrimmedLeft (22));
+            r.removeFromTop (8);
+            ruler.setBounds (r.removeFromTop (26));
+            rulerNote.setBounds (r.removeFromTop (20).withTrimmedLeft (22));
+        }
+    };
+    juce::DialogWindow::LaunchOptions options;
+    options.content.setOwned (new Panel (*this));
+    options.dialogTitle = txt ("Opciones");
+    options.dialogBackgroundColour = style::windowBackground();
+    options.escapeKeyTriggersCloseButton = true;
+    options.useNativeTitleBar = false;
+    options.resizable = false;
+    style::launchDialog (options);
+}
+
 void MainComponent::showMetricAccentsSettings()
 {
     // Por defecto para todas las obras (cada pista puede decir sí o no en su menú). Se oye al momento.
@@ -2531,6 +2594,7 @@ void MainComponent::saveOptions()
     props->setValue ("showAgogics", o.showAgogics);
     props->setValue ("agogicTempo", o.agogicTempo);
     props->setValue ("ruedaArribaAvanza", o.wheelUpForward);
+    props->setValue ("reglaZoomInvertido", o.rulerZoomInverted);
     props->setValue ("paletteFiguresAlways", o.paletteFiguresAlways);
     props->setValue ("modernClipboardKeys", o.modernClipboardKeys);
     props->setValue ("toolbarZoom", toolbarZoom);
@@ -9833,6 +9897,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             });
             break;
         case 3: // Configuración
+            item (cmdOptions, "Opciones...");
+            m.addSeparator();
             item (cmdAudioSettings, "Dispositivos de audio y MIDI...");
             item (cmdCastToTv, "El sonido, a la tele (Chromecast, DLNA)...", "", true, cast::isRunning());
            #if JUCE_WASM   // en el navegador no hay plugins ni tipos de archivo del sistema
@@ -9848,7 +9914,6 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
            #endif
             m.addSeparator();
             item (cmdShortcuts, "Atajos de teclado y rueda del ratón...");
-            item (cmdWheelUpForward, "Rueda del ratón para moverse por la obra: arriba avanza (si no, abajo)", "", true, o.wheelUpForward);
             item (cmdSettingsSync, "Ajustes iguales en todos tus dispositivos...");
            #if JUCE_WINDOWS
             m.addSeparator();
@@ -10215,7 +10280,7 @@ void MainComponent::invoke (int command)
             break;
         case cmdKeyboardMode: project.pianoMode = ! project.pianoMode; project.notifyChanged (false); break;
         case cmdFloatingPalette: setPaletteFloating (paletteWindow == nullptr); break;
-        case cmdWheelUpForward: toggle (project.options.wheelUpForward); break;
+        case cmdOptions: showOptions(); break;
         case cmdPaletteFigures:
             project.options.paletteFiguresAlways = ! project.options.paletteFiguresAlways;
             palette.setFiguresAlways (project.options.paletteFiguresAlways);

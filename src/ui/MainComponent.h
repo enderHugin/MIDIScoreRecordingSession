@@ -110,7 +110,7 @@ private:
         // Ayuda
         cmdHelp, cmdReference, cmdUpdates, cmdKofi, cmdAbout, cmdShowLog,
         cmdLoopPlay, cmdLoopClear, cmdTranscribePiano, cmdAutoOctaveClefs, cmdLibraryOpen, cmdLibrarySave, cmdLibraryMine, cmdCloudAccount, cmdCopyWorkLink, cmdKeepRendered, cmdExportRendered, cmdListenLock, cmdSoundFromRecording, cmdLiveUsers, cmdLiveShare, cmdTouchAid, cmdImportScoreImage, cmdSoundOnAim, cmdGpuDrawing, cmdInstrumentChooser, cmdShowAgogics, cmdDefaultSizes, cmdCastToTv, cmdPaletteFigures, cmdMetronomeSettings, cmdAgogicTempoAlways, cmdAgogicTempoHover, cmdAgogicTempoNever, cmdMetricAccents, cmdDynamicsBlend, cmdPlayingRead, cmdWorksCache,
-        cmdTrackCloseAsk, cmdTrackCloseApply, cmdTrackCloseDiscard, cmdWheelUpForward
+        cmdTrackCloseAsk, cmdTrackCloseApply, cmdTrackCloseDiscard, cmdOptions
     };
 
     struct ClassicLook : public juce::LookAndFeel_V4, public style::TintedLook
@@ -524,6 +524,8 @@ private:
     /** El metrónomo: encender, cuándo (siempre o solo al grabar), sonido, volumen, acento. */
     void showMetronomeSettings();
     void showMetricAccentsSettings();
+    /** El cuadro «Opciones» (Configuración): el ratón. */
+    void showOptions();
     void showDynamicsBlend (int focusTrack = -1);
     void showPlayingRead();
     void updateMetronome();

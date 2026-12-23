@@ -24,7 +24,7 @@ const std::vector<SettingsSync::Group>& SettingsSync::groups()
         { "aspecto", "Aspecto (barra y mezclador encogidos, mezclador visible, tema de cada obra)",
           { "toolbarCompact", "mixerCompact", "showMixer", "useSongTheme" }, {} },
         { "reproduccion", "Reproducción y edición (desde dónde suena, metrónomo, seguir las notas, pegar...)",
-          { "playFrom", "playFollowsEdit", "metronome", "metronomeOnlyRecording", "metronomeSound", "metronomeVolume", "metronomeAccent", "splitAtMiddleC", "leadIn", "followNotes", "ruedaArribaAvanza", "showMeters",
+          { "playFrom", "playFollowsEdit", "metronome", "metronomeOnlyRecording", "metronomeSound", "metronomeVolume", "metronomeAccent", "splitAtMiddleC", "leadIn", "followNotes", "ruedaArribaAvanza", "reglaZoomInvertido", "showMeters",
             "modernClipboardKeys", "pegarSobreNotas", "pistaSinAplicar", "sonarAlApuntar", "ownInstrumentOnChannel1", "autoRewind",
             "readLevel", "readShow", "readKeep", "readNotice", "metricAccents", "metricStrong", "metricSemi", "metricWeak", "metricOffbeat" }, {} },
         { "atajos", "Atajos de teclado y rueda del ratón", {}, { "atajos.json" } },

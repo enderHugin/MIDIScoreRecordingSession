@@ -37,6 +37,7 @@ struct Options
     bool leadIn = false;
     bool followNotes = true;
     bool wheelUpForward = false; // la rueda, moviendo la partitura en el tiempo: arriba avanza (si no, abajo, lo habitual)
+    bool rulerZoomInverted = false; // arrastrar desde la regla: arriba amplía (si no, abajo, como en Nuendo)
     bool showMeters = true;
     bool showAgogics = true; // rit., a tempo, calderones... leídos del tempo de la interpretación
     /** El «♩≈ N» de cada sección del tempo tocado (es el resultado, no lo que se manda): 0 nunca, 1 al

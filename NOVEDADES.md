@@ -1,6 +1,9 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.89.22 — 2026-12-23
+- **Un cuadro de Opciones** (Configuración › «Opciones...»), que de momento trae las del ratón: **invertir la rueda** al moverse por la obra (antes estaba suelta en el menú) e **invertir el zoom al arrastrar desde la regla** (arriba amplía). Se aplican al momento, y debajo de cada una dice qué hace ahora.
+
 ## 0.89.21 — 2026-12-23
 - **Mezclador, bien rematado con temas redondeados:** cada pista y el Master terminan en sus esquinas redondeadas (antes asomaba detrás un fondo cuadrado), y lo mismo la casilla del volumen, el instrumento y la fila de FX.
 - **El nombre de la pista, grabado, ya no se ve doble** con temas de bisel ancho.
