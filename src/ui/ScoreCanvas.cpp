@@ -220,6 +220,23 @@ void ScoreCanvas::zoom (double factor, float anchorX)
     repaint();
 }
 
+void ScoreCanvas::zoomTo (double pixelsPerTick, double anchorTick, float anchorX)
+{
+    pxPerTick = juce::jlimit (0.03, 1.2, pixelsPerTick);
+    scrollTick = juce::jmax (0.0, anchorTick - (anchorX - clefZoneWidth() - leftPad()) / pxPerTick);
+    if (onViewChanged) onViewChanged();
+    repaint();
+}
+
+void ScoreCanvas::wheelTime (float delta)
+{
+    if (project.options.wheelUpForward)
+        delta = -delta;
+    scrollTick = juce::jmax (0.0, scrollTick - delta * visibleTicks() * 0.3);
+    if (onViewChanged) onViewChanged();
+    repaint();
+}
+
 int ScoreCanvas::rulerStep (int tick) const
 {
     const int beat = juce::jmax (1, project.song.beatAt (juce::jmax (0, tick)));
@@ -3781,9 +3798,7 @@ void ScoreCanvas::doWheel (WheelAction a, const WheelHit& hit, int dir, const ju
             zoom (dir > 0 ? 1.15 : 1.0 / 1.15, e.position.x);
             return;
         case WheelAction::ScrollSideways:
-            scrollTick = juce::jmax (0.0, scrollTick - delta * visibleTicks() * 0.3);
-            if (onViewChanged) onViewChanged();
-            repaint();
+            wheelTime (delta);
             return;
         case WheelAction::count: break;
     }
@@ -3849,9 +3864,7 @@ void ScoreCanvas::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWh
     // Alt+rueda en lo blanco (sin nada debajo que la use): avanzar o retroceder por la partitura
     if (! juce::exactlyEqual (d, 0.0f) && ! fromTouch && mods == wheelmods::Alt)
     {
-        scrollTick = juce::jmax (0.0, scrollTick - d * visibleTicks() * 0.3);
-        if (onViewChanged) onViewChanged();
-        repaint();
+        wheelTime (d);
         return;
     }
 
@@ -3866,7 +3879,14 @@ void ScoreCanvas::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWh
     if (mods == 0 || fromTouch || ! juce::exactlyEqual (wheel.deltaX, 0.0f))
     {
         // Rueda sin modificadores sin nada que desplazar en vertical, o rueda horizontal
-        const float delta = ! juce::exactlyEqual (wheel.deltaX, 0.0f) ? wheel.deltaX : wheel.deltaY;
+        // (a los lados, o con los dedos en la pantalla, la partitura sigue a la mano: sin invertir)
+        const bool sideways = ! juce::exactlyEqual (wheel.deltaX, 0.0f);
+        if (! sideways && ! fromTouch)
+        {
+            wheelTime (wheel.deltaY);
+            return;
+        }
+        const float delta = sideways ? wheel.deltaX : wheel.deltaY;
         scrollTick = juce::jmax (0.0, scrollTick - delta * visibleTicks() * 0.3);
         if (onViewChanged) onViewChanged();
         repaint();
@@ -4328,6 +4348,7 @@ void Ruler::mouseDown (const juce::MouseEvent& e)
     const bool alt = e.mods.isAltDown() && ! ctrl;
     loopGesture = ctrl;
     loopDragging = false;
+    zoomGesture = zoomDragging = false;
     auto& song = project.song;
     const int t = snappedTick (e.position.x);
     if (alt)
@@ -4360,10 +4381,30 @@ void Ruler::mouseDown (const juce::MouseEvent& e)
     repaint();
     canvas.repaint();
     canvas.grabKeyboardFocus();
+    zoomGesture = ! e.mods.isPopupMenu();
+    zoomDownScale = canvas.pxPerTick;
+    zoomDownTick = canvas.tickForX (e.position.x - (float) leftInset);
+}
+
+void Ruler::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
+{
+    // Aquí la rueda solo puede ser el tiempo
+    if (Shortcuts::modsOf (e.mods) != 0 || juce::exactlyEqual (wheel.deltaY, 0.0f) || ! juce::exactlyEqual (wheel.deltaX, 0.0f))
+        juce::Component::mouseWheelMove (e, wheel);
+    else
+        canvas.wheelTime (wheel.deltaY);
 }
 
 void Ruler::mouseDrag (const juce::MouseEvent& e)
 {
+    if (zoomGesture && (zoomDragging || e.getDistanceFromDragStart() >= 4))
+    {
+        // El punto que se pulsó sigue debajo del ratón; cada 60 píxeles hacia abajo, el doble de ancho
+        zoomDragging = true;
+        const double octaves = (double) (e.position.y - e.mouseDownPosition.y) / 60.0;
+        canvas.zoomTo (zoomDownScale * std::pow (2.0, octaves), zoomDownTick, e.position.x - (float) leftInset);
+        return;
+    }
     if (! loopGesture || e.getDistanceFromDragStart() < 4)
         return;
     // Ctrl+arrastrar: el bucle entero de una vez
@@ -4378,6 +4419,7 @@ void Ruler::mouseDrag (const juce::MouseEvent& e)
 void Ruler::mouseUp (const juce::MouseEvent&)
 {
     loopGesture = false;
+    zoomGesture = zoomDragging = false;
 }
 
 //==============================================================================

@@ -36,6 +36,7 @@ struct Options
     bool midiThru = true;
     bool leadIn = false;
     bool followNotes = true;
+    bool wheelUpForward = false; // la rueda, moviendo la partitura en el tiempo: arriba avanza (si no, abajo, lo habitual)
     bool showMeters = true;
     bool showAgogics = true; // rit., a tempo, calderones... leídos del tempo de la interpretación
     /** El «♩≈ N» de cada sección del tempo tocado (es el resultado, no lo que se manda): 0 nunca, 1 al

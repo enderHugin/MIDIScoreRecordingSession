@@ -1,6 +1,11 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.89.20 — 2026-12-23
+- **Zoom arrastrando desde la regla, como en Nuendo:** pulsa en la regla de compases y arrastra hacia abajo para ampliar o hacia arriba para reducir; a los lados, la partitura se mueve con el ratón. El punto que has pulsado se queda siempre debajo. El clic sigue eligiendo desde dónde se reproduce, y Ctrl+arrastrar sigue marcando el bucle.
+- **Sentido de la rueda al moverse por la obra:** en Configuración › «Rueda del ratón para moverse por la obra: arriba avanza (si no, abajo)». De fábrica, lo habitual: abajo avanza.
+- **La rueda también funciona encima de la regla:** mueve la partitura en el tiempo.
+
 ## 0.89.19 — 2026-12-23
 - **De qué teclado viene lo que tocas:** en la ventana de la pista › «Tocar y grabar», cada teclado MIDI de la lista tiene su piloto. Se enciende al tocarlo y sigue encendido mientras haya una tecla apretada.
 - **Ponerles nombre a los teclados:** con el lápiz de su línea («Teclado de arriba»). El suyo queda al lado, más apagado; en blanco, vuelve el suyo. El nombre se guarda en este equipo, no en la obra, y también lo usa el monitor de «Dispositivos de audio y MIDI».

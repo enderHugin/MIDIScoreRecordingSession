@@ -62,6 +62,10 @@ public:
     double visibleTicks() const noexcept;
     void ensureTickVisible (double tick);
     void zoom (double factor, float anchorX);
+    /** A esa escala, con ese punto de la obra debajo de esa x (arrastrar desde la regla). */
+    void zoomTo (double pixelsPerTick, double anchorTick, float anchorX);
+    /** La rueda, moviendo la partitura en el tiempo (en el sentido elegido en Configuración). */
+    void wheelTime (float delta);
 
     // Conexiones con el resto de la aplicación
     std::function<void (int pitch)> onPreview;
@@ -468,6 +472,7 @@ public:
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     std::function<double()> getPlayhead;
     std::function<void (int tick)> onSetPlayTick;
     /** El bucle cambió (Ctrl+clic: principio; Alt+clic: final; Ctrl+arrastrar: los dos; Ctrl+doble clic: quitarlo). */
@@ -480,6 +485,9 @@ private:
     int snappedTick (float x) const;
     bool loopGesture = false, loopDragging = false;
     int loopDownTick = 0;
+    // Arrastrar sin teclas: zoom (abajo, ampliar; arriba, reducir) y mover (a los lados), como en Nuendo
+    bool zoomGesture = false, zoomDragging = false;
+    double zoomDownScale = 0.0, zoomDownTick = 0.0;
     void setLoop (int a, int b);
 };
 } // namespace ss

@@ -1893,6 +1893,7 @@ void MainComponent::loadOptionsFromSettings()
     o.showMeters = props->getBoolValue ("showMeters", o.showMeters);
     o.showAgogics = props->getBoolValue ("showAgogics", o.showAgogics);
     o.agogicTempo = juce::jlimit (0, 2, props->getIntValue ("agogicTempo", o.agogicTempo));
+    o.wheelUpForward = props->getBoolValue ("ruedaArribaAvanza", o.wheelUpForward);
     o.paletteFiguresAlways = props->getBoolValue ("paletteFiguresAlways", o.paletteFiguresAlways);
     o.modernClipboardKeys = props->getBoolValue ("modernClipboardKeys", o.modernClipboardKeys);
     o.ownInstrumentOnChannel1 = props->getBoolValue ("ownInstrumentOnChannel1", o.ownInstrumentOnChannel1);
@@ -2529,6 +2530,7 @@ void MainComponent::saveOptions()
     props->setValue ("showMeters", o.showMeters);
     props->setValue ("showAgogics", o.showAgogics);
     props->setValue ("agogicTempo", o.agogicTempo);
+    props->setValue ("ruedaArribaAvanza", o.wheelUpForward);
     props->setValue ("paletteFiguresAlways", o.paletteFiguresAlways);
     props->setValue ("modernClipboardKeys", o.modernClipboardKeys);
     props->setValue ("toolbarZoom", toolbarZoom);
@@ -9846,6 +9848,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
            #endif
             m.addSeparator();
             item (cmdShortcuts, "Atajos de teclado y rueda del ratón...");
+            item (cmdWheelUpForward, "Rueda del ratón para moverse por la obra: arriba avanza (si no, abajo)", "", true, o.wheelUpForward);
             item (cmdSettingsSync, "Ajustes iguales en todos tus dispositivos...");
            #if JUCE_WINDOWS
             m.addSeparator();
@@ -10212,6 +10215,7 @@ void MainComponent::invoke (int command)
             break;
         case cmdKeyboardMode: project.pianoMode = ! project.pianoMode; project.notifyChanged (false); break;
         case cmdFloatingPalette: setPaletteFloating (paletteWindow == nullptr); break;
+        case cmdWheelUpForward: toggle (project.options.wheelUpForward); break;
         case cmdPaletteFigures:
             project.options.paletteFiguresAlways = ! project.options.paletteFiguresAlways;
             palette.setFiguresAlways (project.options.paletteFiguresAlways);
