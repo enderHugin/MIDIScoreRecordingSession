@@ -81,6 +81,8 @@ public:
     /** La abre (por encima de todo, hasta cerrarla) por la sección dada. */
     static TrackWindow* show (Project&, Host, int trackIndex, Section first, juce::Component* centreAround);
     void showSection (Section);
+    /** Se ha enchufado o desenchufado algo MIDI: sus listas, al día. */
+    void devicesChanged();
     /** El selector de color (lo de «Otro color...»). */
     void pickColour();
 

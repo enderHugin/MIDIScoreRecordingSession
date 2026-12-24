@@ -154,9 +154,14 @@ void AudioEngine::initialise (const juce::XmlElement* savedState)
         for (auto& d : juce::MidiInput::getAvailableDevices())
             deviceManager.setMidiInputDeviceEnabled (d.identifier, true);
     for (auto& d : juce::MidiInput::getAvailableDevices())
+    {
         knownMidiInputs.insert (d.identifier);
+        connectedMidiInputs.insert (d.identifier);
+    }
+    for (auto& d : juce::MidiOutput::getAvailableDevices())
+        connectedMidiOutputs.insert (d.identifier);
     // Los que se conectan después se activan al aparecer (los que ya se conocían se dejan como estén)
-    midiListConnection = juce::MidiDeviceListConnection::make ([this] { enableNewMidiInputs(); });
+    midiListConnection = juce::MidiDeviceListConnection::make ([this] { midiDevicesChanged(); });
 
     deviceManager.addMidiInputDeviceCallback ({}, this);
     deviceManager.addAudioCallback (this);
@@ -208,6 +213,46 @@ bool AudioEngine::ensureOutputDevice (juce::String& chosen)
     }
     return false;
    #endif
+}
+
+void AudioEngine::midiDevicesChanged()
+{
+    std::set<juce::String> inputs, outputs;
+    for (auto& d : juce::MidiInput::getAvailableDevices())  inputs.insert (d.identifier);
+    for (auto& d : juce::MidiOutput::getAvailableDevices()) outputs.insert (d.identifier);
+    const bool changed = inputs != connectedMidiInputs || outputs != connectedMidiOutputs;
+
+    // Un teclado que vuelve: el de antes seguía contando como abierto, con la conexión ya muerta. Se abre de nuevo
+    for (auto& id : inputs)
+        if (connectedMidiInputs.count (id) == 0 && deviceManager.isMidiInputDeviceEnabled (id))
+        {
+            deviceManager.setMidiInputDeviceEnabled (id, false);
+            deviceManager.setMidiInputDeviceEnabled (id, true);
+        }
+    enableNewMidiInputs();
+
+    // Las salidas: fuera las de lo que se ha ido, y las que se quedaron muertas o no se pudieron abrir y ahora están
+    // (se vuelven a abrir al preparar las pistas)
+    std::vector<std::unique_ptr<juce::MidiOutput>> gone;
+    for (auto it = openOutputs.begin(); it != openOutputs.end();)
+    {
+        const bool here = outputs.count (it->first) > 0, before = connectedMidiOutputs.count (it->first) > 0;
+        if (here && before && it->second != nullptr) { ++it; continue; }
+        if (it->second != nullptr)
+        {
+            const juce::ScopedLock sl (lock);
+            for (auto& s : slots)
+                if (s->output == it->second.get())
+                    s->output = nullptr;
+        }
+        gone.push_back (std::move (it->second));
+        it = openOutputs.erase (it);
+    }
+    gone.clear(); // fuera del cerrojo del sonido
+    connectedMidiInputs = std::move (inputs);
+    connectedMidiOutputs = std::move (outputs);
+    if (changed && onMidiDevicesChanged)
+        onMidiDevicesChanged();
 }
 
 void AudioEngine::enableNewMidiInputs()
@@ -1385,7 +1430,13 @@ void AudioEngine::processBlock (float* const* outputs, int numOutputs, int numSa
         {
             if (! trackMidi.isEmpty() && ! offline)
             {
-                slot.output->sendBlockOfMessages (trackMidi, juce::Time::getMillisecondCounterHiRes() + blockMs, sampleRate);
+               #if JUCE_WASM
+                // (en la web, el reloj fino cuenta desde 1970 y el que mira JUCE al enviar, desde que se abrió la página)
+                const double now = (double) juce::Time::getMillisecondCounter();
+               #else
+                const double now = juce::Time::getMillisecondCounterHiRes();
+               #endif
+                slot.output->sendBlockOfMessages (trackMidi, now + blockMs, sampleRate);
                 midiActivity.out += trackMidi.getNumEvents(); // el piloto «Out»
             }
             slot.peak.store (coveredLevel);

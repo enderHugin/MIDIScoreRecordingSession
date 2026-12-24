@@ -658,9 +658,10 @@ struct PlayPage : public TrackWindow::Page,
         juce::StringArray connected (shown);
         for (auto& d : t->midiInputs)
             shown.addIfNotAlreadyThere (d);
-        if (shown != devices)
+        if (shown != devices || connected != connectedDevices)
         {
             devices = shown;
+            connectedDevices = connected;
             toggles.clear();
             for (int i = 0; i < devices.size(); ++i)
             {
@@ -736,7 +737,7 @@ struct PlayPage : public TrackWindow::Page,
                        rec { txt ("Rec (también en el mezclador)") };
     juce::Component box;
     juce::OwnedArray<KeyboardRow> toggles;
-    juce::StringArray devices;
+    juce::StringArray devices, connectedDevices;
 };
 
 //==============================================================================
@@ -1048,6 +1049,11 @@ void TrackWindow::showSection (Section s)
     pages[(size_t) s]->refresh();
     resized();
     repaint();
+}
+
+void TrackWindow::devicesChanged()
+{
+    pages[(size_t) current]->refresh(); // (las demás, al enseñarlas)
 }
 
 void TrackWindow::pickColour()

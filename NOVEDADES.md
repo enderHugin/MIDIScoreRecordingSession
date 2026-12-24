@@ -1,6 +1,13 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.89.31 — 2026-12-25
+- **Los aparatos MIDI, al día en cuanto se enchufa o desenchufa algo:** también en la ventana Pista («Qué teclados escucha» y «Aparato MIDI») y en el elegidor de instrumentos, sin cerrarlos.
+- **Lo que se vuelve a enchufar, funciona:** un teclado o un módulo desenchufado y vuelto a enchufar con el programa abierto podía quedarse mudo hasta reiniciar. Ahora se abre de nuevo, y al módulo se le manda otra vez su instrumento.
+- **Web: las pistas que suenan por un aparato MIDI de fuera, ahora suenan.** Hasta ahora no le llegaba ninguna nota.
+- **Web en iPad y iPhone: la página corrida hacia arriba, sin el menú a la vista,** se vuelve a colocar sola (al cargar, al volver a la pestaña y al tocar).
+- Web: al recargar, ya no pregunta por «otra pestaña» habiendo solo una.
+
 ## 0.89.30 — 2026-12-24
 - **Abrir una obra de Nube / Social mientras se está precargando:** la ventana se cierra al momento y sale otra pequeña que sigue esa misma descarga por donde va, con lo bajado y lo que falta («4,8 de 7,4 MB · quedan unos 4 s»), y «Abriendo...» mientras se lee. Antes empezaba otra descarga desde cero, sin decir cómo iba, y las dos se estorbaban.
 - Si deja de llegar, lo dice («esperando datos»); si se corta, se puede reintentar ahí mismo. Y se puede cancelar.

@@ -40,6 +40,37 @@ window.Module = Module;
   window.addEventListener ('resize', screenChanged);
   if (window.visualViewport) window.visualViewport.addEventListener ('resize', screenChanged);
 
+  // En iPad y iPhone, a veces el navegador da al cargar un tamaño que no es y luego no avisa del bueno, y deja
+  // la página corrida hacia arriba (el menú, fuera de la vista). Se vuelve a poner en su sitio: al cargar, al
+  // volver a la pestaña, al cambiar de tamaño y con el primer toque después de cualquiera de esas cosas
+  const appleTouch = /iPad|iPhone|iPod/.test (navigator.userAgent) || (/Macintosh/.test (navigator.userAgent) && navigator.maxTouchPoints > 1);
+  let laidOut = '', recheckOnTouch = true;
+  const typing = () => { const a = document.activeElement; return !! a && /^(INPUT|TEXTAREA)$/.test (a.tagName); };
+  function settlePage (nudge) {
+    if (typing()) return; // (con el teclado del sistema abierto, la página se corre a propósito)
+    const vv = window.visualViewport;
+    const moved = window.scrollX || window.scrollY || (vv && vv.scale === 1 && (vv.offsetTop || vv.offsetLeft));
+    if (moved || (nudge && appleTouch)) {
+      // Moverla un punto y volver, en el mismo cuadro: así el navegador recalcula dónde va
+      const b = document.body.style, h = document.documentElement.style;
+      const was = [b.height, h.height];
+      b.height = h.height = 'calc(100% + 2px)';
+      window.scrollTo (0, 1);
+      window.scrollTo (0, 0);
+      [b.height, h.height] = was;
+      window.scrollTo (0, 0);
+    }
+    const s = Module.juceScreen(), now = s.w + 'x' + s.h;
+    if (Module.calledRun && now !== laidOut) { laidOut = now; screenChanged(); }
+  }
+  Module.juceSettlePage = () => { recheckOnTouch = true; settlePage (true); setTimeout (() => settlePage (true), 400); };
+  for (const [target, name] of [[window, 'pageshow'], [window, 'orientationchange'], [window, 'resize'], [document, 'visibilitychange']])
+    target.addEventListener (name, () => { if (document.visibilityState !== 'hidden') Module.juceSettlePage(); });
+  window.addEventListener ('scroll', () => settlePage (false));
+  window.addEventListener ('focusout', () => setTimeout (() => settlePage (true), 300)); // (al cerrarse el teclado del sistema)
+  window.addEventListener ('pointerup', () => { if (recheckOnTouch) { recheckOnTouch = false; settlePage (true); } }, true);
+  setInterval (() => settlePage (false), 1000); // (solo compara: si nada ha cambiado, no hace nada)
+
   // Llamar a la aplicación solo cuando ya ha arrancado (una tecla o un cambio de tamaño durante la carga
   // no deben romperla)
   const J = (name, ...args) => (Module.calledRun && typeof Module[name] === 'function') ? Module[name] (...args) : 0;
@@ -1446,7 +1477,10 @@ window.Module = Module;
     navigator.locks.request ('msrs-almacen', () => { location.reload(); return new Promise (() => {}); });
   }
   if (canLock && ! linkSession) {
-    navigator.locks.request ('msrs-almacen', { ifAvailable: true }, (lock) => {
+    // Al recargar, la página de antes puede tardar un poco en soltarlo: se prueba varias veces antes de creer
+    // que hay otra pestaña (preguntaba por otra habiendo solo una)
+    const take = (triesLeft) => navigator.locks.request ('msrs-almacen', { ifAvailable: true }, (lock) => {
+      if (! lock && triesLeft > 0) { setTimeout (() => take (triesLeft - 1), 250); return; }
       if (! lock) {
         // Ya la tiene otra pestaña: que decida quien usa la aplicación (nada se borra mientras)
         storageQuestion ('La aplicación ya está abierta en otra pestaña. Si las dos guardaran tus cambios, una borraría '
@@ -1458,6 +1492,7 @@ window.Module = Module;
       saving = true;
       return new Promise ((resolve) => { releaseLock = resolve; }); // hasta soltarlo (o cerrar la pestaña)
     });
+    take (8);
     if (tabs)
       tabs.onmessage = (e) => {
         if (! e.data || e.data.tipo !== 'suelta' || ! saving) return;
@@ -1527,6 +1562,7 @@ window.Module = Module;
     Module.juceMidiStart();
     const loading = document.getElementById ('cargando');
     if (loading) loading.remove();
+    Module.juceSettlePage();
     try { sessionStorage.removeItem ('msrsLimpiado'); } catch (e) {} // arrancó bien: si otra vez falla, se vuelve a limpiar
   };
 

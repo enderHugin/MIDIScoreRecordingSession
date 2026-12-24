@@ -1064,6 +1064,24 @@ MainComponent::MainComponent()
     };
     hooks.quit = [] { juce::JUCEApplication::quit(); };
     instance = this;
+    engine.onMidiDevicesChanged = [this]
+    {
+        if (! guestPlaying)
+            engine.updateSequence (project.song); // (abre los aparatos de las pistas: el que acaba de volver, también)
+        if (trackWindow != nullptr)
+            trackWindow->devicesChanged();
+        // El elegidor de instrumentos suelto, si está abierto («Aparato MIDI»)
+        std::function<void (juce::Component&)> look = [&look] (juce::Component& c)
+        {
+            if (auto* chooser = dynamic_cast<InstrumentChooser*> (&c)) { chooser->refresh(); return; }
+            for (auto* child : c.getChildren()) look (*child);
+        };
+        auto& desktop = juce::Desktop::getInstance();
+        for (int i = 0; i < desktop.getNumComponents(); ++i)
+            look (*desktop.getComponent (i));
+        applog::write ("MIDI conectado: " + juce::String (juce::MidiInput::getAvailableDevices().size()) + " entradas, "
+                       + juce::String (AudioEngine::midiOutputs().size()) + " salidas");
+    };
     engine.onPluginLoad = [this] (const juce::String& name, bool starting)
     {
         applog::doing ((starting ? "Cargando el plugin " : "Plugin cargado: ") + name);

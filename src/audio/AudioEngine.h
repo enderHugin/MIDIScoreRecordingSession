@@ -86,6 +86,8 @@ public:
     /** Solo los sonidos del sintetizador interno (leerlos es instantáneo, se puede mientras suena);
         lo de los plugins se deja como venga en `song`. */
     void storeInternalSynthPatches (Song& song);
+    /** Se ha enchufado o desenchufado algo MIDI (ya abierto o soltado lo que tocaba). Hilo de mensajes. */
+    std::function<void()> onMidiDevicesChanged;
     static juce::Array<juce::MidiDeviceInfo> midiOutputs() { return juce::MidiOutput::getAvailableDevices(); }
 
     // --- Transporte ---
@@ -226,9 +228,10 @@ public:
 
 private:
     // Teclados MIDI que aparecen con el programa abierto (o, en el navegador, cuando se da permiso)
-    std::set<juce::String> knownMidiInputs;
+    std::set<juce::String> knownMidiInputs, connectedMidiInputs, connectedMidiOutputs;
     juce::MidiDeviceListConnection midiListConnection;
     void enableNewMidiInputs();
+    void midiDevicesChanged();
 
     struct Event
     {
