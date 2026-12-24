@@ -291,6 +291,7 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
     imageName.setAlpha (0.72f); // (más suave que el texto normal, con el color del tema)
     plain (opacityLabel, txt ("Opacidad de la imagen"));
     plain (modeLabel, txt ("Cómo se coloca"));
+    plain (alignLabel, txt ("Alineada"));
     plain (hint, txt ("Tono: qué color. Saturación: cuánto color toman los grises (0 = ninguno). "
                       "Brillo: más claro o más oscuro. Contraste: luces, sombras y bordes más (o menos) marcados. "
                       "Solo cambian los fondos: textos e iconos se quedan como son (en claro sobre fondo oscuro). "
@@ -795,9 +796,17 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
     opacity.setTextValueSuffix ("%");
     opacity.onValueChange = [this] { if (! updating) { theme.imageOpacity = (float) opacity.getValue() / 100.0f; changed(); } };
     addAndMakeVisible (opacity);
-    mode.addItemList ({ txt ("Rellenar (recorta)"), txt ("Ajustar (entera)"), txt ("Mosaico"), txt ("Centrada") }, 1);
+    mode.addItemList ({ txt ("Rellenar (recorta)"), txt ("Ajustar (entera)"), txt ("Mosaico"), txt ("A su tamaño (sin escalar)") }, 1);
     mode.onChange = [this] { if (! updating) { theme.imageMode = mode.getSelectedItemIndex(); changed(); } };
     addAndMakeVisible (mode);
+    alignY.addItemList ({ txt ("Arriba"), txt ("En medio"), txt ("Abajo") }, 1);
+    alignX.addItemList ({ txt ("A la izquierda"), txt ("Al centro"), txt ("A la derecha") }, 1);
+    alignY.setTooltip (txt ("Qué parte se ve si no cabe a lo alto (o dónde se pega, si sobra sitio)"));
+    alignX.setTooltip (txt ("Qué parte se ve si no cabe a lo ancho (o dónde se pega, si sobra sitio)"));
+    alignY.onChange = [this] { if (! updating) { theme.imageAlignY = alignY.getSelectedItemIndex(); changed(); } };
+    alignX.onChange = [this] { if (! updating) { theme.imageAlignX = alignX.getSelectedItemIndex(); changed(); } };
+    addAndMakeVisible (alignY);
+    addAndMakeVisible (alignX);
 
     // Las pestañas y qué hay en cada una
     tabs = std::make_unique<Tabs> (*this);
@@ -833,7 +842,7 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
                                                                  &textLabel, textSwatch.get(), &accentLabel, &selectionLabel, selectionSwatch.get(),
                                                                  &playingLabel, &soundingLabel, soundingSwatch.get(), &playheadLabel, playheadSwatch.get(),
                                                                  &activeLabel, activeSwatch.get(), &lockGlowLabel, lockGlowSwatch.get(), &imageLabel, &chooseImageButton, &clearImage,
-                                                                 &imageName, &opacityLabel, &opacity, &modeLabel, &mode })
+                                                                 &imageName, &opacityLabel, &opacity, &modeLabel, &mode, &alignLabel, &alignX, &alignY })
             p2.push_back (c);
         auto& p3 = pages[3];
         for (auto* c : std::initializer_list<juce::Component*> { &trackTitle, &trackSatHead, &trackBriHead, &trackConHead })
@@ -1352,6 +1361,11 @@ void ThemeEditor::resized()
         opacityLine.removeFromLeft (14);
         modeLabel.setBounds (opacityLine.removeFromLeft (104));
         mode.setBounds (opacityLine.reduced (0, 3));
+        auto alignLine = p.removeFromTop (32);
+        alignLabel.setBounds (alignLine.removeFromLeft (170));
+        alignY.setBounds (alignLine.removeFromLeft (160).reduced (0, 3));
+        alignLine.removeFromLeft (10);
+        alignX.setBounds (alignLine.removeFromLeft (160).reduced (0, 3));
     }
 
     // 3: pistas con color
@@ -1502,11 +1516,15 @@ void ThemeEditor::refreshControls (bool redraw)
     paperTextureBox.setSelectedId (juce::jlimit (0, style::Shape::numTextures - 1, editedSurface().kind) + 1, juce::dontSendNotification);
     paperTextureAmount.setValue (editedSurface().amount * 100.0, juce::dontSendNotification);
     mode.setSelectedItemIndex (theme.imageMode, juce::dontSendNotification);
+    alignX.setSelectedItemIndex (theme.imageAlignX, juce::dontSendNotification);
+    alignY.setSelectedItemIndex (theme.imageAlignY, juce::dontSendNotification);
     const bool hasImage = theme.imageFile.isNotEmpty();
     imageName.setText (hasImage ? theme.imageFile : txt ("(ninguna)"), juce::dontSendNotification);
     clearImage.setEnabled (hasImage);
     opacity.setEnabled (hasImage);
     mode.setEnabled (hasImage);
+    alignX.setEnabled (hasImage);
+    alignY.setEnabled (hasImage);
     if (redraw)
         repaint();
 }

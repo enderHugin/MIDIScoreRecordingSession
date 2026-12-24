@@ -210,6 +210,7 @@ struct TextureLook
     float scale = 1.0f;
     juce::Colour from { 0xffffffff }, to { 0xffffffff };
     int gradient = 0;
+    uint32_t seed = 0; // solo la nieve: por dónde empieza (cada pieza, por un sitio distinto)
     bool operator== (const TextureLook& o) const noexcept
     {
         return kind == o.kind && amount == o.amount && invert == o.invert && scale == o.scale && from == o.from && to == o.to

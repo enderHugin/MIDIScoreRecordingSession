@@ -470,6 +470,8 @@ private:
     void showInstrumentMenu (int trackIndex, bool selector);
     void showInsertMenu (int trackIndex, bool selector);
     void showInsertMenuFor (uint32_t id, bool selector);       // una pista o el master (AudioEngine::masterId)
+    /** La ventana para elegir qué efecto va en esa ranura. */
+    void showEffectChooser (uint32_t id, int slot, const juce::String& title);
     bool insertTargetExists (uint32_t id) const;
     juce::String insertTargetName (uint32_t id) const;
     juce::String insertSummaryFor (uint32_t id) const;

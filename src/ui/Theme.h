@@ -68,6 +68,7 @@ struct Theme
     float imageOpacity = 0.35f;
     enum ImageMode { Fill, Fit, Tile, Centre };
     int imageMode = Fill;
+    int imageAlignX = 1, imageAlignY = 1; // 0 = izquierda / arriba, 1 = en medio, 2 = derecha / abajo
     bool relief = true;                   // aspecto con relieve (3D) o plano
     float ledHue = 134.0f;                // contador de la barra (display de LEDs): tono, en grados
     bool ledInvert = false;               // invertido: fondo encendido y cifras oscuras

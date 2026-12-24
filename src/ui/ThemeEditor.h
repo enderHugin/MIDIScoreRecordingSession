@@ -142,7 +142,7 @@ private:
 
     juce::Label linkHead;
     juce::Label listTitle, zonesTitle, hueHead, satHead, briHead, conHead, backTitle, windowLabel, paperLabel, scoreLabel, staffLabel, notesLabel, textLabel, imageLabel, imageName,
-        opacityLabel, modeLabel, hint;
+        opacityLabel, modeLabel, alignLabel, hint;
     juce::ListBox list;
     juce::TextButton use, saveAsButton, updateButton, remove, import, exportButton, chooseImageButton, clearImage, classic, shareButton;
     style::SocialButton fromLibraryButton;
@@ -228,7 +228,7 @@ private:
     juce::ToggleButton keepBri, keepCon;
     void showKeepState();
     juce::Slider opacity;
-    juce::ComboBox mode;
+    juce::ComboBox mode, alignX, alignY;
     std::unique_ptr<juce::FileChooser> chooser;
     bool updating = false;
 

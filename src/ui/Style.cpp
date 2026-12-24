@@ -1172,7 +1172,7 @@ juce::Colour Tint::ink (juce::Colour normal) const noexcept
 
 TintScope::TintScope (const juce::Component& c) : previous (activeTint), previousSnow (snowSeed)
 {
-    if (currentShape.glossStyle == 4)
+    if (currentShape.glossStyle == 4 || currentShape.texture == Shape::firstSnow || currentShape.texture == Shape::firstSnow + 2)
     {
         snowSeed = 1;
         for (auto* p = &c; p->getParentComponent() != nullptr; p = p->getParentComponent())
@@ -1535,13 +1535,143 @@ const PixelMasks& pixelMasks (const TextureLook& t, float pixels)
     return out;
 }
 
+/** Los copos de nieve que no son un estampado: esparcidos uno a uno (sitio, giro y tamaño al azar, sin pisarse) en
+    una superficie grande, ya al tamaño de los píxeles de la pantalla. Se hace una vez y se guarda; después se dibuja
+    como cualquier otra textura. Los que pasan de un borde siguen por el contrario, así que también casa al repetirse. */
+bool isScatteredSnow (int kind) { return kind == Shape::firstSnow || kind == Shape::firstSnow + 2; }
+
+const PixelMasks& scatteredSnow (int kind, bool invert, float scale, float pixels)
+{
+    static std::map<std::tuple<int, bool, int, int>, PixelMasks> cache;
+    const auto key = std::make_tuple (kind, invert, juce::roundToInt (juce::jlimit (0.25f, 4.0f, scale) * 100.0f), juce::roundToInt (pixels * 1000.0f));
+    if (auto it = cache.find (key); it != cache.end())
+        return it->second;
+    if (cache.size() >= 6) // (cada una son unos megas)
+        cache.clear();
+    auto& out = cache[key];
+
+    // Los copos sueltos: 8 x 4 casillas de 48 (los diez primeros son los de «muchos»; de grandes a pequeños)
+    static constexpr int cell = 48, across = 8, pieces = 31;
+    static const std::vector<juce::uint8> atlas = []
+    {
+        const auto img = juce::ImageFileFormat::loadFrom (BinaryData::copos_piezas_png, (size_t) BinaryData::copos_piezas_pngSize);
+        std::vector<juce::uint8> v ((size_t) (cell * across * cell * 4), 0);
+        if (img.getWidth() == cell * across && img.getHeight() == cell * 4)
+            for (int y = 0; y < cell * 4; ++y)
+                for (int x = 0; x < cell * across; ++x)
+                    v[(size_t) (y * cell * across + x)] = img.getPixelAt (x, y).getRed();
+        return v;
+    }();
+    static const std::array<float, pieces> radius = []
+    {
+        std::array<float, pieces> r {};
+        for (int n = 0; n < pieces; ++n)
+            for (int y = 0; y < cell; ++y)
+                for (int x = 0; x < cell; ++x)
+                    if (atlas[(size_t) ((n / across * cell + y) * cell * across + n % across * cell + x)] > 40)
+                        r[(size_t) n] = juce::jmax (r[(size_t) n], std::hypot ((float) x - 23.5f, (float) y - 23.5f) + 0.5f);
+        return r;
+    }();
+
+    const float k = juce::jlimit (0.25f, 4.0f, scale) * pixels; // píxeles de pantalla por cada uno del copo
+    const float side = juce::jlimit (0.5f, 1.0f, k * 2.0f) * (pixels > 1.05f ? 1.3f : 1.0f);
+    out.w = juce::roundToInt (2048.0f * side);
+    out.h = juce::roundToInt (1280.0f * side);
+    out.da.assign ((size_t) out.w * (size_t) out.h * 2, 0);
+    const int channel = invert ? 0 : 1;
+    const float fw = (float) out.w, fh = (float) out.h;
+
+    // Para no pisarse: los ya puestos, por casillas del tamaño del copo más grande
+    struct Placed { float x, y, r; };
+    const float box = juce::jmax (8.0f, 58.0f * k);
+    const int bw = juce::jmax (3, (int) (fw / box)), bh = juce::jmax (3, (int) (fh / box));
+    std::vector<std::vector<Placed>> boxes ((size_t) (bw * bh));
+    auto boxOf = [] (float v, float size, int n) { return juce::jlimit (0, n - 1, (int) (v / size * (float) n)); };
+    auto isFree = [&] (float x, float y, float r, float gap)
+    {
+        const int bx = boxOf (x, fw, bw), by = boxOf (y, fh, bh);
+        for (int j = -1; j <= 1; ++j)
+            for (int i = -1; i <= 1; ++i)
+                for (auto& o : boxes[(size_t) (((by + j + bh) % bh) * bw + (bx + i + bw) % bw)])
+                {
+                    float dx = std::abs (x - o.x), dy = std::abs (y - o.y);
+                    dx = juce::jmin (dx, fw - dx);
+                    dy = juce::jmin (dy, fh - dy);
+                    const float d = r + o.r + gap;
+                    if (dx * dx + dy * dy < d * d)
+                        return false;
+                }
+        return true;
+    };
+    auto stamp = [&] (int piece, float cx, float cy, float angle, float size)
+    {
+        const float r = radius[(size_t) piece] * size + 1.0f, c = std::cos (angle) / size, sn = std::sin (angle) / size;
+        const int ss = size < 0.75f ? 2 : 1; // al encoger, varias muestras por punto
+        const int ox = piece % across * cell, oy = piece / across * cell;
+        auto texel = [ox, oy] (int x, int y)
+        {
+            return x < 0 || y < 0 || x >= cell || y >= cell ? 0.0f : (float) atlas[(size_t) ((oy + y) * cell * across + ox + x)];
+        };
+        for (int y = (int) std::floor (cy - r); y <= (int) std::ceil (cy + r); ++y)
+            for (int x = (int) std::floor (cx - r); x <= (int) std::ceil (cx + r); ++x)
+            {
+                float sum = 0.0f;
+                for (int q = 0; q < ss * ss; ++q)
+                {
+                    const float dx = (float) x + ((float) (q % ss) + 0.5f) / (float) ss - cx, dy = (float) y + ((float) (q / ss) + 0.5f) / (float) ss - cy;
+                    const float u = dx * c + dy * sn + 23.5f, v = dy * c - dx * sn + 23.5f;
+                    const float fu = std::floor (u), fv = std::floor (v), tx = u - fu, ty = v - fv;
+                    const int iu = (int) fu, iv = (int) fv;
+                    sum += (texel (iu, iv) * (1 - tx) + texel (iu + 1, iv) * tx) * (1 - ty) + (texel (iu, iv + 1) * (1 - tx) + texel (iu + 1, iv + 1) * tx) * ty;
+                }
+                auto& d = out.da[((size_t) ((y % out.h + out.h) % out.h) * (size_t) out.w + (size_t) ((x % out.w + out.w) % out.w)) * 2 + (size_t) channel];
+                d = juce::jmax (d, (juce::uint8) juce::jlimit (0, 255, juce::roundToInt (sum / (float) (ss * ss))));
+            }
+    };
+    juce::Random rnd (2412 + kind);
+    // Una tanda: tantos copos de entre esas piezas, cada uno donde quepa (y si no cabe tras unos intentos, no se pone)
+    const float unit = fw * fh / (k * k) / 65536.0f; // cuántas baldosas de las de antes (256 x 256) caben
+    auto scatter = [&] (float perUnit, int first, int last, float minSize, float maxSize, float gap, int tries)
+    {
+        for (int n = juce::roundToInt (perUnit * unit); --n >= 0;)
+        {
+            const int piece = first + rnd.nextInt (last - first + 1);
+            const float size = (minSize + (maxSize - minSize) * rnd.nextFloat()) * k, r = radius[(size_t) piece] * size;
+            for (int t = 0; t < tries; ++t)
+            {
+                const float x = rnd.nextFloat() * fw, y = rnd.nextFloat() * fh;
+                if (! isFree (x, y, r, gap * k))
+                    continue;
+                boxes[(size_t) (boxOf (y, fh, bh) * bw + boxOf (x, fw, bw))].push_back ({ x, y, r });
+                stamp (piece, x, y, rnd.nextFloat() * juce::MathConstants<float>::twoPi, size);
+                break;
+            }
+        }
+    };
+    if (kind == Shape::firstSnow) // muchos: apretados, los grandes primero y los pequeños en los huecos
+    {
+        scatter (40.0f, 0, 7, 0.8f, 1.08f, 0.0f, 25);
+        scatter (50.0f, 8, 15, 0.6f, 0.95f, 0.0f, 20);
+        scatter (90.0f, 16, 23, 0.6f, 0.9f, 0.0f, 16);
+        scatter (120.0f, 24, 30, 0.5f, 0.9f, 0.0f, 12);
+    }
+    else // sueltos, nevando
+    {
+        scatter (4.5f, 14, 17, 0.85f, 1.15f, 3.0f, 10);
+        scatter (9.0f, 17, 21, 0.8f, 1.15f, 3.0f, 10);
+        scatter (17.0f, 21, 30, 0.8f, 1.1f, 2.0f, 10);
+        scatter (12.0f, 24, 30, 0.45f, 0.75f, 2.0f, 10);
+    }
+    return out;
+}
+
 /** La textura de una zona en una sola pasada, punto a punto. Con las órdenes de dibujo normales, el programa sin
     tarjeta gráfica recorta por cada grano de la máscara, tesela a tesela: con la partitura a pantalla completa en
     un iPad antiguo, segundos enteros por cada redibujado. */
 void drawTextureDirect (juce::Graphics& g, juce::Rectangle<float> area, juce::Rectangle<int> clip,
                         const TextureLook& t, float amount, float pixels)
 {
-    const auto& m = pixelMasks (t, pixels);
+    const auto& m = isScatteredSnow (t.kind) ? scatteredSnow (t.kind, t.invert, t.scale, pixels) : pixelMasks (t, pixels);
     if (m.w <= 0)
         return;
     const int px = (int) std::floor ((float) clip.getX() * pixels), py = (int) std::floor ((float) clip.getY() * pixels);
@@ -1578,10 +1708,14 @@ void drawTextureDirect (juce::Graphics& g, juce::Rectangle<float> area, juce::Re
     juce::Image layer (juce::Image::ARGB, w, h, false, juce::SoftwareImageType());
     {
         juce::Image::BitmapData out (layer, juce::Image::BitmapData::writeOnly);
-        const int startX = ((px % m.w) + m.w) % m.w;
+        // La nieve empieza en un sitio distinto en cada pieza: si no, todos los botones y pistas llevarían los mismos copos
+        const bool snow = isScatteredSnow (t.kind) && t.seed != 0;
+        const uint32_t mixed = (t.seed ^ (t.seed >> 13)) * 2654435761u;
+        const int moveX = snow ? (int) ((mixed >> 4) % (uint32_t) m.w) : 0, moveY = snow ? (int) ((mixed >> 15) % (uint32_t) m.h) : 0;
+        const int startX = (((px + moveX) % m.w) + m.w) % m.w;
         for (int y = 0; y < h; ++y)
         {
-            const auto* row = &m.da[(size_t) ((((py + y) % m.h) + m.h) % m.h) * (size_t) m.w * 2];
+            const auto* row = &m.da[(size_t) ((((py + moveY + y) % m.h) + m.h) % m.h) * (size_t) m.w * 2];
             auto* dst = reinterpret_cast<juce::PixelARGB*> (out.getLinePointer (y));
             const float ly = ((float) (py + y) + 0.5f) * inv - p1.y, lx = ((float) px + 0.5f) * inv - p1.x;
             const float t0 = (lx * dir.x + ly * dir.y) / len2 * (float) (steps - 1);
@@ -1652,6 +1786,7 @@ TextureLook shapeTexture()
     t.from = currentShape.textureFrom;
     t.to = currentShape.textureTo;
     t.gradient = currentShape.textureGradient;
+    t.seed = snowSeed;
     return t;
 }
 
@@ -1660,20 +1795,21 @@ void drawTexture (juce::Graphics& g, juce::Rectangle<float> area, const TextureL
     const float amount = juce::jlimit (0.0f, 1.0f, t.amount * factor);
     if (t.kind <= 0 || amount <= 0.01f || area.isEmpty())
         return;
-    const auto& m = textureMasks (t.kind, t.invert, t.scale);
-    if (! m.light.isValid())
-        return;
     juce::Graphics::ScopedSaveState save (g);
     g.reduceClipRegion (area.getSmallestIntegerContainer());
     const auto clip = g.getClipBounds();
     if (clip.isEmpty())
         return;
     // Sin tarjeta gráfica (la web, Linux, macOS sin CoreGraphics…): punto a punto, mucho más rápido
-    if (dynamic_cast<juce::LowLevelGraphicsSoftwareRenderer*> (&g.getInternalContext()) != nullptr)
+    // Y la nieve esparcida siempre: su superficie es grande, y así solo se manda a la tarjeta el trozo que se ve
+    if (isScatteredSnow (t.kind) || dynamic_cast<juce::LowLevelGraphicsSoftwareRenderer*> (&g.getInternalContext()) != nullptr)
     {
         drawTextureDirect (g, area, clip, t, amount, g.getInternalContext().getPhysicalPixelScaleFactor());
         return;
     }
+    const auto& m = textureMasks (t.kind, t.invert, t.scale);
+    if (! m.light.isValid())
+        return;
     const int tw = m.light.getWidth(), th = m.light.getHeight();
     auto floorTo = [] (int v, int step) { return (v >= 0 ? v / step : -((-v + step - 1) / step)) * step; };
     const int x0 = floorTo (clip.getX(), tw), y0 = floorTo (clip.getY(), th);

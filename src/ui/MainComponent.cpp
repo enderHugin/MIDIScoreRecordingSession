@@ -1,4 +1,5 @@
 // MainComponent.cpp
+#include "EffectChooser.h"
 #include "ShortcutEditor.h"
 #include "MainComponent.h"
 #include "../util/ReadFile.h"
@@ -3089,7 +3090,7 @@ void MainComponent::applyTheme()
 void MainComponent::styleCanvas (ScoreCanvas& c)
 {
     c.trackScoreLook = theme.trackScore;
-    c.setBackground (theme.paper, loadedImage, theme.imageOpacity, theme.imageMode);
+    c.setBackground (theme.paper, loadedImage, theme.imageOpacity, theme.imageMode, theme.imageAlignX, theme.imageAlignY);
     c.setPaperTexture (theme.paperLook());
     c.setScoreColours (theme.staff, theme.notes, theme.text);
     c.colours.sounding = theme.sounding; // la nota que suena y la línea de la reproducción, del tema
@@ -6883,7 +6884,6 @@ void MainComponent::showInsertMenuFor (uint32_t id, bool selector)
         return;
     const bool isMaster = id == AudioEngine::masterId;
     const auto* track = project.song.findTrack (id);
-    const auto effects = plugins.effects();
     int trackNumber = 0;
     for (size_t i = 0; i < project.song.tracks.size(); ++i)
         if (project.song.tracks[i].id == id) trackNumber = (int) i + 1;
@@ -6895,13 +6895,6 @@ void MainComponent::showInsertMenuFor (uint32_t id, bool selector)
         if (engine.insertName (id, slot).isEmpty()) { if (freeSlot < 0) freeSlot = slot; }
         else ++used;
     }
-    auto effectList = [&effects] (juce::PopupMenu& menu, int base, const juce::String& current)
-    {
-        for (int i = 0; i < effects.size(); ++i)
-            menu.addItem (base + i, pluginLabel (effects[i]), true, effects[i].name == current);
-        if (effects.isEmpty())
-            menu.addItem (-1, txt ("(no hay plugins de efecto: Configuración > Plugins VST3)"), false);
-    };
 
     if (track != nullptr && track->usesMidiOutput())
     {
@@ -6913,25 +6906,15 @@ void MainComponent::showInsertMenuFor (uint32_t id, bool selector)
         return;
     }
 
-    // Clic derecho (o sin efectos todavía): directamente la lista, para añadir uno más
+    // Clic derecho (o sin efectos todavía): directamente la ventana de los efectos, para añadir uno más
     if ((selector || used == 0) && freeSlot >= 0)
     {
-        juce::PopupMenu add;
-        add.addSectionHeader (title + txt (": añadir un efecto"));
-        effectList (add, 100, {});
-        add.addSeparator();
-        add.addItem (999999, txt ("Buscar plugins VST3..."));
-        add.showMenuAsync (juce::PopupMenu::Options().withMousePosition(), [this, id, freeSlot, effects] (int r)
-        {
-            if (r == 999999) showConfig ("plugins");
-            else if (r >= 100 && r - 100 < effects.size() && insertTargetExists (id))
-                loadInsertAt (id, freeSlot, effects[r - 100]);
-        });
+        showEffectChooser (id, freeSlot, title);
         return;
     }
 
     // Los que hay, en orden (cada uno con sus opciones) y, debajo, «Añadir otro efecto»
-    // ids: ranura * 1000 + (1 abrir, 2 desactivar, 3 quitar, 100+n cambiar por el efecto n); 900000+n añadir
+    // ids: ranura * 1000 + (1 abrir, 2 desactivar, 3 quitar, 4 cambiar por otro); 900000 añadir
     juce::PopupMenu m;
     m.addSectionHeader (title);
     for (int slot = 0; slot < Track::numInserts; ++slot)
@@ -6945,36 +6928,25 @@ void MainComponent::showInsertMenuFor (uint32_t id, bool selector)
         sub.addItem (slot * 1000 + 2, txt ("Desactivado (bypass)"), true, bypass);
         sub.addItem (slot * 1000 + 3, txt ("Quitar"));
         sub.addSeparator();
-        juce::PopupMenu change;
-        effectList (change, slot * 1000 + 100, name);
-        sub.addSubMenu (txt ("Cambiar por"), change);
+        sub.addItem (slot * 1000 + 4, txt ("Cambiar por otro..."));
         m.addSubMenu (juce::String (slot + 1) + ". " + name + (bypass ? txt ("  [desactivado]") : juce::String()), sub);
     }
     m.addSeparator();
     if (freeSlot >= 0)
-    {
-        juce::PopupMenu add;
-        effectList (add, 900000, {});
-        m.addSubMenu (txt ("Añadir otro efecto"), add);
-    }
+        m.addItem (900000, txt ("Añadir otro efecto..."));
     else
         m.addItem (-1, txt ("(las ") + juce::String (Track::numInserts) + txt (" ranuras están ocupadas)"), false);
     m.addItem (999998, txt ("Abrir las ventanas de todos"));
     m.addItem (999999, txt ("Buscar plugins VST3..."));
 
     m.showMenuAsync (juce::PopupMenu::Options().withMousePosition(),
-        [this, id, effects, freeSlot] (int result)
+        [this, id, title, freeSlot] (int result)
         {
             if (result <= 0 || ! insertTargetExists (id))
                 return;
             if (result == 999999) { showConfig ("plugins"); return; }
             if (result == 999998) { openAllInsertsFor (id); return; }
-            if (result >= 900000)
-            {
-                if (freeSlot >= 0 && result - 900000 < effects.size())
-                    loadInsertAt (id, freeSlot, effects[result - 900000]);
-                return;
-            }
+            if (result == 900000) { showEffectChooser (id, freeSlot, title); return; }
             const int slot = result / 1000, action = result % 1000;
             if (slot < 0 || slot >= Track::numInserts)
                 return;
@@ -6995,9 +6967,33 @@ void MainComponent::showInsertMenuFor (uint32_t id, bool selector)
                 project.notifyChanged (false);
                 master.repaint();
             }
-            else if (action >= 100 && action - 100 < effects.size())
-                loadInsertAt (id, slot, effects[action - 100]);
+            else if (action == 4)
+                showEffectChooser (id, slot, title);
         });
+}
+
+void MainComponent::showEffectChooser (uint32_t id, int slot, const juce::String& title)
+{
+    if (slot < 0)
+        return;
+    EffectChooser::Source src;
+    src.effects = plugins.effects();
+    src.current = engine.insertName (id, slot);
+    src.choose = [safe = juce::Component::SafePointer<MainComponent> (this), id, slot] (const juce::PluginDescription& d)
+    {
+        if (safe != nullptr && safe->insertTargetExists (id)) safe->loadInsertAt (id, slot, d);
+    };
+    src.scan = [safe = juce::Component::SafePointer<MainComponent> (this)] { if (safe != nullptr) safe->showConfig ("plugins"); };
+    juce::DialogWindow::LaunchOptions o;
+    o.content.setOwned (new EffectChooser (std::move (src), *settings.getUserSettings()));
+    o.dialogTitle = title;
+    o.dialogBackgroundColour = style::windowBackground();
+    o.escapeKeyTriggersCloseButton = true;
+    o.useNativeTitleBar = false;
+    o.resizable = true;
+    o.componentToCentreAround = this;
+    if (auto* w = style::launchDialog (o))
+        w->setResizeLimits (juce::jmin (380, w->getWidth()), juce::jmin (320, w->getHeight()), 1200, 1400);
 }
 
 void MainComponent::loadInsertAt (uint32_t trackId, int slot, const juce::PluginDescription& desc)
@@ -9995,7 +9991,7 @@ void MainComponent::showError (const juce::String& title, const juce::String& me
 //==============================================================================
 juce::StringArray MainComponent::getMenuBarNames()
 {
-    return { "Archivo", txt ("Edición"), "Ver", "Reproducir", "Pista", txt ("Música"), txt ("Configuración"), "Ayuda" };
+    return { "Archivo", txt ("Edición"), "Pista", txt ("Música"), "Reproducir", "Ver", txt ("Configuración"), "Ayuda" };
 }
 
 juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
@@ -10114,7 +10110,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdPaste, "Pegar", modern ? "Ctrl+V" : "Mayús+Insert");
             item (cmdDelete, "Borrar", "Supr", hasSelection);
             break;
-        case 2: // Ver: lo que cambia lo que se ve
+        case 5: // Ver: lo que cambia lo que se ve
             item (cmdViewScore, "Partitura", "Ctrl+1", true, showScore);
             item (cmdViewMixer, "Mezclador", "Ctrl+2", true, showMixer);
             item (cmdViewMidiList, "Lista MIDI", "Ctrl+3", true, showMidiList);
@@ -10132,7 +10128,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addSeparator();
             item (cmdThemes, "Temas (colores, forma, texturas y fondo)...");
             break;
-        case 3: // Reproducir: lo que se usa al tocar, al grabar y al escuchar
+        case 4: // Reproducir: lo que se usa al tocar, al grabar y al escuchar
             item (cmdLoopPlay, "En bucle (en la regla: Ctrl+clic = principio, Alt+clic = final)", "", project.song.hasLoop(), loopPlaying && engine.isPlaying());
             item (cmdLoopClear, "Quitar el bucle", "Ctrl+doble clic en la regla", project.song.loopStart >= 0);
             m.addSeparator();
@@ -10154,7 +10150,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addSeparator();
             item (cmdConfigPlay, "Desde dónde se reproduce y más ajustes...");
             break;
-        case 4: // Pista
+        case 2: // Pista
             item (cmdTrackInsert, "Insertar nueva...", "Ctrl+I");
             item (cmdTrackDelete, "Borrar...", "Ctrl+D", project.song.tracks.size() > 1);
             item (cmdTrackMove, "Mover...", "", project.song.tracks.size() > 1);
@@ -10165,7 +10161,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdOpenEditor, "Ventana de su instrumento");
             item (cmdTrackSettings, "Ajustes de la pista (nombre, instrumento, teclados, interpretación...)...");
             break;
-        case 5: // Música
+        case 3: // Música
             item (cmdInsertMeasure, "Insertar compás...");
             item (cmdDeleteMeasure, "Borrar compás...");
             m.addSeparator();

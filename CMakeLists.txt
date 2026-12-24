@@ -97,6 +97,7 @@ set_target_properties(datachannel PROPERTIES EXCLUDE_FROM_ALL ON)
 # La fuente musical; las texturas de copos de nieve y los fondos de fábrica (los mismos en web/CMakeLists.txt)
 juce_add_binary_data(MIDIScoreRecordingSessionData SOURCES resources/fonts/Bravura.otf
     resources/texturas/copos_muchos.png resources/texturas/copos_estampado.png resources/texturas/copos_sueltos.png
+    resources/texturas/copos_piezas.png
     resources/fondos/navidad_luna.jpg resources/fondos/navidad_aurora.jpg)
 
 juce_add_gui_app(MIDIScoreRecordingSession

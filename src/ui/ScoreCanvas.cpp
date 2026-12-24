@@ -555,12 +555,14 @@ ScoreCanvas::Hit ScoreCanvas::noteAt (juce::Point<float> p) const
 }
 
 //==============================================================================
-void ScoreCanvas::setBackground (juce::Colour paper, const juce::Image& image, float opacity, int mode)
+void ScoreCanvas::setBackground (juce::Colour paper, const juce::Image& image, float opacity, int mode, int alignX, int alignY)
 {
     paperColour = paper;
     backgroundImage = image;
     backgroundOpacity = opacity;
     backgroundMode = mode;
+    backgroundAlignX = alignX;
+    backgroundAlignY = alignY;
     scaledBackground = {};
     scaledFor = {};
     repaint();
@@ -625,20 +627,26 @@ void ScoreCanvas::paintBackdrop (juce::Graphics& g, juce::Rectangle<int> area, b
             juce::Graphics ig (scaledBackground);
             const auto src = backgroundImage.getBounds().toFloat();
             const juce::Rectangle<float> dst (0.0f, 0.0f, (float) w, (float) h);
+            using Place = juce::RectanglePlacement;
+            const int side = (backgroundAlignX == 0 ? Place::xLeft : backgroundAlignX == 2 ? Place::xRight : Place::xMid)
+                           | (backgroundAlignY == 0 ? Place::yTop : backgroundAlignY == 2 ? Place::yBottom : Place::yMid);
+            // Sin escalar: dónde cae su esquina, según a qué lado se pega
+            const int left = juce::roundToInt (((float) w - src.getWidth()) * 0.5f * (float) backgroundAlignX);
+            const int top = juce::roundToInt (((float) h - src.getHeight()) * 0.5f * (float) backgroundAlignY);
             switch (backgroundMode)
             {
                 case 0: // rellenar
-                    ig.drawImage (backgroundImage, dst, juce::RectanglePlacement::fillDestination);
+                    ig.drawImage (backgroundImage, dst, Place (side | Place::fillDestination));
                     break;
                 case 1: // ajustar
-                    ig.drawImage (backgroundImage, dst, juce::RectanglePlacement::centred);
+                    ig.drawImage (backgroundImage, dst, Place (side));
                     break;
                 case 2: // mosaico
-                    ig.setTiledImageFill (backgroundImage, 0, 0, 1.0f);
+                    ig.setTiledImageFill (backgroundImage, left, top, 1.0f);
                     ig.fillAll();
                     break;
-                default: // centrada, a su tamaño
-                    ig.drawImageAt (backgroundImage, (int) ((w - src.getWidth()) / 2), (int) ((h - src.getHeight()) / 2));
+                default: // a su tamaño
+                    ig.drawImageAt (backgroundImage, left, top);
                     break;
             }
         }

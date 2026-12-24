@@ -25,8 +25,9 @@ set(BD ${CMAKE_CURRENT_BINARY_DIR}/BinaryData)
 file(MAKE_DIRECTORY ${BD})
 set(BD_FILES ${ROOT}/resources/fonts/Bravura.otf
              ${ROOT}/resources/texturas/copos_muchos.png ${ROOT}/resources/texturas/copos_estampado.png ${ROOT}/resources/texturas/copos_sueltos.png
+             ${ROOT}/resources/texturas/copos_piezas.png
              ${ROOT}/resources/fondos/navidad_luna.jpg ${ROOT}/resources/fondos/navidad_aurora.jpg)
-set(BD_NAMES Bravura_otf copos_muchos_png copos_estampado_png copos_sueltos_png navidad_luna_jpg navidad_aurora_jpg)
+set(BD_NAMES Bravura_otf copos_muchos_png copos_estampado_png copos_sueltos_png copos_piezas_png navidad_luna_jpg navidad_aurora_jpg)
 string(REPLACE ";" "," BD_FILES_ARG "${BD_FILES}")
 string(REPLACE ";" "," BD_NAMES_ARG "${BD_NAMES}")
 add_custom_command(OUTPUT ${BD}/BinaryData.cpp ${BD}/BinaryData.h

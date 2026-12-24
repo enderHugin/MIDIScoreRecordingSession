@@ -1,6 +1,13 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.89.26 — 2026-12-24
+- **Los efectos VST, en grupos que se pliegan.** Al añadir o cambiar un efecto se abre una ventana con todos ordenados solos: por tipo (reverb, delay, chorus y modulación, compresor, ecualizador, visores y medidores…), por marca, por tipo y dentro marca, por marca y dentro tipo, o todos seguidos. Tiene buscador (vale «wav rev» para las reverbs de Waves) y recuerda cómo agrupas y qué grupos dejas abiertos. El tipo sale del nombre del plugin y de lo que él dice de sí mismo; el que no se reconoce va a «Otros».
+- **La imagen tras la partitura se puede alinear:** arriba, en medio o abajo, y a la izquierda, al centro o a la derecha. Con «Rellenar» y «Arriba», aprovecha todo el sitio y lo que se pierde es la parte de abajo. Los temas de antes se ven igual.
+- **La nieve ya no se repite:** en «Copos de nieve (muchos)» y «(sueltos, nevando)», cada copo cae en un sitio, con un giro y un tamaño al azar, en una superficie mayor que la pantalla, y cada botón y cada pista llevan los suyos. El «estampado» sigue siendo un estampado.
+- **Menús en otro orden:** Archivo, Edición, Pista, Música, Reproducir, Ver, Configuración, Ayuda.
+- En la lista de instrumentos, todas las filas con el mismo fondo.
+
 ## 0.89.25 — 2026-12-23
 - **El brillo que recorre las pistas al pasar por el candado, a tu gusto:** en Temas › «Colores de las zonas», una fila nueva, «Brillo del candado», con tono, saturación, brillo, contraste (hacia arriba, le marca los cantos; hacia abajo, lo apaga) y opacidad. Pasa el ratón por la fila, o mueve un mando, y el brillo la recorre de muestra. Se guarda con el tema; los temas de antes se ven igual.
 

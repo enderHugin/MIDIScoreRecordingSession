@@ -134,7 +134,7 @@ public:
     bool printLabels = true;   // nombres de pista (en el primer sistema)
 
     /** Fondo (del tema): color del papel e imagen detrás de la partitura. */
-    void setBackground (juce::Colour paper, const juce::Image& image, float opacity, int mode);
+    void setBackground (juce::Colour paper, const juce::Image& image, float opacity, int mode, int alignX = 1, int alignY = 1);
 
     // --- Letra ---
     /** Empieza a escribir la letra en la pista, en la nota de ese tick (o la siguiente). */
@@ -341,7 +341,7 @@ private:
     juce::Image backgroundImage, scaledBackground;
     juce::Rectangle<int> scaledFor;
     float backgroundOpacity = 0.35f;
-    int backgroundMode = 0;
+    int backgroundMode = 0, backgroundAlignX = 1, backgroundAlignY = 1; // (0 izquierda / arriba, 1 en medio, 2 derecha / abajo)
     style::TextureLook paperTexture;
     /** Lo que se ve de la partitura (en la ventana con desplazamiento vertical): ahí van la imagen y el degradado de la textura. */
     juce::Rectangle<int> viewArea() const;

@@ -237,6 +237,8 @@ juce::var Theme::toVar (bool embedImage, const juce::File& imagesDir) const
         img->setProperty ("archivo", imageFile);
         img->setProperty ("opacidad", juce::roundToInt (imageOpacity * 100.0f));
         img->setProperty ("modo", modeId (imageMode));
+        img->setProperty ("horizontal", imageAlignX);
+        img->setProperty ("vertical", imageAlignY);
         if (embedImage)
         {
             juce::MemoryBlock data;
@@ -442,6 +444,9 @@ Theme Theme::fromVar (const juce::var& v, const juce::File& imagesDir)
         t.imageFile = juce::File::createLegalFileName (img.getProperty ("archivo", {}).toString());
         t.imageOpacity = juce::jlimit (0.0f, 1.0f, (float) (double) img.getProperty ("opacidad", 35) / 100.0f);
         t.imageMode = modeFromId (img.getProperty ("modo", {}).toString());
+        const int side = t.imageMode == Theme::Tile ? 0 : 1; // (los temas de antes: el mosaico, desde la esquina; lo demás, en medio)
+        t.imageAlignX = juce::jlimit (0, 2, (int) img.getProperty ("horizontal", side));
+        t.imageAlignY = juce::jlimit (0, 2, (int) img.getProperty ("vertical", side));
         const auto data = img.getProperty ("datos", {}).toString();
         if (data.isNotEmpty() && t.imageFile.isNotEmpty())
         {
