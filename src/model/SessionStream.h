@@ -38,6 +38,10 @@ public:
     juce::int64 mp3Size() const noexcept { return mp3Total; }
     juce::int64 mp3Received() const noexcept { return mp3Got; }
     const std::string& bytes() const noexcept { return data; }
+    /** Solo guardar lo que llega, sin leerlo (se va a abrir entera después). */
+    void append (const char* more, size_t size) { data.append (more, size); }
+    /** Acaba como empieza (no está cortada a medias). Si no parece una obra, true: que lo diga quien la abra. */
+    bool looksWhole() const;
     bool failed() const noexcept { return broken; }
 
 private:

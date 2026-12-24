@@ -58,6 +58,8 @@ public:
         /** ¿Hay ya bastante de esa obra para que suene al momento? (hasta entonces, «Escuchar» no se puede pulsar) */
         std::function<bool (const library::Entry&)> previewReady;
         std::function<juce::File (const library::Entry&)> previewFile;
+        /** Abrir la que se está precargando: cierra esta ventana y sigue esa misma descarga en otra pequeña, por donde va. */
+        std::function<void (const library::Entry&, const juce::String& me, const juce::String& url, const juce::StringPairArray& headers)> openStreaming;
         /** Justo antes de open: de qué archivo del Escaparate viene, y quién es uno (vacío sin cuenta). */
         std::function<void (const library::Entry&, const juce::String& me)> openedEntry;
         /** Antes de guardar una sesión: con su sonido grabado (lo graba si hace falta); después, go. */

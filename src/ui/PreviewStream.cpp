@@ -7,7 +7,7 @@ PreviewStream::PreviewStream (const library::Entry& e, const juce::String& url, 
                               const juce::String& tailUrl, double rate, const juce::File& dest, uint32_t trackIdsOr)
     : entry (e), deviceRate (rate), idsOr (trackIdsOr), saveTo (dest)
 {
-    startedAt = juce::Time::getMillisecondCounter();
+    startedAt = lastArrival = juce::Time::getMillisecondCounter();
     main = web::download (url, headers);
     main->onData = [this] (const char* d, size_t n, juce::int64 t) { arrived (d, n, t); };
     main->onEnd = [this] (int status) { ended (status); };
@@ -77,8 +77,28 @@ std::shared_ptr<const AudioEngine::RenderPlayback> PreviewStream::playback() con
 double PreviewStream::loadedFraction() const noexcept
 {
     if (finished) return 1.0;
-    const auto all = total > 0 ? total : entry.size;
+    // (el tamaño de la lista es el exacto; el que dice el servidor puede ser el de comprimida)
+    const auto all = totalBytes();
     return all > 0 ? juce::jlimit (0.0, 1.0, (double) received / (double) all) : 0.0;
+}
+
+double PreviewStream::secondsLeft() const
+{
+    const double bps = bytesPerSecond();
+    const auto all = totalBytes();
+    return bps > 0.0 && all > 0 ? (double) juce::jmax ((juce::int64) 0, all - received) / bps : -1.0;
+}
+
+bool PreviewStream::stalled() const
+{
+    return ! finished && ! broken && juce::Time::getMillisecondCounter() - lastArrival > 3000;
+}
+
+void PreviewStream::justSave()
+{
+    onlySaving = true;
+    decoder.reset();
+    if (tail != nullptr) tail->cancel();
 }
 
 double PreviewStream::bytesPerSecond() const
@@ -95,9 +115,16 @@ void PreviewStream::arrived (const char* data, size_t size, juce::int64 t)
     received += (juce::int64) size;
     if (t > 0) total = t;
     const auto now = juce::Time::getMillisecondCounter();
+    lastArrival = now;
     speed.push_back ({ now, received });
     while (speed.size() > 2 && now - speed.front().first > 4000)
         speed.pop_front();
+    if (onlySaving)
+    {
+        parser.append (data, size);
+        changed();
+        return;
+    }
     auto mp3 = [this] (const void* d, size_t n)
     {
         // Su sonido grabado empieza a llegar: si corresponde a la partitura, a decodificarse
@@ -121,7 +148,8 @@ void PreviewStream::arrived (const char* data, size_t size, juce::int64 t)
 void PreviewStream::ended (int status)
 {
     if (broken || finished) return;
-    if (status < 200 || status >= 300 || received == 0 || (total > 0 && received < total))
+    if (status < 200 || status >= 300 || received == 0 || (total > 0 && received < total)
+        || ! parser.looksWhole()) // (en la web, cortada a medias puede acabar como si nada)
     {
         broken = true;
         problem = received > 0 ? juce::String::fromUTF8 ("La descarga se cortó a medias.")
@@ -136,10 +164,11 @@ void PreviewStream::ended (int status)
         if (decoder != nullptr)
             decoder->add (d, n);
     };
-    parser.finish (mp3);
+    if (! onlySaving)
+        parser.finish (mp3);
     if (decoder != nullptr)
         decoder->finish();
-    if (parser.failed() || ! parser.hasScore())
+    if (! onlySaving && (parser.failed() || ! parser.hasScore()))
     {
         broken = true;
         problem = juce::String::fromUTF8 ("No es una obra que se pueda leer.");

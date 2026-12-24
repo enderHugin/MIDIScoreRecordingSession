@@ -922,6 +922,19 @@ void LibraryDialog::doOpen()
         }));
         return;
     }
+    if (streams (*e) && host.openStreaming)
+    {
+        // Sin otra descarga aparte: la que ya se estaba precargando (o empieza ahora), por donde vaya
+        const auto entry = *e;
+        ++prepareToken; // (la precarga con espera, ya no: se pide ahora)
+        juce::String url;
+        juce::StringPairArray headers;
+        lib.requestFor (entry, url, headers);
+        host.previewPrepare (entry, url, headers, {});
+        stopPreview(); // lo que se abre sustituye a la prueba (y el tema de antes vuelve un momento)
+        host.openStreaming (entry, lib.me, url, headers); // (cierra esta ventana)
+        return;
+    }
     if (host.previewFile)
         if (const auto f = host.previewFile (*e); f.existsAsFile())
         {

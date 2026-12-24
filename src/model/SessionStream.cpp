@@ -29,6 +29,19 @@ SessionStream::News SessionStream::add (const char* bytes, size_t size, const st
     return step (mp3);
 }
 
+bool SessionStream::looksWhole() const
+{
+    size_t i = 0;
+    while ((i = data.find ('<', i)) != std::string::npos && i + 1 < data.size() && ! juce::CharacterFunctions::isLetter ((char) data[i + 1]))
+        ++i;
+    if (i == std::string::npos || i + 1 >= data.size())
+        return true;
+    const auto name = data.substr (i + 1, data.find_first_of (" \t\r\n/>", i + 1) - i - 1);
+    const auto close = "</" + name + ">";
+    const auto at = data.rfind (close);
+    return at != std::string::npos && data.find_first_not_of (" \t\r\n", at + close.size()) == std::string::npos;
+}
+
 SessionStream::News SessionStream::finish (const std::function<void (const void*, size_t)>& mp3)
 {
     if (ended)

@@ -1,6 +1,11 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.89.30 — 2026-12-24
+- **Abrir una obra de Nube / Social mientras se está precargando:** la ventana se cierra al momento y sale otra pequeña que sigue esa misma descarga por donde va, con lo bajado y lo que falta («4,8 de 7,4 MB · quedan unos 4 s»), y «Abriendo...» mientras se lee. Antes empezaba otra descarga desde cero, sin decir cómo iba, y las dos se estorbaban.
+- Si deja de llegar, lo dice («esperando datos»); si se corta, se puede reintentar ahí mismo. Y se puede cancelar.
+- Corregido: en la web, una obra que se cortaba a medias podía darse por bajada entera.
+
 ## 0.89.29 — 2026-12-24
 - **Compartir este trabajo entre mis dispositivos.** Con el botón nuevo de la barra de estado (o en Configuración › «Mis dispositivos»), la obra abierta, con su tema, sus plugins y su sonido grabado, aparece en los otros dispositivos donde también esté activado, y se sigue desde cualquiera. Gana lo último que se cambió; lo que había en cada uno queda en sus copias de seguridad. Sin conexión se sigue trabajando, y se manda al volver.
 - **Las copias de seguridad de todos los dispositivos, en una sola lista** (Archivo › Copias de seguridad), con la fecha y el dispositivo de cada una. Cada copia sigue en el equipo donde se hizo: al pedir una de otro, la trae si está encendido y con el programa abierto; si no, dice cuál hay que encender. Se puede desactivar.

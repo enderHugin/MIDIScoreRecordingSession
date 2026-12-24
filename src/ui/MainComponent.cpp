@@ -10,6 +10,7 @@
 #include "../util/AppLog.h"
 #include "../audio/StreamAudio.h"
 #include "LibraryDialog.h"
+#include "OpeningWork.h"
 #include "../model/MusicXml.h"
 #include "Omr.h"
 #include "../audio/BasicSynth.h"
@@ -3298,6 +3299,96 @@ void MainComponent::showCloudAccount()
     });
 }
 
+OpeningWindow& MainComponent::showOpeningWindow (const juce::String& workName)
+{
+    if (openingWindow == nullptr)
+    {
+        openingWindow = std::make_unique<OpeningWindow> (workName);
+        openingWindow->setVisible (true);
+        openingWindow->enterModalState (true, nullptr, false);
+    }
+    return *openingWindow;
+}
+
+void MainComponent::openStreaming (const library::Entry& e, const juce::String& me, const juce::String& url, const juce::StringPairArray& headers)
+{
+    if (previewLoad == nullptr) return;
+    // La descarga pasa a la ventana pequeña tal como está (cerrar Nube / Social la pararía)
+    std::shared_ptr<std::unique_ptr<PreviewStream>> load = std::make_shared<std::unique_ptr<PreviewStream>> (std::move (previewLoad));
+    const auto dest = (*load)->file();
+    applog::write ("Abrir de la nube: " + e.owner + "/" + e.path + ", bajada al " + juce::String (juce::roundToInt ((*load)->loadedFraction() * 100.0)) + " %");
+    endPreview();
+    juce::Component::SafePointer<MainComponent> safe (this);
+    juce::MessageManager::callAsync ([safe, load, e, me, url, headers, dest]
+    {
+        if (safe == nullptr) return;
+        safe->libraryWindow.reset();
+        safe->openingWindow.reset();
+        auto& work = safe->showOpeningWindow (e.name().upToLastOccurrenceOf (".", false, false)).work();
+        work.onCancel = [safe]
+        {
+            juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->openingWindow.reset(); });
+        };
+        work.onLoaded = [safe, e, me] (juce::File f)
+        {
+            juce::MessageManager::callAsync ([safe, e, me, f]
+            {
+                if (safe == nullptr || safe->openingWindow == nullptr) return; // (cancelada mientras tanto)
+                safe->storeCachedWork (e, f);
+                safe->pendingOrigin = e; // de dónde viene (para sus versiones)
+                safe->pendingOriginMe = me;
+                safe->openFromCloud (f);
+            });
+        };
+        work.follow (std::move (*load), [e, url, headers, dest]
+        {
+            return std::make_unique<PreviewStream> (e, url, headers, juce::String(), 48000.0, dest, 0u);
+        });
+    });
+}
+
+/** Un archivo ya bajado de Nube / Social: un tema, un instrumento o una obra (preguntando antes por lo que haya sin guardar). */
+void MainComponent::openFromCloud (const juce::File& f)
+{
+    endPreview();
+    if (f.hasFileExtension (".tema")) { importThemeFile (f); return; } // a la lista de temas, y se pone
+    if (library::categoryOfFile (f.getFileName()) == library::Category::Instruments) { openInstrumentFile (f); return; } // para la pista elegida
+    if (project.dirty)
+        openingWindow.reset(); // la pregunta de guardar, sola
+    juce::Component::SafePointer<MainComponent> safe (this);
+    maybeSave ([safe, f]
+    {
+        if (safe == nullptr) return;
+        auto open = [safe, f]
+        {
+            if (safe == nullptr) return;
+            const auto origin = safe->pendingOrigin;
+            const auto me = safe->pendingOriginMe;
+            safe->pendingOrigin = {};
+            safe->openFile (f);
+            if (origin.path.isNotEmpty() && safe->project.file == f)
+            {
+                // Abierta de la nube: Guardar la actualiza allí (si es tuya)
+                safe->cloudWork = origin;
+                safe->cloudWorkMe = me;
+                safe->updateTitle();
+                // De otro y con su sonido grabado: en modo escucha (suena como en su equipo)
+                if (origin.owner != me && safe->project.song.rendered != nullptr)
+                {
+                    safe->renderFromOthers = true;
+                    safe->setListeningMode (true);
+                    safe->refreshRenderedSound();
+                }
+            }
+            juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->openingWindow.reset(); });
+        };
+        if (f.hasFileExtension (".session"))
+            safe->showOpeningWindow (f.getFileNameWithoutExtension()).work().showOpening (open);
+        else
+            open();
+    });
+}
+
 void MainComponent::showLibrary (bool save, int start)
 {
     if (libraryWindow != nullptr)
@@ -3317,39 +3408,11 @@ void MainComponent::showLibrary (bool save, int start)
     host.open = [this] (const juce::File& f)
     {
         juce::Component::SafePointer<MainComponent> safe (this);
-        juce::MessageManager::callAsync ([safe, f]
-        {
-            if (safe == nullptr)
-                return;
-            safe->endPreview();
-            if (f.hasFileExtension (".tema"))
-                safe->importThemeFile (f); // un tema: a la lista de temas, y se pone
-            else if (library::categoryOfFile (f.getFileName()) == library::Category::Instruments)
-                safe->openInstrumentFile (f); // un instrumento: para la pista elegida
-            else
-                safe->maybeSave ([safe, f]
-                {
-                    if (safe == nullptr) return;
-                    const auto origin = safe->pendingOrigin;
-                    const auto me = safe->pendingOriginMe;
-                    safe->pendingOrigin = {};
-                    safe->openFile (f);
-                    if (origin.path.isNotEmpty() && safe->project.file == f)
-                    {
-                        // Abierta de la nube: Guardar la actualiza allí (si es tuya)
-                        safe->cloudWork = origin;
-                        safe->cloudWorkMe = me;
-                        safe->updateTitle();
-                        // De otro y con su sonido grabado: en modo escucha (suena como en su equipo)
-                        if (origin.owner != me && safe->project.song.rendered != nullptr)
-                        {
-                            safe->renderFromOthers = true;
-                            safe->setListeningMode (true);
-                            safe->refreshRenderedSound();
-                        }
-                    }
-                });
-        });
+        juce::MessageManager::callAsync ([safe, f] { if (safe != nullptr) safe->openFromCloud (f); });
+    };
+    host.openStreaming = [this] (const library::Entry& e, const juce::String& me, const juce::String& url, const juce::StringPairArray& h)
+    {
+        openStreaming (e, me, url, h);
     };
     host.withSoundDefault = settings.getUserSettings()->getBoolValue ("publicarConSonido", true);
     host.prepareSession = [this] (bool withSound, std::function<void()> go)

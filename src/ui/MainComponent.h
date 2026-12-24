@@ -296,6 +296,10 @@ private:
     void applyMixerTint();
     std::unique_ptr<juce::DocumentWindow> themeWindow;
     std::unique_ptr<juce::DocumentWindow> libraryWindow;
+    std::unique_ptr<class OpeningWindow> openingWindow; // una obra de la nube, bajando o abriéndose
+    OpeningWindow& showOpeningWindow (const juce::String& workName);
+    void openStreaming (const library::Entry&, const juce::String& me, const juce::String& url, const juce::StringPairArray& headers);
+    void openFromCloud (const juce::File&);
     // Previsualizar desde la biblioteca: el tema que había (para volver a él) y si suena una prueba
     std::unique_ptr<Theme> previewSavedTheme;
     bool previewSounding = false;

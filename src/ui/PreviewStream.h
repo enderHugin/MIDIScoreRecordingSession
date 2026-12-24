@@ -43,6 +43,15 @@ public:
     double readySeconds() const noexcept { return decoder != nullptr ? decoder->readySeconds() : 0.0; }
     /** De 0 a 1: lo bajado. */
     double loadedFraction() const noexcept;
+    juce::int64 receivedBytes() const noexcept { return received; }
+    /** Lo que ocupa entera (0: no se sabe). */
+    juce::int64 totalBytes() const noexcept { return entry.size > 0 ? entry.size : juce::jmax ((juce::int64) 0, total); }
+    /** Lo que falta, a la velocidad de los últimos segundos (-1: aún no se sabe). */
+    double secondsLeft() const;
+    /** Lleva unos segundos sin llegar nada. */
+    bool stalled() const;
+    /** Desde ahora, solo bajarla (se va a abrir): ni se lee ni se decodifica por el camino. */
+    void justSave();
     bool complete() const noexcept { return finished && ! broken; }
     bool failed() const noexcept { return broken; }
     juce::String error() const { return problem; }
@@ -64,7 +73,8 @@ private:
     bool finished = false, broken = false;
     juce::String problem;
     std::deque<std::pair<juce::uint32, juce::int64>> speed; // (ms, bytes recibidos): la velocidad
-    juce::uint32 startedAt = 0;
+    juce::uint32 startedAt = 0, lastArrival = 0;
+    bool onlySaving = false;
     void arrived (const char* data, size_t size, juce::int64 total);
     void ended (int status);
     void changed() { if (onChange) onChange(); }
