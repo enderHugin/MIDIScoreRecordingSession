@@ -258,11 +258,23 @@ void Client::readText (const juce::String& owner, const juce::String& path, std:
 {
     if (owner == me && token.isNotEmpty())
     {
+        const auto blobs = api + "/repos/" + owner + "/" + repoName + "/git/blobs/";
         web::request ("GET", api + "/repos/" + owner + "/" + repoName + "/contents/" + encodePath (path), headers(), {},
-                      [done] (web::Response r)
+                      [done, blobs, head = headers()] (web::Response r)
         {
             if (! r.ok()) { done (false, {}, {}); return; }
             const auto v = r.json();
+            if (const auto sha = v.getProperty ("sha", {}).toString(); v.getProperty ("content", {}).toString().isEmpty() && (juce::int64) v.getProperty ("size", 0) > 0)
+            {
+                // De más de 1 MB no da el contenido: se pide aparte
+                web::request ("GET", blobs + sha, head, {}, [done, sha] (web::Response b)
+                {
+                    juce::MemoryOutputStream decoded;
+                    juce::Base64::convertFromBase64 (decoded, b.json().getProperty ("content", {}).toString().removeCharacters ("\n"));
+                    done (b.ok(), decoded.toString(), sha);
+                });
+                return;
+            }
             juce::MemoryOutputStream decoded;
             juce::Base64::convertFromBase64 (decoded, v.getProperty ("content", {}).toString().removeCharacters ("\n"));
             done (true, decoded.toString(), v.getProperty ("sha", {}).toString());

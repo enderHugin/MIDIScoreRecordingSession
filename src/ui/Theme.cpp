@@ -487,9 +487,9 @@ const Theme& Theme::defaultTheme()
     return builtIns().front();
 }
 
-const std::vector<Theme>& Theme::builtIns()
+std::vector<Theme>& Theme::factoryList()
 {
-    static const std::vector<Theme> themes = []
+    static std::vector<Theme> themes = []
     {
         std::vector<Theme> list;
         auto make = [&list] (const char* name, float hue, float sat, float bri, juce::Colour window, juce::Colour paper,
@@ -557,5 +557,12 @@ const std::vector<Theme>& Theme::builtIns()
         return list;
     }();
     return themes;
+}
+
+const std::vector<Theme>& Theme::builtIns() { return factoryList(); }
+void Theme::setBuiltIns (std::vector<Theme> list)
+{
+    if (! list.empty())
+        factoryList() = std::move (list);
 }
 } // namespace ss

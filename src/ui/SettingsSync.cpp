@@ -17,7 +17,9 @@ namespace ss
 const std::vector<SettingsSync::Group>& SettingsSync::groups()
 {
     static const std::vector<Group> g {
-        { "temas", "Temas (los tuyos y el que usas)", {}, { "tema.json", "temas" }, true },
+        { "temas", "Tu lista de temas (los que has guardado)", {}, { "temas" }, false, true },
+        { "tema-por-defecto", "El tema por defecto (con el que se empieza de cero)", { "temaPorDefecto" }, {} },
+        { "tema-en-uso", "El último tema usado: al cambiarlo en uno, cambia en los demás", {}, { "tema.json", "temas/imagenes" } },
         { "instrumentos", "Instrumentos (tus sonidos del sintetizador FM)", {}, { "sonidos" }, true },
         { "tamanos", "Tamaños (zoom de la partitura, los botones, el mezclador y la paleta)",
           { "scoreZoom", "toolbarZoom", "mixerZoom", "paletteZoom" }, {} },
@@ -37,7 +39,7 @@ SettingsSync::~SettingsSync() { stopTimer(); }
 
 bool SettingsSync::groupOn (const Group& g) const
 {
-    return g.always || host.props->getBoolValue (juce::String ("sincronizar.") + g.id, false);
+    return g.always || host.props->getBoolValue (juce::String ("sincronizar.") + g.id, g.usual);
 }
 
 void SettingsSync::setGroupOn (const Group& g, bool on)
@@ -177,7 +179,8 @@ SettingsSync::Plan SettingsSync::plan() const
             }
         juce::StringArray files;
         for (auto* f : g.files)
-            files.add (f);
+            if (juce::String (f) != "temas/imagenes" || ! groupIds.contains ("temas")) // (van ya con la lista: no dos veces)
+                files.add (f);
         p.groups.push_back ({ g.id, keys, files });
     }
     p.groupIds = groupIds.joinIntoString (",");
@@ -228,23 +231,33 @@ void SettingsSync::rememberSyncedFiles (const juce::StringArray& files)
     host.props->saveIfNeeded();
 }
 
-void SettingsSync::applyDeletions (const juce::File& stateDir, const juce::var& deleted)
+bool SettingsSync::inPlan (const Plan& p, const juce::String& rel)
+{
+    for (auto& g : p.groups)
+        for (auto& f : g.files)
+            if (rel == f || rel.startsWith (f + "/"))
+                return true;
+    return false;
+}
+
+void SettingsSync::applyDeletions (const Plan& p, const juce::var& deleted)
 {
     // Lo que se borró en otro aparato se borra aquí (salvo que aquí se haya cambiado después)
     if (auto* obj = deleted.getDynamicObject())
-        for (auto& p : obj->getProperties())
+        for (auto& d : obj->getProperties())
         {
-            const auto rel = p.name.toString();
-            if (rel.contains ("..")) continue;
-            const auto f = stateDir.getChildFile (rel);
-            if (f.existsAsFile() && f.getLastModificationTime().toMilliseconds() < (juce::int64) (double) p.value)
+            const auto rel = d.name.toString();
+            // (y solo de lo que este dispositivo sincroniza; el tema puesto nunca se borra, solo se cambia)
+            if (rel.contains ("..") || rel == "tema.json" || ! inPlan (p, rel)) continue;
+            const auto f = p.stateDir.getChildFile (rel);
+            if (f.existsAsFile() && f.getLastModificationTime().toMilliseconds() < (juce::int64) (double) d.value)
                 f.deleteFile();
         }
 }
 
 void SettingsSync::applyFiles (const Plan& p, const juce::var& v)
 {
-    applyDeletions (p.stateDir, v.getProperty ("borrados", {}));
+    applyDeletions (p, v.getProperty ("borrados", {}));
     // Solo lo de los grupos que este dispositivo también sincroniza
     const auto remoteGroups = juce::StringArray::fromTokens (v.getProperty ("grupos", {}).toString(), ",", {});
     const auto files = v.getProperty ("archivos", {});
@@ -351,7 +364,7 @@ void SettingsSync::fetch (std::function<void (juce::var, juce::String, juce::Str
     });
 }
 
-void SettingsSync::push (const juce::String& sha, const juce::var& remoteDeleted, std::function<void (bool, juce::String)> done)
+void SettingsSync::push (const juce::String& sha, const juce::var& remote, std::function<void (bool, juce::String)> done)
 {
     struct Ready
     {
@@ -360,10 +373,11 @@ void SettingsSync::push (const juce::String& sha, const juce::var& remoteDeleted
         juce::StringArray files;
     };
     const auto now = juce::Time::currentTimeMillis();
-    inBackground<Ready> (alive, [p = plan(), remoteDeleted, now, last = lastSyncedFiles(), id = deviceId(), name = deviceName()]
+    inBackground<Ready> (alive, [p = plan(), remote, now, last = lastSyncedFiles(), id = deviceId(), name = deviceName()]
     {
         // Lo borrado en otro aparato, también aquí, antes de subir (si no, se volvería a subir)
-        applyDeletions (p.stateDir, remoteDeleted);
+        const auto remoteDeleted = remote.getProperty ("borrados", {});
+        applyDeletions (p, remoteDeleted);
         Ready r;
         juce::MemoryOutputStream files;
         r.hash = collect (p, &files);
@@ -375,11 +389,33 @@ void SettingsSync::push (const juce::String& sha, const juce::var& remoteDeleted
                 if (! r.files.contains (d.name.toString()) && now - (juce::int64) (double) d.value < (juce::int64) 90 * 24 * 3600 * 1000)
                     deleted->setProperty (d.name, d.value);
         for (auto& rel : last)
-            if (rel.isNotEmpty() && ! r.files.contains (rel))
+            if (rel.isNotEmpty() && ! r.files.contains (rel) && inPlan (p, rel) && rel != "tema.json")
                 deleted->setProperty (rel, (double) now);
         r.deleted = juce::JSON::toString (juce::var (deleted.get()), true);
+        // Lo que otros dispositivos sincronizan y este no: se deja como estaba (si no, al subir aquí se perdería para ellos)
+        auto groupIds = juce::StringArray::fromTokens (p.groupIds, ",", {});
+        auto options = juce::JSON::parse (p.options);
+        const auto theirs = juce::StringArray::fromTokens (remote.getProperty ("grupos", {}).toString(), ",", {});
+        juce::StringArray foreign;
+        for (auto& id2 : theirs)
+            if (id2.isNotEmpty() && ! groupIds.contains (id2)) foreign.add (id2);
+        if (! foreign.isEmpty())
+        {
+            if (auto* obj = remote.getProperty ("archivos", {}).getDynamicObject())
+                for (auto& f : obj->getProperties())
+                    if (! inPlan (p, f.name.toString()) && ! deleted->hasProperty (f.name))
+                        files << (files.getDataSize() > 0 ? "," : "") << quoted (f.name.toString()) << ":" << quoted (f.value.toString());
+            if (auto* mine = options.getDynamicObject())
+                if (auto* obj = remote.getProperty ("ajustes", {}).getDynamicObject())
+                    for (auto& o : obj->getProperties())
+                        if (! mine->hasProperty (o.name))
+                            for (auto& g : groups())
+                                if (foreign.contains (g.id) && std::any_of (g.keys.begin(), g.keys.end(), [&] (const char* k) { return o.name.toString() == k; }))
+                                    mine->setProperty (o.name, o.value);
+            groupIds.addArray (foreign);
+        }
         juce::MemoryOutputStream out;
-        out << "{\"formato\":1,\"grupos\":" << quoted (p.groupIds) << ",\"ajustes\":" << p.options << ",\"archivos\":{";
+        out << "{\"formato\":1,\"grupos\":" << quoted (groupIds.joinIntoString (",")) << ",\"ajustes\":" << juce::JSON::toString (options, true) << ",\"archivos\":{";
         out.write (files.getData(), files.getDataSize());
         out << "},\"borrados\":" << r.deleted << ",\"cuando\":" << juce::String (now) << ",\"dispositivo\":" << quoted (id)
             << ",\"nombreDispositivo\":" << quoted (name) << "}";
@@ -429,10 +465,18 @@ void SettingsSync::syncNow (std::function<void (juce::String)> done)
             const bool seen = (bool) remote.getProperty ("yaVisto", false);
             const double mine = host.props->getDoubleValue ("sincronizadoEn", 0.0);
             const double theirs = remote.isObject() ? (double) remote.getProperty ("cuando", 0.0) : 0.0;
+            if (remote.isObject() && ! seen)
+            {
+                bool foreign = false;
+                for (auto& id : juce::StringArray::fromTokens (remote.getProperty ("grupos", {}).toString(), ",", {}))
+                    for (auto& g : groups())
+                        foreign = foreign || (id == g.id && ! groupOn (g));
+                host.props->setValue ("sincronizadoAjenos", foreign);
+            }
             const bool fromOther = remote.isObject() && ! seen && remote.getProperty ("dispositivo", {}).toString() != deviceId();
             const auto remoteDeleted = juce::JSON::toString (remote.getProperty ("borrados", {}), true);
             inBackground<juce::String> (alive, [p = plan()] { return collect (p, nullptr); },
-                                        [this, remote, sha, mine, theirs, fromOther, remoteDeleted, finish] (juce::String hash)
+                                        [this, remote, sha, mine, theirs, fromOther, seen, remoteDeleted, finish] (juce::String hash)
             {
                 const bool localChanged = hash != lastPushedHash; // desde la última vez que se subió o se trajo
                 if (fromOther && theirs > mine && (! localChanged || mine <= 0.0))
@@ -464,11 +508,23 @@ void SettingsSync::syncNow (std::function<void (juce::String)> done)
                     finish (txt ("Al día"));
                     return;
                 }
-                push (sha, remote.getProperty ("borrados", {}), [finish] (bool ok2, juce::String error2)
+                auto pushed = [finish] (bool ok2, juce::String error2)
                 {
                     finish (ok2 ? txt ("Al día: subido ahora (") + juce::Time::getCurrentTime().formatted ("%H:%M") + ")"
                                 : txt ("No se pudo subir: ") + error2);
-                });
+                };
+                if (seen && host.props->getBoolValue ("sincronizadoAjenos", false))
+                {
+                    // Allí hay cosas de otros que aquí no se sincronizan: hace falta tenerlas delante para no perderlas
+                    host.props->setValue ("sincronizadoSha", juce::String());
+                    fetch ([this, pushed] (juce::var full, juce::String fullSha, juce::String error3)
+                    {
+                        if (error3.isNotEmpty()) { pushed (false, error3); return; }
+                        push (fullSha, full, pushed);
+                    });
+                    return;
+                }
+                push (sha, remote, pushed);
             });
         });
     });
@@ -513,7 +569,7 @@ struct SyncPanel : juce::Component, private juce::Timer
     explicit SyncPanel (SettingsSync& s) : sync (s)
     {
         intro.setJustificationType (juce::Justification::topLeft);
-        intro.setText (txt ("Lo que elijas queda igual en todos tus dispositivos (este programa, la web, el móvil) con la misma cuenta "
+        intro.setText (txt ("Lo que elijas queda igual en los dispositivos (este programa, la web, el móvil) donde también esté elegido, con la misma cuenta "
                             "de Social. Se guarda en tu espacio en Social (el repositorio público msrs-biblioteca), en "
                             "«ajustes-sincronizados.json»: cualquiera podría verlo. Gana lo último que se cambió."),
                        juce::dontSendNotification);
@@ -524,6 +580,7 @@ struct SyncPanel : juce::Component, private juce::Timer
             b->setToggleState (sync.groupOn (g), juce::dontSendNotification);
             b->setEnabled (! g.always);
             b->onClick = [this, b, &g] { sync.setGroupOn (g, b->getToggleState()); };
+            b->setTooltip (txt ("Solo para este dispositivo: en cada uno se elige lo suyo"));
             addAndMakeVisible (b);
         }
         status.setText (sync.status(), juce::dontSendNotification);

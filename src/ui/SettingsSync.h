@@ -8,8 +8,9 @@ namespace ss
 {
 /** Ajustes iguales en todos tus dispositivos (escritorio, web, móvil), guardados en tu Escaparate
     (el repositorio msrs-biblioteca de tu cuenta de GitHub), en un archivo: ajustes-sincronizados.json.
-    Siempre: tus temas (y el que usas) y tus sonidos del sintetizador FM. Y lo que elijas de los
-    grupos (tamaños, aspecto, reproducción y edición). Gana lo último que se cambió, en cualquiera. */
+    Siempre: tus sonidos del sintetizador FM. Y lo que elijas en cada dispositivo de los grupos (tu lista de temas, el
+    tema por defecto, el último usado, tamaños, aspecto, reproducción y edición). Gana lo último que se cambió, en
+    cualquiera. Lo que aquí no se sincroniza y otros sí, se respeta al subir. */
 class SettingsSync : private juce::Timer
 {
 public:
@@ -20,6 +21,7 @@ public:
         std::vector<const char*> keys;   // ajustes
         std::vector<const char*> files;  // archivos o carpetas (en la carpeta de ajustes)
         bool always = false;             // siempre (no se puede quitar)
+        bool usual = false;              // si no se ha dicho nada, sí
     };
     static const std::vector<Group>& groups();
     static constexpr const char* fileName = "ajustes-sincronizados.json";
@@ -65,13 +67,14 @@ private:
     // Sin tocar nada del objeto: se llaman desde otro hilo
     static juce::String collect (const Plan&, juce::MemoryOutputStream* files); // la huella, para ver si cambió (y los archivos, en JSON)
     static void applyFiles (const Plan&, const juce::var& v);
-    static void applyDeletions (const juce::File& stateDir, const juce::var& deleted);
+    static void applyDeletions (const Plan&, const juce::var& deleted);
+    static bool inPlan (const Plan&, const juce::String& relativePath); // si es de algo que aquí se sincroniza
     static juce::StringArray currentFiles (const Plan&);
     void applyOptions (const juce::var& v);
     void rememberRemote (const juce::String& sha, const juce::String& deleted); // lo que hay allí ahora, para no volver a bajarlo
     void withClient (std::function<void (bool ok)> then);
     void fetch (std::function<void (juce::var remote, juce::String sha, juce::String error)> done);
-    void push (const juce::String& sha, const juce::var& remoteDeleted, std::function<void (bool, juce::String)> done);
+    void push (const juce::String& sha, const juce::var& remote, std::function<void (bool, juce::String)> done);
     // Lo borrado también se sincroniza: los archivos que había en la última sincronización y ya
     // no están se anotan como borrados (con su hora), y en los demás aparatos se borran
     juce::StringArray lastSyncedFiles() const;

@@ -58,6 +58,11 @@ public:
     std::function<void (const juce::String& shaAndPath, const juce::String& newName, std::function<void (bool ok, juce::String newShaAndPath)>)> renameShared;
     /** La disposición de la ventana: se guarda con cada tema nuevo y se aplica al usar un tema que la tenga. */
     std::function<juce::var()> captureLayout;
+    /** Los de fábrica: si esta cuenta los puede cambiar, y cambiarlos (para todo el mundo). */
+    std::function<bool()> canEditFactory;
+    std::function<void (std::function<void (std::vector<Theme>&)> change, juce::String message, std::function<void (bool ok, juce::String error)>)> editFactory;
+    /** Los de fábrica han cambiado: la lista de nuevo, con lo elegido en su sitio. */
+    void factoryChanged();
     std::function<void (const juce::var&)> applyLayout;
     /** El tema que se guarda: el elegido (no el que se está probando). */
     const Theme& chosenTheme() const { return committed ? *committed : theme; }
@@ -105,6 +110,12 @@ private:
     void useSelected();
     void saveAs();
     /** Diálogo «Guardar tema» con un nombre propuesto; done (true) si se guardó. */
+    bool ownsFactory() const { return canEditFactory && canEditFactory(); }
+    void changeFactory (std::function<void (std::vector<Theme>&)> change, const juce::String& message, const juce::String& selectAfter);
+    void updateFactory();
+    void renameFactory (const juce::String& name);
+    void addToFactory (int row);
+    void updateListButtons();
     void saveDialog (const juce::String& suggested, std::function<void (bool)> done);
     /** Nombre libre basado en el tema de partida: «Bosque 2», «Bosque 3»... */
     juce::String autoName() const;

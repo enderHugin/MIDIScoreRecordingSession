@@ -903,6 +903,21 @@ MainComponent::MainComponent()
    #if JUCE_WASM
     EM_ASM ({ Module.juceTouchAid = $0; }, canvas.touchAid.mode != TouchAid::Off ? 1 : 0);
    #endif
+    // Los temas de fábrica: los de la última vez y, dentro de un momento, si hay otros
+    factorythemes::loadCached (stateFile (factorythemes::fileName), themeImagesFolder());
+    juce::Timer::callAfterDelay (4000, [safe = juce::Component::SafePointer<MainComponent> (this)]
+    {
+        if (safe == nullptr) return;
+        if (const auto server = libraryTestServer(); server.isNotEmpty())
+        {
+            safe->factoryThemesClient.api = server + "/api";
+            safe->factoryThemesClient.raw = server + "/raw";
+        }
+        factorythemes::refresh (safe->factoryThemesClient, safe->stateFile (factorythemes::fileName), safe->themeImagesFolder(), [safe] (bool changed)
+        {
+            if (changed && safe != nullptr && safe->themeEditor != nullptr) safe->themeEditor->factoryChanged();
+        });
+    });
     // Instalación nueva (sin tema guardado): el tema predeterminado
     if (! stateFile ("tema.json").existsAsFile())
         theme = Theme::defaultTheme();
@@ -4622,6 +4637,12 @@ void MainComponent::showThemeEditor()
             showLibrary (save);
             libraryFormat = 0;
         });
+    };
+    // Los de fábrica: su dueño los puede cambiar para todos
+    editor->canEditFactory = [this] { return themeShareClient.token.isNotEmpty() && themeShareClient.me.equalsIgnoreCase (factorythemes::owner); };
+    editor->editFactory = [this] (std::function<void (std::vector<Theme>&)> change, juce::String message, std::function<void (bool, juce::String)> done)
+    {
+        factorythemes::edit (themeShareClient, stateFile (factorythemes::fileName), themeImagesFolder(), std::move (change), message, std::move (done));
     };
     // La casilla «Compartir» de cada tema tuyo: en el Escaparate, en temas/<nombre>.tema
     editor->loadShared = [this] (std::function<void (bool, std::map<juce::String, juce::String>)> done)

@@ -1447,7 +1447,7 @@ void ThemeEditor::paintTrackPreview (juce::Graphics& g)
 
 void ThemeEditor::showKeepState()
 {
-    updateButton.setEnabled (savedIndexOf (list.getSelectedRow()) >= 0 && modified); // «Actualizar», solo con cambios
+    updateListButtons(); // «Actualizar», solo con cambios
     trackRows[0].bri.setEnabled (! theme.trackMixer.keepBri);
     trackRows[0].con.setEnabled (! theme.trackMixer.keepCon);
 }
@@ -1533,7 +1533,7 @@ void ThemeEditor::changed (bool edit)
 {
     // (sin repaint: al aplicar el tema se redibuja todo, esta ventana también)
     modified = edit;
-    updateButton.setEnabled (savedIndexOf (list.getSelectedRow()) >= 0 && modified);
+    updateListButtons();
     committed.reset(); // al tocar algo, el tema que se probaba pasa a ser el elegido
     refreshControls (false);
     if (onChange)
@@ -1749,8 +1749,7 @@ void ThemeEditor::selectedRowsChanged (int row)
         return;
     }
     selectionChangedAt = juce::Time::getMillisecondCounter();
-    remove.setEnabled (savedIndexOf (row) >= 0);
-    updateButton.setEnabled (savedIndexOf (row) >= 0 && modified); // solo con cambios que guardar
+    updateListButtons();
     // Con las flechas (o cualquier cambio de la fila elegida): igual que un clic, se prueba
     if (! quietSelection && row >= 0 && row != previewedRow)
         previewRow (row);
@@ -1790,12 +1789,48 @@ void ThemeEditor::listBoxItemClicked (int row, const juce::MouseEvent& e)
         const bool isDefault = defaultThemeKey && defaultThemeKey() == key;
         juce::PopupMenu m;
         m.addItem (1, txt ("Tema por defecto (al empezar de cero o importar un MIDI)"), true, isDefault);
-        juce::Component::SafePointer<ThemeEditor> safe (this);
-        m.showMenuAsync (juce::PopupMenu::Options().withMousePosition(), [safe, key, isDefault] (int r)
+        const bool factory = isBuiltIn (row);
+        const int at = builtInIndexOf (row), last = (int) Theme::builtIns().size() - 1;
+        const auto name = factory ? Theme::builtIns()[(size_t) at].name : juce::String();
+        if (ownsFactory())
         {
-            if (safe == nullptr || r != 1) return;
-            safe->setDefaultThemeKey (isDefault ? juce::String() : key);
-            safe->list.repaint();
+            m.addSeparator();
+            if (factory)
+            {
+                m.addSectionHeader (txt ("De fábrica, para todos"));
+                m.addItem (3, txt ("Guardar en él los cambios"), modified && row == list.getSelectedRow());
+                m.addItem (4, txt ("Renombrar..."));
+                m.addItem (5, txt ("Subirlo en la lista"), at > 0);
+                m.addItem (6, txt ("Bajarlo en la lista"), at < last);
+                m.addItem (7, txt ("Quitarlo de los de fábrica..."), last > 0);
+            }
+            else
+                m.addItem (2, txt ("Añadir a los temas de fábrica (para todos)..."));
+        }
+        juce::Component::SafePointer<ThemeEditor> safe (this);
+        m.showMenuAsync (juce::PopupMenu::Options().withMousePosition(), [safe, key, isDefault, row, name] (int r)
+        {
+            if (safe == nullptr || r == 0) return;
+            if (r == 1)
+            {
+                safe->setDefaultThemeKey (isDefault ? juce::String() : key);
+                safe->list.repaint();
+            }
+            else if (r == 2) safe->addToFactory (row);
+            else if (r == 3) safe->updateFactory();
+            else if (r == 4) safe->renameFactory (name);
+            else if (r == 5 || r == 6)
+                safe->changeFactory ([name, up = r == 5] (std::vector<Theme>& all)
+                {
+                    for (int i = 0; i < (int) all.size(); ++i)
+                        if (all[(size_t) i].name == name)
+                        {
+                            const int to = i + (up ? -1 : 1);
+                            if (to >= 0 && to < (int) all.size()) std::swap (all[(size_t) i], all[(size_t) to]);
+                            return;
+                        }
+                }, "Temas de fábrica: otro orden", name);
+            else if (r == 7) safe->deleteSelected();
         });
         return;
     }
@@ -1847,6 +1882,7 @@ void ThemeEditor::refreshShared()
     {
         if (safe == nullptr) return;
         safe->sharingConnected = connected;
+        safe->updateListButtons(); // (ya se sabe de quién es la cuenta)
         safe->sharedThemes = std::move (shared);
         safe->list.repaint();
         // Los tuyos compartidos que aquí no están (los compartiste desde otro aparato): se traen y
@@ -2172,8 +2208,130 @@ void ThemeEditor::useSelected()
         juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Tema", txt ("No se pudo leer ese tema."));
 }
 
+void ThemeEditor::updateListButtons()
+{
+    // Con uno tuyo; o con uno de fábrica, si son tuyos los de fábrica
+    const int row = list.getSelectedRow();
+    const bool mine = savedIndexOf (row) >= 0 || (isBuiltIn (row) && ownsFactory());
+    remove.setEnabled (mine);
+    updateButton.setEnabled (mine && modified); // solo con cambios que guardar
+}
+
+void ThemeEditor::factoryChanged()
+{
+    const int sel = list.getSelectedRow(), selSaved = savedIndexOf (sel), prevSaved = savedIndexOf (previewedRow);
+    const auto selFile = selSaved >= 0 ? saved[selSaved] : juce::File(), prevFile = prevSaved >= 0 ? saved[prevSaved] : juce::File();
+    const bool builtIn = isBuiltIn (sel);
+    fillList();
+    const int s = saved.indexOf (selFile), p = saved.indexOf (prevFile);
+    int factoryRow = -1; // el de fábrica, por su nombre (puede haber cambiado de sitio)
+    for (int i = 0; i < (int) Theme::builtIns().size(); ++i)
+        if (Theme::builtIns()[(size_t) i].name == theme.name)
+            factoryRow = rowOfBuiltIn (i);
+    previewedRow = p >= 0 ? rowOfSaved (p) : builtIn ? factoryRow : -1;
+    selectQuietly (s >= 0 ? rowOfSaved (s) : builtIn ? factoryRow : -1);
+    updateListButtons();
+}
+
+void ThemeEditor::changeFactory (std::function<void (std::vector<Theme>&)> change, const juce::String& message, const juce::String& selectAfter)
+{
+    if (! editFactory) return;
+    updateButton.setEnabled (false);
+    remove.setEnabled (false);
+    juce::Component::SafePointer<ThemeEditor> safe (this);
+    editFactory (std::move (change), message, [safe, selectAfter] (bool ok, juce::String error)
+    {
+        if (safe == nullptr) return;
+        if (! ok)
+        {
+            safe->updateListButtons();
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, txt ("Temas de fábrica"), txt ("No se pudo guardar: ") + error);
+            return;
+        }
+        safe->fillList();
+        safe->previewedRow = -1;
+        for (int i = 0; i < (int) Theme::builtIns().size(); ++i)
+            if (Theme::builtIns()[(size_t) i].name == selectAfter)
+                safe->previewedRow = safe->rowOfBuiltIn (i);
+        safe->selectQuietly (safe->previewedRow);
+        safe->updateListButtons();
+    });
+}
+
+void ThemeEditor::updateFactory()
+{
+    const auto name = Theme::builtIns()[(size_t) builtInIndexOf (list.getSelectedRow())].name;
+    juce::Component::SafePointer<ThemeEditor> safe (this);
+    juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, txt ("Tema de fábrica"),
+        txt ("«") + name + txt ("» cambia para todos los que usan el programa (lo ven la próxima vez que lo abren).\n\n¿Guardarlo?"),
+        txt ("Guardar para todos"), txt ("Cancelar"), nullptr, juce::ModalCallbackFunction::create ([safe, name] (int r)
+    {
+        if (safe == nullptr || r != 1) return;
+        auto& ed = *safe;
+        ed.theme.name = name;
+        if (ed.captureLayout) ed.theme.layout = ed.captureLayout();
+        const Theme now = ed.theme;
+        ed.entryTheme = now;
+        ed.changed (false);
+        ed.changeFactory ([now, name] (std::vector<Theme>& all)
+        {
+            for (auto& t : all)
+                if (t.name == name) { t = now; return; }
+            all.push_back (now);
+        }, "Tema de fábrica cambiado: " + name, name);
+    }));
+}
+
+void ThemeEditor::renameFactory (const juce::String& name)
+{
+    auto* w = new juce::AlertWindow (txt ("Renombrar el tema de fábrica"), txt ("Nombre nuevo, para todos:"), juce::MessageBoxIconType::NoIcon);
+    w->addTextEditor ("name", name);
+    w->addButton (txt ("Renombrar"), 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton ("Cancelar", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    juce::Component::SafePointer<ThemeEditor> safe (this);
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, w, name] (int r)
+    {
+        const auto next = w->getTextEditorContents ("name").trim();
+        if (safe == nullptr || r != 1 || next.isEmpty() || next == name) return;
+        if (safe->theme.name == name) safe->theme.name = next;
+        safe->changeFactory ([name, next] (std::vector<Theme>& all)
+        {
+            for (auto& t : all)
+                if (t.name == name) t.name = next;
+        }, "Tema de fábrica renombrado: " + name + " -> " + next, next);
+    }), true);
+}
+
+void ThemeEditor::addToFactory (int row)
+{
+    Theme t;
+    if (! loadRow (row, t)) return;
+    if (savedIndexOf (row) >= 0) t.name = saved[savedIndexOf (row)].getFileNameWithoutExtension();
+    const bool replaces = std::any_of (Theme::builtIns().begin(), Theme::builtIns().end(), [&] (const Theme& b) { return b.name == t.name; });
+    juce::Component::SafePointer<ThemeEditor> safe (this);
+    juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, txt ("Añadir a los de fábrica"),
+        txt ("«") + t.name + (replaces ? txt ("» ya existe entre los de fábrica: se cambia por este, para todos los que usan el programa.\n\n¿Cambiarlo?")
+                                       : txt ("» saldrá entre los de fábrica de todos los que usan el programa. El tuyo sigue en tu lista.\n\n¿Añadirlo?")),
+        replaces ? txt ("Cambiarlo para todos") : txt ("Añadir para todos"), txt ("Cancelar"), nullptr,
+        juce::ModalCallbackFunction::create ([safe, t] (int r)
+    {
+        if (safe == nullptr || r != 1) return;
+        safe->changeFactory ([t] (std::vector<Theme>& all)
+        {
+            for (auto& b : all)
+                if (b.name == t.name) { b = t; return; }
+            all.push_back (t);
+        }, "Tema de fábrica: " + t.name, t.name);
+    }));
+}
+
 void ThemeEditor::updateSelected()
 {
+    if (isBuiltIn (list.getSelectedRow()) && ownsFactory())
+    {
+        updateFactory();
+        return;
+    }
     // Los cambios, en el tema elegido de tu lista (sin preguntar el nombre)
     const int i = savedIndexOf (list.getSelectedRow());
     if (i < 0 || i >= saved.size())
@@ -2295,6 +2453,27 @@ void ThemeEditor::requestClose (std::function<void()> close)
 
 void ThemeEditor::deleteSelected()
 {
+    if (const int row = list.getSelectedRow(); isBuiltIn (row) && ownsFactory())
+    {
+        const auto name = Theme::builtIns()[(size_t) builtInIndexOf (row)].name;
+        if (Theme::builtIns().size() < 2)
+        {
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Temas de fábrica"), txt ("Tiene que quedar al menos uno."));
+            return;
+        }
+        juce::Component::SafePointer<ThemeEditor> safe (this);
+        juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, txt ("Quitar de los de fábrica"),
+            txt ("«") + name + txt ("» deja de estar entre los de fábrica de todos los que usan el programa. A quien lo tenga puesto no le cambia.\n\n¿Quitarlo?"),
+            txt ("Quitar para todos"), txt ("Cancelar"), nullptr, juce::ModalCallbackFunction::create ([safe, name] (int r)
+        {
+            if (safe == nullptr || r != 1) return;
+            safe->changeFactory ([name] (std::vector<Theme>& all)
+            {
+                all.erase (std::remove_if (all.begin(), all.end(), [&] (const Theme& t) { return t.name == name; }), all.end());
+            }, "Tema de fábrica quitado: " + name, {});
+        }));
+        return;
+    }
     const int i = savedIndexOf (list.getSelectedRow());
     if (i < 0 || i >= saved.size())
         return;
@@ -2330,7 +2509,7 @@ void ThemeEditor::deleteSelected()
             row = juce::jmin (row, (int) items.size() - 1);
             if (row > 0 && isHeader (row)) --row; // era el último de su grupo: el anterior
             selectQuietly (isHeader (row) ? -1 : row);
-            remove.setEnabled (savedIndexOf (list.getSelectedRow()) >= 0);
+            updateListButtons();
             // Cuando la ventana recupera el teclado de la pregunta (el sistema tarda un poco en devolverlo)
             juce::Timer::callAfterDelay (150, [safe = juce::Component::SafePointer<ThemeEditor> (this)]
             {

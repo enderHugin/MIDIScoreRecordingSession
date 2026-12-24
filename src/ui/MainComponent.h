@@ -3,6 +3,7 @@
 #include "Backups.h"
 #include "ConfigPanel.h"
 #include "SettingsSync.h"
+#include "FactoryThemes.h"
 #include <optional>
 #include "../audio/AudioEngine.h"
 #include "../audio/PluginManager.h"
@@ -328,6 +329,7 @@ private:
     std::unique_ptr<SettingsSync> settingsSync;
     int accountTicks = 0;
     library::Client themeShareClient; // la casilla «Compartir» de la ventana de temas
+    library::Client factoryThemesClient; // solo para leer los temas de fábrica (sin cuenta)
     // La obra abierta de la nube: de quién es y dónde está (Guardar la actualiza allí si es tuya)
     library::Entry cloudWork;
     // Abierta con un enlace (?obra=...): se descarga y se abre, en modo escucha

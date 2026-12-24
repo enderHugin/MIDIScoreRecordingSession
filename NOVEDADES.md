@@ -1,6 +1,10 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.89.28 — 2026-12-24
+- **El tema ya no cambia solo al cambiarlo en otro dispositivo.** En Configuración › «Mis dispositivos» se elige, en cada dispositivo, qué comparte: tu lista de temas (sí, de fábrica), el tema por defecto (no) y el último tema usado (no). Lo que un dispositivo no comparte y otros sí, se respeta: ya no se pierde al subir desde él.
+- **Los temas de fábrica se pueden poner al día sin sacar otra versión:** su autor los cambia, añade, renombra, ordena o quita desde Temas (clic derecho, o «Actualizar» y «Eliminar»), y todos los reciben al abrir el programa. El tema que cada uno tenga puesto no se toca.
+
 ## 0.89.27 — 2026-12-24
 - **A todo se le puede poner un atajo.** En Configuración › «Atajos y rueda» hay ahora unas 350 funciones, con buscador: octavas, semitonos y grados de lo elegido, fuerza, figura, articulaciones, dinámicas, reguladores, pedal, claves, compases, barras, tempo, volumen, panorama, reverb, chorus, Mute / Solo / Rec, Master, ir a cada pista, zooms, temas, todos los menús y cada sección de Configuración.
 - **Y el atajo puede ser del ratón:** la rueda, el botón central, y clic o clic derecho con Ctrl, Alt o Mayús; en Windows, también los botones laterales. Si le pones la rueda a «subir», «bajar» se lleva el otro sentido. Si la combinación ya hacía algo, avisa antes.
