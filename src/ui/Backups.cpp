@@ -29,6 +29,8 @@ juce::String refIn (const juce::File& f)
 }
 } // namespace
 
+juce::String Store::soundRefOf (const juce::File& copy) { return refIn (copy); }
+
 juce::String Store::soundName (const RenderedSound& r)
 {
     // FNV-1a de lo que suena y de dónde cae
@@ -134,6 +136,8 @@ void Store::trim() const
     // Los sonidos que ya no nombra ninguna copia, ni el guardado automático de ahora mismo
     for (auto& f : dir.getParentDirectory().findChildFiles (juce::File::findFiles, false, "autoguardado*.session"))
         sounds.insert (refIn (f));
+    for (auto& f : dir.getParentDirectory().findChildFiles (juce::File::findFiles, false, "trabajo-*.session"))
+        sounds.insert (refIn (f));
     for (auto& f : dir.getChildFile ("sonidos").findChildFiles (juce::File::findFiles, false, "*.session"))
         if (sounds.count (f.getFileNameWithoutExtension()) == 0)
             f.deleteFile();
@@ -142,16 +146,27 @@ void Store::trim() const
 //==============================================================================
 namespace
 {
-class Panel : public juce::Component, private juce::ListBoxModel
+class Panel : public juce::Component, private juce::ListBoxModel, private juce::Timer
 {
 public:
-    Panel (const Store& s, std::function<void (const Store::Entry&)> open) : store (s), entries (s.list()), onOpen (std::move (open))
+    Panel (const Store& s, std::unique_ptr<Elsewhere> e, std::function<void (const Store::Entry&)> open)
+        : store (s), elsewhere (std::move (e)), here (s.list()), onOpen (std::move (open))
     {
+        entries = here;
+        if (elsewhere != nullptr)
+        {
+            waiting.setJustificationType (juce::Justification::centredLeft);
+            waiting.setMinimumHorizontalScale (0.8f);
+            addAndMakeVisible (waiting);
+            refreshRemote();
+            startTimer (1000);
+        }
         about.setText (entries.empty()
                            ? txt ("Todavía no hay ninguna. Se guarda una cada 5 minutos mientras cambias la obra, al salir sin guardar, y "
                                   "cuando el programa o el equipo se apagan de golpe.")
                            : txt ("Se guarda una cada 5 minutos mientras cambias la obra, al salir sin guardar, y cuando el programa o el equipo "
-                                  "se apagan de golpe. Ninguna pisa a otra. Al abrir una, entra como obra sin guardar: tus archivos no cambian."),
+                                  "se apagan de golpe. Ninguna pisa a otra. Al abrir una, entra como obra sin guardar: tus archivos no cambian.")
+                                 + (elsewhere != nullptr ? txt (" Las de otro dispositivo están en él: se le piden, y tiene que estar encendido.") : juce::String()),
                        juce::dontSendNotification);
         about.setFont (juce::FontOptions (13.0f));
         about.setMinimumHorizontalScale (1.0f);
@@ -171,10 +186,11 @@ public:
         };
         addAndMakeVisible (folderButton);
        #endif
-        setSize (560, 420);
+        setSize (elsewhere != nullptr ? 760 : 560, 420);
         if (! entries.empty()) list.selectRow (0);
     }
 
+    ~Panel() override { if (bringing && elsewhere != nullptr && elsewhere->cancel) elsewhere->cancel(); }
     void visibilityChanged() override { focusList(); }
     void parentHierarchyChanged() override { focusList(); }
     /** El teclado, en la lista (flechas e Intro) en cuanto la ventana está en pantalla. */
@@ -197,6 +213,7 @@ public:
         auto line = r.removeFromBottom (30);
         openButton.setBounds (line.removeFromRight (110));
         folderButton.setBounds (line.removeFromLeft (160));
+        waiting.setBounds (line.reduced (10, 0));
         r.removeFromBottom (10);
         list.setBounds (r);
     }
@@ -219,26 +236,92 @@ private:
         const auto date = day == today.formatted ("%Y%m%d") ? txt ("hoy")
                         : day == (today - juce::RelativeTime::days (1)).formatted ("%Y%m%d") ? txt ("ayer") : e.when.formatted ("%d/%m/%Y");
         g.drawText (date + ", " + e.when.formatted ("%H:%M:%S"), r.removeFromRight (150), juce::Justification::centredRight);
+        if (elsewhere != nullptr)
+        {
+            r.removeFromRight (10);
+            g.drawText (e.device.isNotEmpty() ? e.deviceName : txt ("en este"), r.removeFromRight (190), juce::Justification::centredLeft, true);
+            r.removeFromRight (10);
+        }
         g.setColour (ink);
         g.setFont (juce::FontOptions (14.0f));
         g.drawText (e.work, r, juce::Justification::centredLeft, true);
     }
-    void selectedRowsChanged (int row) override { openButton.setEnabled (row >= 0); }
+    void selectedRowsChanged (int row) override { openButton.setEnabled (row >= 0 && ! bringing); }
+    void timerCallback() override
+    {
+        refreshRemote();
+        if (bringing) waiting.setText (bringText + " " + juce::String ((juce::Time::getMillisecondCounter() - bringSince) / 1000) + " s", juce::dontSendNotification);
+    }
+    /** Las de los demás van llegando: a la lista, sin mover lo elegido. */
+    void refreshRemote()
+    {
+        const auto remote = elsewhere->list();
+        if ((int) remote.size() == remoteCount && ! remote.empty()) return;
+        if (remoteCount >= 0 && remote.empty() && remoteCount == 0) return;
+        remoteCount = (int) remote.size();
+        const int row = list.getSelectedRow();
+        const auto was = row >= 0 && row < (int) entries.size() ? entries[(size_t) row] : Store::Entry();
+        entries = here;
+        entries.insert (entries.end(), remote.begin(), remote.end());
+        std::stable_sort (entries.begin(), entries.end(), [] (const Store::Entry& a, const Store::Entry& b) { return a.when > b.when; });
+        list.updateContent();
+        for (int i = 0; i < (int) entries.size(); ++i)
+            if (entries[(size_t) i].file == was.file && entries[(size_t) i].device == was.device && entries[(size_t) i].remoteFile == was.remoteFile && row >= 0)
+                list.selectRow (i, true);
+        list.repaint();
+    }
+    /** Una de otro dispositivo: pedírsela, y abrirla cuando llegue. */
+    void bring (const Store::Entry& e)
+    {
+        bringing = true;
+        bringSince = juce::Time::getMillisecondCounter();
+        bringText = txt ("Pidiéndosela a «") + e.deviceName + txt ("»...");
+        openButton.setEnabled (false);
+        elsewhere->bring (e, [safe = juce::Component::SafePointer<Panel> (this), e] (juce::File file, juce::String error)
+        {
+            if (safe == nullptr) return;
+            safe->bringing = false;
+            safe->waiting.setText ({}, juce::dontSendNotification);
+            safe->openButton.setEnabled (safe->list.getSelectedRow() >= 0);
+            if (file == juce::File())
+            {
+                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Copias de seguridad"), error, {}, safe);
+                return;
+            }
+            auto got = e;
+            got.file = file;
+            got.device.clear();
+            safe->finishWith (got);
+        });
+    }
+    void finishWith (const Store::Entry& entry)
+    {
+        // Se cierra antes: abrir puede preguntar por lo que haya sin guardar
+        juce::MessageManager::callAsync ([open = onOpen, entry] { open (entry); });
+        if (auto* w = findParentComponentOfClass<juce::DialogWindow>())
+            w->exitModalState (0);
+    }
     void listBoxItemDoubleClicked (int row, const juce::MouseEvent&) override { openRow (row); }
     void returnKeyPressed (int row) override { openRow (row); }
 
     void openRow (int row)
     {
-        if (row < 0 || row >= (int) entries.size())
+        if (row < 0 || row >= (int) entries.size() || bringing)
             return;
-        // Se cierra antes: abrir puede preguntar por lo que haya sin guardar
-        juce::MessageManager::callAsync ([open = onOpen, entry = entries[(size_t) row]] { open (entry); });
-        if (auto* w = findParentComponentOfClass<juce::DialogWindow>())
-            w->exitModalState (0);
+        const auto entry = entries[(size_t) row];
+        if (entry.device.isNotEmpty()) bring (entry);
+        else                           finishWith (entry);
     }
 
     const Store store;
-    const std::vector<Store::Entry> entries;
+    std::unique_ptr<Elsewhere> elsewhere;
+    const std::vector<Store::Entry> here;
+    std::vector<Store::Entry> entries;
+    int remoteCount = -1;
+    bool bringing = false;
+    juce::uint32 bringSince = 0;
+    juce::String bringText;
+    juce::Label waiting;
     std::function<void (const Store::Entry&)> onOpen;
     juce::Label about;
     juce::ListBox list;
@@ -246,10 +329,10 @@ private:
 };
 } // namespace
 
-void showWindow (const Store& store, std::function<void (const Store::Entry&)> onOpen)
+void showWindow (const Store& store, std::unique_ptr<Elsewhere> elsewhere, std::function<void (const Store::Entry&)> onOpen)
 {
     juce::DialogWindow::LaunchOptions options;
-    options.content.setOwned (new Panel (store, std::move (onOpen)));
+    options.content.setOwned (new Panel (store, std::move (elsewhere), std::move (onOpen)));
     options.dialogTitle = txt ("Copias de seguridad");
     options.dialogBackgroundColour = style::windowBackground();
     options.escapeKeyTriggersCloseButton = true;

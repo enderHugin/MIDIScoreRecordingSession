@@ -3,6 +3,8 @@
 #include "Backups.h"
 #include "ConfigPanel.h"
 #include "SettingsSync.h"
+#include "DeviceShare.h"
+#include "ShareBadge.h"
 #include "FactoryThemes.h"
 #include <optional>
 #include "../audio/AudioEngine.h"
@@ -327,6 +329,15 @@ private:
     void loadOptionsFromSettings();
     void applySyncedSettings();
     std::unique_ptr<SettingsSync> settingsSync;
+    // El trabajo abierto y las copias de seguridad, entre tus dispositivos: DeviceShareUI.cpp
+    std::unique_ptr<DeviceShare> deviceShare;
+    ShareBadge shareBadge;
+    bool applyingShared = false, shownIsShared = false; // (lo abierto ha llegado de otro dispositivo)
+    void missingPlugins (const juce::String& title, const juce::String& text);
+    void createDeviceShare (std::function<void (library::Client&)> configure);
+    void refreshShareBadge();
+    void toggleWorkSharing();
+    bool applySharedWork (const DeviceShare::Work&, bool sameWork);
     int accountTicks = 0;
     library::Client themeShareClient; // la casilla «Compartir» de la ventana de temas
     library::Client factoryThemesClient; // solo para leer los temas de fábrica (sin cuenta)
@@ -678,7 +689,7 @@ private:
     const void* backupSoundOf = nullptr;
     juce::String backupSoundSignature, backupSoundName, backupSoundKept;
     /** Lo que hay ahora mismo sin guardar, a una copia nueva (antes de descartarlo). */
-    void backupNow();
+    void backupNow (bool evenIfSaved = false);
     /** Guardados automáticos que quedaron de un cierre de golpe: cada uno a su copia, antes de tocar nada. */
     void keepLeftoverAutosaves (const juce::String& work);
     void showBackups();
@@ -695,6 +706,12 @@ private:
         (pedírselo a un plugin en plena reproducción podría cortar el sonido). */
     std::map<uint32_t, Track> pluginStateCache;
     std::vector<Track::InsertEffect> masterInsertCache;
+    int instrumentsLoad = 0; // qué carga de instrumentos es la de ahora (lo que llegue de otra no cuenta)
+    // Los plugins cuya ventana se ha abierto, y cómo estaban al abrirla: solo a esos se les ha podido cambiar el sonido
+    std::map<std::pair<uint32_t, int>, juce::String> openedPlugins;
+    juce::String pluginStatePrint (uint32_t trackId, int slot);
+    void notePluginOpened (uint32_t trackId, int slot);
+    juce::String pluginsPrint (const Song& withPlugins);
     void songForAutosave (Song& copy, bool full);
     bool sessionMarkerActive = false;
     bool previousMarkerExisted = false;   // la marca de la vez anterior, leída al arrancar

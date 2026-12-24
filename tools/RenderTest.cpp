@@ -1,6 +1,7 @@
 // RenderTest.cpp
 // Dibuja una partitura de ejemplo en un PNG, sin abrir ventanas. Sirve para comprobar
 // el dibujo de la notación y las operaciones de edición desde la línea de comandos.
+#include "../src/util/Seal.h"
 #include "../src/util/FastBase64.h"
 #include "../src/model/DynamicsFromPlaying.h"
 #include "../src/model/TempoFromPlaying.h"
@@ -998,6 +999,25 @@ int main (int argc, char** argv)
     {
         // Sonido del directo: 440 Hz a 48 kHz → 24 kHz (lo que viaja) → 44,1 kHz (quien mira)
         auto check = [] (bool ok, const char* what) { std::cout << what << ": " << (ok ? "ok" : "FALLO") << std::endl; };
+        // Lo que se cifra para tus otros dispositivos: vectores de las normas, y que no se abra tocado ni con otra clave
+        {
+            namespace seal = ss::seal;
+            seal::Key k;
+            for (int i = 0; i < 32; ++i) k[(size_t) i] = (juce::uint8) i;
+            juce::String plain ("Ladies and Gentlemen of the class of '99: If I could offer you only one tip for the future, sunscreen would be it.");
+            juce::MemoryBlock b (plain.toRawUTF8(), plain.getNumBytesAsUTF8());
+            seal::chacha20 (k, { 0, 0, 0, 0, 0, 0, 0, 0x4a, 0, 0, 0, 0 }, 1, static_cast<juce::uint8*> (b.getData()), b.getSize());
+            check (juce::String::toHexString (b.getData(), 16, 0) == "6e2e359a2568f98041ba0728dd0d6981", "cifrado: ChaCha20 (RFC 8439)");
+            const auto h = seal::hmac ("Jefe", 4, { { "what do ya want ", 16 }, { "for nothing?", 12 } });
+            check (juce::String::toHexString (h.data(), 32, 0) == "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843", "cifrado: HMAC-SHA256 (RFC 4231)");
+            const auto mine = seal::keyFrom ("clave"), other = seal::keyFrom ("otra");
+            auto closed = seal::close (mine, "obra", juce::MemoryBlock (plain.toRawUTF8(), plain.getNumBytesAsUTF8()));
+            juce::MemoryBlock back;
+            check (seal::open (mine, "obra", closed, back) && back.toString() == plain, "cifrado: ida y vuelta");
+            check (! seal::open (other, "obra", closed, back) && ! seal::open (mine, "ficha", closed, back), "cifrado: ni con otra clave ni como otra cosa");
+            closed[50] = (char) (closed[50] ^ 1);
+            check (! seal::open (mine, "obra", closed, back), "cifrado: tocado, no se abre");
+        }
         streamaudio::setCapturing (true);
         std::vector<float> l (480), r (480);
         double phase = 0;

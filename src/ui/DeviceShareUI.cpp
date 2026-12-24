@@ -1,0 +1,256 @@
+// DeviceShareUI.cpp
+// Lo de la ventana principal para compartir el trabajo y las copias entre tus dispositivos (ver DeviceShare.h)
+#include "MainComponent.h"
+#include "ThemeEditor.h"
+#include "../model/SongIO.h"
+#include "../util/AppLog.h"
+
+namespace ss
+{
+void MainComponent::createDeviceShare (std::function<void (library::Client&)> configure)
+{
+    DeviceShare::Host h;
+    h.props = settings.getUserSettings();
+    h.stateDir = stateFile ("tema.json").getParentDirectory();
+    h.deviceName = SettingsSync::deviceName();
+    h.token = [this] { return settings.getUserSettings()->getValue ("bibliotecaToken"); };
+    h.configure = std::move (configure);
+    h.ready = [this]
+    {
+        // Nada a medias: ni suena, ni se graba, ni hay una ventana preguntando, ni se está arrastrando o escribiendo
+        return ! recoveryPending && ! ephemeralSession && ! engine.isPlaying() && ! recording && ! guestPlaying && ! engine.isRenderingOffline()
+               && themeEditor == nullptr && trackWindow == nullptr && reviewWindow == nullptr && juce::Component::getCurrentlyModalComponent() == nullptr
+               && ! juce::Desktop::getInstance().getMainMouseSource().isDragging()
+               && juce::Time::getMillisecondCounter() - lastChangeTime > 1500;
+    };
+    h.settled = [this]
+    {
+        // (sonando no se pregunta nada a los plugins: si se ha abierto alguno, al parar)
+        return ! recoveryPending && (openedPlugins.empty() || ! engine.isPlaying()) && ! recording && ! juce::Desktop::getInstance().getMainMouseSource().isDragging()
+               && juce::Time::getMillisecondCounter() - lastChangeTime > 2000;
+    };
+    h.revision = [this]
+    {
+        // Mover algo en la ventana de un plugin no avisa: con alguna abierta se mira cada 10 segundos, y al cerrarla
+        const auto windows = (juce::uint32) (editorWindows.size() + insertWindows.size());
+        const auto look = windows > 0 && ! openedPlugins.empty() ? juce::Time::getMillisecondCounter() / 10000u * 64u + windows : windows;
+        return (int) ((juce::uint32) changeCount * 31u + (juce::uint32) themeSignature().hashCode() + look * 1000003u);
+    };
+    h.print = [this]() -> juce::String
+    {
+        // En blanco (ninguna nota ni símbolo, ni un archivo): nada que compartir
+        bool any = project.file.getFullPathName().isNotEmpty();
+        for (auto& t : project.song.tracks) any = any || ! t.notes.empty() || ! t.marks.empty();
+        if (! any || ephemeralSession) return {};
+        Song copy = project.song;
+        songForAutosave (copy, false);
+        copy.themeJson = themeSignature();
+        copy.layoutJson.clear();
+        // De los plugins, cuáles hay: lo que guardan por dentro puede salir distinto cada vez sin que nadie lo toque,
+        // y en un equipo donde faltan (la web) no hay nada que leer
+        const auto pluginList = pluginsPrint (copy);
+        for (auto& t : copy.tracks)
+        {
+            if (t.pluginXml.isNotEmpty()) t.synthPatch.clear(); // (el que suena mientras tanto, o en su lugar)
+            t.pluginXml.clear();
+            t.pluginState.reset();
+            t.inserts.clear();
+        }
+        copy.masterInserts.clear();
+        juce::String error;
+        const auto f = stateFile ("trabajo-huella.tmp");
+        if (! io::saveProject (copy, f, error)) return {};
+        juce::MemoryBlock data;
+        f.loadFileAsData (data);
+        f.deleteFile();
+        data.append (pluginList.toRawUTF8(), pluginList.getNumBytesAsUTF8());
+        return juce::SHA256 (data).toHexString();
+    };
+    h.capture = [this] (DeviceShare::Work& w)
+    {
+        Song copy = project.song;
+        songForAutosave (copy, ! engine.isPlaying());
+        keepSoundForBackups (true);
+        copy.themeJson = juce::JSON::toString (theme.toVar (true, themeImagesFolder()), true);
+        copy.layoutJson.clear(); // (el tamaño de los paneles es de cada pantalla)
+        juce::String error;
+        const auto f = stateFile ("trabajo-mandar.tmp");
+        const bool ok = io::saveProject (copy, f, error);
+        if (ok) f.loadFileAsData (w.song);
+        else    applog::write ("Entre dispositivos: no se pudo preparar la obra: " + error);
+        f.deleteFile();
+        w.name = backupName();
+        w.soundRef = copy.soundRef;
+        return ok;
+    };
+    h.apply = [this] (const DeviceShare::Work& w, bool same) { return applySharedWork (w, same); };
+    h.keepOpen = [this] { backupNow (true); }; // (también si está guardada: la de aquí, tal como estaba)
+    h.changed = [this] { refreshShareBadge(); };
+    deviceShare = std::make_unique<DeviceShare> (std::move (h), backupStore());
+    shareBadge.onClick = [this] { toggleWorkSharing(); };
+    addAndMakeVisible (shareBadge);
+    refreshShareBadge();
+}
+
+juce::String MainComponent::pluginStatePrint (uint32_t trackId, int slot)
+{
+    auto* p = slot < 0 ? engine.getProcessor (trackId) : engine.getInsert (trackId, slot);
+    if (p == nullptr) return {};
+    juce::MemoryBlock state;
+    p->getStateInformation (state);
+    return juce::SHA256 (state).toHexString();
+}
+
+void MainComponent::notePluginOpened (uint32_t trackId, int slot)
+{
+    if (deviceShare != nullptr && deviceShare->sharing() && openedPlugins.count ({ trackId, slot }) == 0)
+        openedPlugins[{ trackId, slot }] = pluginStatePrint (trackId, slot);
+}
+
+/** Qué plugins lleva la obra y, de los que se han abierto aquí, si se les ha cambiado algo. */
+juce::String MainComponent::pluginsPrint (const Song& song)
+{
+    Song now = song;
+    engine.storeInstrumentIdentities (now);
+    keepSkippedPlugins (now);
+    juce::StringArray out;
+    auto add = [&] (uint32_t id, int slot, const juce::String& xml, bool bypass)
+    {
+        juce::PluginDescription d;
+        if (auto x = juce::parseXML (xml); x == nullptr || ! d.loadFromXml (*x)) return;
+        juce::String line;
+        line << (int) id << " " << slot << " " << d.name << " " << d.uniqueId << (bypass ? " anulado" : "");
+        if (auto it = openedPlugins.find ({ id, slot }); it != openedPlugins.end())
+            if (const auto state = pluginStatePrint (id, slot); state != it->second)
+                line << " " << state;
+        out.add (line);
+    };
+    for (auto& t : now.tracks)
+    {
+        add (t.id, -1, t.pluginXml, false);
+        auto fx = t.inserts;
+        std::sort (fx.begin(), fx.end(), [] (const auto& a, const auto& b) { return a.slot < b.slot; });
+        for (auto& f : fx) add (t.id, f.slot, f.pluginXml, f.bypass);
+    }
+    // Los del master: los que hay puestos, y los que faltan o se están cargando
+    now.masterInserts.clear();
+    keepSkippedPlugins (now);
+    for (int slot = 0; slot < Track::numInserts; ++slot)
+    {
+        juce::String line;
+        if (engine.getInsert (AudioEngine::masterId, slot) != nullptr)
+        {
+            line = engine.insertName (AudioEngine::masterId, slot) + (engine.insertBypassed (AudioEngine::masterId, slot) ? " anulado" : "");
+            if (auto it = openedPlugins.find ({ AudioEngine::masterId, slot }); it != openedPlugins.end())
+                if (const auto state = pluginStatePrint (AudioEngine::masterId, slot); state != it->second)
+                    line << " " << state;
+        }
+        else
+            for (auto& f : now.masterInserts)
+            {
+                juce::PluginDescription d;
+                if (auto x = juce::parseXML (f.pluginXml); f.slot == slot && x != nullptr && d.loadFromXml (*x))
+                    line = d.name + (f.bypass ? " anulado" : "");
+            }
+        if (line.isNotEmpty()) out.add ("master " + juce::String (slot) + " " + line);
+    }
+    return out.joinIntoString ("\n");
+}
+
+void MainComponent::refreshShareBadge()
+{
+    if (deviceShare == nullptr) return;
+    const bool on = deviceShare->sharing();
+    shareBadge.setState (! on ? ShareBadge::State::Off : deviceShare->failing() ? ShareBadge::State::Trouble : ShareBadge::State::On);
+    shareBadge.setTooltip (on ? (deviceShare->status().isNotEmpty() ? deviceShare->status() : txt ("Compartiendo este trabajo entre tus dispositivos")) + txt ("\n(Clic: dejar de compartir)")
+                              : txt ("Compartir este trabajo entre mis dispositivos (con su tema)"));
+}
+
+bool MainComponent::applySharedWork (const DeviceShare::Work& w, bool sameWork)
+{
+    const auto file = stateFile ("trabajo-compartido.session");
+    {
+        Song test;
+        juce::String error;
+        if (! file.replaceWithData (w.song.getData(), w.song.getSize()) || ! io::loadProject (file, test, error))
+        {
+            applog::write ("Entre dispositivos: la obra que llega no se puede abrir: " + error);
+            file.deleteFile();
+            return false;
+        }
+    }
+    // La misma obra: se sigue mirando el mismo sitio, y Guardar sigue siendo en el mismo archivo
+    const auto scroll = canvas.scrollTick;
+    const int cursor = project.cursorTick, track = project.currentTrack;
+    const auto own = project.file;
+    const auto cloud = cloudWork;
+    const bool wasListening = listeningMode, hadSound = project.song.rendered != nullptr;
+    const auto folder = settings.getUserSettings()->getValue ("lastFolder");
+    applyingShared = true;
+    openFile (file);
+    applyingShared = false;
+    settings.getUserSettings()->setValue ("lastFolder", folder);
+    file.deleteFile();
+    project.file = sameWork ? own : juce::File();
+    workName = w.name;
+    if (sameWork)
+    {
+        cloudWork = cloud;
+        project.setCurrentTrack (juce::jlimit (0, juce::jmax (0, (int) project.song.tracks.size() - 1), track));
+        project.setCursor (juce::jlimit (0, juce::jmax (0, project.song.endTick()), cursor));
+        canvas.scrollTick = scroll;
+        if (hadSound && ! wasListening) setListeningMode (false);
+    }
+    project.dirty = true; // (en este equipo no está en ningún archivo tuyo)
+    project.notifyChanged (false);
+    updateTitle();
+    writeSessionMarker();
+    statusNotice = w.deviceName.isNotEmpty() ? txt ("Puesta la versión de ") + w.deviceName + ": " + w.name : txt ("Sigues con ") + w.name;
+    statusNoticeUntil = juce::Time::getMillisecondCounter() + 8000;
+    updateStatus();
+    return true;
+}
+
+void MainComponent::toggleWorkSharing()
+{
+    if (deviceShare == nullptr) return;
+    if (deviceShare->sharing()) { deviceShare->stopSharing(); return; }
+    auto inform = [this] (const juce::String& text)
+    {
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Compartir entre mis dispositivos"), text, {}, this);
+    };
+    if (ephemeralSession) { inform (txt ("Esta ventana es la de un enlace. Compártelo desde el programa abierto como siempre.")); return; }
+    if (! deviceShare->connected())
+    {
+        inform (txt ("Hace falta tu cuenta: conéctala en Social › Cuenta..., en cada dispositivo. Al segundo y los demás, pásala con el QR: "
+                     "así tienen todos la misma clave, que es la que descifra el trabajo."));
+        return;
+    }
+    deviceShare->look ([safe = juce::Component::SafePointer<MainComponent> (this), inform] (DeviceShare::Found f)
+    {
+        if (safe == nullptr) return;
+        auto& me = *safe;
+        if (f.error.isNotEmpty()) { inform (txt ("No se ha podido activar: ") + f.error); return; }
+        bool blank = true;
+        for (auto& t : me.project.song.tracks) blank = blank && t.notes.empty() && t.marks.empty();
+        if (! f.any) { me.deviceShare->startSharing (true); return; }
+        if (f.fromHere && ! f.unreadable) { me.deviceShare->startSharing (! blank); return; }
+        if (blank && ! f.unreadable) { me.deviceShare->startSharing (false); return; }
+        // Aquí hay algo abierto, y allí también: cuál de los dos
+        const auto text = f.unreadable
+            ? txt ("Ya hay un trabajo compartido, pero cifrado con otra clave: este dispositivo no lo puede abrir. Para verlo, conéctalo con el QR del otro "
+                   "(Social › Cuenta...).\n\nSi compartes el de aquí, ocupa su sitio.")
+            : txt ("Ya hay un trabajo compartido: «") + f.name + txt ("», de ") + f.deviceName + ", " + juce::Time (f.edited).formatted ("%d/%m %H:%M")
+                  + txt (".\n\n¿Seguir con ese, o compartir el que tienes abierto aquí?\n\n(Lo que tienes abierto queda en las copias de seguridad de este equipo; "
+                         "lo del otro, en las del otro.)");
+        auto* box = new juce::AlertWindow (txt ("Compartir entre mis dispositivos"), text, juce::MessageBoxIconType::QuestionIcon, safe);
+        if (! f.unreadable) box->addButton (txt ("Seguir con ese"), 1);
+        box->addButton (txt ("Compartir el de aquí"), 2);
+        box->addButton (txt ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+        box->enterModalState (true, juce::ModalCallbackFunction::create ([safe] (int r)
+        {
+            if (safe != nullptr && r != 0) safe->deviceShare->startSharing (r == 2);
+        }), true);
+    });
+}
+} // namespace ss

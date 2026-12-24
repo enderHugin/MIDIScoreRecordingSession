@@ -596,11 +596,27 @@ MainComponent::MainComponent()
                 c.raw = server + "/raw";
             }
         };
+        const auto configureClient = sh.configure;
         settingsSync = std::make_unique<SettingsSync> (std::move (sh));
+        createDeviceShare (configureClient);
         juce::Timer::callAfterDelay (3000, [safe = juce::Component::SafePointer<MainComponent> (this)]
         {
             if (safe != nullptr && safe->settingsSync != nullptr) safe->settingsSync->start();
         });
+        // (cuando ya se sabe si hay algo que recuperar)
+        struct Starter
+        {
+            static void later (juce::Component::SafePointer<MainComponent> safe)
+            {
+                juce::Timer::callAfterDelay (2000, [safe]
+                {
+                    if (safe == nullptr || safe->ephemeralSession) return;
+                    if (safe->recoveryPending) later (safe);
+                    else safe->deviceShare->start();
+                });
+            }
+        };
+        Starter::later (this);
     }
    #if JUCE_WASM
     // En un móvil (pantalla pequeña), la primera vez: todo lo que rodea a la partitura en pequeño,
@@ -1078,6 +1094,21 @@ void MainComponent::writeSessionMarker()
     sessionMarkerActive = true;
 }
 
+void MainComponent::missingPlugins (const juce::String& title, const juce::String& text)
+{
+    if (! shownIsShared)
+    {
+        showError (title, text);
+        return;
+    }
+    // Lo que llega de otro dispositivo trae sus plugins, y aquí no tienen por qué estar: se dice en la barra de
+    // estado, sin parar a nadie a cada cambio (no se pierden: al volver allí, siguen puestos)
+    applog::write (title + ": " + text);
+    statusNotice = text.replace ("\n", " ");
+    statusNoticeUntil = juce::Time::getMillisecondCounter() + 15000;
+    updateStatus();
+}
+
 void MainComponent::keepSkippedPlugins (Song& song) const
 {
     for (auto& t : song.tracks)
@@ -1089,11 +1120,13 @@ void MainComponent::keepSkippedPlugins (Song& song) const
         }
         if (auto it = skippedInserts.find (t.id); it != skippedInserts.end())
             for (auto& fx : it->second)
-                t.inserts.push_back (fx);
+                if (std::none_of (t.inserts.begin(), t.inserts.end(), [&] (const auto& has) { return has.slot == fx.slot; })) // (ya puede venir del último guardado completo)
+                    t.inserts.push_back (fx);
     }
     if (auto it = skippedInserts.find (AudioEngine::masterId); it != skippedInserts.end())
         for (auto& fx : it->second)
-            song.masterInserts.push_back (fx);
+            if (std::none_of (song.masterInserts.begin(), song.masterInserts.end(), [&] (const auto& has) { return has.slot == fx.slot; }))
+                song.masterInserts.push_back (fx);
 }
 
 void MainComponent::storeSongForSaving (Song& song)
@@ -1212,9 +1245,9 @@ juce::String MainComponent::backupName() const
          : workName.isNotEmpty() ? workName : txt ("Sin título");
 }
 
-void MainComponent::backupNow()
+void MainComponent::backupNow (bool evenIfSaved)
 {
-    if (ephemeralSession || ! project.dirty)
+    if (ephemeralSession || (! project.dirty && ! evenIfSaved))
         return;
     const auto store = backupStore();
     if (! store.folder().createDirectory())
@@ -1242,7 +1275,29 @@ void MainComponent::keepLeftoverAutosaves (const juce::String& work)
 
 void MainComponent::showBackups()
 {
-    backups::showWindow (backupStore(), [safe = juce::Component::SafePointer<MainComponent> (this)] (const backups::Store::Entry& copy)
+    std::unique_ptr<backups::Elsewhere> elsewhere;
+    if (deviceShare != nullptr && deviceShare->registry() && deviceShare->connected())
+    {
+        deviceShare->pollSoon();
+        elsewhere = std::make_unique<backups::Elsewhere>();
+        auto safe = juce::Component::SafePointer<MainComponent> (this);
+        elsewhere->thisDevice = SettingsSync::deviceName();
+        elsewhere->list = [safe]
+        {
+            std::vector<backups::Store::Entry> all;
+            if (safe != nullptr && safe->deviceShare != nullptr)
+                for (auto& b : safe->deviceShare->remoteBackups())
+                    all.push_back ({ juce::File(), b.work, b.when, b.size, b.device, b.deviceName, b.file });
+            return all;
+        };
+        elsewhere->bring = [safe] (const backups::Store::Entry& e, std::function<void (juce::File, juce::String)> done)
+        {
+            if (safe != nullptr && safe->deviceShare != nullptr)
+                safe->deviceShare->request ({ e.device, e.deviceName, e.remoteFile, e.work, e.when, e.size }, std::move (done));
+        };
+        elsewhere->cancel = [safe] { if (safe != nullptr && safe->deviceShare != nullptr) safe->deviceShare->cancelRequest(); };
+    }
+    backups::showWindow (backupStore(), std::move (elsewhere), [safe = juce::Component::SafePointer<MainComponent> (this)] (const backups::Store::Entry& copy)
     {
         if (safe == nullptr) return;
         safe->maybeSave ([safe, copy]
@@ -1403,6 +1458,7 @@ void MainComponent::checkRecoveryAtStartup (bool restartedAfterCrash)
             {
                 self->openRecovered (recover, original, true);
                 self->workName = self->previousMarker.getProperty ("obra", {}).toString();
+                if (self->deviceShare != nullptr) self->deviceShare->workReplaced (true);
             }
             else if (original.existsAsFile())
                 self->openFile (original);
@@ -1976,6 +2032,8 @@ void MainComponent::openRecovered (const juce::File& recovered, const juce::File
 
 MainComponent::~MainComponent()
 {
+    if (deviceShare != nullptr) deviceShare->keepForNextTime(); // lo que no dio tiempo a mandar
+    deviceShare.reset();
     mouseShortcut = nullptr;
     listenToExtraButtons (false);
     // El panel de Configuración usa cosas de aquí: antes que nada
@@ -2773,7 +2831,32 @@ std::vector<ConfigPanel::Section> MainComponent::configSections()
         return p;
     } });
     if (settingsSync != nullptr)
-        all.push_back ({ "sincronizar", txt ("Mis dispositivos"), [this] { return SettingsSync::createPanel (*settingsSync); }, 460, 420 });
+        all.push_back ({ "sincronizar", txt ("Mis dispositivos"), [this]
+        {
+            auto p = std::make_unique<SettingsPage>();
+            p->heading (txt ("Este trabajo"));
+            p->toggle (txt ("Compartir este trabajo entre mis dispositivos (con su tema)"), [this] { return deviceShare->sharing(); }, [this] { toggleWorkSharing(); },
+                       [this] (bool on)
+                       {
+                           return on && deviceShare->status().isNotEmpty() ? deviceShare->status()
+                                : txt ("Lo que tengas abierto, en los dispositivos donde también esté activado. Se pone siempre lo último que se cambió, y lo que "
+                                       "había queda en las copias de seguridad de ese equipo. También con el botón de la barra de estado.");
+                       });
+            p->heading (txt ("Copias de seguridad"));
+            p->toggle (txt ("Ver y recuperar las copias de todos mis dispositivos"), [this] { return deviceShare->registry(); }, [this] { deviceShare->setRegistry (! deviceShare->registry()); },
+                       [] (bool)
+                       {
+                           return txt ("Cada copia se queda en el equipo donde se hizo; lo que se comparte es la lista. Para recuperar una de otro, ese otro tiene "
+                                       "que estar encendido y con el programa abierto (Archivo › Copias de seguridad...).");
+                       });
+            p->note (txt ("Las dos cosas van cifradas: en tu espacio de Social, que es público, solo se ve un archivo ilegible. Las abre quien tenga la clave de "
+                          "tu cuenta: conecta cada dispositivo con el QR (Social › Cuenta...)."));
+            p->heading (txt ("Ajustes"));
+            auto sync = SettingsSync::createPanel (*settingsSync);
+            const int h = sync->getHeight();
+            p->panel (std::move (sync), h);
+            return p;
+        }, 460, 0 });
     all.push_back ({ "equipo", txt ("Este equipo"), [this, prefs, run]
     {
         auto p = std::make_unique<SettingsPage>();
@@ -5246,6 +5329,7 @@ void MainComponent::resized()
         liveBadge.setBounds (bar.removeFromRight (liveBadge.isLive() ? 160 : 34));
         if (lockBadge.isVisible())
             lockBadge.setBounds (bar.removeFromRight (24));
+        shareBadge.setBounds (bar.removeFromRight (30));
         status.setBounds (bar);
     }
 
@@ -6243,6 +6327,7 @@ void MainComponent::openEditor (int trackIndex)
             window->enterModalState (true, nullptr, false);
     }
     editorWindows[id] = std::move (window);
+    notePluginOpened (id, -1);
 }
 
 void MainComponent::closeEditor (uint32_t trackId)
@@ -6914,6 +6999,7 @@ void MainComponent::openInsertEditor (uint32_t trackId, int slot)
     if (juce::Component::getCurrentlyModalComponent() != nullptr) // abierta desde otra que bloquea: encima de ella
         window->enterModalState (true, nullptr, false);
     insertWindows[key] = std::move (window);
+    notePluginOpened (trackId, slot);
 }
 
 void MainComponent::showInsertMenu (int trackIndex, bool selector)
@@ -7084,6 +7170,25 @@ void MainComponent::loadInstrumentsFromSong()
     // Los efectos del master: los de esta obra (fuera los de la anterior)
     engine.clearMasterInserts();
     skippedInserts.erase (AudioEngine::masterId);
+    pluginStateCache.clear(); // (lo del último guardado era de la obra anterior)
+    masterInsertCache = project.song.masterInserts;
+    openedPlugins.clear();
+    // Mientras un plugin se carga cuenta como los que faltan: si justo entonces se guarda, no se pierde
+    const int load = ++instrumentsLoad;
+    auto waitFor = [this] (uint32_t id, const Track::InsertEffect& fx)
+    {
+        auto& list = skippedInserts[id];
+        list.erase (std::remove_if (list.begin(), list.end(), [&] (const auto& x) { return x.slot == fx.slot; }), list.end());
+        list.push_back (fx);
+    };
+    auto loaded = [this] (uint32_t id, int slot)
+    {
+        auto it = skippedInserts.find (id);
+        if (it == skippedInserts.end()) return;
+        auto& list = it->second;
+        list.erase (std::remove_if (list.begin(), list.end(), [&] (const auto& x) { return x.slot == slot; }), list.end());
+        if (list.empty()) skippedInserts.erase (it);
+    };
     for (auto& fx : project.song.masterInserts)
     {
         juce::PluginDescription fxDesc;
@@ -7092,17 +7197,20 @@ void MainComponent::loadInstrumentsFromSong()
             continue;
         if (skipPluginNames.contains (fxDesc.name))
         {
-            skippedInserts[AudioEngine::masterId].push_back (fx);
+            waitFor (AudioEngine::masterId, fx);
             continue;
         }
-        engine.loadInsert (AudioEngine::masterId, fx.slot, fxDesc, fx.state, fx.bypass, [this, fx, name = fxDesc.name] (const juce::String& error)
+        waitFor (AudioEngine::masterId, fx);
+        engine.loadInsert (AudioEngine::masterId, fx.slot, fxDesc, fx.state, fx.bypass, [this, load, loaded, slot = fx.slot, name = fxDesc.name] (const juce::String& error)
         {
-            if (error.isNotEmpty())
+            if (load != instrumentsLoad) return; // (de la obra anterior)
+            if (error.isEmpty())
+                loaded (AudioEngine::masterId, slot);
+            else
             {
-                skippedInserts[AudioEngine::masterId].push_back (fx); // no se pierde al guardar
                 // Con su sonido grabado, suena igual: no hace falta avisar
                 if (project.song.rendered == nullptr)
-                    showError ("Faltan plugins", txt ("No se pudo cargar el efecto del master: ") + name + ".");
+                    missingPlugins ("Faltan plugins", txt ("No se pudo cargar el efecto del master: ") + name + ".");
                 else
                     applog::write ("Sin el efecto del master " + name + " (suena lo grabado)");
             }
@@ -7129,14 +7237,17 @@ void MainComponent::loadInstrumentsFromSong()
                 continue;
             if (skipPluginNames.contains (fxDesc.name))
             {
-                skippedInserts[t.id].push_back (fx); // se conserva al guardar
+                waitFor (t.id, fx); // se conserva al guardar
                 continue;
             }
-            engine.loadInsert (t.id, fx.slot, fxDesc, fx.state, fx.bypass, [this, missing, fx, id = t.id, name = fxDesc.name] (const juce::String& error)
+            waitFor (t.id, fx);
+            engine.loadInsert (t.id, fx.slot, fxDesc, fx.state, fx.bypass, [this, missing, load, loaded, slot = fx.slot, id = t.id, name = fxDesc.name] (const juce::String& error)
             {
-                if (error.isNotEmpty())
+                if (load != instrumentsLoad) return; // (de la obra anterior)
+                if (error.isEmpty())
+                    loaded (id, slot);
+                else
                 {
-                    skippedInserts[id].push_back (fx); // no se pierde al guardar
                     missing->addIfNotAlreadyThere (name);
                    #if JUCE_WASM
                     if (! renderCovers (id))
@@ -7148,7 +7259,7 @@ void MainComponent::loadInstrumentsFromSong()
                     }
                    #else
                     if (! renderCovers (id))
-                        showError ("Faltan plugins", txt ("No se pudieron cargar: ") + missing->joinIntoString (", ") + ".");
+                        missingPlugins ("Faltan plugins", txt ("No se pudieron cargar: ") + missing->joinIntoString (", ") + ".");
                    #endif
                     else
                         applog::write ("Sin el efecto " + name + " (suena lo grabado)");
@@ -7170,11 +7281,14 @@ void MainComponent::loadInstrumentsFromSong()
             continue;
         }
 
-        engine.loadPlugin (t.id, desc, t.pluginState, [this, missing, id = t.id, xmlText = t.pluginXml, st = t.pluginState, name = desc.name] (const juce::String& error)
+        skippedInstruments[t.id] = { t.pluginXml, t.pluginState };
+        engine.loadPlugin (t.id, desc, t.pluginState, [this, missing, load, id = t.id, name = desc.name] (const juce::String& error)
         {
-            if (error.isNotEmpty())
+            if (load != instrumentsLoad) return; // (de la obra anterior)
+            if (error.isEmpty())
+                skippedInstruments.erase (id);
+            else
             {
-                skippedInstruments[id] = { xmlText, st }; // no se pierde al guardar
                 if (renderCovers (id))
                 {
                     // Con su sonido grabado, la pista suena igual: no hace falta avisar
@@ -7192,7 +7306,7 @@ void MainComponent::loadInstrumentsFromSong()
                 project.notifyChanged (false);
                 return;
                #endif
-                showError ("Faltan instrumentos",
+                missingPlugins ("Faltan instrumentos",
                            txt ("No se pudieron cargar: ") + missing->joinIntoString (", ")
                                + txt (".\nEsas pistas usarán el sintetizador básico."));
             }
@@ -7777,6 +7891,7 @@ void MainComponent::newProject()
         editorWindows.clear();
         insertWindows.clear();
         project.newSong();
+        if (deviceShare != nullptr) deviceShare->workReplaced();
         workName.clear();
         resetRenderedSoundState();
         songThemeShown = {}; // de cero: lo de tus otros dispositivos ya se puede ver
@@ -7834,6 +7949,8 @@ void MainComponent::openFile (const juce::File& file)
     }
     const auto songTheme = song.themeJson;
     const auto songLayout = song.layoutJson;
+    shownIsShared = applyingShared;
+    if (deviceShare != nullptr && ! applyingShared) deviceShare->workReplaced();
     project.setSong (std::move (song), isMidi || isXml ? juce::File() : file);
     workName = file.getFileNameWithoutExtension();
     canvas.scrollTick = 0;
@@ -7886,7 +8003,7 @@ void MainComponent::openFile (const juce::File& file)
     // El tema con el que se guardó la obra (si la opción está activada)
     songThemeShown = {};
     songLayoutShown = false;
-    if (songTheme.isNotEmpty() && settings.getUserSettings()->getBoolValue ("useSongTheme", true))
+    if (songTheme.isNotEmpty() && (applyingShared || settings.getUserSettings()->getBoolValue ("useSongTheme", true)))
     {
         const auto v = juce::JSON::parse (songTheme);
         if (v.isObject())

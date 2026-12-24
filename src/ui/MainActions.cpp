@@ -421,6 +421,7 @@ void MainComponent::registerValueActions()
     command ("sonido.instrumento", cmdInstrumentChooser, "Elegir el instrumento de la pista...");
 
     category = "Archivos y nube";
+    view ("nube.compartir_trabajo", "Compartir este trabajo entre mis dispositivos, sí / no", [this] { toggleWorkSharing(); });
     command ("archivo.copias", cmdBackups, "Copias de seguridad...");
     command ("archivo.partitura_imagen", cmdImportScoreImage, "Leer una partitura de una imagen o un PDF...");
     command ("nube.mias", cmdLibraryMine, "Nube: mis obras...");

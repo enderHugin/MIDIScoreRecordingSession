@@ -1,0 +1,875 @@
+// DeviceShare.cpp
+#include "DeviceShare.h"
+#include "WebRequest.h"
+#include "../model/Song.h" // txt
+#include "../util/AppLog.h"
+
+namespace ss
+{
+namespace
+{
+constexpr const char* kWork = "msrs/trabajo";
+constexpr const char* kDevice = "msrs/d-";
+constexpr const char* kArriving = "trabajo-llegando.session"; // (el nombre lo mira Store::trim)
+
+template <typename Result>
+void inBackground (std::weak_ptr<bool> alive, std::function<Result()> work, std::function<void (Result)> done)
+{
+    juce::Thread::launch ([alive, work = std::move (work), done = std::move (done)]
+    {
+        auto result = std::make_shared<Result> (work());
+        juce::MessageManager::callAsync ([alive, result, done] { if (! alive.expired()) done (std::move (*result)); });
+    });
+}
+
+juce::uint32 ticks() { return juce::Time::getMillisecondCounter(); }
+bool passed (juce::uint32 when) { return (int) (ticks() - when) >= 0; }
+juce::String at (juce::int64 ms) { return juce::Time (ms).formatted ("%H:%M"); }
+/** El nombre de una copia que viene de otro dispositivo: con el suyo, una sola vez. */
+juce::String from (const juce::String& work, const juce::String& device)
+{
+    const auto tail = " (" + device + ")";
+    return work.endsWith (tail) ? work : work + tail;
+}
+} // namespace
+
+DeviceShare::DeviceShare (Host h, backups::Store s) : host (std::move (h)), store (std::move (s)) {}
+DeviceShare::~DeviceShare() { stopTimer(); }
+
+bool DeviceShare::sharing() const { return host.props->getBoolValue ("compartirTrabajo", false); }
+bool DeviceShare::registry() const { return host.props->getBoolValue ("registroDeCopias", true); }
+void DeviceShare::setRegistry (bool on)
+{
+    host.props->setValue ("registroDeCopias", on);
+    host.props->saveIfNeeded();
+    if (! on) others.clear();
+    indexPrint.clear(); // (al quitarlo, la lista de aquí se vacía también allí)
+    nextIndexCheck = 0;
+    pollSoon();
+}
+
+juce::String DeviceShare::deviceId() const
+{
+    auto id = host.props->getValue ("dispositivoId");
+    if (id.isEmpty())
+    {
+        id = juce::Uuid().toString().substring (0, 12);
+        host.props->setValue ("dispositivoId", id);
+    }
+    return id;
+}
+
+void DeviceShare::say (const juce::String& s, bool bad)
+{
+    if (s == lastStatus && bad == trouble) return;
+    if (bad) applog::write ("Entre dispositivos: " + s);
+    lastStatus = s;
+    trouble = bad;
+    if (host.changed) host.changed();
+}
+
+void DeviceShare::setPending (bool on)
+{
+    pending = on;
+    if (on) edited = juce::Time::currentTimeMillis();
+    host.props->setValue ("trabajoPendiente", on);
+    host.props->setValue ("trabajoEditado", juce::String (edited));
+}
+
+void DeviceShare::start()
+{
+    if (started) return;
+    started = true;
+    edited = host.props->getValue ("trabajoEditado").getLargeIntValue();
+    const auto left = host.stateDir.getChildFile ("trabajo-pendiente.session");
+    if (sharing() && host.print().isEmpty() && left.existsAsFile() && host.props->getBoolValue ("trabajoPendiente", false))
+    {
+        // Al cerrar quedó algo sin mandar: es lo que hay abierto hasta que se vea si en otro hay algo más nuevo
+        Work w;
+        w.name = host.props->getValue ("trabajoNombre");
+        w.workId = host.props->getValue ("trabajoId");
+        w.soundRef = host.props->getValue ("trabajoSonido");
+        left.loadFileAsData (w.song);
+        if (host.apply (w, false))
+        {
+            workId = w.workId;
+            lastRevision = host.revision();
+            lastPrint = host.print();
+            pending = true;
+        }
+    }
+    left.deleteFile();
+    host.stateDir.getChildFile (kArriving).deleteFile();
+    startTimer (1000);
+}
+
+void DeviceShare::keepForNextTime()
+{
+    if (! started || ! sharing()) return;
+    noticeChanges();
+    Work w;
+    if (! pending || ! host.capture (w) || w.song.isEmpty()) return;
+    host.stateDir.getChildFile ("trabajo-pendiente.session").replaceWithData (w.song.getData(), w.song.getSize());
+    host.props->setValue ("trabajoNombre", w.name);
+    host.props->setValue ("trabajoId", workId);
+    host.props->setValue ("trabajoSonido", w.soundRef);
+    host.props->saveIfNeeded();
+}
+
+void DeviceShare::workReplaced (bool recovered)
+{
+    workId = recovered && host.props->getValue ("trabajoId").isNotEmpty() ? host.props->getValue ("trabajoId") : juce::Uuid().toString().substring (0, 16);
+    haveSha.clear();
+    lastPrint.clear();
+    lastRevision = -1;
+    changedHere = true;
+    pending = false;
+    if (recovered && sharing())
+    {
+        // Lo recuperado cuenta con la hora en que se cambió de verdad, no con la de ahora
+        lastRevision = host.revision();
+        lastPrint = host.print();
+        pending = host.props->getBoolValue ("trabajoPendiente", false);
+        edited = host.props->getValue ("trabajoEditado").getLargeIntValue();
+    }
+}
+
+void DeviceShare::noticeChanges()
+{
+    if (! sharing()) return;
+    const int now = host.revision();
+    if (now == lastRevision) return;
+    lastRevision = now;
+    const auto print = host.print();
+    if (print == lastPrint) return;
+    lastPrint = print;
+    if (print.isEmpty()) { pending = false; return; } // en blanco: nada que compartir
+    if (workId.isEmpty()) workId = juce::Uuid().toString().substring (0, 16);
+    host.props->setValue ("trabajoId", workId);
+    changedHere = true;
+    setPending (true);
+    say (txt ("Compartiendo este trabajo: hay cambios por mandar"));
+}
+
+void DeviceShare::timerCallback()
+{
+    if (! connected())
+    {
+        if (sharing()) say (txt ("Compartir entre dispositivos: falta conectar tu cuenta (Social › Cuenta...)"), true);
+        return;
+    }
+    if (host.settled()) noticeChanges();
+    if (asking != nullptr && passed (askingUntil))
+    {
+        const auto name = askingFor.deviceName;
+        endRequest ({}, txt ("Esta versión se guardó en «") + name + txt ("». No tienes acceso a ella hasta que lo enciendas y abras allí el programa."));
+    }
+    if (busy)
+    {
+        if (ticks() - busySince > 180000) busy = false; // (una petición que no contestó nunca)
+        return;
+    }
+    const bool send = sharing() && pending && host.settled() && ticks() - lastPush > 8000 && everPolled;
+    if (send || passed (nextPoll))
+        poll();
+}
+
+void DeviceShare::finish()
+{
+    busy = false;
+    nextPoll = ticks() + (asking != nullptr ? 3000 : sharing() ? 12000 : 30000);
+    if (host.changed) host.changed();
+}
+
+void DeviceShare::poll()
+{
+    if (! sharing() && ! registry() && indexPrint == "apagado")
+    {
+        nextPoll = ticks() + 30000;
+        return;
+    }
+    busy = true;
+    busySince = ticks();
+    withClient ([this] (bool ok)
+    {
+        if (! ok) { finish(); nextPoll = ticks() + 60000; return; }
+        refs ([this] (bool got, Refs all)
+        {
+            if (! got)
+            {
+                if (sharing()) say (txt ("Compartiendo este trabajo: sin conexión (se mandará al volver)"), true);
+                finish();
+                return;
+            }
+            everPolled = true;
+            workStep (all, [this, all] { indexStep (all, [this] { finish(); }); });
+        });
+    });
+}
+
+//============================================================================== el trabajo compartido
+void DeviceShare::look (std::function<void (Found)> done)
+{
+    withClient ([this, done] (bool ok)
+    {
+        Found f;
+        if (! ok) { f.error = lastStatus; done (f); return; }
+        refs ([this, done] (bool got, Refs all)
+        {
+            Found none;
+            if (! got) { none.error = txt ("No hay conexión con GitHub."); done (none); return; }
+            const auto it = all.find (kWork);
+            if (it == all.end()) { done (none); return; }
+            readTree (it->second, [this, done] (bool ok2, std::map<juce::String, juce::String> blobs)
+            {
+                if (! ok2) { Found e; e.error = txt ("No hay conexión con GitHub."); done (e); return; }
+                readBlob (blobs["ficha"], "ficha", [this, done] (int result, juce::MemoryBlock data)
+                {
+                    Found f2;
+                    if (result == 0) { f2.error = txt ("No hay conexión con GitHub."); done (f2); return; }
+                    f2.any = true;
+                    f2.unreadable = result < 0;
+                    const auto v = juce::JSON::parse (data.toString());
+                    f2.name = v["nombre"].toString();
+                    f2.deviceName = v["nombreDispositivo"].toString();
+                    f2.edited = v["editado"].toString().getLargeIntValue();
+                    f2.fromHere = v["dispositivo"].toString() == deviceId();
+                    done (f2);
+                });
+            });
+        });
+    });
+}
+
+void DeviceShare::startSharing (bool mine)
+{
+    host.props->setValue ("compartirTrabajo", true);
+    refusedSha.clear();
+    haveSha.clear();
+    lastRevision = host.revision();
+    lastPrint = host.print();
+    changedHere = true;
+    pending = false;
+    if (workId.isEmpty()) workId = juce::Uuid().toString().substring (0, 16);
+    host.props->setValue ("trabajoId", workId);
+    if (mine && lastPrint.isNotEmpty())
+        setPending (true); // de ahora: lo de aquí es lo más nuevo
+    host.props->saveIfNeeded();
+    lastPush = ticks() - 60000;
+    say (txt ("Compartiendo este trabajo..."));
+    pollSoon();
+}
+
+void DeviceShare::stopSharing()
+{
+    host.props->setValue ("compartirTrabajo", false);
+    host.props->saveIfNeeded();
+    pending = false;
+    say ({});
+    if (host.changed) host.changed();
+}
+
+void DeviceShare::workStep (const Refs& all, std::function<void()> then)
+{
+    if (! sharing()) { then(); return; }
+    const auto it = all.find (kWork);
+    const auto sha = it != all.end() ? it->second : juce::String();
+    if (sha.isEmpty() || sha == haveSha)
+    {
+        if (pending && host.settled()) push (then);
+        else then();
+        return;
+    }
+    if (sha == refusedSha) { then(); return; }
+    // Allí hay otra versión: de quién y de cuándo
+    readTree (sha, [this, sha, then] (bool ok, std::map<juce::String, juce::String> blobs)
+    {
+        if (! ok) { then(); return; }
+        readBlob (blobs["ficha"], "ficha", [this, sha, blobs, then] (int result, juce::MemoryBlock data)
+        {
+            if (result < 0)
+            {
+                refusedSha = sha;
+                say (txt ("El trabajo compartido está cifrado con otra clave. Conecta este dispositivo con el QR del otro (Social › Cuenta...)."), true);
+            }
+            if (result <= 0) { then(); return; }
+            const auto v = juce::JSON::parse (data.toString());
+            Work w;
+            w.name = v["nombre"].toString();
+            w.workId = v["obra"].toString();
+            w.device = v["dispositivo"].toString();
+            w.deviceName = v["nombreDispositivo"].toString();
+            w.edited = v["editado"].toString().getLargeIntValue();
+            w.soundRef = v["sonido"].toString();
+            if (w.device == deviceId() && w.workId == workId && w.edited == edited)
+            {
+                haveSha = sha; // es lo que hay abierto aquí (se mandó, y no llegó la respuesta)
+                setPending (false);
+                then();
+                return;
+            }
+            take (sha, blobs, w, then);
+        });
+    });
+}
+
+void DeviceShare::take (const juce::String& commit, std::map<juce::String, juce::String> blobs, Work head, std::function<void()> then)
+{
+    // Lo de aquí se cambió después: manda lo de aquí, y lo de allí queda en las copias de este equipo
+    const bool mineIsNewer = pending && edited > head.edited;
+    if (! mineIsNewer && ! host.ready())
+    {
+        say (txt ("Hay una versión más nueva, de ") + head.deviceName + " (" + at (head.edited) + txt ("): se pondrá en cuanto pares"));
+        then();
+        return;
+    }
+    if (! mineIsNewer)
+        say (txt ("Trayendo «") + head.name + txt ("», de ") + head.deviceName + "...");
+    auto withSong = [this, commit, head, mineIsNewer, then] (juce::MemoryBlock song)
+    {
+        auto w = head;
+        w.song = std::move (song);
+        if (mineIsNewer)
+        {
+            // (la de otro momento, con su hora y de dónde es)
+            if (store.folder().createDirectory())
+                store.freshFile (from (w.name, w.deviceName), juce::Time (w.edited)).replaceWithData (w.song.getData(), w.song.getSize());
+            haveSha = commit;
+            push (then);
+            return;
+        }
+        if (! host.ready()) { then(); return; } // (mientras bajaba, se ha empezado algo: la próxima vez)
+        const bool same = w.workId == workId;
+        // Lo que había, a las copias de este equipo. Si solo se van viendo los cambios que se hacen en otro, una cada 5 minutos
+        if (lastPrint.isNotEmpty() && (! same || changedHere || ticks() - lastKept > 5 * 60 * 1000))
+        {
+            host.keepOpen();
+            lastKept = ticks();
+        }
+        if (! host.apply (w, same))
+        {
+            refusedSha = commit;
+            say (txt ("No se pudo abrir la versión de ") + w.deviceName, true);
+            then();
+            return;
+        }
+        workId = w.workId;
+        haveSha = commit;
+        edited = w.edited;
+        host.props->setValue ("trabajoId", workId);
+        setPending (false);
+        edited = w.edited;
+        changedHere = false;
+        host.stateDir.getChildFile (kArriving).deleteFile();
+        lastRevision = host.revision();
+        lastPrint = host.print();
+        say (txt ("Compartiendo «") + w.name + txt ("»: puesta la versión de ") + w.deviceName + " (" + at (w.edited) + ")");
+        nextIndexCheck = 0;
+        then();
+    };
+    readBlob (blobs["obra"], "obra", [this, blobs, head, withSong, then] (int result, juce::MemoryBlock song)
+    {
+        if (result <= 0) { then(); return; }
+        const auto soundFile = store.soundFile (head.soundRef);
+        // Mientras llega: así la limpieza de las copias ve que su sonido se usa (al guardar lo que había, se borraba recién bajado)
+        if (head.soundRef.isNotEmpty())
+            host.stateDir.getChildFile (kArriving).replaceWithData (song.getData(), song.getSize());
+        const auto sound = blobs.find ("sonido");
+        if (sound != blobs.end() && head.soundRef.isNotEmpty())
+            soundBlobs[head.soundRef] = sound->second;
+        if (head.soundRef.isEmpty() || soundFile.existsAsFile() || sound == blobs.end())
+        {
+            withSong (std::move (song));
+            return;
+        }
+        // Su sonido grabado: solo la primera vez
+        auto kept = std::make_shared<juce::MemoryBlock> (std::move (song));
+        readBlob (sound->second, "sonido", [kept, soundFile, withSong, then] (int result2, juce::MemoryBlock data)
+        {
+            if (result2 <= 0) { then(); return; }
+            soundFile.getParentDirectory().createDirectory();
+            soundFile.replaceWithData (data.getData(), data.getSize());
+            withSong (std::move (*kept));
+        });
+    });
+}
+
+void DeviceShare::push (std::function<void()> then)
+{
+    Work w;
+    if (! host.capture (w)) { then(); return; }
+    lastPrint = host.print(); // (al guardar los plugins puede variar lo suyo: no es un cambio)
+    lastRevision = host.revision();
+    // Lo que cambie desde aquí ya es otra versión
+    const auto stamp = edited;
+    lastPush = ticks();
+    juce::File soundFile;
+    juce::String soundBlob;
+    if (w.soundRef.isNotEmpty())
+    {
+        soundFile = store.soundFile (w.soundRef);
+        if (auto it = soundBlobs.find (w.soundRef); it != soundBlobs.end()) soundBlob = it->second;
+        if (! soundFile.existsAsFile() && soundBlob.isEmpty()) w.soundRef.clear();
+    }
+    auto* o = new juce::DynamicObject();
+    o->setProperty ("nombre", w.name);
+    o->setProperty ("obra", workId);
+    o->setProperty ("dispositivo", deviceId());
+    o->setProperty ("nombreDispositivo", host.deviceName);
+    o->setProperty ("editado", juce::String (stamp));
+    o->setProperty ("sonido", w.soundRef);
+    say (txt ("Compartiendo «") + w.name + txt ("»: mandando los cambios..."));
+    inBackground<std::vector<Part>> (alive, [k = key(), head = text (juce::var (o)), w, soundFile, soundBlob]
+    {
+        std::vector<Part> parts;
+        parts.push_back ({ "ficha", seal::close (k, "ficha", head), {} });
+        parts.push_back ({ "obra", seal::close (k, "obra", w.song), {} });
+        if (w.soundRef.isNotEmpty())
+        {
+            juce::MemoryBlock data;
+            if (soundBlob.isEmpty()) soundFile.loadFileAsData (data);
+            parts.push_back ({ "sonido", soundBlob.isEmpty() ? seal::close (k, "sonido", data) : juce::MemoryBlock(), soundBlob });
+        }
+        return parts;
+    },
+    [this, w, stamp, then] (std::vector<Part> parts)
+    {
+        // Si mientras tanto otro ha mandado la suya, no se tapa: se mira en la próxima vuelta
+        auto stillFine = [this, before = haveSha] (const Refs& now)
+        {
+            const auto it = now.find (kWork);
+            return it == now.end() || it->second == before || it->second == refusedSha || before.isEmpty();
+        };
+        write (kWork, std::move (parts), stillFine, [this, w, stamp, then] (bool ok, juce::String commit, std::map<juce::String, juce::String> blobs)
+        {
+            if (ok)
+            {
+                haveSha = commit;
+                if (w.soundRef.isNotEmpty()) soundBlobs[w.soundRef] = blobs["sonido"];
+                if (edited == stamp) setPending (false);
+                changedHere = false;
+                say (txt ("Compartiendo «") + w.name + txt ("»: al día en tus dispositivos (") + at (juce::Time::currentTimeMillis()) + ")");
+            }
+            else
+            {
+                if (w.soundRef.isNotEmpty()) soundBlobs.erase (w.soundRef); // (por si ya no está allí)
+                say (txt ("Compartiendo «") + w.name + txt ("»: no se pudo mandar; se vuelve a intentar"), true);
+            }
+            then();
+        });
+    });
+}
+
+//============================================================================== el registro de copias
+std::vector<DeviceShare::RemoteBackup> DeviceShare::remoteBackups() const
+{
+    std::vector<RemoteBackup> all;
+    for (auto& [id, index] : others)
+        all.insert (all.end(), index.backups.begin(), index.backups.end());
+    return all;
+}
+
+void DeviceShare::indexStep (const Refs& all, std::function<void()> then)
+{
+    if (! registry() && asking == nullptr) { pushIndexIfNeeded (then); return; }
+    // Los de los demás que hayan cambiado, uno detrás de otro
+    for (auto it = others.begin(); it != others.end();)
+        it = all.count (juce::String (kDevice) + it->first) == 0 ? others.erase (it) : std::next (it);
+    for (auto& [branch, sha] : all)
+    {
+        if (! branch.startsWith (kDevice)) continue;
+        const auto id = branch.substring (juce::String (kDevice).length());
+        if (id == deviceId() || others[id].sha == sha) continue;
+        const auto commit = sha;
+        readTree (commit, [this, id, commit, all, then] (bool ok, std::map<juce::String, juce::String> blobs)
+        {
+            if (! ok) { then(); return; }
+            readBlob (blobs["indice"], "indice", [this, id, commit, all, then] (int result, juce::MemoryBlock data)
+            {
+                if (result == 0) { then(); return; }
+                Index x;
+                x.sha = commit; // (con otra clave: se da por visto, sin nada dentro)
+                const auto v = juce::JSON::parse (data.toString());
+                x.name = v["nombre"].toString();
+                x.when = v["cuando"].toString().getLargeIntValue();
+                if (const auto* list = v["copias"].getArray())
+                    for (auto& b : *list)
+                        x.backups.push_back ({ id, x.name, b["archivo"].toString(), b["obra"].toString(), juce::Time (b["cuando"].toString().getLargeIntValue()), (juce::int64) b["bytes"].toString().getLargeIntValue() });
+                if (const auto* list = v["peticiones"].getArray())
+                    for (auto& r : *list)
+                        x.requests.push_back ({ r["id"].toString(), r["a"].toString(), r["archivo"].toString() });
+                if (const auto* list = v["entregas"].getArray())
+                    for (auto& d : *list)
+                    {
+                        if (const auto error = d["error"].toString(); error.isNotEmpty()) x.failed[d["id"].toString()] = error;
+                        else x.delivered.add (d["id"].toString());
+                    }
+                others[id] = std::move (x);
+                indexStep (all, then);
+            });
+        });
+        return;
+    }
+    // ¿Ha llegado lo que se pidió?
+    if (asking != nullptr)
+        if (const auto it = others.find (asking->to); it != others.end())
+        {
+            if (const auto bad = it->second.failed.find (asking->id); bad != it->second.failed.end())
+                endRequest ({}, bad->second);
+            else if (it->second.delivered.contains (asking->id))
+                receive (asking->to, it->second.sha);
+        }
+    answerRequests ([this, then] { pushIndexIfNeeded (then); });
+}
+
+void DeviceShare::answerRequests (std::function<void()> then)
+{
+    // Lo que ya no pide nadie, fuera
+    juce::StringArray wanted;
+    std::vector<Request> todo;
+    for (auto& [id, index] : others)
+        for (auto& r : index.requests)
+            if (r.to == deviceId())
+            {
+                wanted.add (r.id);
+                if (deliveries.count (r.id) == 0) todo.push_back (r);
+            }
+    for (auto it = deliveries.begin(); it != deliveries.end();)
+        it = wanted.contains (it->first) ? std::next (it) : deliveries.erase (it);
+    for (auto& r : todo)
+    {
+        Delivery d;
+        d.id = r.id;
+        // Solo de la lista de copias, por su nombre
+        juce::File file;
+        for (auto& e : store.list())
+            if (e.file.getFileName() == r.file) file = e.file;
+        if (! file.existsAsFile())
+            d.error = txt ("Esa copia ya no está en «") + host.deviceName + txt ("»: se borró para hacer sitio.");
+        deliveries[r.id] = d;
+        applog::write ("Entre dispositivos: piden la copia " + r.file + (d.error.isEmpty() ? juce::String() : " (ya no está)"));
+    }
+    then();
+}
+
+void DeviceShare::pushIndexIfNeeded (std::function<void()> then)
+{
+    juce::Array<juce::var> list, wants, gives;
+    if (registry())
+    {
+        int n = 0;
+        for (auto& e : store.list())
+        {
+            if (++n > 300) break;
+            auto* b = new juce::DynamicObject();
+            b->setProperty ("archivo", e.file.getFileName());
+            b->setProperty ("obra", e.work);
+            b->setProperty ("cuando", juce::String (e.when.toMilliseconds()));
+            b->setProperty ("bytes", juce::String (e.size));
+            list.add (juce::var (b));
+        }
+    }
+    if (asking != nullptr)
+    {
+        auto* r = new juce::DynamicObject();
+        r->setProperty ("id", asking->id);
+        r->setProperty ("a", asking->to);
+        r->setProperty ("archivo", asking->file);
+        wants.add (juce::var (r));
+    }
+    for (auto& [id, d] : deliveries)
+    {
+        auto* g = new juce::DynamicObject();
+        g->setProperty ("id", id);
+        if (d.error.isNotEmpty()) g->setProperty ("error", d.error);
+        gives.add (juce::var (g));
+    }
+    auto* o = new juce::DynamicObject();
+    o->setProperty ("nombre", host.deviceName);
+    o->setProperty ("copias", list);
+    o->setProperty ("peticiones", wants);
+    o->setProperty ("entregas", gives);
+    juce::var root (o);
+    const auto print = ! registry() && wants.isEmpty() && gives.isEmpty() ? juce::String ("apagado")
+                                                                          : juce::String::toHexString (juce::JSON::toString (root, true).hashCode64());
+    const auto known = host.props->getValue ("registroHuella");
+    if (print == indexPrint || (indexPrint.isEmpty() && print == known && wants.isEmpty() && gives.isEmpty()) || (print == "apagado" && known.isEmpty()))
+    {
+        indexPrint = print;
+        then();
+        return;
+    }
+    o->setProperty ("cuando", juce::String (juce::Time::currentTimeMillis()));
+    // Las copias que se piden: cifradas, junto a la lista, hasta que quien las pidió las tenga
+    struct Give { juce::String id; juce::File song; std::map<juce::String, juce::String> blobs; };
+    std::vector<Give> give;
+    for (auto& [id, d] : deliveries)
+        if (d.error.isEmpty())
+            for (auto& [ownerId, index] : others)
+                for (auto& r : index.requests)
+                    if (r.id == id) give.push_back ({ id, store.folder().getChildFile (juce::File::createLegalFileName (r.file)), d.blobs });
+    inBackground<std::vector<Part>> (alive, [k = key(), head = text (root), give, store = store]
+    {
+        std::vector<Part> parts;
+        parts.push_back ({ "indice", seal::close (k, "indice", head), {} });
+        for (auto& g : give)
+        {
+            if (! g.blobs.empty())
+            {
+                for (auto& [name, blob] : g.blobs) parts.push_back ({ name, {}, blob }); // ya subida
+                continue;
+            }
+            juce::MemoryBlock song, sound;
+            g.song.loadFileAsData (song);
+            parts.push_back ({ "copia-" + g.id, seal::close (k, "copia-" + g.id, song), {} });
+            const auto ref = backups::Store::soundRefOf (g.song);
+            if (ref.isNotEmpty() && store.soundFile (ref).loadFileAsData (sound))
+                parts.push_back ({ "sonido-" + g.id, seal::close (k, "sonido-" + g.id, sound), {} });
+        }
+        return parts;
+    },
+    [this, print, then] (std::vector<Part> parts)
+    {
+        write (juce::String (kDevice) + deviceId(), std::move (parts), {}, [this, print, then] (bool ok, juce::String, std::map<juce::String, juce::String> blobs)
+        {
+            if (ok)
+            {
+                indexPrint = print;
+                host.props->setValue ("registroHuella", asking == nullptr && deliveries.empty() ? print : juce::String ("-"));
+                for (auto& [id, d] : deliveries)
+                    for (auto* what : { "copia-", "sonido-" })
+                        if (const auto it = blobs.find (what + id); it != blobs.end()) d.blobs[it->first] = it->second;
+            }
+            then();
+        });
+    });
+}
+
+void DeviceShare::request (const RemoteBackup& b, std::function<void (juce::File, juce::String)> done)
+{
+    askingDone = std::move (done);
+    askingFor = b;
+    asking = std::make_unique<Request> (Request { juce::Uuid().toString().substring (0, 12), b.device, b.file });
+    askingUntil = ticks() + 75000; // el otro mira cada medio minuto
+    pollSoon();
+}
+
+void DeviceShare::cancelRequest()
+{
+    askingDone = nullptr;
+    asking.reset();
+    pollSoon();
+}
+
+void DeviceShare::endRequest (juce::File file, const juce::String& error)
+{
+    asking.reset();
+    if (auto done = std::exchange (askingDone, nullptr)) done (file, error);
+    pollSoon();
+}
+
+void DeviceShare::receive (const juce::String& device, const juce::String& commit)
+{
+    juce::ignoreUnused (device);
+    const auto id = asking->id;
+    askingUntil = ticks() + 180000; // ya está allí: solo falta bajarla
+    readTree (commit, [this, id] (bool ok, std::map<juce::String, juce::String> blobs)
+    {
+        if (! ok || asking == nullptr || asking->id != id) return;
+        readBlob (blobs["copia-" + id], "copia-" + id, [this, id, blobs] (int result, juce::MemoryBlock song)
+        {
+            if (result <= 0 || asking == nullptr || asking->id != id) return;
+            store.folder().createDirectory();
+            // Se queda también aquí, con su hora y de dónde es
+            const auto file = store.freshFile (from (askingFor.work, askingFor.deviceName), askingFor.when);
+            file.replaceWithData (song.getData(), song.getSize());
+            const auto ref = backups::Store::soundRefOf (file);
+            const auto sound = blobs.find ("sonido-" + id);
+            if (ref.isEmpty() || sound == blobs.end() || store.soundFile (ref).existsAsFile()) { endRequest (file, {}); return; }
+            readBlob (sound->second, "sonido-" + id, [this, id, file, ref] (int result2, juce::MemoryBlock data)
+            {
+                if (asking == nullptr || asking->id != id) return;
+                if (result2 > 0)
+                {
+                    store.soundFile (ref).getParentDirectory().createDirectory();
+                    store.soundFile (ref).replaceWithData (data.getData(), data.getSize());
+                }
+                endRequest (file, {});
+            });
+        });
+    });
+}
+
+//============================================================================== GitHub
+void DeviceShare::withClient (std::function<void (bool)> then)
+{
+    const auto token = host.token ? host.token() : juce::String();
+    if (token != client.token) { client.token = token; client.me.clear(); others.clear(); soundBlobs.clear(); }
+    if (token.isEmpty()) { say (txt ("Falta conectar tu cuenta (Social › Cuenta...)"), sharing()); then (false); return; }
+    if (host.configure) host.configure (client);
+    if (client.me.isNotEmpty()) { then (true); return; }
+    client.verify ([this, then] (juce::String login, juce::String error)
+    {
+        if (login.isEmpty())
+        {
+            if (sharing()) say (txt ("No se pudo comprobar la cuenta: ") + error, true);
+            then (false);
+            return;
+        }
+        client.ensureRepo ([this, then] (bool ok, juce::String error2)
+        {
+            if (! ok) { client.me.clear(); if (sharing()) say (error2, true); }
+            then (ok);
+        });
+    });
+}
+
+juce::MemoryBlock DeviceShare::text (const juce::var& v)
+{
+    const auto s = juce::JSON::toString (v, true);
+    return { s.toRawUTF8(), s.getNumBytesAsUTF8() };
+}
+
+void DeviceShare::api (const juce::String& method, const juce::String& path, const juce::var& body, std::function<void (int, juce::var)> done)
+{
+    juce::StringPairArray h;
+    h.set ("Accept", "application/vnd.github+json");
+    h.set ("Authorization", "Bearer " + client.token);
+   #if ! JUCE_WASM
+    h.set ("User-Agent", "MIDIScoreRecordingSession");
+   #endif
+    if (method != "GET") h.set ("Content-Type", "application/json");
+    web::request (method, client.api + "/repos/" + client.me + "/" + library::Client::repoName + path, h, body.isVoid() ? juce::MemoryBlock() : text (body),
+                  [here = std::weak_ptr<bool> (alive), done] (web::Response r) { if (! here.expired()) done (r.status, r.json()); });
+}
+
+void DeviceShare::refs (std::function<void (bool, Refs)> done)
+{
+    // (la hora, para que ningún caché conteste con lo de antes)
+    api ("GET", "/git/matching-refs/heads/msrs/?t=" + juce::String (juce::Time::currentTimeMillis()), {}, [done] (int status, juce::var v)
+    {
+        Refs all;
+        if (const auto* list = v.getArray())
+            for (auto& r : *list)
+                all[r["ref"].toString().fromFirstOccurrenceOf ("refs/heads/", false, false)] = r["object"]["sha"].toString();
+        done (status == 200 && v.isArray(), std::move (all));
+    });
+}
+
+void DeviceShare::readTree (const juce::String& commit, std::function<void (bool, std::map<juce::String, juce::String>)> done)
+{
+    api ("GET", "/git/trees/" + commit, {}, [done] (int status, juce::var v)
+    {
+        std::map<juce::String, juce::String> blobs;
+        if (const auto* list = v["tree"].getArray())
+            for (auto& e : *list) blobs[e["path"].toString()] = e["sha"].toString();
+        done (status == 200, std::move (blobs));
+    });
+}
+
+void DeviceShare::readBlob (const juce::String& blob, const juce::String& label, std::function<void (int, juce::MemoryBlock)> done)
+{
+    if (blob.isEmpty()) { done (-1, {}); return; }
+    juce::StringPairArray h;
+    h.set ("Accept", "application/vnd.github.raw");
+    h.set ("Authorization", "Bearer " + client.token);
+   #if ! JUCE_WASM
+    h.set ("User-Agent", "MIDIScoreRecordingSession");
+   #endif
+    web::request ("GET", client.api + "/repos/" + client.me + "/" + library::Client::repoName + "/git/blobs/" + blob, h, {},
+                  [this, here = std::weak_ptr<bool> (alive), label, done] (web::Response r)
+    {
+        if (here.expired()) return;
+        if (! r.ok()) { done (0, {}); return; }
+        struct Opened { bool ok = false; juce::MemoryBlock data; };
+        auto body = std::make_shared<juce::MemoryBlock> (std::move (r.data));
+        inBackground<Opened> (alive, [k = key(), label, body]
+        {
+            Opened o;
+            o.ok = seal::open (k, label, *body, o.data);
+            return o;
+        }, [done] (Opened o) { done (o.ok ? 1 : -1, std::move (o.data)); });
+    });
+}
+
+void DeviceShare::write (const juce::String& branch, std::vector<Part> parts, std::function<bool (const Refs&)> stillFine,
+                         std::function<void (bool, juce::String, std::map<juce::String, juce::String>)> done)
+{
+    // Los archivos, uno a uno; el árbol; el commit (sin padre); y la rama, que pasa a ser él
+    struct Job { std::vector<Part> parts; size_t next = 0; std::map<juce::String, juce::String> blobs; std::function<void()> step; };
+    auto job = std::make_shared<Job>();
+    job->parts = std::move (parts);
+    auto fail = [job, done] { auto keep = job; job->step = nullptr; done (false, {}, {}); };
+    job->step = [this, weak = std::weak_ptr<Job> (job), branch, stillFine, done, fail]
+    {
+        auto j = weak.lock();
+        if (j == nullptr) return;
+        while (j->next < j->parts.size() && j->parts[j->next].blob.isNotEmpty())
+        {
+            j->blobs[j->parts[j->next].name] = j->parts[j->next].blob;
+            ++j->next;
+        }
+        if (j->next < j->parts.size())
+        {
+            auto part = std::make_shared<Part> (std::move (j->parts[j->next]));
+            ++j->next;
+            inBackground<juce::String> (alive, [part] { return juce::Base64::toBase64 (part->closed.getData(), part->closed.getSize()); }, [this, j, part, fail] (juce::String encoded)
+            {
+                auto* b = new juce::DynamicObject();
+                b->setProperty ("content", encoded);
+                b->setProperty ("encoding", "base64");
+                api ("POST", "/git/blobs", juce::var (b), [j, part, fail] (int status, juce::var v)
+                {
+                    if (status != 201) { fail(); return; }
+                    j->blobs[part->name] = v["sha"].toString();
+                    if (auto step = j->step) step();
+                });
+            });
+            return;
+        }
+        juce::Array<juce::var> entries;
+        for (auto& [name, blob] : j->blobs)
+        {
+            auto* e = new juce::DynamicObject();
+            e->setProperty ("path", name);
+            e->setProperty ("mode", "100644");
+            e->setProperty ("type", "blob");
+            e->setProperty ("sha", blob);
+            entries.add (juce::var (e));
+        }
+        auto* t = new juce::DynamicObject();
+        t->setProperty ("tree", entries);
+        api ("POST", "/git/trees", juce::var (t), [this, j, branch, stillFine, done, fail] (int status, juce::var tree)
+        {
+            if (status != 201) { fail(); return; }
+            auto* c = new juce::DynamicObject();
+            c->setProperty ("message", "MIDI Score Recording Session: entre mis dispositivos (cifrado)");
+            c->setProperty ("tree", tree["sha"]);
+            c->setProperty ("parents", juce::Array<juce::var>());
+            api ("POST", "/git/commits", juce::var (c), [this, j, branch, stillFine, done, fail] (int status2, juce::var commit)
+            {
+                if (status2 != 201) { fail(); return; }
+                const auto sha = commit["sha"].toString();
+                refs ([this, j, branch, stillFine, done, fail, sha] (bool ok, Refs now)
+                {
+                    if (! ok || (stillFine && ! stillFine (now))) { fail(); return; }
+                    const bool exists = now.count (branch) > 0;
+                    auto* r = new juce::DynamicObject();
+                    r->setProperty ("sha", sha);
+                    if (exists) r->setProperty ("force", true);
+                    else        r->setProperty ("ref", "refs/heads/" + branch);
+                    api (exists ? "PATCH" : "POST", exists ? "/git/refs/heads/" + branch : juce::String ("/git/refs"), juce::var (r), [j, done, fail, sha] (int status3, juce::var)
+                    {
+                        if (status3 != 200 && status3 != 201) { fail(); return; }
+                        j->step = nullptr;
+                        done (true, sha, j->blobs);
+                    });
+                });
+            });
+        });
+    };
+    // (cada petición lleva consigo el trabajo: vive hasta que acaba)
+    auto first = job->step;
+    first();
+}
+} // namespace ss

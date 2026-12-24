@@ -1,6 +1,12 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.89.29 — 2026-12-24
+- **Compartir este trabajo entre mis dispositivos.** Con el botón nuevo de la barra de estado (o en Configuración › «Mis dispositivos»), la obra abierta, con su tema, sus plugins y su sonido grabado, aparece en los otros dispositivos donde también esté activado, y se sigue desde cualquiera. Gana lo último que se cambió; lo que había en cada uno queda en sus copias de seguridad. Sin conexión se sigue trabajando, y se manda al volver.
+- **Las copias de seguridad de todos los dispositivos, en una sola lista** (Archivo › Copias de seguridad), con la fecha y el dispositivo de cada una. Cada copia sigue en el equipo donde se hizo: al pedir una de otro, la trae si está encendido y con el programa abierto; si no, dice cuál hay que encender. Se puede desactivar.
+- Las dos cosas van **cifradas** en tu espacio de Social (que es público): las abre quien tenga la clave de tu cuenta. Todos los dispositivos se conectan con la misma, con el QR de Social › Cuenta.
+- Corregido: al abrir una obra después de otra, el guardado automático podía llevarse los plugins de la anterior; y si se guardaba mientras los plugins aún se cargaban, podían faltar en lo guardado.
+
 ## 0.89.28 — 2026-12-24
 - **El tema ya no cambia solo al cambiarlo en otro dispositivo.** En Configuración › «Mis dispositivos» se elige, en cada dispositivo, qué comparte: tu lista de temas (sí, de fábrica), el tema por defecto (no) y el último tema usado (no). Lo que un dispositivo no comparte y otros sí, se respeta: ya no se pierde al subir desde él.
 - **Los temas de fábrica se pueden poner al día sin sacar otra versión:** su autor los cambia, añade, renombra, ordena o quita desde Temas (clic derecho, o «Actualizar» y «Eliminar»), y todos los reciben al abrir el programa. El tema que cada uno tenga puesto no se toca.
