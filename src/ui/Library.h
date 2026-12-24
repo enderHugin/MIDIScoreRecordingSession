@@ -3,6 +3,7 @@
 #include "WebRequest.h"
 #include <juce_graphics/juce_graphics.h>
 #include <map>
+#include <memory>
 #include <vector>
 
 namespace ss::library
@@ -86,6 +87,16 @@ public:
     static juce::String encodePath (const juce::String& path);
 
 private:
+    /** Lo que se pide a la red puede llegar con la ventana ya cerrada (y esto, borrado): cada respuesta lo mira antes.
+        De cada copia, el suyo. */
+    struct Alive
+    {
+        Alive() = default;
+        Alive (const Alive&) {}
+        Alive& operator= (const Alive&) { return *this; }
+        std::weak_ptr<bool> watch() const { return token; }
+        std::shared_ptr<bool> token = std::make_shared<bool> (true);
+    } alive;
     juce::StringPairArray headers (bool json = false) const;
     static juce::String errorText (const web::Response& r);
 };

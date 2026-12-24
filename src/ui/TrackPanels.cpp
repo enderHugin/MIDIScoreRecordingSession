@@ -1,5 +1,6 @@
 // TrackPanels.cpp
 #include "TrackPanels.h"
+#include "Shortcuts.h"
 #include "Style.h"
 #include <juce_audio_basics/juce_audio_basics.h>
 
@@ -285,6 +286,8 @@ void MixerStrip::paint (juce::Graphics& g)
         // Sin nada detrás: por fuera de las esquinas se ve el fondo del mezclador
         style::joinedButton (g, getLocalBounds().toFloat().reduced (1.0f, 0.0f), style::face, false, false);
     }
+    else if (style::rounded (5.0f) >= 0.5f) // plana, con el «Redondeo» del tema: también una pieza
+        style::joinedButton (g, getLocalBounds().toFloat().reduced (1.0f, 0.0f), style::face, false, false);
     else
     {
         style::panel (g, getLocalBounds().toFloat());
@@ -483,6 +486,8 @@ void MixerStrip::resized()
 
 void MixerStrip::mouseDown (const juce::MouseEvent& e)
 {
+    if (mouseShortcut && mouseShortcut (e, nullptr))
+        return;
     // Elegir varias pistas: Ctrl+clic añade o quita esta; Mayús+clic, de la actual a esta
     if (auto* me = track(); me != nullptr && ! e.mods.isPopupMenu() && ! embedded) // (en la ventana de la pista: solo esa)
     {
@@ -529,8 +534,16 @@ void MixerStrip::mouseDown (const juce::MouseEvent& e)
     startTimer (juce::jlimit (150, 450, juce::MouseEvent::getDoubleClickTimeout()));
 }
 
+void WheelSlider::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
+{
+    if (! mouseShortcut || ! mouseShortcut (e, &wheel))
+        juce::Slider::mouseWheelMove (e, wheel);
+}
+
 void MixerStrip::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
 {
+    if (mouseShortcut && mouseShortcut (e, &wheel))
+        return;
     // Alt+rueda (configurable) sobre el fondo de la franja: gira el tono del color de la pista
     if (e.eventComponent == this && actions.isHueResetWheel && actions.isHueResetWheel (e.mods) && actions.resetHue)
     {
@@ -676,8 +689,13 @@ void MasterStrip::paint (juce::Graphics& g)
         style::joinedButton (g, getLocalBounds().toFloat(), style::face, false, false); // como las pistas
     else
     {
-        style::panel (g, getLocalBounds().toFloat());
-        bevel (g, getLocalBounds().toFloat().reduced (1.0f), false);
+        if (style::rounded (5.0f) >= 0.5f)
+            style::joinedButton (g, getLocalBounds().toFloat(), style::face, false, false);
+        else
+        {
+            style::panel (g, getLocalBounds().toFloat());
+            bevel (g, getLocalBounds().toFloat().reduced (1.0f), false);
+        }
     }
 
     if (MixerStrip::compact)

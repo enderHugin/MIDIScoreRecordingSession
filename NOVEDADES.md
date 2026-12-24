@@ -1,6 +1,13 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.89.27 — 2026-12-24
+- **A todo se le puede poner un atajo.** En Configuración › «Atajos y rueda» hay ahora unas 350 funciones, con buscador: octavas, semitonos y grados de lo elegido, fuerza, figura, articulaciones, dinámicas, reguladores, pedal, claves, compases, barras, tempo, volumen, panorama, reverb, chorus, Mute / Solo / Rec, Master, ir a cada pista, zooms, temas, todos los menús y cada sección de Configuración.
+- **Y el atajo puede ser del ratón:** la rueda, el botón central, y clic o clic derecho con Ctrl, Alt o Mayús; en Windows, también los botones laterales. Si le pones la rueda a «subir», «bajar» se lleva el otro sentido. Si la combinación ya hacía algo, avisa antes.
+- **Modo plano (sin relieve), con redondeo y textura:** botones, paleta, pistas, pilotos, casillas, pestañas y ventanas siguen el «Redondeo» del tema; con 0, rectos como siempre. Lo que es solo del relieve (volumen, brillo, sombra, bisel, punto de luz) sale apagado en Temas.
+- Corregido un cierre del programa al cerrar la ventana de Nube / Social mientras aún estaba cargando.
+- La barra de estado dice la fuerza con que suena la nota elegida (bajo una dinámica podía poner números de más de 127).
+
 ## 0.89.26 — 2026-12-24
 - **Los efectos VST, en grupos que se pliegan.** Al añadir o cambiar un efecto se abre una ventana con todos ordenados solos: por tipo (reverb, delay, chorus y modulación, compresor, ecualizador, visores y medidores…), por marca, por tipo y dentro marca, por marca y dentro tipo, o todos seguidos. Tiene buscador (vale «wav rev» para las reverbs de Waves) y recuerda cómo agrupas y qué grupos dejas abiertos. El tipo sale del nombre del plugin y de lo que él dice de sí mismo; el que no se reconoce va a «Otros».
 - **La imagen tras la partitura se puede alinear:** arriba, en medio o abajo, y a la izquierda, al centro o a la derecha. Con «Rellenar» y «Arriba», aprovecha todo el sitio y lo que se pierde es la parte de abajo. Los temas de antes se ven igual.

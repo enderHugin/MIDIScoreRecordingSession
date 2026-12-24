@@ -236,6 +236,22 @@ private:
     void registerShortcuts();
     void applyClipboardDefaults (bool dropOverrides);
     bool handleShortcut (const juce::KeyPress&);
+    /** Las de cada cosa que se puede cambiar (notas, símbolos, mezclador, tempo, vistas...): MainActions.cpp. */
+    void registerValueActions();
+    /** ¿Esa rueda o ese clic es un atajo? Lo hace una sola vez, aunque pregunten varios por lo mismo. */
+    bool handleMouseShortcut (const juce::MouseEvent&, const juce::MouseWheelDetails* wheel);
+    bool runMouseShortcut (int code, juce::ModifierKeys mods);
+    juce::Time lastMouseShortcut;
+    bool lastMouseShortcutRan = false, lastMouseShortcutWheel = false;
+    float smoothWheel = 0.0f;
+    struct ExtraButtons;                       // los botones laterales del ratón (Windows)
+    std::shared_ptr<ExtraButtons> extraButtons; // (shared: su tipo solo se conoce en MouseButtons.cpp)
+    void listenToExtraButtons (bool on);
+    /** Un paso de deshacer por cada tanda seguida del mismo atajo (la rueda, una tecla mantenida). */
+    void checkpointOnce (const juce::String& what);
+    juce::String lastStepped;
+    uint32_t lastSteppedAt = 0;
+    void stepTheme (int dir);
     /** La tecla de un atajo que alterna (Espacio: reproducir / parar; grabar, pausa, paso a paso) que sigue
         pulsada desde que hizo lo suyo: mantenerla no lo repite (antes, Espacio pulsado arrancaba y paraba sin fin). */
     int heldToggleKey = 0;
@@ -621,6 +637,7 @@ private:
     /** Sonidos realistas en la web: descargar el SoundFont incluido (32 MB) con su barra de progreso. */
     void downloadRealisticSounds();
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    void mouseDown (const juce::MouseEvent& e) override { handleMouseShortcut (e, nullptr); }
     void mouseUp (const juce::MouseEvent&) override;
 
     // Recuperación del trabajo y plugins que hacen que se cierre

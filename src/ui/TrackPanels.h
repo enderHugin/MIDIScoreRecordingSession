@@ -41,7 +41,15 @@ struct TrackActions
 };
 
 /** Mando giratorio pequeño con su etiqueta (Chor, Revb, Pan), al estilo Midisoft. */
-class Knob : public juce::Slider
+/** Un mando que deja pasar la rueda si, con esas teclas, es el atajo de otra cosa. */
+class WheelSlider : public juce::Slider
+{
+public:
+    using juce::Slider::Slider;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+};
+
+class Knob : public WheelSlider
 {
 public:
     explicit Knob (const juce::String& label);
@@ -91,7 +99,7 @@ private:
     const int index;
     Knob chorus { "Chr" }, reverb { "Rvb" }, pan { "Pan" };
     std::unique_ptr<SquareButton> mute, solo, rec;
-    juce::Slider volume;
+    WheelSlider volume;
     float meter = 0.0f;
     juce::Rectangle<int> meterArea, fxArea, instrumentArea, nameArea, volumeArea;
     bool instrumentVertical = false; // el instrumento, en una banda vertical a la izquierda (ahora arriba, en horizontal)
@@ -114,6 +122,8 @@ public:
     std::function<juce::String()> fxSummary;
     std::function<void (bool selector)> onFxMenu;
     std::function<void()> onOpenFx;
+    /** Los mandos (para los atajos): 0 el volumen, 1 la reverb, 2 el chorus. */
+    juce::Slider& control (int which) { return which == 1 ? static_cast<juce::Slider&> (reverb) : which == 2 ? static_cast<juce::Slider&> (chorus) : volume; }
     void updateMeter();
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -125,7 +135,7 @@ public:
 
 private:
     Knob reverb { "Reverb" }, chorus { "Chorus" };
-    juce::Slider volume;
+    WheelSlider volume;
     juce::Rectangle<float> meterBounds() const;
     juce::Rectangle<int> content() const;   // todo menos la fila de FX
     juce::Rectangle<int> fxArea;

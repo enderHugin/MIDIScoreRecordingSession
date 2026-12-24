@@ -12,7 +12,7 @@ namespace
 const juce::Colour ink { 0xff202020 }, grey { 0xff707070 }, accent { 0xff1a73e8 }, warn { 0xffc62828 };
 
 /** Las combinaciones que se pueden elegir para la rueda. */
-const int wheelChoices[] = { None, Alt, Shift, Ctrl, Ctrl | Shift, Ctrl | Alt, Alt | Shift, Off };
+const int wheelChoices[] = { None, Alt, Shift, Ctrl, Ctrl | Shift, Ctrl | Alt, Alt | Shift, Ctrl | Alt | Shift, Off };
 
 juce::String choiceText (int mods)
 {
@@ -81,12 +81,32 @@ class ShortcutEditor::Overlay : public juce::Component
 public:
     Overlay (const juce::String& what, std::function<void (juce::KeyPress)> done) : onDone (std::move (done))
     {
-        message = txt ("Pulsa la tecla o la combinaci\xc3\xb3n para:\n\xc2\xab") + what + txt ("\xc2\xbb\n\n(Esc para cancelar)");
+        message = txt ("Pulsa la tecla, gira la rueda o haz clic con el botón que quieras,\ncon Ctrl, Alt o Mayús si quieres, para:\n«") + what + txt ("»\n\n(Esc para cancelar)");
         cancel.setButtonText ("Cancelar");
         cancel.setWantsKeyboardFocus (false);
         cancel.onClick = [this] { finish ({}); };
         addAndMakeVisible (cancel);
         setWantsKeyboardFocus (true);
+        previousExtra = extraMouseButton;
+        extraMouseButton = [safe = juce::Component::SafePointer<Overlay> (this)] (int code)
+        {
+            if (safe != nullptr) safe->takeMouse (code, juce::ModifierKeys::getCurrentModifiersRealtime());
+        };
+    }
+    ~Overlay() override { extraMouseButton = previousExtra; }
+    void mouseDown (const juce::MouseEvent& e) override
+    {
+        const int code = mousekeys::codeFor (e, nullptr);
+        // El clic normal y el derecho, solos, son los de siempre: hacen falta con alguna tecla
+        if (code == mousekeys::MiddleClick || Shortcuts::modsOf (e.mods) != wheelmods::None)
+            takeMouse (code, e.mods);
+    }
+    void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
+    {
+        const float d = juce::jmax (std::abs (w.deltaX), std::abs (w.deltaY));
+        turned += w.isInertial ? 0.0f : d;
+        if (! w.isSmooth || turned > 0.15f)
+            takeMouse (mousekeys::codeFor (e, &w), e.mods);
     }
     void paint (juce::Graphics& g) override
     {
@@ -98,7 +118,7 @@ public:
         g.drawRoundedRectangle (box, 8.0f, 2.0f);
         g.setColour (ink);
         g.setFont (juce::FontOptions (17.0f));
-        g.drawFittedText (message, box.reduced (20, 16).withTrimmedBottom (40).toNearestInt(), juce::Justification::centred, 5);
+        g.drawFittedText (message, box.reduced (20, 16).withTrimmedBottom (40).toNearestInt(), juce::Justification::centred, 7);
     }
     void resized() override
     {
@@ -116,9 +136,21 @@ public:
     bool keyStateChanged (bool) override { return true; }
 
 private:
-    juce::Rectangle<float> panel() const { return getLocalBounds().toFloat().withSizeKeepingCentre (440.0f, 190.0f); }
+    juce::Rectangle<float> panel() const { return getLocalBounds().toFloat().withSizeKeepingCentre (500.0f, 220.0f); }
+    void takeMouse (int code, juce::ModifierKeys mods)
+    {
+        if (code == 0) return;
+        const int flags = mods.getRawFlags() & (juce::ModifierKeys::shiftModifier | juce::ModifierKeys::ctrlModifier
+                                                | juce::ModifierKeys::altModifier | juce::ModifierKeys::commandModifier);
+        finish (juce::KeyPress (code, juce::ModifierKeys (flags), 0));
+    }
+    std::function<void (int)> previousExtra;
+    float turned = 0.0f;
+    bool finished = false;
     void finish (juce::KeyPress k)
     {
+        if (finished) return;
+        finished = true;
         auto f = onDone; // el callback puede destruir esta capa
         juce::MessageManager::callAsync ([f, k] { f (k); });
         setVisible (false);
@@ -357,11 +389,10 @@ public:
 //==============================================================================
 ShortcutEditor::ShortcutEditor (Shortcuts& s, juce::File profilesFolder) : shortcuts (s), folder (std::move (profilesFolder))
 {
-    info.setText (txt ("Cada funci\xc3\xb3n puede tener varios atajos: clic en uno para cambiarlo o quitarlo, "
-                       "y + para a\xc3\xb1" "adir otro. La rueda del rat\xc3\xb3n act\xc3\xba" "a sobre lo que hay debajo "
-                       "(nota, clave, armadura, comp\xc3\xa1s...) con la combinaci\xc3\xb3n de teclas elegida; al pulsarla, "
-                       "se resalta lo que cambiar\xc3\xa1 y aparece una etiqueta. El punto azul marca lo cambiado; "
-                       "\xe2\x86\xba lo devuelve a como ven\xc3\xad" "a. Se guarda solo (atajos.json)."),
+    info.setText (txt ("A todo lo que hace el programa se le puede poner una tecla, la rueda del ratón o un botón, solos o con Ctrl, Alt o "
+                       "Mayús: busca lo que quieras y pulsa +. Clic en un atajo para cambiarlo o quitarlo. El punto azul marca lo cambiado; "
+                       "↺ lo devuelve a como venía. Si a «subir» le pones la rueda, «bajar» se lleva el otro sentido. "
+                       "Aparte, la rueda cambia lo que haya debajo del ratón: es el primer grupo."),
                   juce::dontSendNotification);
     info.setJustificationType (juce::Justification::topLeft);
     info.setFont (juce::FontOptions (14.0f));
@@ -395,7 +426,7 @@ ShortcutEditor::ShortcutEditor (Shortcuts& s, juce::File profilesFolder) : short
     addAndMakeVisible (collapse);
 
     tree.setRootItemVisible (false);
-    tree.setDefaultOpenness (true);
+    tree.setDefaultOpenness (false); // (son muchas: se abre la que se busca)
     tree.setIndentSize (14);
     tree.setColour (juce::TreeView::backgroundColourId, juce::Colours::white);
     addAndMakeVisible (tree);
@@ -465,7 +496,7 @@ void ShortcutEditor::refresh()
 
     // La rueda del ratón, lo primero
     {
-        auto cat = std::make_unique<Category> (txt ("Rueda del rat\xc3\xb3n"));
+        auto cat = std::make_unique<Category> (txt ("Rueda, sobre lo que haya debajo del ratón"));
         for (auto& d : Shortcuts::wheelDefs())
             if (matches (txt (d.name), choiceText (shortcuts.wheelMods (d.action))))
                 cat->addSubItem (new WheelRow (*this, d.action));
@@ -486,8 +517,14 @@ void ShortcutEditor::refresh()
             root->addSubItem (cat.release());
     }
     tree.setRootItem (root.get());
-    if (openness != nullptr && filter.isEmpty())
-        tree.restoreOpennessState (*openness, true);
+    // Buscando, todo a la vista; al dejar de buscar, abierto lo que lo estaba
+    if (filter.isNotEmpty())
+        for (int i = 0; i < root->getNumSubItems(); ++i)
+            root->getSubItem (i)->setOpen (true);
+    else if (const auto* state = beforeSearch != nullptr ? beforeSearch.get() : openness.get())
+        tree.restoreOpennessState (*state, true);
+    if (filter.isEmpty()) beforeSearch.reset();
+    else if (beforeSearch == nullptr) beforeSearch = std::move (openness);
 
     const auto list = shortcuts.conflicts();
     if (list.isEmpty())
@@ -538,6 +575,21 @@ void ShortcutEditor::assign (const juce::String& id, int replaceIndex, juce::Key
         if (replaceIndex >= 0 && replaceIndex < list.size()) list.set (replaceIndex, key);
         else list.addIfNotAlreadyThere (key);
         shortcuts.setKeys (id, list);
+        // La rueda, en un sentido: el otro, para la contraria (si no lo usa nadie)
+        const int code = key.getKeyCode();
+        const auto* a = shortcuts.actionFor (id);
+        if (mousekeys::isWheel (code) && a != nullptr && a->opposite.isNotEmpty())
+        {
+            const int back = code == mousekeys::WheelUp ? mousekeys::WheelDown : code == mousekeys::WheelDown ? mousekeys::WheelUp
+                             : code == mousekeys::WheelLeft ? mousekeys::WheelRight : mousekeys::WheelLeft;
+            const juce::KeyPress other (back, key.getModifiers(), 0);
+            if (const auto opposite = a->opposite; shortcuts.whoUses (other).isEmpty())
+            {
+                auto keys = shortcuts.keysFor (opposite);
+                keys.add (other);
+                shortcuts.setKeys (opposite, keys);
+            }
+        }
         refresh();
     };
 
@@ -551,6 +603,28 @@ void ShortcutEditor::assign (const juce::String& id, int replaceIndex, juce::Key
             txt ("S\xc3\xad, cambiarlo"), "Cancelar", nullptr,
             juce::ModalCallbackFunction::create ([apply, who] (int r) { if (r == 1) apply (who); }));
         return;
+    }
+    // La rueda y los clics ya hacen cosas en la partitura y el mezclador, según lo que haya debajo
+    if (mousekeys::isMouse (key.getKeyCode()) && key.getKeyCode() < mousekeys::Back)
+    {
+        const int mods = Shortcuts::modsOf (key.getModifiers());
+        juce::String now;
+        if (mousekeys::isWheel (key.getKeyCode()))
+        {
+            auto uses = shortcuts.wheelUses (mods);
+            const int more = uses.size() - 4;
+            if (more > 0) { uses.removeRange (4, more); uses.add (txt ("y ") + juce::String (more) + txt (" más")); }
+            now = mods == None ? txt ("Moverse por la obra y cambiar los mandos") : uses.joinIntoString ("\n");
+        }
+        else if (key.getKeyCode() != mousekeys::MiddleClick)
+            now = key.getKeyCode() == mousekeys::LeftClick ? txt ("Elegir, copiar o arrastrar con esa tecla") : txt ("El menú de lo que hay debajo");
+        if (now.isNotEmpty())
+        {
+            juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, txt ("Esa combinación ya hace cosas"),
+                txt ("«") + keyText + txt ("», en la partitura y el mezclador, ya es:\n\n") + now + txt ("\n\nSi la usas aquí, mandará esto en todas partes. ¿Ponerla?"),
+                txt ("Sí"), "Cancelar", nullptr, juce::ModalCallbackFunction::create ([apply] (int r) { if (r == 1) apply ({}); }));
+            return;
+        }
     }
     if (const auto clash = fixedClash (key); clash.isNotEmpty())
     {

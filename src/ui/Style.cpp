@@ -48,16 +48,57 @@ juce::String shapeKey()
            + "," + juce::String (s.spotSize, 2) + "," + juce::String (s.spotAnchor) + "," + juce::String (s.spotX, 2) + "," + juce::String (s.spotY, 2);
 }
 
-void flatBevel (juce::Graphics& g, juce::Rectangle<float> r, bool sunken, juce::Colour dark = juce::Colour (0xff808080))
+/** Una pieza plana: el color, la textura y (si hay borde) una línea clara y otra oscura, con el «Redondeo» del tema;
+    a 0, cuadrada como siempre. */
+juce::Path flatShape (juce::Rectangle<float> r, float radius)
+{
+    const float c = juce::jmin (juce::jmax (0.0f, radius * currentShape.roundness), r.getHeight() * 0.5f, r.getWidth() * 0.5f);
+    juce::Path p;
+    if (c < 0.5f) p.addRectangle (r);
+    else          p.addRoundedRectangle (r, c);
+    return p;
+}
+
+void flatBevel (juce::Graphics& g, juce::Rectangle<float> r, bool sunken, juce::Colour dark = juce::Colour (0xff808080), float radius = 4.0f)
 {
     dark = bg (dark);
     const auto light = bg (juce::Colours::white);
-    g.setColour (sunken ? dark : light);
+    const auto first = sunken ? dark : light, last = sunken ? light : dark;
+    if (juce::jmin (radius * currentShape.roundness, r.getHeight() * 0.5f, r.getWidth() * 0.5f) >= 0.5f)
+    {
+        // Redondeada: la misma línea, siguiendo la curva; clara (u oscura) arriba a la izquierda y al revés abajo a la
+        // derecha, y cambia en las otras dos esquinas
+        const auto inner = r.reduced (0.5f);
+        const auto line = flatShape (inner, radius);
+        const auto c = inner.getCentre();
+        const float w = inner.getWidth(), h = inner.getHeight(), k = w * h / juce::jmax (1.0f, w * w + h * h);
+        const juce::Point<float> towards (h * k, w * k); // perpendicular a la diagonal que une las dos esquinas del cambio
+        juce::ColourGradient grad (first, c - towards, last, c + towards, false);
+        grad.addColour (0.46, first);
+        grad.addColour (0.54, last);
+        g.setGradientFill (grad);
+        g.strokePath (line, juce::PathStrokeType (1.0f));
+        return;
+    }
+    g.setColour (first);
     g.fillRect (r.getX(), r.getY(), r.getWidth(), 1.0f);
     g.fillRect (r.getX(), r.getY(), 1.0f, r.getHeight());
-    g.setColour (sunken ? light : dark);
+    g.setColour (last);
     g.fillRect (r.getX(), r.getBottom() - 1.0f, r.getWidth(), 1.0f);
     g.fillRect (r.getRight() - 1.0f, r.getY(), 1.0f, r.getHeight());
+}
+
+void flatFill (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour colour, float radius, bool textured = true)
+{
+    const auto shape = flatShape (r, radius);
+    g.setColour (colour);
+    g.fillPath (shape);
+    if (textured && currentShape.texture > 0 && currentShape.textureAmount > 0.01f)
+    {
+        juce::Graphics::ScopedSaveState save (g);
+        g.reduceClipRegion (shape);
+        drawTexture (g, r, shapeTexture());
+    }
 }
 
 juce::ColourGradient vertical (juce::Rectangle<float> r, juce::Colour top, juce::Colour bottom)
@@ -1355,7 +1396,8 @@ const Tint& windowTint() { return windowTintValue; }
 juce::Colour windowFace() { return windowTintValue.apply (face); }
 juce::Colour windowBackground()
 {
-    return relief() ? windowFace().withAlpha ((juce::uint8) 254) : windowFace();
+    // (254: para el sistema es una ventana con transparencia, y así sus esquinas pueden ser redondas)
+    return relief() || windowRadius() >= 0.5f ? windowFace().withAlpha ((juce::uint8) 254) : windowFace();
 }
 
 float windowRadius() { return rounded (6.0f); }
@@ -1897,13 +1939,13 @@ void fillSurface (juce::Graphics& g, juce::Colour colour, juce::Rectangle<int> a
     g.fillAll (colour);
     // La textura, también en los fondos (no solo en las piezas), con algo menos de fuerza; el degradado,
     // a lo largo de todo el fondo (area; si no se da, lo que se repinta)
-    if (relief() && currentShape.texture > 0 && currentShape.textureAmount > 0.01f)
+    if (currentShape.texture > 0 && currentShape.textureAmount > 0.01f)
         drawTexture (g, (area.isEmpty() ? g.getClipBounds() : area).toFloat(), shapeTexture(), 0.8f);
 }
 
 bool roundedWindow (const juce::Component& window)
 {
-    if (! relief() || windowRadius() < 0.5f)
+    if (windowRadius() < 0.5f)
         return false;
     auto* peer = window.getPeer();
     return peer != nullptr && (peer->getStyleFlags() & juce::ComponentPeer::windowIsSemiTransparent) != 0;
@@ -1999,8 +2041,7 @@ void setShape (const Shape& s) { currentShape = s; }
 void well (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour fill)
 {
     g.setColour (fill);
-    if (reliefOn) g.fillRoundedRectangle (r, juce::jmin (rounded (4.0f), r.getHeight() * 0.5f));
-    else          g.fillRect (r);
+    g.fillPath (flatShape (r, 4.0f));
     bevel (g, r, true);
 }
 
@@ -2110,6 +2151,8 @@ void panel (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour base, bool
     {
         g.setColour (base);
         g.fillRect (r);
+        if (textured && currentShape.texture > 0 && currentShape.textureAmount > 0.01f)
+            drawTexture (g, r, shapeTexture());
         return;
     }
     // Con el mismo volumen que los botones del tema («Volumen» y su tipo)
@@ -2155,8 +2198,7 @@ void ledUncached (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour colo
 {
     if (! reliefOn)
     {
-        g.setColour (lit ? colour : juce::Colour (0xff707070));
-        g.fillRect (r);
+        flatFill (g, r, lit ? colour : juce::Colour (0xff707070), 2.0f, false);
         return;
     }
     const float c = juce::jmin (rounded (2.0f), r.getHeight() * 0.5f);
@@ -2196,9 +2238,8 @@ void colourButton (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour col
 {
     if (! reliefOn)
     {
-        g.setColour (on ? colour : colour.withMultipliedBrightness (0.45f).withMultipliedSaturation (0.5f));
-        g.fillRect (r);
-        flatBevel (g, r, ! (on || down));
+        flatFill (g, r, on ? colour : colour.withMultipliedBrightness (0.45f).withMultipliedSaturation (0.5f), 3.0f, false);
+        flatBevel (g, r, ! (on || down), juce::Colour (0xff808080), 3.0f);
         return;
     }
     // Botón de goma de color: encendido brillante, apagado apagado
@@ -2216,9 +2257,8 @@ void joinedButton (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour fil
     fill = bg (fill);
     if (! reliefOn)
     {
-        g.setColour (fill);
-        g.fillRect (r);
-        flatBevel (g, r, pressed, juce::Colour (0xff404040));
+        flatFill (g, r, over && ! pressed ? fill.brighter (0.08f) : fill, 5.0f);
+        flatBevel (g, r, pressed, juce::Colour (0xff404040), 5.0f);
         return;
     }
     rubber (g, r, fill, 5.0f, pressed, over, true);
@@ -2229,10 +2269,9 @@ void toolButton (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour fill,
     fill = bg (fill);
     if (! reliefOn)
     {
-        g.setColour (fill);
-        g.fillRect (r);
+        flatFill (g, r, over && ! pressed ? fill.brighter (0.08f) : fill, 5.0f);
         if (alwaysFramed || over || pressed)
-            flatBevel (g, r, pressed, alwaysFramed ? juce::Colour (0xff404040) : juce::Colour (0xff808080));
+            flatBevel (g, r, pressed, alwaysFramed ? juce::Colour (0xff404040) : juce::Colour (0xff808080), 5.0f);
         return;
     }
     if (alwaysFramed || over || pressed)
@@ -2269,8 +2308,7 @@ void lcd (juce::Graphics& g, juce::Rectangle<float> r)
     const auto back = ledInv ? ledLit.withMultipliedBrightness (0.85f) : juce::Colours::black;
     if (! reliefOn)
     {
-        g.setColour (back);
-        g.fillRect (r);
+        flatFill (g, r, back, 4.0f, false);
         return;
     }
     g.setColour (juce::Colours::black);

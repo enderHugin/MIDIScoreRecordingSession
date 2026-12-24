@@ -2193,6 +2193,7 @@ juce::MouseCursor ScoreCanvas::getMouseCursor()
 
 void ScoreCanvas::mouseDoubleClick (const juce::MouseEvent& e)
 {
+    if (swallowClick) return;
     if (readOnly) return;
     if (const int tempoTick = tempoMarkAt (e.position); tempoTick >= 0 && onTempoMark)
     {
@@ -2287,6 +2288,9 @@ void ScoreCanvas::mouseDoubleClick (const juce::MouseEvent& e)
 
 void ScoreCanvas::mouseDown (const juce::MouseEvent& e)
 {
+    swallowClick = mouseShortcut && ! aimForwarding && mouseShortcut (e, nullptr); // el atajo de algo: ya está hecho
+    if (swallowClick)
+        return;
     if (readOnly && listenOnly && e.mods.isLeftButtonDown() && onListenClick)
     {
         onListenClick ((int) std::lround (juce::jmax (0.0, tickForX (e.position.x)))); // llevar ahí la reproducción
@@ -2676,6 +2680,7 @@ bool ScoreCanvas::edgeScrollStep (double seconds)
 
 void ScoreCanvas::mouseDrag (const juce::MouseEvent& e)
 {
+    if (swallowClick) return;
     if (readOnly) return;
     if (aimIntercept (e, 1)) return;
     dragAt (e);
@@ -2974,6 +2979,7 @@ void ScoreCanvas::shiftSelectedMarks (int dTicks, uint32_t except)
 
 void ScoreCanvas::mouseUp (const juce::MouseEvent& e)
 {
+    if (swallowClick) { swallowClick = false; return; }
     if (readOnly) return;
     if (aimIntercept (e, 2)) return;
     const GuideRefresh guideRefresh { *this };
@@ -3543,7 +3549,7 @@ ScoreCanvas::WheelHit ScoreCanvas::wheelTargetAt (juce::Point<float> p) const
     return h;
 }
 
-void ScoreCanvas::doWheel (WheelAction a, const WheelHit& hit, int dir, const juce::MouseEvent& e, float delta)
+void ScoreCanvas::doWheel (WheelAction a, const WheelHit& hit, int dir, float anchorX, float delta)
 {
     const auto& song = project.song;
     switch (a)
@@ -3798,12 +3804,12 @@ void ScoreCanvas::doWheel (WheelAction a, const WheelHit& hit, int dir, const ju
             const double before = scoreZoom;
             setScoreZoom (scoreZoom * (dir > 0 ? 1.1 : 1.0 / 1.1));
             if (! juce::exactlyEqual (before, scoreZoom))
-                zoom (scoreZoom / before, e.position.x);
+                zoom (scoreZoom / before, anchorX);
             if (onViewChanged) onViewChanged();
             return;
         }
         case WheelAction::ZoomWidth:
-            zoom (dir > 0 ? 1.15 : 1.0 / 1.15, e.position.x);
+            zoom (dir > 0 ? 1.15 : 1.0 / 1.15, anchorX);
             return;
         case WheelAction::ScrollSideways:
             wheelTime (delta);
@@ -3822,6 +3828,7 @@ void ScoreCanvas::mouseMagnify (const juce::MouseEvent& e, float scaleFactor)
 
 void ScoreCanvas::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
 {
+    if (mouseShortcut && mouseShortcut (e, &wheel)) return;
     if (readOnly && ! listenOnly) { juce::Component::mouseWheelMove (e, wheel); return; }
     const float d = ! juce::exactlyEqual (wheel.deltaY, 0.0f) ? wheel.deltaY : wheel.deltaX;
     const int mods = Shortcuts::modsOf (e.mods);
@@ -3856,7 +3863,7 @@ void ScoreCanvas::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWh
                 const bool several = hit.target == WheelTarget::Note && project.selection.count (hit.note.noteId) > 0 && project.selection.size() > 1;
                 if (*a != WheelAction::NoteStretch || several)
                 {
-                    doWheel (*a, hit, dir, e, d);
+                    doWheel (*a, hit, dir, e.position.x, d);
                     return;
                 }
             }
@@ -3864,7 +3871,7 @@ void ScoreCanvas::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWh
         if (mods != 0)
             if (const auto a = keys().wheelFor (WheelTarget::Anywhere, mods))
             {
-                doWheel (*a, {}, dir, e, d);
+                doWheel (*a, {}, dir, e.position.x, d);
                 return;
             }
     }
@@ -4061,6 +4068,70 @@ bool ScoreCanvas::keyPressed (const juce::KeyPress& k)
     if (onShortcutKey && onShortcutKey (k))
         return true;
     return fixedKeyPressed (k);
+}
+
+void ScoreCanvas::changeSelected (WheelAction a, int dir)
+{
+    // Lo mismo que la rueda encima de lo elegido, sin tener que ir con el ratón
+    WheelHit hit;
+    const bool onMark = a == WheelAction::Dynamic || a == WheelAction::DynamicEffect || a == WheelAction::Hairpin || a == WheelAction::HairpinEffect
+                        || a == WheelAction::HairpinLength || a == WheelAction::SlurLength;
+    if (onMark)
+    {
+        std::vector<MarkHit> marks;
+        project.forEachSelectedMark ([&] (int ti, Mark& m)
+        {
+            const bool dynamic = m.type == Mark::Type::Dynamic, hairpin = m.type == Mark::Type::Crescendo || m.type == Mark::Type::Decrescendo;
+            const bool fits = a == WheelAction::Dynamic || a == WheelAction::DynamicEffect ? dynamic
+                              : a == WheelAction::SlurLength ? m.type == Mark::Type::Slur : hairpin;
+            if (fits) marks.push_back ({ ti, m.id });
+        });
+        for (auto& m : marks)
+        {
+            hit.mark = m;
+            doWheel (a, hit, dir, 0.0f, (float) dir);
+        }
+        if (marks.empty() && onNotice)
+            onNotice (txt ("Elige antes el símbolo en la partitura (un clic)"));
+        repaint();
+        return;
+    }
+    if (a == WheelAction::NoteAlter)
+    {
+        // Todas las elegidas, cada una con su alteración siguiente
+        std::vector<Hit> notes;
+        for (int ti = 0; ti < (int) project.song.tracks.size(); ++ti)
+            for (auto& n : project.song.tracks[(size_t) ti].notes)
+                if (project.selection.count (n.id) > 0)
+                    notes.push_back ({ ti, n.id });
+        for (auto& n : notes)
+        {
+            hit.note = n;
+            doWheel (a, hit, dir, 0.0f, (float) dir);
+        }
+        if (! notes.empty()) return;
+    }
+    for (int ti = 0; ti < (int) project.song.tracks.size() && hit.note.track < 0; ++ti)
+        for (auto& n : project.song.tracks[(size_t) ti].notes)
+            if (project.selection.count (n.id) > 0)
+            {
+                hit.note = { ti, n.id };
+                break;
+            }
+    if (hit.note.track < 0)
+    {
+        if (onNotice) onNotice (txt ("Elige antes las notas"));
+        return;
+    }
+    doWheel (a, hit, dir, 0.0f, (float) dir);
+    repaint();
+}
+
+void ScoreCanvas::scrollBy (double screens)
+{
+    scrollTick = juce::jmax (0.0, scrollTick + screens * visibleTicks());
+    if (onViewChanged) onViewChanged();
+    repaint();
 }
 
 bool ScoreCanvas::runAction (const juce::String& id)
@@ -4352,6 +4423,9 @@ void Ruler::setLoop (int a, int b)
 
 void Ruler::mouseDown (const juce::MouseEvent& e)
 {
+    swallowClick = mouseShortcut && mouseShortcut (e, nullptr);
+    if (swallowClick)
+        return;
     const bool ctrl = e.mods.isCtrlDown() || e.mods.isCommandDown();
     const bool alt = e.mods.isAltDown() && ! ctrl;
     loopGesture = ctrl;
@@ -4396,6 +4470,7 @@ void Ruler::mouseDown (const juce::MouseEvent& e)
 
 void Ruler::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
 {
+    if (mouseShortcut && mouseShortcut (e, &wheel)) return;
     // Aquí la rueda solo puede ser el tiempo
     if (Shortcuts::modsOf (e.mods) != 0 || juce::exactlyEqual (wheel.deltaY, 0.0f) || ! juce::exactlyEqual (wheel.deltaX, 0.0f))
         juce::Component::mouseWheelMove (e, wheel);
@@ -4405,6 +4480,7 @@ void Ruler::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDet
 
 void Ruler::mouseDrag (const juce::MouseEvent& e)
 {
+    if (swallowClick) return;
     if (zoomGesture && (zoomDragging || e.getDistanceFromDragStart() >= 4))
     {
         // El punto que se pulsó sigue debajo del ratón; cada 60 píxeles hacia abajo (o hacia arriba, invertido), el doble de ancho
@@ -4426,6 +4502,7 @@ void Ruler::mouseDrag (const juce::MouseEvent& e)
 
 void Ruler::mouseUp (const juce::MouseEvent&)
 {
+    if (swallowClick) { swallowClick = false; return; }
     loopGesture = false;
     zoomGesture = zoomDragging = false;
 }

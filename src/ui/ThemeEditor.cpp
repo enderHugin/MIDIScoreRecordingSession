@@ -520,10 +520,10 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
     }
 
     // Relieve y forma
-    title (shapeTitle, txt ("Forma de las piezas con relieve"));
+    title (shapeTitle, txt ("Forma de las piezas"));
     reliefToggle.setButtonText (txt ("Con relieve (3D): botones, mandos y paneles con volumen, brillo y sombra"));
-    reliefToggle.setTooltip (txt ("Sin marcar: aspecto plano. Es parte del tema"));
-    reliefToggle.onClick = [this] { if (! updating) { theme.relief = reliefToggle.getToggleState(); changed(); } };
+    reliefToggle.setTooltip (txt ("Sin marcar: aspecto plano, con su redondeo y su textura; el volumen, el brillo y la sombra son del relieve. Es parte del tema"));
+    reliefToggle.onClick = [this] { if (! updating) { theme.relief = reliefToggle.getToggleState(); showSpotControls(); changed(); } };
     addAndMakeVisible (reliefToggle);
     static const char* shapeNames[] = { "Redondeo", "Brillo", "Dureza del brillo", "Sombra", "Volumen" };
     static const char* shapeTips[] = { "0 = esquinas rectas; 100 = normal; 300 = muy redondo",
@@ -2490,6 +2490,17 @@ void ThemeEditor::showSpotControls()
     for (juce::Component* c : { (juce::Component*) &bevelWidth, (juce::Component*) &bevelOpacity, (juce::Component*) &bevelFade,
                                 (juce::Component*) &bevelWidthLabel, (juce::Component*) &bevelOpacityLabel, (juce::Component*) &bevelFadeLabel })
         c->setVisible (bevel);
+
+    // Plano: lo que es del relieve no hace nada, y sale apagado (el redondeo, la textura y los números, sí)
+    const bool on = theme.relief;
+    for (size_t i = 1; i < shapeSliders.size(); ++i)
+    {
+        shapeSliders[i].setEnabled (on);
+        shapeLabels[i].setEnabled (on);
+    }
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &volumeStyleBox, &glossStyleBox, &volumeStyleLabel, &glossStyleLabel, &spotSize, &spotX, &spotY, &spotAnchor,
+                                &spotSizeLabel, &spotAnchorLabel, &spotXLabel, &spotYLabel, &bevelWidth, &bevelOpacity, &bevelFade, &bevelWidthLabel, &bevelOpacityLabel, &bevelFadeLabel })
+        c->setEnabled (on);
 }
 
 } // namespace ss

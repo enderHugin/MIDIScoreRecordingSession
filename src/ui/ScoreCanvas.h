@@ -148,6 +148,11 @@ public:
     std::function<bool (const juce::KeyPress&)> onShortcutKey;
     /** Acciones de edición del teclado (figuras, alteraciones, herramientas...). */
     bool runAction (const juce::String& id);
+    /** Lo que hace la rueda sobre una nota o un símbolo, a lo elegido (para los atajos). dir: 1 más, -1 menos. */
+    void changeSelected (WheelAction, int dir);
+    /** Mover la vista en el tiempo: 1, una pantalla hacia delante. */
+    void scrollBy (double screens);
+    void editedFromKeyboard (int previewPitch = -1) { afterKeyboardEdit (previewPitch); }
     /** Teclas fijas (letras de las notas, flechas, Inicio/Fin...). */
     bool fixedKeyPressed (const juce::KeyPress&);
 
@@ -326,7 +331,8 @@ private:
     };
     WheelHit wheelTargetAt (juce::Point<float> p) const;
     juce::Rectangle<float> partBounds (const PartHit& part) const;
-    void doWheel (WheelAction a, const WheelHit& hit, int dir, const juce::MouseEvent& e, float delta);
+    void doWheel (WheelAction a, const WheelHit& hit, int dir, float anchorX, float delta);
+    bool swallowClick = false; // el clic era un atajo: ni se arrastra ni se suelta nada
     void paintWheelHint (juce::Graphics&);
     /** Mayús (o la combinación de la fuerza) pulsada sobre la partitura: las notas se ven más o menos
         transparentes según su fuerza. */
@@ -483,7 +489,7 @@ private:
     Project& project;
     ScoreCanvas& canvas;
     int snappedTick (float x) const;
-    bool loopGesture = false, loopDragging = false;
+    bool loopGesture = false, loopDragging = false, swallowClick = false;
     int loopDownTick = 0;
     // Arrastrar sin teclas: zoom (abajo, ampliar; arriba, reducir) y mover (a los lados), como en Nuendo
     bool zoomGesture = false, zoomDragging = false;

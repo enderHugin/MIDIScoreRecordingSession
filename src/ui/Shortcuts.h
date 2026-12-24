@@ -15,6 +15,24 @@ namespace wheelmods
 enum : int { None = 0, Shift = 1, Ctrl = 2, Alt = 4, Off = -1 };
 }
 
+/** El ratón como atajo: la rueda y los botones, con Ctrl / Alt / Mayús o sin nada. Van como teclas con un código
+    propio, y así comparten todo con las del teclado (lista, conflictos, esquemas). */
+namespace mousekeys
+{
+enum : int { WheelUp = 0x7a0001, WheelDown, WheelLeft, WheelRight, MiddleClick, RightClick, LeftClick, Back, Forward };
+inline bool isMouse (int code) noexcept { return code >= WheelUp && code <= Forward; }
+inline bool isWheel (int code) noexcept { return code >= WheelUp && code <= WheelRight; }
+/** El código de lo que se ha hecho con el ratón (wheel, nullptr si es un clic), o 0. */
+int codeFor (const juce::MouseEvent&, const juce::MouseWheelDetails* wheel) noexcept;
+}
+
+/** Lo primero que mira quien recibe la rueda o un clic: si es el atajo de algo, lo hace y devuelve true (y ese clic o
+    esa vuelta de rueda ya no hacen lo suyo). La pone MainComponent. */
+inline std::function<bool (const juce::MouseEvent&, const juce::MouseWheelDetails*)> mouseShortcut;
+/** Los botones laterales (atrás y adelante), que JUCE no da: los recoge MainComponent del sistema. Mientras se elige
+    un atajo, se los queda el editor. */
+inline std::function<void (int code)> extraMouseButton;
+
 /** Sobre qué actúa la rueda. */
 enum class WheelTarget { None, Note, Clef, Key, MeterNum, MeterDen, Dynamic, Hairpin, Program, Anywhere, MixerStrip, Slur };
 
@@ -51,6 +69,7 @@ public:
         int command = 0;          // orden del menú (para mostrar el atajo en el menú)
         bool fixed = false;       // solo informativo (no se puede cambiar)
         juce::String fixedText;   // texto de las teclas fijas
+        juce::String opposite;    // la contraria («subir» / «bajar»): al ponerle la rueda a una, la otra se lleva el otro sentido
     };
 
     Shortcuts();
@@ -69,6 +88,8 @@ public:
     juce::String textForCommand (int command) const;
     /** Qué acción (que no sea `except`) usa ya esa tecla; "" si ninguna. */
     juce::String whoUses (const juce::KeyPress& key, const juce::String& except = {}) const;
+    /** Para la rueda: lo que ya hace esa combinación según lo que haya debajo del ratón («Nota: más fuerte...»). */
+    juce::StringArray wheelUses (int mods) const;
 
     // --- Rueda ---
     static const std::array<WheelDef, kNumWheelActions>& wheelDefs();

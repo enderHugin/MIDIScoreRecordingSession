@@ -152,6 +152,25 @@ bool Shortcuts::matches (const juce::KeyPress& b, const juce::KeyPress& k)
     return bc == kc;
 }
 
+int mousekeys::codeFor (const juce::MouseEvent& e, const juce::MouseWheelDetails* wheel) noexcept
+{
+    if (wheel != nullptr)
+    {
+        if (std::abs (wheel->deltaX) > std::abs (wheel->deltaY)) return wheel->deltaX > 0.0f ? WheelLeft : WheelRight;
+        return wheel->deltaY > 0.0f ? WheelUp : wheel->deltaY < 0.0f ? WheelDown : 0;
+    }
+    return e.mods.isMiddleButtonDown() ? MiddleClick : e.mods.isRightButtonDown() ? RightClick : e.mods.isLeftButtonDown() ? LeftClick : 0;
+}
+
+juce::StringArray Shortcuts::wheelUses (int mods) const
+{
+    juce::StringArray out;
+    for (auto& d : wheelDefs())
+        if (wheelMods (d.action) == mods)
+            out.add (txt (d.name));
+    return out;
+}
+
 const Shortcuts::KeyAction* Shortcuts::find (const juce::KeyPress& pressed) const
 {
     // Primero los signos (así Mayús+3 en un teclado inglés es # y no la figura de Mayús+3)
@@ -373,6 +392,10 @@ juce::String Shortcuts::describe (const juce::KeyPress& k)
         { juce::KeyPress::rightKey, "\xe2\x86\x92" }, { juce::KeyPress::pageUpKey, "Re P\xc3\xa1g" },
         { juce::KeyPress::pageDownKey, "Av P\xc3\xa1g" }, { juce::KeyPress::homeKey, "Inicio" },
         { juce::KeyPress::endKey, "Fin" },
+        { mousekeys::WheelUp, "Rueda arriba" }, { mousekeys::WheelDown, "Rueda abajo" },
+        { mousekeys::WheelLeft, "Rueda a la izquierda" }, { mousekeys::WheelRight, "Rueda a la derecha" },
+        { mousekeys::MiddleClick, "Clic central" }, { mousekeys::RightClick, "Clic derecho" }, { mousekeys::LeftClick, "Clic" },
+        { mousekeys::Back, "Botón atrás" }, { mousekeys::Forward, "Botón adelante" },
         { juce::KeyPress::numberPad0, "0 (num.)" }, { juce::KeyPress::numberPad1, "1 (num.)" },
         { juce::KeyPress::numberPad2, "2 (num.)" }, { juce::KeyPress::numberPad3, "3 (num.)" },
         { juce::KeyPress::numberPad4, "4 (num.)" }, { juce::KeyPress::numberPad5, "5 (num.)" },

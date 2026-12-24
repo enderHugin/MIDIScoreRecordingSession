@@ -185,6 +185,8 @@ void MainComponent::registerShortcuts()
     cmd (help, "ayuda.equivalencias", cmdReference, "Equivalencias con Midisoft");
     cmd (help, "ayuda.actualizaciones", cmdUpdates, "Buscar actualizaciones...");
 
+    registerValueActions(); // lo demás que se puede cambiar: MainActions.cpp
+
     const char* fixedCat = "Teclas fijas (no se pueden cambiar)";
     fixed (fixedCat, "fijo.notas", "Escribir notas Do Re Mi Fa Sol La Si (May\xc3\xbas: al acorde)", "C D E F G A B");
     fixed (fixedCat, "fijo.altura", "Subir / bajar las notas seleccionadas (Ctrl: octava; Alt: por la escala)", "\xe2\x86\x91 \xe2\x86\x93");
@@ -203,6 +205,8 @@ void MainComponent::registerShortcuts()
         shortcuts.saveTo (stateFile ("atajos.json"), true);
         menuItemsChanged();
     };
+    mouseShortcut = [this] (const juce::MouseEvent& e, const juce::MouseWheelDetails* wheel) { return handleMouseShortcut (e, wheel); };
+    listenToExtraButtons (true);
 }
 
 void MainComponent::applyClipboardDefaults (bool dropOverrides)

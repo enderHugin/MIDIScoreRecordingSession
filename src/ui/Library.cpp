@@ -89,8 +89,9 @@ juce::String Client::errorText (const web::Response& r)
 
 void Client::verify (std::function<void (juce::String, juce::String)> done)
 {
-    web::request ("GET", api + "/user", headers(), {}, [this, done] (web::Response r)
+    web::request ("GET", api + "/user", headers(), {}, [this, here = alive.watch(), done] (web::Response r)
     {
+        if (here.expired()) return; // (la ventana que lo pidió ya se ha cerrado)
         if (! r.ok()) { done ({}, errorText (r)); return; }
         me = r.json().getProperty ("login", {}).toString();
         done (me, me.isEmpty() ? juce::String ("GitHub no ha dicho el usuario.") : juce::String());
@@ -100,8 +101,9 @@ void Client::verify (std::function<void (juce::String, juce::String)> done)
 void Client::listUsers (std::function<void (juce::StringArray, juce::String)> done)
 {
     web::request ("GET", api + "/search/repositories?q=topic:" + juce::String (repoName) + "&per_page=100", headers(), {},
-                  [this, done] (web::Response r)
+                  [this, here = alive.watch(), done] (web::Response r)
     {
+        if (here.expired()) return; // (la ventana que lo pidió ya se ha cerrado)
         juce::StringArray users;
         if (me.isNotEmpty())
             users.add (me);
@@ -202,8 +204,9 @@ void Client::download (const Entry& e, const juce::File& dest, std::function<voi
 void Client::ensureRepo (std::function<void (bool, juce::String)> done)
 {
     if (! canWrite()) { done (false, juce::String::fromUTF8 ("Conecta tu cuenta de GitHub para escribir.")); return; }
-    web::request ("GET", api + "/repos/" + me + "/" + repoName, headers(), {}, [this, done] (web::Response r)
+    web::request ("GET", api + "/repos/" + me + "/" + repoName, headers(), {}, [this, here = alive.watch(), done] (web::Response r)
     {
+        if (here.expired()) return; // (la ventana que lo pidió ya se ha cerrado)
         if (r.ok()) { done (true, {}); return; }
         if (r.status != 404) { done (false, errorText (r)); return; }
         auto* o = new juce::DynamicObject();
@@ -214,8 +217,9 @@ void Client::ensureRepo (std::function<void (bool, juce::String)> done)
         o->setProperty ("has_wiki", false);
         const auto body = juce::JSON::toString (juce::var (o), true);
         web::request ("POST", api + "/user/repos", headers (true), juce::MemoryBlock (body.toRawUTF8(), body.getNumBytesAsUTF8()),
-                      [this, done] (web::Response created)
+                      [this, here = alive.watch(), done] (web::Response created)
         {
+            if (here.expired()) return; // (la ventana que lo pidió ya se ha cerrado)
             if (! created.ok()) { done (false, errorText (created)); return; }
             // El tema hace que los demás la encuentren
             const juce::String topics = "{\"names\":[\"" + juce::String (repoName) + "\"]}";
@@ -286,17 +290,20 @@ void Client::rewrite (std::function<bool (juce::String&)> change, const juce::St
     // cambio y su árbol; un árbol nuevo con las rutas cambiadas; un cambio con ese árbol; y la rama, a él
     if (! canWrite()) { done (false, juce::String::fromUTF8 ("Conecta tu cuenta de GitHub para escribir.")); return; }
     const auto repo = api + "/repos/" + me + "/" + repoName;
-    web::request ("GET", repo, headers(), {}, [this, repo, change, message, done] (web::Response r)
+    web::request ("GET", repo, headers(), {}, [this, here = alive.watch(), repo, change, message, done] (web::Response r)
     {
+        if (here.expired()) return; // (la ventana que lo pidió ya se ha cerrado)
         if (! r.ok()) { done (false, errorText (r)); return; }
         const auto branch = r.json().getProperty ("default_branch", "main").toString();
-        web::request ("GET", repo + "/git/ref/heads/" + branch, headers(), {}, [this, repo, branch, change, message, done] (web::Response ref)
+        web::request ("GET", repo + "/git/ref/heads/" + branch, headers(), {}, [this, here = alive.watch(), repo, branch, change, message, done] (web::Response ref)
         {
+            if (here.expired()) return; // (la ventana que lo pidió ya se ha cerrado)
             if (! ref.ok()) { done (false, errorText (ref)); return; }
             const auto head = ref.json().getProperty ("object", {}).getProperty ("sha", {}).toString();
             web::request ("GET", repo + "/git/trees/" + head + "?recursive=1", headers(), {},
-                          [this, repo, branch, head, change, message, done] (web::Response tree)
+                          [this, here = alive.watch(), repo, branch, head, change, message, done] (web::Response tree)
             {
+                if (here.expired()) return; // (la ventana que lo pidió ya se ha cerrado)
                 if (! tree.ok()) { done (false, errorText (tree)); return; }
                 juce::Array<juce::var> entries;
                 const auto json = tree.json();
@@ -320,8 +327,9 @@ void Client::rewrite (std::function<bool (juce::String&)> change, const juce::St
                 body->setProperty ("tree", entries);
                 const auto treeJson = juce::JSON::toString (juce::var (body), true);
                 web::request ("POST", repo + "/git/trees", headers (true), juce::MemoryBlock (treeJson.toRawUTF8(), treeJson.getNumBytesAsUTF8()),
-                              [this, repo, branch, head, message, done] (web::Response made)
+                              [this, here = alive.watch(), repo, branch, head, message, done] (web::Response made)
                 {
+                    if (here.expired()) return; // (la ventana que lo pidió ya se ha cerrado)
                     if (! made.ok()) { done (false, errorText (made)); return; }
                     auto* c = new juce::DynamicObject();
                     c->setProperty ("message", message);
@@ -329,8 +337,9 @@ void Client::rewrite (std::function<bool (juce::String&)> change, const juce::St
                     c->setProperty ("parents", juce::Array<juce::var> { juce::var (head) });
                     const auto commitJson = juce::JSON::toString (juce::var (c), true);
                     web::request ("POST", repo + "/git/commits", headers (true), juce::MemoryBlock (commitJson.toRawUTF8(), commitJson.getNumBytesAsUTF8()),
-                                  [this, repo, branch, done] (web::Response commit)
+                                  [this, here = alive.watch(), repo, branch, done] (web::Response commit)
                     {
+                        if (here.expired()) return; // (la ventana que lo pidió ya se ha cerrado)
                         if (! commit.ok()) { done (false, errorText (commit)); return; }
                         auto* u = new juce::DynamicObject();
                         u->setProperty ("sha", commit.json().getProperty ("sha", {}));

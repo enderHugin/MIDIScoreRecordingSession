@@ -45,6 +45,7 @@ private:
     juce::TextButton expand, collapse;
     juce::TreeView tree;
     std::unique_ptr<juce::TreeViewItem> root;
+    std::unique_ptr<juce::XmlElement> beforeSearch; // lo que estaba abierto al empezar a buscar
     std::unique_ptr<Overlay> overlay;
     std::unique_ptr<juce::FileChooser> chooser;
 

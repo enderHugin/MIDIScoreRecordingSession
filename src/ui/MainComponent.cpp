@@ -249,7 +249,7 @@ void MainComponent::ClassicLook::drawResizableWindowBorder (juce::Graphics& g, i
 void MainComponent::ClassicLook::drawResizableFrame (juce::Graphics& g, int w, int h, const juce::BorderSize<int>& border)
 {
     // Con relieve, el marco ya lo pone el borde redondeado de la ventana (este es cuadrado)
-    if (! style::relief())
+    if (! style::relief() && style::windowRadius() < 0.5f)
         LookAndFeel_V4::drawResizableFrame (g, w, h, border);
 }
 
@@ -292,13 +292,27 @@ void MainComponent::ClassicLook::drawTabButton (juce::TabBarButton& button, juce
     }
     else
     {
+        // Plana: las dos esquinas de arriba, con el «Redondeo» del tema
+        const float c = juce::jmin (style::rounded (5.0f), body.getHeight() * 0.8f, body.getWidth() * 0.5f);
+        juce::Path shape;
+        shape.addRoundedRectangle (body.getX() + 0.5f, body.getY() + 0.5f, body.getWidth() - 1.0f, body.getHeight(), c, c, true, true, false, false);
         g.setColour (style::bg (base));
-        g.fillRect (body);
+        g.fillPath (shape);
+        if (c >= 0.5f)
+        {
+            juce::Graphics::ScopedSaveState save (g);
+            g.reduceClipRegion (body.withTrimmedBottom (1.0f).getSmallestIntegerContainer());
+            g.setColour (front ? edge : edge.withAlpha (0.6f));
+            g.strokePath (shape, juce::PathStrokeType (front ? 1.2f : 1.0f));
+        }
     }
+    if (style::relief() || style::rounded (5.0f) < 0.5f)
+    {
     g.setColour (front ? edge : edge.withAlpha (0.6f));
     g.drawLine (body.getX() + 0.5f, body.getBottom(), body.getX() + 0.5f, body.getY() + 2.0f, front ? 1.2f : 1.0f);
     g.drawLine (body.getX() + 2.0f, body.getY() + 0.5f, body.getRight() - 2.0f, body.getY() + 0.5f, front ? 1.2f : 1.0f);
     g.drawLine (body.getRight() - 0.5f, body.getY() + 2.0f, body.getRight() - 0.5f, body.getBottom(), front ? 1.2f : 1.0f);
+    }
     g.setColour (style::readable (front ? style::ink() : style::ink().withAlpha (0.8f), style::bg (base)));
     g.setFont (juce::FontOptions (front ? 14.5f : 13.5f, front ? juce::Font::bold : juce::Font::plain));
     g.drawText (button.getButtonText(), area.reduced (4.0f, 0.0f), juce::Justification::centred, true);
@@ -397,6 +411,12 @@ void MainComponent::ClassicLook::drawButtonBackground (juce::Graphics& g, juce::
                                   ! (l || t), ! (r || t), ! (l || bo), ! (r || bo));
         g.setColour (base);
         g.fillPath (path);
+        if (const auto look = style::shapeTexture(); look.kind > 0 && look.amount > 0.01f)
+        {
+            juce::Graphics::ScopedSaveState save (g);
+            g.reduceClipRegion (path);
+            style::drawTexture (g, bounds, look, b.isEnabled() ? 1.0f : 0.5f);
+        }
         g.setColour (b.findColour (juce::ComboBox::outlineColourId));
         g.strokePath (path, juce::PathStrokeType (1.0f));
         return;
@@ -1941,6 +1961,8 @@ void MainComponent::openRecovered (const juce::File& recovered, const juce::File
 
 MainComponent::~MainComponent()
 {
+    mouseShortcut = nullptr;
+    listenToExtraButtons (false);
     // El panel de Configuración usa cosas de aquí: antes que nada
     if (configPanel != nullptr)
         delete configPanel->findParentComponentOfClass<juce::DialogWindow>();
@@ -5129,6 +5151,8 @@ void MainComponent::fitPaletteWindow()
 
 void MainComponent::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
 {
+    if (handleMouseShortcut (e, &wheel))
+        return;
     // Ctrl+rueda: tamaño de la zona que hay debajo del ratón (barra superior o mezclador).
     // La partitura lo gestiona ella misma.
     if (e.eventComponent == nullptr || Shortcuts::modsOf (e.mods) != shortcuts.wheelMods (WheelAction::ZoomZone))
@@ -5405,10 +5429,10 @@ void MainComponent::updateStatus()
     else if (! project.selection.empty())
     {
         if (project.selection.size() == 1)
-            project.forEachSelected ([&] (Track&, Note& n)
+            project.forEachSelected ([&] (Track& t, Note& n)
             {
                 text << txt ("  |  Selección: ") << notation::noteName (n.pitch, song.keyFifths, n.spelling)
-                     << " (" << notation::durationName (n.length) << ", vel. " << n.velocity << ")";
+                     << " (" << notation::durationName (n.length) << ", vel. " << juce::jlimit (1, 127, project.song.playedVelocity (t, n, project.song.playContext (t))) << ")"; // (la que suena, no la que guarda bajo una dinámica)
             });
         else
             text << txt ("  |  Selección: ") << (int) project.selection.size() << " notas";

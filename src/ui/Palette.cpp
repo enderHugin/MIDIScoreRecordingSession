@@ -51,22 +51,15 @@ public:
             drawer (g, style::toolIconArea (r, pressed));
             return;
         }
-        g.setColour (on ? style::activeColour() : style::bg (buttonColour));
-        g.fillRect (r);
-        if (over && ! on)
+        // Plano: el color y su línea al estilo Windows clásico, con el «Redondeo» del tema
+        if (on)
         {
-            g.setColour (juce::Colours::white.withAlpha (0.25f));
-            g.fillRect (r);
+            static const style::Tint neutral;
+            const style::TintScope plain (neutral); // el cian no se tiñe
+            style::toolButton (g, r, style::activeColour(), false, true, true);
         }
-
-        // Relieve al estilo Windows clásico
-        const auto dark = style::bg (juce::Colour (0xff404040)), light = style::bg (juce::Colours::white);
-        g.setColour (pressed ? dark : light);
-        g.fillRect (r.getX(), r.getY(), r.getWidth(), 1.0f);
-        g.fillRect (r.getX(), r.getY(), 1.0f, r.getHeight());
-        g.setColour (pressed ? light : dark);
-        g.fillRect (r.getX(), r.getBottom() - 1.0f, r.getWidth(), 1.0f);
-        g.fillRect (r.getRight() - 1.0f, r.getY(), 1.0f, r.getHeight());
+        else
+            style::toolButton (g, r, buttonColour, over, pressed, true);
 
         g.setColour (symbol);
         drawer (g, r.translated (pressed ? 1.0f : 0.0f, pressed ? 1.0f : 0.0f));
@@ -320,12 +313,15 @@ void Palette::paint (juce::Graphics& g)
     // Como la barra de título de la paleta suelta (inactiva), con el tema y el relieve
     auto grip = getLocalBounds().removeFromTop (gripHeight).toFloat();
     const auto bar = style::windowTitle (false);
-    if (style::relief())
+    if (style::relief() || style::rounded (4.0f) >= 0.5f)
     {
         juce::Path p;
         p.addRoundedRectangle (grip.getX() + 1.0f, grip.getY() + 1.0f, grip.getWidth() - 2.0f, grip.getHeight() - 1.0f,
                                style::rounded (4.0f), style::rounded (4.0f), true, true, false, false);
-        g.setGradientFill (juce::ColourGradient (bar.brighter (0.35f), 0.0f, grip.getY(), bar.darker (0.25f), 0.0f, grip.getBottom(), false));
+        if (style::relief())
+            g.setGradientFill (juce::ColourGradient (bar.brighter (0.35f), 0.0f, grip.getY(), bar.darker (0.25f), 0.0f, grip.getBottom(), false));
+        else
+            g.setColour (bar);
         g.fillPath (p);
     }
     else
