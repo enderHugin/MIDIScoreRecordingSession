@@ -4338,19 +4338,30 @@ void Ruler::paint (juce::Graphics& g)
         }
     }
 
+    // Una raya: un punto de ancho, encajada en los puntos de la pantalla (a medias entre dos saldría más ancha y más
+    // clara que las otras). Devuelve dónde ha quedado
+    const float pixels = juce::jmax (1.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
+    auto mark = [&] (int tick, int level)
+    {
+        static constexpr float lengths[] = { 1.0f, 0.5f, 0.33f, 0.2f, 0.12f }, opacity[] = { 1.0f, 0.78f, 0.55f, 0.4f, 0.28f };
+        const float x = std::round (((float) leftInset + canvas.xForTick (tick)) * pixels) / pixels;
+        const float h = (float) getHeight() - 1.0f, len = std::round (h * lengths[level]);
+        g.setColour (ink.withMultipliedAlpha (opacity[level]));
+        g.fillRect (juce::Rectangle<float> (x, h - len, std::round (pixels) / pixels, len));
+        return x;
+    };
+
     g.setFont (juce::FontOptions (13.0f));
     for (int m = song.measureAt (first); song.measureStart (m) <= last; ++m)
     {
         const int beat = song.timeSigAt (m).beat(), end = song.measureStart (m + 1);
         for (int t = song.measureStart (m); t < end; t += beat)
         {
-            const float x = (float) leftInset + canvas.xForTick (t);
             const bool bar = t == song.measureStart (m);
-            // Cada medida, distinta a simple vista: el compás, de arriba abajo y gruesa; el tiempo, media regla;
-            // el medio tiempo, un tercio; y lo más fino, corto y claro
-            const float h = (float) getHeight() - 1.0f;
+            // Todas las rayas, del mismo grosor: lo que las distingue es el largo y la opacidad. El compás, de arriba
+            // abajo y negro; el tiempo, media regla; y cada mitad, más corta y más clara
+            const float x = mark (t, bar ? 0 : 1);
             g.setColour (ink);
-            g.fillRect (juce::Rectangle<float> (bar ? x - 0.5f : x, bar ? 0.0f : std::round (h * 0.48f), bar ? 2.0f : 1.4f, bar ? h : h - std::round (h * 0.48f)));
             g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
             if (bar)
                 g.drawText (juce::String (m + 1), juce::Rectangle<float> (x + 3, 2, 40, 14), juce::Justification::centredLeft);
@@ -4359,11 +4370,11 @@ void Ruler::paint (juce::Graphics& g)
             const int step = canvas.rulerStep (t);
             for (int sub = t + step; sub < t + beat && sub < end; sub += step)
             {
-                const float sx = (float) leftInset + canvas.xForTick (sub);
-                const bool halfBeat = (sub - t) * 2 == beat;
-                const float len = std::round (h * (halfBeat ? 0.28f : 0.14f));
-                g.setColour (ink.withMultipliedAlpha (halfBeat ? 0.8f : 0.55f));
-                g.fillRect (juce::Rectangle<float> (sx, h - len, 1.0f, len));
+                // 2: medio tiempo; 3: un cuarto; 4: lo más fino
+                int level = 2;
+                for (int part = beat / 2; level < 4 && part > 0 && (sub - t) % part != 0; part /= 2)
+                    ++level;
+                mark (sub, level);
             }
         }
     }
@@ -4387,8 +4398,9 @@ void Ruler::paint (juce::Graphics& g)
                 continue; // (tan juntos no se distinguen)
             for (int k = 0; k < count; ++k)
             {
-                const float x = (float) leftInset + canvas.xForTick (song.measureStart (m) + k * step);
-                g.fillRect (juce::Rectangle<float> (x - 1.0f, 0.0f, 3.0f, 5.0f));
+                // (del mismo grosor que las demás rayas, y justo encima de la suya)
+                const float x = std::round (((float) leftInset + canvas.xForTick (song.measureStart (m) + k * step)) * pixels) / pixels;
+                g.fillRect (juce::Rectangle<float> (x, 0.0f, std::round (pixels) / pixels, std::round (h * 0.33f)));
             }
         }
     }
@@ -4419,7 +4431,7 @@ void Ruler::paint (juce::Graphics& g)
         const float x = std::floor ((float) leftInset + canvas.xForTick (gt)) + 0.5f;
         const bool onBeat = canvas.isOnBeat (gt);
         g.setColour (blue.withAlpha (onBeat ? 0.9f : 0.5f));
-        g.drawLine (x, 0.0f, x, (float) getHeight(), onBeat ? 1.6f : 1.0f);
+        g.drawLine (x, 0.0f, x, (float) getHeight(), 1.0f);
         if (onBeat)
         {
             juce::Path p;   // un rombo pequeño: "en el tiempo"

@@ -1,6 +1,10 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.89.34 — 2026-12-25
+- **Regla: todas las rayas, del mismo grosor.** Se distinguen por el largo y la opacidad: el compás, de arriba abajo; el tiempo, media regla; y cada mitad, más corta y más clara. Las marcas azules de dónde cabe la figura son ahora rayas finas, justo encima de la suya. Todas caen en un punto exacto de la pantalla, así que ninguna sale más ancha ni más clara que las de su clase.
+- **iPad: página corrida hacia arriba, con el menú fuera de la vista.** Es un fallo del navegador que afecta a todas las páginas. El programa mide cuánto se ha corrido y se baja lo mismo, y queda entero a la vista.
+
 ## 0.89.33 — 2026-12-25
 - **Nuevo instrumento FM6: seis operadores, compatible con el Yamaha DX7.** Abre sus sonidos (.syx): bancos de 32 y sonidos sueltos, varios archivos a la vez, con el botón o arrastrándolos a la ventana. Trae 10 sonidos hechos para el programa. El timbre cambia con la fuerza y con la rueda de modulación. **El sintetizador FM de siempre sigue igual**, al lado.
 - **La ventana del FM6:** el dibujo de cómo se conectan los operadores (los 32 algoritmos), la envolvente del que elijas y todos los datos del DX7. Los sonidos se guardan con tu nombre, se exportan a .syx (sueltos o en banco) y se publican en Social.

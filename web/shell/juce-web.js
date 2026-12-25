@@ -46,6 +46,25 @@ window.Module = Module;
   const appleTouch = /iPad|iPhone|iPod/.test (navigator.userAgent) || (/Macintosh/.test (navigator.userAgent) && navigator.maxTouchPoints > 1);
   let laidOut = '', recheckOnTouch = true;
   const typing = () => { const a = document.activeElement; return !! a && /^(INPUT|TEXTAREA)$/.test (a.tagName); };
+  // Chrome en el iPad, a veces, corre hacia arriba todas las páginas (la parte de arriba queda debajo de su barra) y
+  // moverla desde aquí no lo arregla. Se nota en que da por visibles menos puntos (innerHeight) de los que usa para
+  // colocar lo que va fijo a la página: esa diferencia es justo lo que está corrida. Se baja el programa lo mismo, y
+  // queda entero entre la barra del navegador y la de teclas
+  const ruler = document.createElement ('div');
+  ruler.style.cssText = 'position:fixed;left:0;top:0;bottom:0;width:0;visibility:hidden;pointer-events:none';
+  let pageShift = 0;
+  function measureShift () {
+    if (! appleTouch || ! document.body) return;
+    if (! ruler.parentNode) document.body.appendChild (ruler);
+    const vv = window.visualViewport;
+    if (vv && Math.abs (vv.scale - 1) > 0.01) return;
+    const gap = Math.round (ruler.offsetHeight - window.innerHeight);
+    const shift = gap >= 8 && gap <= 160 ? gap : 0;
+    if (shift === pageShift) return;
+    pageShift = shift;
+    document.documentElement.style.setProperty ('--corrida', shift + 'px');
+    console.log ('Página corrida: ' + shift);
+  }
   function settlePage (nudge) {
     if (typing()) return; // (con el teclado del sistema abierto, la página se corre a propósito)
     const vv = window.visualViewport;
@@ -60,6 +79,7 @@ window.Module = Module;
       [b.height, h.height] = was;
       window.scrollTo (0, 0);
     }
+    measureShift();
     const s = Module.juceScreen(), now = s.w + 'x' + s.h;
     if (Module.calledRun && now !== laidOut) { laidOut = now; screenChanged(); }
   }
@@ -1581,7 +1601,7 @@ window.Module = Module;
     const signal = (to, obj) => Module.ccall ('scoresession_liveSignal', null, ['string', 'string'], [to, JSON.stringify (obj)]);
     const open = () => [...peers.values()].filter ((p) => p.open);
 
-    function track (e) { cursor.x = e.clientX; cursor.y = e.clientY; cursor.down = e.buttons ? 1 : 0; }
+    function track (e) { cursor.x = e.clientX; cursor.y = e.clientY - pageShift; cursor.down = e.buttons ? 1 : 0; }
 
     function drop (id, tell) {
       const p = peers.get (id);
@@ -1624,7 +1644,7 @@ window.Module = Module;
                      .sort ((a, b) => (parseInt (a.el.style.zIndex) || 0) - (parseInt (b.el.style.zIndex) || 0));
       for (const o of list) {
         const r = o.canvas.getBoundingClientRect();
-        try { fctx.drawImage (o.canvas, r.left * scale, r.top * scale, r.width * scale, r.height * scale); } catch (e) {}
+        try { fctx.drawImage (o.canvas, r.left * scale, (r.top - pageShift) * scale, r.width * scale, r.height * scale); } catch (e) {}
       }
       return scale;
     }

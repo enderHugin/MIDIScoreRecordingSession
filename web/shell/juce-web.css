@@ -5,7 +5,8 @@ html, body {
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
   overscroll-behavior: none; touch-action: none;
 }
-#escritorio { position: fixed; left: 0; top: 0; right: 0; bottom: 0; overflow: hidden; }
+/* (--corrida: lo que el navegador del iPad ha subido la página; ver measureShift) */
+#escritorio { position: fixed; left: 0; top: var(--corrida, 0px); right: 0; bottom: 0; overflow: hidden; }
 .jwin { position: absolute; }
 .jwin canvas { display: block; touch-action: none; outline: none; }
 .jwin.con-titulo { box-shadow: 0 4px 18px rgba(0,0,0,.35); border: 1px solid #556; background: #d4d0c8; }
@@ -71,17 +72,17 @@ body.tactil #piano { bottom: calc(52px + env(safe-area-inset-bottom)); }
 /* Lo guardado en el navegador: la pregunta (por encima de la pantalla de carga) y la tira de «no guarda» */
 .aviso-almacen { z-index: 3000004; }
 .aviso .botones { padding: 0; border: 0; background: none; flex-wrap: wrap; justify-content: flex-end; }
-#aviso-guardado { position: fixed; left: 50%; top: 8px; transform: translateX(-50%); z-index: 3000003; background: #ffe9e0; border: 1px solid #c0705a;
+#aviso-guardado { position: fixed; left: 50%; top: calc(8px + var(--corrida, 0px)); transform: translateX(-50%); z-index: 3000003; background: #ffe9e0; border: 1px solid #c0705a;
                   box-shadow: 0 3px 14px rgba(0,0,0,.3); padding: 6px 8px 6px 12px; font: 13px sans-serif; color: #222; display: flex; align-items: center; gap: 8px; border-radius: 4px; }
 #aviso-guardado button { height: 28px; padding: 0 10px; }
 
 /* Aviso de versión nueva descargada en segundo plano */
-#aviso-version { position: fixed; left: 50%; top: 8px; transform: translateX(-50%); z-index: 3000003; background: #fffbe0; border: 1px solid #b9a64a;
+#aviso-version { position: fixed; left: 50%; top: calc(8px + var(--corrida, 0px)); transform: translateX(-50%); z-index: 3000003; background: #fffbe0; border: 1px solid #b9a64a;
                  box-shadow: 0 3px 14px rgba(0,0,0,.3); padding: 6px 8px 6px 12px; font: 13px sans-serif; color: #222; display: flex; align-items: center; gap: 8px; border-radius: 4px; }
 #aviso-version button { height: 28px; padding: 0 10px; }
 
 /* Mirar a alguien en directo (su ventana, encima de todo) */
-#visor-directo { position: fixed; inset: 0; z-index: 3000002; background: #202124; display: flex; flex-direction: column; }
+#visor-directo { position: fixed; inset: var(--corrida, 0px) 0 0 0; z-index: 3000002; background: #202124; display: flex; flex-direction: column; }
 #visor-directo .visor-barra { height: 34px; display: flex; align-items: center; justify-content: space-between; padding: 0 6px 0 12px;
                               background: #2d2f33; color: #eee; font: 14px sans-serif; }
 #visor-directo .visor-barra button { height: 28px; min-width: 34px; font-size: 16px; }
