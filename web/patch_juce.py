@@ -40,7 +40,7 @@ patch("juce_graphics/juce_graphics.cpp",
       "#elif JUCE_LINUX || JUCE_BSD || JUCE_WASM\n #include \"native/juce_Fonts_linux.cpp\"")
 
 # Avisos con icono en pantallas estrechas
-patch('modules/juce_gui_basics/windows/juce_AlertWindow.cpp',
+patch('juce_gui_basics/windows/juce_AlertWindow.cpp',
       '''        attributedText.setJustification (Justification::topLeft);
         textLayout.createLayoutWithBalancedLineLengths (attributedText, (float) w);
         iconSpace = iconWidth;''',
@@ -51,7 +51,7 @@ patch('modules/juce_gui_basics/windows/juce_AlertWindow.cpp',
         iconSpace = iconWidth;''')
 
 # Letras que no están en Liberation: de la fuente de signos
-patch('modules/juce_graphics/native/juce_Fonts_freetype.cpp',
+patch('juce_graphics/native/juce_Fonts_freetype.cpp',
       '''       #else
         // Font substitution will not work unless fontconfig is enabled.
         jassertfalse;
