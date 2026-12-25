@@ -7,6 +7,10 @@ Estados: **hecho** (y en qué versión) · **a medias** (y qué falta) · **sin 
 
 ## Abierto
 
+- **Esquinas claras de las ventanas redondeadas y «in B□ 1»** (captura, 25/12 18:49). **Hecho** (0.89.36): la sombra de JUCE son cuatro tiras cuadradas y la ventana pinta ahora el trozo de sus esquinas; en la web, fuente de signos (web/fonts/MSRS-Signos.ttf, de DejaVu) para lo que Liberation no tiene.
+- **«Safari: 1, sigue sucediendo que no se ve el menú, aunque salga del diálogo»** (18:57). **Hecho** (0.89.36): la página estaba ampliada al 103 % y corrida 12 y 32 puntos; se coloca todo en lo que dice visualViewport. Falta que lo confirme en el iPad.
+- **«2, las entradas de dispositivo no aparecen listadas»** (18:57). Safari no tiene Web MIDI (WebKit, error 107250, sin hacer): la explicación, ahora justo debajo de la lista. **Por preguntar:** si se refería a los micrófonos (en la web solo sale «La predeterminada»; se podrían listar).
+- **«3, el tema y el session no se han sincronizado tras el primer inicio de sesión (con token)»** (18:57). **Hecho** (0.89.36): accountConnected. Probado con dos programas de escritorio y con la web, contra un GitHub de prueba.
 - **«En todos lados debería indicar la versión, al menos al arrancar»** (25/12 15:22). **Hecho** (0.89.35): al final de la barra de estado (todos los sistemas) y en la pantalla de carga de la web.
 - **«Para la regla superior no vamos a usar doble grosor de línea, sino que jugaremos con combinaciones de opacidad y longitud»** (25/12 10:33). **Hecho** (0.89.34).
 - **«Vuelve a ocurrir. Pero he descubierto que pasa con todas las páginas»** (10:33): la página corrida hacia arriba en el iPad (Chrome). Es del navegador: la captura da 77 puntos de menos arriba, y los mismos de hueco sobre la barra de teclas y debajo. **Hecho en lo que está en nuestra mano** (0.89.34): se mide esa diferencia y se baja el programa lo mismo. Falta que él lo confirme en el iPad.

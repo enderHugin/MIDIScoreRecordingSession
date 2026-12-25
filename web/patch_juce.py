@@ -39,6 +39,41 @@ patch("juce_graphics/juce_graphics.cpp",
       "#elif JUCE_LINUX || JUCE_BSD\n #include \"native/juce_Fonts_linux.cpp\"",
       "#elif JUCE_LINUX || JUCE_BSD || JUCE_WASM\n #include \"native/juce_Fonts_linux.cpp\"")
 
+# Avisos con icono en pantallas estrechas
+patch('modules/juce_gui_basics/windows/juce_AlertWindow.cpp',
+      '''        attributedText.setJustification (Justification::topLeft);
+        textLayout.createLayoutWithBalancedLineLengths (attributedText, (float) w);
+        iconSpace = iconWidth;''',
+      '''        attributedText.setJustification (Justification::topLeft);
+        // (en una pantalla estrecha, el ancho del texto cuenta también el icono: si no, se cortaba por la derecha)
+        w = jmin (w, (int) ((float) getParentWidth() * 0.7f) - iconWidth - edgeGap * 4);
+        textLayout.createLayoutWithBalancedLineLengths (attributedText, (float) w);
+        iconSpace = iconWidth;''')
+
+# Letras que no están en Liberation: de la fuente de signos
+patch('modules/juce_graphics/native/juce_Fonts_freetype.cpp',
+      '''       #else
+        // Font substitution will not work unless fontconfig is enabled.
+        jassertfalse;
+        return nullptr;
+       #endif''',
+      '''       #elif JUCE_WASM
+        // Lo que no tiene Liberation (el bemol de «Clarinet in B♭», flechas...): de la fuente de signos (web/fonts)
+        if (String (ftFace->face->family_name) == "MSRS Signos")
+            return {};
+        auto signs = FTTypefaceList::getInstance()->createFace ("MSRS Signos", "Regular");
+        if (signs == nullptr)
+            return {};
+        for (const auto character : text)
+            if (FT_Get_Char_Index (signs->face, (FT_ULong) character) == 0)
+                return {};
+        return from (Font (FontOptions ("MSRS Signos", "Regular", 14.0f)));
+       #else
+        // Font substitution will not work unless fontconfig is enabled.
+        jassertfalse;
+        return nullptr;
+       #endif''')
+
 # juce_core: emscripten_get_now y prioridades de hilos
 patch("juce_core/juce_core.cpp",
       " #if JUCE_WASM\n  #include <stdio.h>",

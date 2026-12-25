@@ -45,7 +45,22 @@ bool SettingsSync::groupOn (const Group& g) const
 void SettingsSync::setGroupOn (const Group& g, bool on)
 {
     host.props->setValue (juce::String ("sincronizar.") + g.id, on);
+    // Al elegirlo, manda lo que ya haya en la cuenta (hay que tenerlo delante: se vuelve a bajar entero)
+    auto fresh = juce::StringArray::fromTokens (host.props->getValue ("sincronizarTraer"), ",", {});
+    fresh.removeString (g.id);
+    if (on) fresh.add (g.id);
+    fresh.removeEmptyStrings();
+    host.props->setValue ("sincronizarTraer", fresh.joinIntoString (","));
+    if (on) host.props->setValue ("sincronizadoSha", juce::String());
     host.props->saveIfNeeded();
+}
+
+void SettingsSync::accountConnected()
+{
+    host.props->setValue ("sincronizarTraer", "*");
+    host.props->setValue ("sincronizadoSha", juce::String());
+    host.props->saveIfNeeded();
+    syncNow();
 }
 
 juce::String SettingsSync::deviceId()
@@ -299,7 +314,8 @@ void SettingsSync::applyOptions (const juce::var& v)
 
 void SettingsSync::withClient (std::function<void (bool)> then)
 {
-    client.token = host.token ? host.token() : juce::String();
+    const auto token = host.token ? host.token() : juce::String();
+    if (token != client.token) { client.token = token; client.me.clear(); } // (otra cuenta: se vuelve a comprobar)
     if (client.token.isEmpty())
     {
         lastStatus = txt ("Sin cuenta: conéctala en Social (Cuenta...).");
@@ -462,71 +478,108 @@ void SettingsSync::syncNow (std::function<void (juce::String)> done)
         {
             auto finish = [this, done] (juce::String s) { lastStatus = s; busy = false; if (done) done (s); };
             if (error.isNotEmpty()) { finish (txt ("No se pudo leer: ") + error); return; }
-            const bool seen = (bool) remote.getProperty ("yaVisto", false);
-            const double mine = host.props->getDoubleValue ("sincronizadoEn", 0.0);
-            const double theirs = remote.isObject() ? (double) remote.getProperty ("cuando", 0.0) : 0.0;
-            if (remote.isObject() && ! seen)
-            {
-                bool foreign = false;
-                for (auto& id : juce::StringArray::fromTokens (remote.getProperty ("grupos", {}).toString(), ",", {}))
-                    for (auto& g : groups())
-                        foreign = foreign || (id == g.id && ! groupOn (g));
-                host.props->setValue ("sincronizadoAjenos", foreign);
-            }
-            const bool fromOther = remote.isObject() && ! seen && remote.getProperty ("dispositivo", {}).toString() != deviceId();
-            const auto remoteDeleted = juce::JSON::toString (remote.getProperty ("borrados", {}), true);
-            inBackground<juce::String> (alive, [p = plan()] { return collect (p, nullptr); },
-                                        [this, remote, sha, mine, theirs, fromOther, seen, remoteDeleted, finish] (juce::String hash)
-            {
-                const bool localChanged = hash != lastPushedHash; // desde la última vez que se subió o se trajo
-                if (fromOther && theirs > mine && (! localChanged || mine <= 0.0))
-                {
-                    // Lo de otro dispositivo es más nuevo (y aquí no se ha cambiado nada desde entonces): se trae
-                    applyOptions (remote);
-                    struct Now { juce::String hash; juce::StringArray files; };
-                    inBackground<Now> (alive, [p = plan(), remote]
-                    {
-                        applyFiles (p, remote);
-                        return Now { collect (p, nullptr), currentFiles (p) }; // lo que hay ahora es lo de allí
-                    },
-                    [this, remote, sha, theirs, remoteDeleted, finish] (Now now)
-                    {
-                        lastPushedHash = now.hash;
-                        host.props->setValue ("sincronizadoHuella", now.hash);
-                        host.props->setValue ("sincronizadoEn", theirs);
-                        rememberSyncedFiles (now.files);
-                        rememberRemote (sha, remoteDeleted);
-                        if (host.applied) host.applied();
-                        finish (txt ("Al día: traído desde ") + remote.getProperty ("nombreDispositivo", "?").toString()
-                                + " (" + juce::Time ((juce::int64) theirs).formatted ("%d/%m %H:%M") + ")");
-                    });
-                    return;
-                }
-                if (remote.isObject() && ! localChanged)
-                {
-                    rememberRemote (sha, remoteDeleted);
-                    finish (txt ("Al día"));
-                    return;
-                }
-                auto pushed = [finish] (bool ok2, juce::String error2)
-                {
-                    finish (ok2 ? txt ("Al día: subido ahora (") + juce::Time::getCurrentTime().formatted ("%H:%M") + ")"
-                                : txt ("No se pudo subir: ") + error2);
-                };
-                if (seen && host.props->getBoolValue ("sincronizadoAjenos", false))
-                {
-                    // Allí hay cosas de otros que aquí no se sincronizan: hace falta tenerlas delante para no perderlas
-                    host.props->setValue ("sincronizadoSha", juce::String());
-                    fetch ([this, pushed] (juce::var full, juce::String fullSha, juce::String error3)
-                    {
-                        if (error3.isNotEmpty()) { pushed (false, error3); return; }
-                        push (fullSha, full, pushed);
-                    });
-                    return;
-                }
-                push (sha, remote, pushed);
-            });
+            takeNewlyChosen (remote, [this, remote, sha, finish] { compare (remote, sha, finish); });
         });
+    });
+}
+
+void SettingsSync::takeNewlyChosen (const juce::var& remote, std::function<void()> then)
+{
+    const auto wanted = juce::StringArray::fromTokens (host.props->getValue ("sincronizarTraer"), ",", {});
+    if (wanted.joinIntoString ({}).isEmpty()) { then(); return; }
+    host.props->setValue ("sincronizarTraer", juce::String());
+    const auto theirs = juce::StringArray::fromTokens (remote.getProperty ("grupos", {}).toString(), ",", {});
+    const auto opts = remote.getProperty ("ajustes", {});
+    Plan p;
+    p.stateDir = host.stateDir;
+    for (auto& g : groups())
+    {
+        if (! theirs.contains (g.id)) continue;
+        const juce::String key = juce::String ("sincronizar.") + g.id, id (g.id);
+        const bool perScreen = id == "tamanos" || id == "aspecto";
+        const bool adopt = wanted.contains ("*") && ! g.always && ! g.usual && ! perScreen && ! host.props->containsKey (key);
+        if (adopt) host.props->setValue (key, true);
+        if (! adopt && ! wanted.contains (g.id)) continue;
+        for (auto* k : g.keys)
+            if (opts.hasProperty (k)) host.props->setValue (k, opts.getProperty (k, {}));
+        Plan::Part part { g.id, {}, {} };
+        for (auto* f : g.files) part.files.add (f);
+        p.groups.push_back (part);
+    }
+    host.props->saveIfNeeded();
+    if (p.groups.empty()) { then(); return; }
+    inBackground<bool> (alive, [p, remote] { applyFiles (p, remote); return true; }, [this, then] (bool)
+    {
+        if (host.applied) host.applied();
+        then();
+    });
+}
+
+void SettingsSync::compare (const juce::var& remote, const juce::String& sha, std::function<void (juce::String)> finish)
+{
+    const bool seen = (bool) remote.getProperty ("yaVisto", false);
+    const double mine = host.props->getDoubleValue ("sincronizadoEn", 0.0);
+    const double theirs = remote.isObject() ? (double) remote.getProperty ("cuando", 0.0) : 0.0;
+    if (remote.isObject() && ! seen)
+    {
+        bool foreign = false;
+        for (auto& id : juce::StringArray::fromTokens (remote.getProperty ("grupos", {}).toString(), ",", {}))
+            for (auto& g : groups())
+                foreign = foreign || (id == g.id && ! groupOn (g));
+        host.props->setValue ("sincronizadoAjenos", foreign);
+    }
+    const bool fromOther = remote.isObject() && ! seen && remote.getProperty ("dispositivo", {}).toString() != deviceId();
+    const auto remoteDeleted = juce::JSON::toString (remote.getProperty ("borrados", {}), true);
+    inBackground<juce::String> (alive, [p = plan()] { return collect (p, nullptr); },
+                                [this, remote, sha, mine, theirs, fromOther, seen, remoteDeleted, finish] (juce::String hash)
+    {
+        const bool localChanged = hash != lastPushedHash; // desde la última vez que se subió o se trajo
+        if (fromOther && theirs > mine && (! localChanged || mine <= 0.0))
+        {
+            // Lo de otro dispositivo es más nuevo (y aquí no se ha cambiado nada desde entonces): se trae
+            applyOptions (remote);
+            struct Now { juce::String hash; juce::StringArray files; };
+            inBackground<Now> (alive, [p = plan(), remote]
+            {
+                applyFiles (p, remote);
+                return Now { collect (p, nullptr), currentFiles (p) }; // lo que hay ahora es lo de allí
+            },
+            [this, remote, sha, theirs, remoteDeleted, finish] (Now now)
+            {
+                lastPushedHash = now.hash;
+                host.props->setValue ("sincronizadoHuella", now.hash);
+                host.props->setValue ("sincronizadoEn", theirs);
+                rememberSyncedFiles (now.files);
+                rememberRemote (sha, remoteDeleted);
+                if (host.applied) host.applied();
+                finish (txt ("Al día: traído desde ") + remote.getProperty ("nombreDispositivo", "?").toString()
+                        + " (" + juce::Time ((juce::int64) theirs).formatted ("%d/%m %H:%M") + ")");
+            });
+            return;
+        }
+        if (remote.isObject() && ! localChanged)
+        {
+            rememberRemote (sha, remoteDeleted);
+            finish (txt ("Al día"));
+            return;
+        }
+        auto pushed = [finish] (bool ok2, juce::String error2)
+        {
+            finish (ok2 ? txt ("Al día: subido ahora (") + juce::Time::getCurrentTime().formatted ("%H:%M") + ")"
+                        : txt ("No se pudo subir: ") + error2);
+        };
+        if (seen && host.props->getBoolValue ("sincronizadoAjenos", false))
+        {
+            // Allí hay cosas de otros que aquí no se sincronizan: hace falta tenerlas delante para no perderlas
+            host.props->setValue ("sincronizadoSha", juce::String());
+            fetch ([this, pushed] (juce::var full, juce::String fullSha, juce::String error3)
+            {
+                if (error3.isNotEmpty()) { pushed (false, error3); return; }
+                push (fullSha, full, pushed);
+            });
+            return;
+        }
+        push (sha, remote, pushed);
     });
 }
 
@@ -552,7 +605,7 @@ void SettingsSync::timerCallback()
         // Mientras se está cambiando algo (un tema, deslizador a deslizador), se espera a que se quede quieto
         const bool settled = hash == lastSeenHash;
         lastSeenHash = hash;
-        if ((hash != lastPushedHash && settled) || ticks % 15 == 0)
+        if ((hash != lastPushedHash && settled) || ticks % 15 == 0 || host.props->getValue ("sincronizarTraer").isNotEmpty())
             syncNow();
     });
 }
@@ -579,7 +632,11 @@ struct SyncPanel : juce::Component, private juce::Timer
             auto* b = boxes.add (new juce::ToggleButton (txt (g.name) + (g.always ? txt (" (siempre)") : juce::String())));
             b->setToggleState (sync.groupOn (g), juce::dontSendNotification);
             b->setEnabled (! g.always);
-            b->onClick = [this, b, &g] { sync.setGroupOn (g, b->getToggleState()); };
+            b->onClick = [this, b, &g]
+            {
+                sync.setGroupOn (g, b->getToggleState());
+                if (b->getToggleState()) now.onClick(); // (ya: lo de los demás se ve en cuanto llega)
+            };
             b->setTooltip (txt ("Solo para este dispositivo: en cada uno se elige lo suyo"));
             addAndMakeVisible (b);
         }

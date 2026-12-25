@@ -211,6 +211,16 @@ bool MainComponent::applySharedWork (const DeviceShare::Work& w, bool sameWork)
     return true;
 }
 
+void MainComponent::accountConnected()
+{
+    // La cuenta, recién conectada en este dispositivo: lo que en los demás está puesto, aquí también, sin esperar
+    if (settingsSync != nullptr) settingsSync->accountConnected();
+    if (deviceShare == nullptr || deviceShare->sharing() || ephemeralSession
+        || settings.getUserSettings()->containsKey ("compartirTrabajo")) // (aquí ya se dijo que no)
+        return;
+    offerSharedWork (true);
+}
+
 void MainComponent::toggleWorkSharing()
 {
     if (deviceShare == nullptr) return;
@@ -228,10 +238,20 @@ void MainComponent::toggleWorkSharing()
                     txt ("Mi cuenta..."), [safe = juce::Component::SafePointer<MainComponent> (this)] { if (safe != nullptr) safe->invoke (cmdCloudAccount); });
         return;
     }
-    deviceShare->look ([safe = juce::Component::SafePointer<MainComponent> (this), inform] (DeviceShare::Found f)
+    offerSharedWork (false);
+}
+
+void MainComponent::offerSharedWork (bool justConnected)
+{
+    auto inform = [this] (const juce::String& text)
+    {
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Compartir entre mis dispositivos"), text, {}, this);
+    };
+    deviceShare->look ([safe = juce::Component::SafePointer<MainComponent> (this), inform, justConnected] (DeviceShare::Found f)
     {
         if (safe == nullptr) return;
         auto& me = *safe;
+        if (justConnected && (f.error.isNotEmpty() || ! f.any || me.deviceShare->sharing())) return; // (nadie comparte nada: no se pregunta)
         if (f.error.isNotEmpty()) { inform (txt ("No se ha podido activar: ") + f.error); return; }
         bool blank = true;
         for (auto& t : me.project.song.tracks) blank = blank && t.notes.empty() && t.marks.empty();
@@ -239,7 +259,10 @@ void MainComponent::toggleWorkSharing()
         if (f.fromHere && ! f.unreadable) { me.deviceShare->startSharing (! blank); return; }
         if (blank && ! f.unreadable) { me.deviceShare->startSharing (false); return; }
         // Aquí hay algo abierto, y allí también: cuál de los dos
-        const auto text = f.unreadable
+        const auto text = f.unreadable && justConnected
+            ? txt ("Otro de tus dispositivos comparte su trabajo, pero está cifrado con otra clave: la clave sale del token, y aquí has puesto uno "
+                   "distinto. Para verlo, conecta este con el QR del otro (Mi cuenta).\n\nSi compartes el de aquí, ocupa su sitio.")
+            : f.unreadable
             ? txt ("Ya hay un trabajo compartido, pero cifrado con otra clave: este dispositivo no lo puede abrir. Para verlo, conéctalo con el QR del otro "
                    "(Social › Cuenta...).\n\nSi compartes el de aquí, ocupa su sitio.")
             : txt ("Ya hay un trabajo compartido: «") + f.name + txt ("», de ") + f.deviceName + ", " + juce::Time (f.edited).formatted ("%d/%m %H:%M")

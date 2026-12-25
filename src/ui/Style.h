@@ -281,8 +281,9 @@ public:
         auto b = Base::getBorderThickness();
         if (roundedWindow (*this) && ! this->isFullScreen())
         {
-            // Lo justo para que las esquinas cuadradas del contenido no asomen por la curva
-            const int d = (int) std::ceil (windowRadius() * (1.0f - 0.7071f));
+            // Lo justo para que las esquinas cuadradas del contenido no asomen por la curva ni pisen su raya
+            const float radius = windowRadius();
+            const int d = (int) std::ceil (radius - juce::jmax (0.0f, radius - 1.0f) * 0.7071f);
             return { juce::jmax (d, b.getTop()), juce::jmax (d, b.getLeft()), juce::jmax (d, b.getBottom()), juce::jmax (d, b.getRight()) };
         }
         return b;

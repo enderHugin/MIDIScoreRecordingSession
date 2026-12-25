@@ -5,8 +5,8 @@ html, body {
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
   overscroll-behavior: none; touch-action: none;
 }
-/* (--corrida: lo que el navegador del iPad ha subido la página; ver measureShift) */
-#escritorio { position: fixed; left: 0; top: var(--corrida, 0px); right: 0; bottom: 0; overflow: hidden; }
+/* (--corrida: lo que el navegador del iPad ha subido la página; o dejado fuera por los lados; ver measureView) */
+#escritorio { position: fixed; left: var(--corrida-x, 0px); top: var(--corrida, 0px); right: 0; bottom: 0; overflow: hidden; }
 .jwin { position: absolute; }
 .jwin canvas { display: block; touch-action: none; outline: none; }
 .jwin.con-titulo { box-shadow: 0 4px 18px rgba(0,0,0,.35); border: 1px solid #556; background: #d4d0c8; }
@@ -31,7 +31,7 @@ html, body {
 #progreso { height: 100%; width: 0; background: #1d3f80; transition: width .2s; }
 
 #barra-tactil {
-  position: fixed; left: 0; right: 0; bottom: 0; display: none; z-index: 3000000;
+  position: fixed; left: var(--corrida-x, 0px); right: var(--sobra-r, 0px); bottom: var(--sobra-b, 0px); display: none; z-index: 3000000;
   background: #c8c4bc; border-top: 1px solid #888; padding: 5px 6px calc(5px + env(safe-area-inset-bottom));
   overflow-x: auto; white-space: nowrap; touch-action: pan-x;
 }
@@ -44,8 +44,8 @@ html, body {
 #barra-tactil button.fijo { background: #2f5aa8; color: #fff; border-color: #1d3f80; }
 #barra-tactil .sep { display: inline-block; width: 10px; }
 
-#piano { position: fixed; left: 0; right: 0; bottom: 0; height: 150px; display: none; z-index: 2999999; background: #333; }
-body.tactil #piano { bottom: calc(52px + env(safe-area-inset-bottom)); }
+#piano { position: fixed; left: var(--corrida-x, 0px); right: var(--sobra-r, 0px); bottom: var(--sobra-b, 0px); height: 150px; display: none; z-index: 2999999; background: #333; }
+body.tactil #piano { bottom: calc(52px + env(safe-area-inset-bottom) + var(--sobra-b, 0px)); }
 #piano.visible { display: flex; }
 #piano .octava { width: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #eee; font-size: 12px; gap: 4px; }
 #piano .octava button { width: 44px; height: 40px; font-size: 20px; }
@@ -83,7 +83,7 @@ body.tactil #piano { bottom: calc(52px + env(safe-area-inset-bottom)); }
 #aviso-version button { height: 28px; padding: 0 10px; }
 
 /* Mirar a alguien en directo (su ventana, encima de todo) */
-#visor-directo { position: fixed; inset: var(--corrida, 0px) 0 0 0; z-index: 3000002; background: #202124; display: flex; flex-direction: column; }
+#visor-directo { position: fixed; inset: var(--corrida, 0px) var(--sobra-r, 0px) var(--sobra-b, 0px) var(--corrida-x, 0px); z-index: 3000002; background: #202124; display: flex; flex-direction: column; }
 #visor-directo .visor-barra { height: 34px; display: flex; align-items: center; justify-content: space-between; padding: 0 6px 0 12px;
                               background: #2d2f33; color: #eee; font: 14px sans-serif; }
 #visor-directo .visor-barra button { height: 28px; min-width: 34px; font-size: 16px; }

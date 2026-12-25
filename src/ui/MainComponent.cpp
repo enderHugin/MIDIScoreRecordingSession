@@ -197,6 +197,36 @@ public:
 };
 } // namespace
 
+namespace
+{
+/** La sombra de las ventanas sueltas. Son cuatro tiras alrededor de su rectángulo: con las esquinas redondeadas, el
+    trozo de esquina que queda dentro del rectángulo lo pone la propia ventana (fillResizableWindowBackground), con
+    esta misma sombra. Por eso se apunta en la ventana cuándo la lleva. */
+const juce::DropShadow windowShadow (juce::Colours::black.withAlpha (0.4f), 10, { 0, 2 });
+
+class WindowShadower : public juce::DropShadower
+{
+public:
+    explicit WindowShadower (juce::Component& c) : juce::DropShadower (windowShadow), window (&c) { count (1); }
+    ~WindowShadower() override { count (-1); }
+    static bool isOn (const juce::Component& c) { return (int) c.getProperties().getWithDefault ("sombras", 0) > 0; }
+private:
+    void count (int d)
+    {
+        if (window == nullptr)
+            return;
+        window->getProperties().set ("sombras", (int) window->getProperties().getWithDefault ("sombras", 0) + d);
+        window->repaint();
+    }
+    juce::Component::SafePointer<juce::Component> window;
+};
+} // namespace
+
+std::unique_ptr<juce::DropShadower> MainComponent::ClassicLook::createDropShadowerForComponent (juce::Component& c)
+{
+    return std::make_unique<WindowShadower> (c);
+}
+
 juce::Button* MainComponent::ClassicLook::createDocumentWindowButton (int buttonType)
 {
     if (buttonType == juce::DocumentWindow::closeButton)
@@ -225,6 +255,19 @@ void MainComponent::ClassicLook::fillResizableWindowBackground (juce::Graphics& 
         return;
     }
     const juce::Rectangle<float> all ((float) w, (float) h);
+    if (WindowShadower::isOn (window))
+    {
+        // Por fuera de la curva, la sombra de alrededor sigue (si no, las esquinas quedaban como cuadritos claros)
+        // (en el cuadro entero de cada esquina: el fondo va encima, y el filo de la curva no queda claro)
+        juce::Graphics::ScopedSaveState corners (g);
+        const int c = juce::jmin (w / 2, h / 2, (int) std::ceil (style::windowRadius()));
+        juce::RectangleList<int> clip;
+        for (const int x : { 0, w - c })
+            for (const int y : { 0, h - c })
+                clip.add (x, y, c, c);
+        g.reduceClipRegion (clip);
+        windowShadow.drawForRectangle (g, juce::Rectangle<int> (w, h));
+    }
     juce::Graphics::ScopedSaveState save (g);
     juce::Path shape;
     shape.addRoundedRectangle (all, style::windowRadius());
@@ -568,8 +611,10 @@ MainComponent::MainComponent()
     audioinput::disable() = [this] { engine.disableAudioInput(); };
     engine.recordInputName = settings.getUserSettings()->getValue ("entradaGrabar");
     // La web abierta desde el QR de otro dispositivo: trae la cuenta del Escaparate
+    bool accountFromQr = false;
     if (const auto token = takeAccountFromAddress(); token.isNotEmpty())
     {
+        accountFromQr = token != settings.getUserSettings()->getValue ("bibliotecaToken");
         settings.getUserSettings()->setValue ("bibliotecaToken", token);
         settings.saveIfNeeded();
         saveBrowserStorageNow();
@@ -605,6 +650,8 @@ MainComponent::MainComponent()
         {
             if (safe != nullptr && safe->settingsSync != nullptr) safe->settingsSync->start();
         });
+        if (accountFromQr)
+            juce::Timer::callAfterDelay (4000, [safe = juce::Component::SafePointer<MainComponent> (this)] { if (safe != nullptr) safe->accountConnected(); });
         // (cuando ya se sabe si hay algo que recuperar)
         struct Starter
         {
@@ -3434,9 +3481,11 @@ void MainComponent::showLibrary (bool save, int start)
     host.loadToken = [this] { return settings.getUserSettings()->getValue ("bibliotecaToken"); };
     host.saveToken = [this] (const juce::String& t)
     {
+        const bool fresh = t.isNotEmpty() && t != settings.getUserSettings()->getValue ("bibliotecaToken");
         settings.getUserSettings()->setValue ("bibliotecaToken", t);
         settings.saveIfNeeded();
         saveBrowserStorageNow();
+        if (fresh) accountConnected();
     };
     host.open = [this] (const juce::File& f)
     {
@@ -9862,7 +9911,6 @@ std::unique_ptr<juce::Component> MainComponent::createAudioPanel()
             recordBox.setBounds (line.reduced (0, 3));
             r.removeFromBottom (10);
             // El monitor MIDI, encima de la entrada para grabar
-            inputsText.setBounds (r.removeFromBottom (96)); // (hasta seis líneas: lo que explica por qué no llega nada)
             monitorText.setBounds (r.removeFromBottom (24).withTrimmedLeft (22));
             auto m = r.removeFromBottom (26);
             led.setBounds (m.removeFromLeft (22));
@@ -9873,7 +9921,9 @@ std::unique_ptr<juce::Component> MainComponent::createAudioPanel()
             outputButton.setBounds (out.removeFromRight (170));
             outputText.setBounds (out);
             r.removeFromBottom (4);
-            selector.setBounds (r);
+            // Los teclados que hay, o por qué no hay ninguno, justo debajo de la lista (hasta seis líneas)
+            selector.setBounds (r.withTrimmedBottom (96)); // (se queda en lo que ocupa)
+            inputsText.setBounds (r.withTop (juce::jmin (selector.getBottom(), r.getBottom() - 96)).withHeight (96));
         }
 
         static juce::String describe (juce::uint32 packed)

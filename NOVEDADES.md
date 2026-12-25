@@ -1,6 +1,16 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.89.36 — 2026-12-25
+- **Al conectar tu cuenta en un dispositivo nuevo, se pone igual que los demás, en unos segundos:** el último tema usado, el tema por defecto, los atajos y la reproducción, si los tienes elegidos en otro; y la obra que estés compartiendo (si ya hay algo abierto, pregunta cuál). Antes había que activarlo a mano en cada uno, y podía tardar hasta cinco minutos en mirar. Los tamaños y el aspecto no se copian: son de cada pantalla.
+- **Arreglado: al activar «El último tema usado» en un dispositivo, se subía su tema encima del de los demás.** Ahora manda el que ya hay en tu cuenta. Lo mismo con los otros grupos.
+- **Si has puesto en cada dispositivo un token distinto,** la obra compartida no se puede abrir (la clave sale del token): ahora se dice al conectar, y cómo arreglarlo.
+- **Safari en el iPad: el menú, siempre a la vista.** Safari dejaba la página un poco ampliada y corrida, y el menú y los bordes quedaban fuera. El programa y la barra de teclas se colocan ahora en lo que de verdad se ve, y un pellizco fuera de la partitura ya no amplía la página.
+- **Ventanas con esquinas redondeadas:** la sombra sigue la curva. Quedaban cuatro cuadritos claros.
+- **Web: el bemol y otros signos en los nombres** («Clarinet in B♭ 1») se ven, en vez de un cuadradito.
+- **Audio y dispositivos:** los teclados MIDI que hay, o por qué no hay ninguno, justo debajo de la lista.
+- Web: los avisos largos ya no se cortan por la derecha en pantallas estrechas.
+
 ## 0.89.35 — 2026-12-25
 - **La versión, siempre a la vista:** al final de la barra de estado, en todos los sistemas, y también en la pantalla de carga de la web.
 

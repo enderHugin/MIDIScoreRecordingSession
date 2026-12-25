@@ -29,7 +29,7 @@ window.Module = Module;
     const pianoEl = document.getElementById ('piano');
     const barH = (bar && bar.classList.contains ('visible') ? bar.offsetHeight : 0)
                + (pianoEl && pianoEl.classList.contains ('visible') ? pianoEl.offsetHeight : 0);
-    return { w: window.innerWidth, h: Math.max (100, window.innerHeight - barH) };
+    return { w: view.w || window.innerWidth, h: Math.max (100, (view.h || window.innerHeight) - barH) };
   };
 
   let resizeTimer = 0;
@@ -46,24 +46,42 @@ window.Module = Module;
   const appleTouch = /iPad|iPhone|iPod/.test (navigator.userAgent) || (/Macintosh/.test (navigator.userAgent) && navigator.maxTouchPoints > 1);
   let laidOut = '', recheckOnTouch = true;
   const typing = () => { const a = document.activeElement; return !! a && /^(INPUT|TEXTAREA)$/.test (a.tagName); };
-  // Chrome en el iPad, a veces, corre hacia arriba todas las páginas (la parte de arriba queda debajo de su barra) y
-  // moverla desde aquí no lo arregla. Se nota en que da por visibles menos puntos (innerHeight) de los que usa para
-  // colocar lo que va fijo a la página: esa diferencia es justo lo que está corrida. Se baja el programa lo mismo, y
-  // queda entero entre la barra del navegador y la de teclas
+  // Lo que se ve de la página no siempre es la página entera, ni empieza arriba a la izquierda. Dos casos, en iPad y iPhone:
+  // - Chrome, a veces, corre hacia arriba todas las páginas (la parte de arriba queda debajo de su barra) y moverla desde
+  //   aquí no lo arregla. Se nota en que da por visibles menos puntos (innerHeight) de los que usa para colocar lo que va
+  //   fijo a la página: esa diferencia es justo lo que está corrida.
+  // - Safari no hace caso de «sin ampliar»: con un pellizco (o al escribir en un cuadro) la deja un poco ampliada, y el
+  //   menú y los bordes quedan fuera. Lo que se ve lo dice visualViewport.
+  // En los dos, el programa y las barras se ponen en lo que se ve
   const ruler = document.createElement ('div');
-  ruler.style.cssText = 'position:fixed;left:0;top:0;bottom:0;width:0;visibility:hidden;pointer-events:none';
-  let pageShift = 0;
-  function measureShift () {
+  ruler.style.cssText = 'position:fixed;left:0;top:0;right:0;bottom:0;visibility:hidden;pointer-events:none;z-index:-1';
+  let view = { x: 0, y: 0, r: 0, b: 0, w: 0, h: 0 }; // lo que sobra por cada lado, y lo que se ve (0: la ventana entera)
+  function measureView () {
     if (! appleTouch || ! document.body) return;
     if (! ruler.parentNode) document.body.appendChild (ruler);
-    const vv = window.visualViewport;
-    if (vv && Math.abs (vv.scale - 1) > 0.01) return;
-    const gap = Math.round (ruler.offsetHeight - window.innerHeight);
-    const shift = gap >= 8 && gap <= 160 ? gap : 0;
-    if (shift === pageShift) return;
-    pageShift = shift;
-    document.documentElement.style.setProperty ('--corrida', shift + 'px');
-    console.log ('Página corrida: ' + shift);
+    const vv = window.visualViewport, W = ruler.offsetWidth, H = ruler.offsetHeight;
+    const now = { x: 0, y: 0, r: 0, b: 0, w: 0, h: 0 };
+    if (vv && vv.scale > 1.005) {
+      now.x = Math.ceil (Math.max (0, vv.offsetLeft)); now.y = Math.ceil (Math.max (0, vv.offsetTop));
+      now.w = Math.max (200, Math.floor (vv.width) - 1); now.h = Math.max (200, Math.floor (vv.height) - 1);
+      now.r = Math.max (0, W - now.x - now.w); now.b = Math.max (0, H - now.y - now.h);
+    } else {
+      const gap = Math.round (H - window.innerHeight);
+      if (gap >= 8 && gap <= 160) now.y = gap;
+    }
+    if (Object.keys (now).every ((k) => now[k] === view[k])) return;
+    view = now;
+    const root = document.documentElement.style;
+    root.setProperty ('--corrida', now.y + 'px'); root.setProperty ('--corrida-x', now.x + 'px');
+    root.setProperty ('--sobra-r', now.r + 'px'); root.setProperty ('--sobra-b', now.b + 'px');
+    console.log ('Página: se ve desde ' + now.x + ',' + now.y + (vv ? ', al ' + Math.round (vv.scale * 100) + ' %' : ''));
+  }
+  if (appleTouch) {
+    // Que un pellizco sin querer no la amplíe (el zoom de la partitura es otra cosa: va por los toques del lienzo)
+    for (const name of ['gesturestart', 'gesturechange', 'gestureend'])
+      document.addEventListener (name, (e) => e.preventDefault(), { passive: false });
+    if (window.visualViewport) for (const name of ['scroll', 'resize'])
+      window.visualViewport.addEventListener (name, () => settlePage (false));
   }
   function settlePage (nudge) {
     if (typing()) return; // (con el teclado del sistema abierto, la página se corre a propósito)
@@ -79,7 +97,7 @@ window.Module = Module;
       [b.height, h.height] = was;
       window.scrollTo (0, 0);
     }
-    measureShift();
+    measureView();
     const s = Module.juceScreen(), now = s.w + 'x' + s.h;
     if (Module.calledRun && now !== laidOut) { laidOut = now; screenChanged(); }
   }
@@ -1601,7 +1619,7 @@ window.Module = Module;
     const signal = (to, obj) => Module.ccall ('scoresession_liveSignal', null, ['string', 'string'], [to, JSON.stringify (obj)]);
     const open = () => [...peers.values()].filter ((p) => p.open);
 
-    function track (e) { cursor.x = e.clientX; cursor.y = e.clientY - pageShift; cursor.down = e.buttons ? 1 : 0; }
+    function track (e) { cursor.x = e.clientX - view.x; cursor.y = e.clientY - view.y; cursor.down = e.buttons ? 1 : 0; }
 
     function drop (id, tell) {
       const p = peers.get (id);
@@ -1644,7 +1662,7 @@ window.Module = Module;
                      .sort ((a, b) => (parseInt (a.el.style.zIndex) || 0) - (parseInt (b.el.style.zIndex) || 0));
       for (const o of list) {
         const r = o.canvas.getBoundingClientRect();
-        try { fctx.drawImage (o.canvas, r.left * scale, (r.top - pageShift) * scale, r.width * scale, r.height * scale); } catch (e) {}
+        try { fctx.drawImage (o.canvas, (r.left - view.x) * scale, (r.top - view.y) * scale, r.width * scale, r.height * scale); } catch (e) {}
       }
       return scale;
     }

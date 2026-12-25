@@ -45,6 +45,9 @@ public:
     bool groupOn (const Group& g) const;
     void setGroupOn (const Group& g, bool on);
     static std::unique_ptr<juce::Component> createPanel (SettingsSync&);
+    /** Se acaba de conectar la cuenta aquí: lo que en los demás se tiene elegido (el tema en uso, los atajos...), si aquí
+        no se ha dicho nada, también; y se trae lo de allí. Los tamaños y el aspecto no: son de cada pantalla. */
+    void accountConnected();
 
 private:
     Host host;
@@ -71,6 +74,9 @@ private:
     static bool inPlan (const Plan&, const juce::String& relativePath); // si es de algo que aquí se sincroniza
     static juce::StringArray currentFiles (const Plan&);
     void applyOptions (const juce::var& v);
+    /** Los grupos recién elegidos aquí: lo que hay en la cuenta manda (si no, se subiría lo de aquí encima). */
+    void takeNewlyChosen (const juce::var& remote, std::function<void()> then);
+    void compare (const juce::var& remote, const juce::String& sha, std::function<void (juce::String)> finish);
     void rememberRemote (const juce::String& sha, const juce::String& deleted); // lo que hay allí ahora, para no volver a bajarlo
     void withClient (std::function<void (bool ok)> then);
     void fetch (std::function<void (juce::var remote, juce::String sha, juce::String error)> done);

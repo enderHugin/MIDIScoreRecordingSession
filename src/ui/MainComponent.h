@@ -154,6 +154,7 @@ private:
         void fillResizableWindowBackground (juce::Graphics&, int w, int h, const juce::BorderSize<int>&, juce::ResizableWindow&) override;
         void drawResizableWindowBorder (juce::Graphics&, int w, int h, const juce::BorderSize<int>&, juce::ResizableWindow&) override;
         void drawResizableFrame (juce::Graphics&, int w, int h, const juce::BorderSize<int>&) override;
+        std::unique_ptr<juce::DropShadower> createDropShadowerForComponent (juce::Component&) override;
         // El botón de cerrar de las ventanas sueltas: sin cuadro claro detrás, como la barra
         juce::Button* createDocumentWindowButton (int buttonType) override;
         // Pestañas: con el color de la zona; con relieve, redondeadas por arriba
@@ -363,6 +364,9 @@ private:
     void createDeviceShare (std::function<void (library::Client&)> configure);
     void refreshShareBadge();
     void toggleWorkSharing();
+    /** Se acaba de conectar la cuenta en este dispositivo: se trae lo que comparten los demás. */
+    void accountConnected();
+    void offerSharedWork (bool justConnected);
     bool applySharedWork (const DeviceShare::Work&, bool sameWork);
     int accountTicks = 0;
     library::Client themeShareClient; // la casilla «Compartir» de la ventana de temas
