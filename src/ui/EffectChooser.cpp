@@ -139,6 +139,7 @@ void EffectChooser::rebuild()
     if (row >= 0) list.selectRow (row);
     else          list.deselectAllRows();
     emptyNote.setText (effects.empty() ? txt ("No hay plugins de efecto.\nBúscalos con «Buscar plugins VST3...»") : txt ("Ninguno con eso"), juce::dontSendNotification);
+    emptyNote.setColour (juce::Label::backgroundColourId, style::field()); // (va sobre la lista: su texto, el que se lea ahí)
     emptyNote.setVisible (items.empty());
     const bool grouped = mode != Ungrouped && ! searching;
     openAll.setEnabled (grouped);
@@ -258,6 +259,6 @@ void EffectChooser::resized()
     addButton.setBounds (bottom.removeFromRight (120));
     scanButton.setBounds (bottom.removeFromLeft (juce::jmin (200, bottom.getWidth() - 10)));
     list.setBounds (r);
-    emptyNote.setBounds (r);
+    emptyNote.setBounds (r.reduced (2));
 }
 } // namespace ss

@@ -83,7 +83,7 @@ ATAJOS DE MENÚ (los mismos que en Midisoft)
   Ctrl+A .............. seleccionar todo
   Ctrl+X / C / V ...... cortar / copiar / pegar
   Mayús+Supr .......... cortar      Ctrl+Insert ... copiar      Mayús+Insert ... pegar (los de Midisoft)
-  (Opciones: desmarca "Ctrl+X / C / V..." para usar los atajos de Midisoft:
+  (Configuración > Edición: desmarca "Ctrl+X / C / V..." para usar los atajos de Midisoft:
    Ctrl+X salir, Ctrl+C clave, Ctrl+V escalar velocidad)
   Ctrl+Z / Alt+Retroceso ... deshacer      Ctrl+Y ... rehacer
   Ctrl+W .............. rebobinado automático (volver a donde empezó / seguir)
@@ -139,9 +139,9 @@ RATÓN
   Doble clic en el nombre de la pista (partitura o mezclador) ... ajustes de la pista
   Doble clic en una nota ... sus características (altura, duración, fuerza, articulación, letra...)
       En la lista de instrumentos: escribir unas letras busca (f = flautas...); doble clic o Intro elige y cierra.
-  Instrumento del mezclador: clic = opciones (ventana, cambiar, canal MIDI, ajustes)
-                             doble clic = abrir la ventana del plugin
-                             clic derecho = elegir otro (Pianoteq, Philharmonik, Iconica...)
+  Instrumento del mezclador: clic = elegir otro, por tipos (SF2, FM, FM6, SMP, VST, MIDI)
+                             doble clic = su ventana (con General MIDI, la lista de los 128)
+                             clic derecho = su menú
   FX del mezclador (hasta 4 efectos por pista): clic = opciones; doble clic = abrir sus ventanas;
                              clic derecho = añadir un efecto
   Clic derecho .................... menú con más opciones
@@ -184,7 +184,7 @@ GRABAR CON UN TECLADO MIDI
   Paso ..... entrada paso a paso: cada nota (o acorde) se escribe en el cursor
              con la figura elegida.
 
-DE UNA GRABACIÓN DE PIANO A PARTITURA (Archivo > Transcribir grabación de piano)
+DE UNA GRABACIÓN DE PIANO A PARTITURA (Archivo > Importar > Grabación de piano)
   Se elige un mp3, wav, flac, ogg o aiff de piano solo, la tonalidad y el compás (o automático).
   El modelo Transkun reconoce las notas y el pedal; luego se separan las manos, se busca el
   pulso (admite rubato) y se ajusta a compases. Funciona en tu equipo, también en la web; la
@@ -195,7 +195,7 @@ DE UNA GRABACIÓN DE PIANO A PARTITURA (Archivo > Transcribir grabación de pian
 MIDI CON NOTAS SIN DURACIÓN
   Algunos MIDI (por ejemplo los de Online Sequencer) traen notas sin final o con el final
   antes que el principio. Al abrirlos se avisa y se puede elegir:
-  Revisar una a una ... Edición > Revisar las notas de duración dudosa: una lista; la nota
+  Revisar una a una ... Edición > Notas de duración dudosa > Revisarlas: una lista; la nota
              elegida suena más fuerte que lo demás, en su contexto, con cada duración posible
              (1-9 elegir y escuchar, Espacio escuchar, Intro usar y pasar a la siguiente).
   Corte automático .... cada una dura hasta que empieza la siguiente nota de su pista

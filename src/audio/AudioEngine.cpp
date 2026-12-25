@@ -13,6 +13,7 @@
 #include "../model/SongIO.h"
 #include "BasicSynth.h"
 #include "Sampler.h"
+#include "Dx7Synth.h"
 #include <algorithm>
 #include <cmath>
 
@@ -626,6 +627,19 @@ void AudioEngine::loadPlugin (uint32_t trackId, const juce::PluginDescription& d
         if (auto x = Sampler::description().createXml())
             xml = x->toString();
         replaceProcessor (trackId, std::move (sampler), desc.name, xml);
+        if (done) done ({});
+        return;
+    }
+    if (Dx7Synth::isDx7Description (desc))
+    {
+        auto synth = std::make_unique<Dx7Synth>(); // (también del programa)
+        if (state.getSize() > 0)
+            synth->setStateInformation (state.getData(), (int) state.getSize());
+        prepare (*synth);
+        juce::String xml;
+        if (auto x = Dx7Synth::description().createXml())
+            xml = x->toString();
+        replaceProcessor (trackId, std::move (synth), desc.name, xml);
         if (done) done ({});
         return;
     }

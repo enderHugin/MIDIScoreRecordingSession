@@ -49,6 +49,8 @@ public:
 
     /** Se ha cambiado el instrumento desde su ventana (la obra queda con cambios). */
     static std::function<void (Sampler&)>& onEdited();
+    /** Abrir los ajustes de audio (la entrada por la que se graba). */
+    static std::function<void()>& onAudioSettings();
     /** Se ha abierto un archivo en su ventana (para la lista de recientes). */
     static std::function<void (const juce::File&)>& onFileOpened();
 

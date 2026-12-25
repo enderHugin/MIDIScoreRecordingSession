@@ -373,6 +373,7 @@ void SynthEditor::saveAs()
         fillSounds();
         refreshKnobs();
     }), true);
+    if (auto* ed = w->getTextEditor ("name")) { ed->grabKeyboardFocus(); ed->selectAll(); }
 }
 
 void SynthEditor::deleteSound()

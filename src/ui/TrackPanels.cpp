@@ -215,7 +215,8 @@ MixerStrip::MixerStrip (Project& p, TrackActions& a, int i) : project (p), actio
     for (auto* c : std::initializer_list<juce::Component*> { &chorus, &reverb, &pan, mute.get(), solo.get(), rec.get(), &volume })
         addAndMakeVisible (c);
 
-    setTooltip (txt ("Instrumento y FX: clic = opciones; doble clic = abrir su ventana; clic derecho = elegir otro plugin. "
+    setTooltip (txt ("Instrumento: clic = elegirlo; doble clic = su ventana; clic derecho = su menú. "
+                     "FX: clic = opciones; doble clic = sus ventanas; clic derecho = añadir otro. "
                      "Doble clic en el nombre: ajustes de la pista (salida, canal)"));
     refresh();
 }
@@ -360,6 +361,7 @@ void MixerStrip::paint (juce::Graphics& g)
             case Kind::Plugin:    mark = juce::Colour (0xff7a4fc4); tag = "VST"; break;
             case Kind::MidiPort:  mark = juce::Colour (0xff3f6fb5); tag = "MIDI"; break;
             case Kind::Samples:   mark = juce::Colour (0xff1b8f96); tag = "SMP"; break;
+            case Kind::Fm6:       mark = juce::Colour (0xffc2456b); tag = "FM6"; break;
         }
         // La pista elegida (o las elegidas a la vez): el fondo del instrumento con el color de la selección
         const bool chosen = picked || index == project.currentTrack;
@@ -769,6 +771,7 @@ juce::String TrackActions::kindTag (InstrumentKind k)
         case InstrumentKind::Plugin:    return "VST";
         case InstrumentKind::MidiPort:  return "MIDI";
         case InstrumentKind::Samples:   return "SMP";
+        case InstrumentKind::Fm6:       return "FM6";
     }
     return {};
 }
@@ -782,6 +785,7 @@ juce::Colour TrackActions::kindColour (InstrumentKind k)
         case InstrumentKind::Plugin:    return juce::Colour (0xff7a4fc4);
         case InstrumentKind::MidiPort:  return juce::Colour (0xff3f6fb5);
         case InstrumentKind::Samples:   return juce::Colour (0xff1b8f96);
+        case InstrumentKind::Fm6:       return juce::Colour (0xffc2456b);
     }
     return juce::Colours::grey;
 }

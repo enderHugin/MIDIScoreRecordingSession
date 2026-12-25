@@ -31,7 +31,7 @@ public:
         /** Abrir un archivo descargado (después de preguntar si guardar lo actual). */
         std::function<void (const juce::File&)> open;
         /** Lo actual como archivo. kind: 0 = MIDI (.mid), 1 = sesión (.session), 2 = el tema actual (.tema),
-            3 = el instrumento de la pista actual (ext dice cuál: .muestras o .sonidofm). error: por qué no. */
+            3 = el instrumento de la pista actual (ext dice cuál: .muestras, .sonidofm o .syx). error: por qué no. */
         std::function<bool (int kind, juce::MemoryBlock& out, juce::String& ext, juce::String& error)> exportCurrent;
         library::Category initialCategory = library::Category::Music;
         int startAt = 0;   // al abrir: 0 como venga, 1 en lo tuyo, 2 en lo de otros

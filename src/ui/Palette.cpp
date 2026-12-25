@@ -527,7 +527,7 @@ StepEntryPanel::StepEntryPanel (Project& p) : project (p)
     }
 
     dontShow.setButtonText (txt ("Dejar estos parámetros y no volver a mostrar"));
-    dontShow.setTooltip (txt ("Se siguen usando estos valores. Para volver a ver la ventana: Ver > Mostrar parámetros de entrada por pasos."));
+    dontShow.setTooltip (txt ("Se siguen usando estos valores. Para volver a ver la ventana: Ver › Parámetros de entrada por pasos."));
     dontShow.onClick = [this]
     {
         if (! dontShow.getToggleState())

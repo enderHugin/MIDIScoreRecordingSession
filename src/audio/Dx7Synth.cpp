@@ -1,0 +1,278 @@
+// Dx7Synth.cpp
+#include "Dx7Synth.h"
+#include "BasicSynth.h"
+#include "../model/Song.h"
+#include "../ui/Dx7Editor.h"
+
+namespace ss
+{
+Dx7Synth::Dx7Synth()
+    : juce::AudioProcessor (BusesProperties().withOutput ("Out", juce::AudioChannelSet::stereo(), true)),
+      voice (Dx7Voice::builtIns().front())
+{
+    pending = 1;
+}
+
+Dx7Synth::~Dx7Synth() = default;
+
+juce::PluginDescription Dx7Synth::description()
+{
+    juce::PluginDescription d;
+    d.name = "FM de 6 operadores";
+    d.descriptiveName = "FM de 6 operadores (compatible con DX7)";
+    d.pluginFormatName = "Interno";
+    d.fileOrIdentifier = "ss:dx7";
+    d.manufacturerName = "MIDI Score Recording Session";
+    d.category = "Instrument";
+    d.isInstrument = true;
+    d.numInputChannels = 0;
+    d.numOutputChannels = 2;
+    d.uniqueId = d.deprecatedUid = 0x4d464d36; // "MFM6"
+    return d;
+}
+
+bool Dx7Synth::isDx7Description (const juce::PluginDescription& d)
+{
+    return d.pluginFormatName == "Interno" && d.fileOrIdentifier == "ss:dx7";
+}
+
+std::function<void (Dx7Synth&)>& Dx7Synth::onEdited()
+{
+    static std::function<void (Dx7Synth&)> f;
+    return f;
+}
+
+std::function<void (Dx7Synth&)>& Dx7Synth::onChooseOtherInstrument()
+{
+    static std::function<void (Dx7Synth&)> f;
+    return f;
+}
+
+const juce::String Dx7Synth::getName() const
+{
+    const juce::String n (getVoice().name());
+    return n.isNotEmpty() ? n : juce::String ("FM de 6 operadores");
+}
+
+void Dx7Synth::prepareToPlay (double sampleRate, int samplesPerBlock)
+{
+    rate = sampleRate > 0 ? sampleRate : 44100.0;
+    mono.assign ((size_t) juce::jmax (samplesPerBlock, 4096), 0.0f);
+   #if JUCE_WASM
+    engine.prepare (rate, 16); // como el DX7
+   #else
+    engine.prepare (rate, 32);
+   #endif
+    engine.setBend (bend, bendRange);
+    engine.setVoice (getVoice(), false);
+}
+
+Dx7Voice Dx7Synth::getVoice() const
+{
+    const juce::SpinLock::ScopedLockType sl (lock);
+    return voice;
+}
+
+void Dx7Synth::setVoice (const Dx7Voice& v, bool retouched)
+{
+    const juce::SpinLock::ScopedLockType sl (lock);
+    voice = v;
+    voice.clamp();
+    pending = retouched && pending != 1 ? 2 : 1;
+}
+
+void Dx7Synth::getStateInformation (juce::MemoryBlock& out)
+{
+    const auto v = getVoice();
+    auto* o = new juce::DynamicObject();
+    o->setProperty ("tipo", "fm6");
+    o->setProperty ("nombre", juce::String (v.name()));
+    o->setProperty ("voz", juce::Base64::toBase64 (v.data.data(), v.data.size()));
+    o->setProperty ("volumen", volume.load());
+    const auto json = juce::JSON::toString (juce::var (o), true);
+    out.replaceAll (json.toRawUTF8(), json.getNumBytesAsUTF8());
+}
+
+void Dx7Synth::setStateInformation (const void* data, int size)
+{
+    const auto v = juce::JSON::parse (juce::String::fromUTF8 (static_cast<const char*> (data), juce::jmax (0, size)));
+    juce::MemoryOutputStream raw;
+    if (! v.isObject() || ! juce::Base64::convertFromBase64 (raw, v["voz"].toString()) || raw.getDataSize() != Dx7Voice::size)
+        return;
+    Dx7Voice voz;
+    std::memcpy (voz.data.data(), raw.getData(), Dx7Voice::size);
+    volume = juce::jlimit (0.0f, 1.0f, (float) v.getProperty ("volumen", 0.8));
+    setVoice (voz, false);
+}
+
+void Dx7Synth::auditionNote (int pitch, double seconds, int velocity)
+{
+    const juce::SpinLock::ScopedLockType sl (auditionLock);
+    cues.push_back ({ 0, pitch, velocity });
+    cues.push_back ({ (int) (seconds * rate), pitch, 0 });
+}
+
+void Dx7Synth::auditionInstrument()
+{
+    const juce::SpinLock::ScopedLockType sl (auditionLock);
+    cues.clear();
+    const int notes[] = { 48, 60, 72 };
+    for (int i = 0; i < 3; ++i)
+    {
+        cues.push_back ({ (int) (i * 0.28 * rate), notes[i], 96 });
+        cues.push_back ({ (int) ((i * 0.28 + (i == 2 ? 0.9 : 0.26)) * rate), notes[i], 0 });
+    }
+}
+
+void Dx7Synth::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+{
+    buffer.clear();
+    const int n = buffer.getNumSamples();
+    {
+        const juce::SpinLock::ScopedTryLockType sl (lock);
+        if (sl.isLocked() && pending != 0)
+        {
+            engine.setVoice (voice, pending == 2);
+            pending = 0;
+        }
+    }
+    {
+        const juce::SpinLock::ScopedTryLockType sl (auditionLock);
+        if (sl.isLocked() && ! cues.empty())
+        {
+            for (auto it = cues.begin(); it != cues.end();)
+            {
+                if (it->samples < n)
+                {
+                    midi.addEvent (it->velocity > 0 ? juce::MidiMessage::noteOn (1, it->note, (juce::uint8) it->velocity)
+                                                    : juce::MidiMessage::noteOff (1, it->note), juce::jmax (0, it->samples));
+                    it = cues.erase (it);
+                }
+                else
+                {
+                    it->samples -= n;
+                    ++it;
+                }
+            }
+        }
+    }
+    if ((int) mono.size() < n)
+        mono.resize ((size_t) n);
+    std::fill (mono.begin(), mono.begin() + n, 0.0f);
+    int pos = 0;
+    bool any = false;
+    auto renderTo = [&] (int end)
+    {
+        if (end > pos)
+            any = engine.render (mono.data() + pos, end - pos) || any;
+        pos = juce::jmax (pos, end);
+    };
+    for (const auto meta : midi)
+    {
+        renderTo (juce::jlimit (0, n, meta.samplePosition));
+        const auto m = meta.getMessage();
+        if (m.isNoteOn())            engine.noteOn (m.getNoteNumber(), m.getVelocity());
+        else if (m.isNoteOff())      engine.noteOff (m.getNoteNumber());
+        else if (m.isPitchWheel())   engine.setBend (bend = m.getPitchWheelValue(), bendRange);
+        else if (m.isController())
+        {
+            const int cc = m.getControllerNumber(), val = m.getControllerValue();
+            if (cc == 64)       engine.setPedal (val >= 64);
+            else if (cc == 1)   engine.setModWheel (val);
+            else if (cc == 101) rpnMsb = val;
+            else if (cc == 100) rpnLsb = val;
+            else if (cc == 6 && rpnMsb == 0 && rpnLsb == 0) engine.setBend (bend, bendRange = juce::jlimit (0, 48, val));
+            else if (cc == 120) engine.silence();
+            else if (cc == 123) engine.releaseAll();
+        }
+    }
+    renderTo (n);
+    if (any)
+    {
+        // A la altura de los demás instrumentos (medido con tres notas a la vez: unos -20 dB)
+        const float gain = volume.load() * 1.1f;
+        for (int ch = 0; ch < juce::jmin (2, buffer.getNumChannels()); ++ch)
+            buffer.addFrom (ch, 0, mono.data(), n, gain);
+    }
+}
+
+juce::AudioProcessorEditor* Dx7Synth::createEditor()
+{
+    return new Dx7Editor (*this);
+}
+
+//==============================================================================
+namespace dx7bank
+{
+namespace { std::vector<Bank> banks; bool known = false; }
+
+juce::File folder()     { return BasicSynth::soundsFolder().getSiblingFile ("fm6"); }
+juce::File mineFolder() { return folder().getChildFile ("mios"); }
+void forget()           { known = false; }
+
+bool readFile (const juce::File& f, std::vector<Dx7Voice>& out, juce::String& error)
+{
+    juce::MemoryBlock mb;
+    if (f.getSize() > 16 * 1024 * 1024 || ! f.loadFileAsData (mb))
+    {
+        error = txt ("No se pudo leer el archivo.");
+        return false;
+    }
+    std::string why;
+    out = Dx7Voice::read (static_cast<const std::uint8_t*> (mb.getData()), mb.getSize(), why);
+    error = juce::String::fromUTF8 (why.c_str());
+    return ! out.empty();
+}
+
+const std::vector<Bank>& all()
+{
+    if (known)
+        return banks;
+    known = true;
+    banks.clear();
+    banks.push_back ({ txt ("De fábrica"), {}, Dx7Voice::builtIns() });
+    juce::String ignored;
+    Bank mine { txt ("Los tuyos"), mineFolder(), {} };
+    auto files = mineFolder().findChildFiles (juce::File::findFiles, false, "*.syx");
+    files.sort();
+    for (auto& f : files)
+        if (std::vector<Dx7Voice> v; readFile (f, v, ignored))
+            mine.voices.push_back (v.front());
+    if (! mine.voices.empty())
+        banks.push_back (std::move (mine));
+    files = folder().findChildFiles (juce::File::findFiles, false, "*.syx");
+    files.sort();
+    for (auto& f : files)
+        if (Bank b { f.getFileNameWithoutExtension(), f, {} }; readFile (f, b.voices, ignored))
+            banks.push_back (std::move (b));
+    return banks;
+}
+
+int addFile (const juce::File& f, juce::String& error)
+{
+    std::vector<Dx7Voice> v;
+    if (! readFile (f, v, error))
+        return 0;
+    folder().createDirectory();
+    auto dest = folder().getChildFile (juce::File::createLegalFileName (f.getFileNameWithoutExtension()) + ".syx");
+    if (dest.existsAsFile() && ! dest.hasIdenticalContentTo (f))
+        dest = dest.getNonexistentSibling (false);
+    if (! dest.existsAsFile() && ! f.copyFileTo (dest))
+    {
+        error = txt ("No se pudo guardar en la carpeta de sonidos.");
+        return 0;
+    }
+    forget();
+    return (int) v.size();
+}
+
+bool saveMine (const Dx7Voice& v)
+{
+    mineFolder().createDirectory();
+    auto name = juce::File::createLegalFileName (juce::String (v.name()));
+    const auto bytes = v.toSysex();
+    forget();
+    return mineFolder().getChildFile ((name.isNotEmpty() ? name : juce::String ("sonido")) + ".syx").replaceWithData (bytes.data(), bytes.size());
+}
+} // namespace dx7bank
+} // namespace ss

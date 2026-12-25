@@ -359,7 +359,7 @@ struct InstrumentPage : public TrackWindow::Page
                 w.definitive ([&] { inner (k, row); });
             refresh();
         };
-        src.close = nullptr; // (Intro o doble clic no cierran: ya está puesto)
+        src.close = [this] { w.instrumentChosen(); };
         chooser = std::make_unique<InstrumentChooser> (std::move (src));
         chooser->setCompact (true);
         addAndMakeVisible (*chooser);
@@ -600,10 +600,9 @@ struct PlayPage : public TrackWindow::Page,
         setupLabel (keyboardsL, txt ("Qué teclados escucha"), 13.0f, true);
         setupLabel (channelL, txt ("Suena por el canal"));
         setupLabel (channelText, {});
-        setupLabel (recL, txt ("Grabar en esta pista"));
         setupNote (hint, {});
         setupNote (noDevices, txt ("(no hay teclados MIDI conectados)"));
-        for (auto* l : { &keyboardsL, &channelL, &channelText, &recL, &hint })
+        for (auto* l : { &keyboardsL, &channelL, &channelText, &hint })
             addAndMakeVisible (l);
         addChildComponent (noDevices);
         all.setRadioGroupId (7301);
@@ -625,16 +624,9 @@ struct PlayPage : public TrackWindow::Page,
         addAndMakeVisible (some);
         box.setInterceptsMouseClicks (false, true);
         addAndMakeVisible (box);
-        rec.setTooltip (txt ("Lo mismo que Rec en su tira del mezclador: al momento"));
-        rec.onClick = [this]
-        {
-            if (auto* t = w.track())
-            {
-                t->record = rec.getToggleState(); // (de la mezcla: al momento, sin deshacer)
-                w.project.notifyChanged();
-            }
-        };
-        addAndMakeVisible (rec);
+        devicesButton.setTooltip (txt ("Qué entradas MIDI se usan y qué llega de cada una (Configuración › Audio y dispositivos)"));
+        devicesButton.onClick = [this] { if (w.host.midiDevices) w.host.midiDevices(); };
+        addAndMakeVisible (devicesButton);
         refresh();
         startTimerHz (30);
     }
@@ -686,7 +678,6 @@ struct PlayPage : public TrackWindow::Page,
             toggles[i]->tick.setToggleState (t->midiInputs.contains (devices[i]), juce::dontSendNotification);
         channelText.setText (juce::String (t->channel) + (t->channel == 10 ? txt (" (percusión)") : juce::String())
                              + txt (", el de la pista (abajo, junto a Aceptar), envíe el teclado por el que envíe"), juce::dontSendNotification);
-        rec.setToggleState (t->record, juce::dontSendNotification);
         hint.setText (t->midiInputs.isEmpty()
                           ? txt ("Lo que se toca, en cualquier teclado, va a la pista elegida. Con «Solo estos», esos teclados tocan "
                                  "siempre esta pista (esté elegida o no), a la vez que los demás tocan la elegida.")
@@ -697,7 +688,9 @@ struct PlayPage : public TrackWindow::Page,
 
     void layout (juce::Rectangle<int> r) override
     {
-        keyboardsL.setBounds (r.removeFromTop (22));
+        auto head = r.removeFromTop (26);
+        devicesButton.setBounds (head.removeFromRight (140));
+        keyboardsL.setBounds (head);
         r.removeFromTop (4);
         all.setBounds (r.removeFromTop (24));
         some.setBounds (r.removeFromTop (24));
@@ -712,10 +705,6 @@ struct PlayPage : public TrackWindow::Page,
         auto line = r.removeFromTop (24);
         channelL.setBounds (line.removeFromLeft (150));
         channelText.setBounds (line);
-        r.removeFromTop (6);
-        line = r.removeFromTop (24);
-        recL.setBounds (line.removeFromLeft (150));
-        rec.setBounds (line.removeFromLeft (260));
         r.removeFromTop (14);
         hint.setBounds (r.removeFromTop (64));
     }
@@ -731,10 +720,10 @@ struct PlayPage : public TrackWindow::Page,
         }
     }
 
-    juce::Label keyboardsL, channelL, channelText, recL, hint, noDevices;
+    juce::Label keyboardsL, channelL, channelText, hint, noDevices;
+    juce::TextButton devicesButton { txt ("Aparatos MIDI...") };
     juce::ToggleButton all { txt ("Todos (lo que se toca va a la pista elegida)") },
-                       some { txt ("Solo estos, siempre a esta pista:") },
-                       rec { txt ("Rec (también en el mezclador)") };
+                       some { txt ("Solo estos, siempre a esta pista:") };
     juce::Component box;
     juce::OwnedArray<KeyboardRow> toggles;
     juce::StringArray devices, connectedDevices;
@@ -760,7 +749,7 @@ struct PerformancePage : public TrackWindow::Page
         };
         accents.setTooltip (txt ("Si al tocar se acentúan los tiempos fuertes del compás en esta pista"));
         addAndMakeVisible (accents);
-        howMuch.setTooltip (txt ("Cuánto se acentúa cada tiempo y en qué pistas por defecto (Opciones, para todas las obras)"));
+        howMuch.setTooltip (txt ("Cuánto se acentúa cada tiempo y en qué pistas por defecto (para todas las obras; también en Reproducir › Acentos del compás)"));
         howMuch.onClick = [this] { if (w.host.metricSettings) w.host.metricSettings(); };
         addAndMakeVisible (howMuch);
 
@@ -799,7 +788,7 @@ struct PerformancePage : public TrackWindow::Page
         const int mode = w.project.options.metricMode;
         const bool byOptions = mode == 2 || (mode == 1 && t->handWritten());
         accents.clear (juce::dontSendNotification);
-        accents.addItem (txt ("Como en Opciones (aquí: ") + (byOptions ? txt ("sí") : txt ("no")) + ")", 1);
+        accents.addItem (txt ("Como en las demás (aquí: ") + (byOptions ? txt ("sí") : txt ("no")) + ")", 1);
         accents.addItem (txt ("Sí"), 2);
         accents.addItem (txt ("No"), 3);
         accents.setSelectedId (t->metricAccents < 0 ? 1 : t->metricAccents == 1 ? 2 : 3, juce::dontSendNotification);
@@ -933,7 +922,7 @@ private:
 
 //==============================================================================
 TrackWindow::TrackWindow (Project& p, Host h, uint32_t id, Section first)
-    : project (p), host (std::move (h)), trackId (id)
+    : project (p), host (std::move (h)), trackId (id), openedToChoose (first == Section::Instrument)
 {
     if (auto* t = track())
         base = TrackSettings::of (*t);
@@ -1049,6 +1038,18 @@ void TrackWindow::showSection (Section s)
     pages[(size_t) s]->refresh();
     resized();
     repaint();
+}
+
+void TrackWindow::showInstrumentKind (TrackActions::InstrumentKind k)
+{
+    showSection (Section::Instrument);
+    static_cast<InstrumentPage*> (pages[TrackSettings::Instrument].get())->chooser->showKind (k);
+}
+
+void TrackWindow::instrumentChosen()
+{
+    if (openedToChoose && ! hasChanges())
+        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<TrackWindow> (this)] { if (safe != nullptr) safe->close(); });
 }
 
 void TrackWindow::devicesChanged()

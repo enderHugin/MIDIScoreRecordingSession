@@ -222,8 +222,10 @@ void MainComponent::toggleWorkSharing()
     if (ephemeralSession) { inform (txt ("Esta ventana es la de un enlace. Compártelo desde el programa abierto como siempre.")); return; }
     if (! deviceShare->connected())
     {
-        inform (txt ("Hace falta tu cuenta: conéctala en Social › Cuenta..., en cada dispositivo. Al segundo y los demás, pásala con el QR: "
-                     "así tienen todos la misma clave, que es la que descifra el trabajo."));
+        offerPlace (txt ("Compartir entre mis dispositivos"),
+                    txt ("Hace falta tu cuenta, en cada dispositivo. Al segundo y los demás, pásala con el QR: así tienen todos la misma clave, "
+                         "que es la que descifra el trabajo."),
+                    txt ("Mi cuenta..."), [safe = juce::Component::SafePointer<MainComponent> (this)] { if (safe != nullptr) safe->invoke (cmdCloudAccount); });
         return;
     }
     deviceShare->look ([safe = juce::Component::SafePointer<MainComponent> (this), inform] (DeviceShare::Found f)

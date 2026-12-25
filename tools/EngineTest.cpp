@@ -10,6 +10,7 @@
 #include "audio/GmMap.h"
 #include "audio/PluginManager.h"
 #include "audio/Sampler.h"
+#include "audio/Dx7Synth.h"
 #include "audio/SampleInstrument.h"
 #include "audio/SynthPatch.h"
 #include "ui/WebRequest.h"
@@ -173,6 +174,67 @@ int main (int argc, char** argv)
             sampler->auditionNote (60, 0.2);
             std::cout << "  muestras, teclado por el canal 1: " << playKey (engine, 1) << std::endl;
             check (playKey (engine, 1) > 0.01f, "muestras: suena lo que llega del teclado");
+        }
+    }
+
+    // FM de seis operadores: suena, el timbre se abre con la fuerza, y el estado va y vuelve igual
+    {
+        engine.loadPlugin (1, Dx7Synth::description(), {}, {});
+        auto* fm6 = dynamic_cast<Dx7Synth*> (engine.getProcessor (1));
+        check (fm6 != nullptr, "la pista tiene el FM de seis operadores");
+        if (fm6 != nullptr)
+        {
+            check (playKey (engine, 1) > 0.01f, "FM6: suena lo que llega del teclado");
+            // Volumen de cada sonido (tres notas a la vez, a fuerza 90), junto al de otros instrumentos
+            auto loud = [] (juce::AudioProcessor& p)
+            {
+                p.setPlayConfigDetails (0, 2, 48000.0, 512);
+                p.prepareToPlay (48000.0, 512);
+                double sum = 0.0;
+                float peak = 0.0f;
+                for (int b = 0; b < 94; ++b)
+                {
+                    juce::AudioBuffer<float> out (2, 512);
+                    juce::MidiBuffer m;
+                    if (b == 0) for (int n : { 48, 60, 64 }) m.addEvent (juce::MidiMessage::noteOn (1, n, (juce::uint8) 90), 0);
+                    p.processBlock (out, m);
+                    peak = juce::jmax (peak, out.getMagnitude (0, 512));
+                    const float r = out.getRMSLevel (0, 0, 512);
+                    sum += r * r;
+                }
+                return juce::String (juce::Decibels::gainToDecibels (std::sqrt (sum / 94.0)), 1) + " dB, pico " + juce::String (peak, 2);
+            };
+            for (int prog : { 0, 4, 11, 19, 33, 48, 61, 73 })
+            {
+                BasicSynth gm;
+                gm.setPatch (SynthPatch::generalMidiPatch());
+                gm.setGmProgram (prog);
+                std::cout << "  GM " << prog + 1 << ": " << loud (gm) << std::endl;
+            }
+            for (size_t i = 0; i < SynthPatch::builtIns().size() && i < 6; ++i)
+            {
+                BasicSynth s;
+                s.setPatch (SynthPatch::builtIns()[i]);
+                std::cout << "  FM " << s.getPatch().name << ": " << loud (s) << std::endl;
+            }
+            for (auto& v : Dx7Voice::builtIns())
+            {
+                Dx7Synth s;
+                s.setVoice (v, false);
+                std::cout << "  FM6 " << v.name() << ": " << loud (s) << std::endl;
+            }
+            auto v = Dx7Voice::builtIns()[3];
+            v.data[(size_t) Dx7Voice::at (2, Dx7Voice::Level)] = 41;
+            fm6->setVoice (v, true);
+            fm6->volume = 0.6f;
+            juce::MemoryBlock state;
+            fm6->getStateInformation (state);
+            Dx7Synth other;
+            other.setStateInformation (state.getData(), (int) state.getSize());
+            check (other.getVoice().sameSound (v) && other.getName() == fm6->getName() && std::abs (other.volume.load() - 0.6f) < 0.001f,
+                   "FM6: guardado y vuelto a abrir, igual");
+            other.setStateInformation ("{}", 2); // (un estado roto no lo estropea)
+            check (other.getVoice().sameSound (v), "FM6: un estado que no se entiende se deja como estaba");
         }
     }
 

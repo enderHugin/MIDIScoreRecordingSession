@@ -1,6 +1,18 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.89.33 — 2026-12-25
+- **Nuevo instrumento FM6: seis operadores, compatible con el Yamaha DX7.** Abre sus sonidos (.syx): bancos de 32 y sonidos sueltos, varios archivos a la vez, con el botón o arrastrándolos a la ventana. Trae 10 sonidos hechos para el programa. El timbre cambia con la fuerza y con la rueda de modulación. **El sintetizador FM de siempre sigue igual**, al lado.
+- **La ventana del FM6:** el dibujo de cómo se conectan los operadores (los 32 algoritmos), la envolvente del que elijas y todos los datos del DX7. Los sonidos se guardan con tu nombre, se exportan a .syx (sueltos o en banco) y se publican en Social.
+- **Arreglado: con el candado cerrado (una obra con su sonido grabado), el programa se cerraba** al abrir la ventana de un instrumento o de un efecto, o al pulsar Grabar.
+- **Doble clic en un instrumento SF2:** abre la lista General MIDI, no el editor del FM.
+- **El instrumento se elige en un solo sitio:** la sección Instrumento de la ventana de la pista. A ella llevan el clic, el atajo y cada tipo del menú del clic derecho. Doble clic o Intro en la lista elige y cierra.
+- **Cada ajuste en su sitio, y desde los demás, un botón que lleva a él:** los aparatos MIDI (desde Instrumento y desde Tocar y grabar), el mapa General MIDI y el SoundFont (desde el editor del FM), los temas, tu cuenta y las copias de seguridad (desde Configuración).
+- **Quitado lo que estaba repetido o no hacía nada:** la «MIDI Output» de Configuración (no la usaba nadie: cada pista elige la suya), el Rec repetido en la ventana de la pista y el segundo color del brillo del candado en Temas.
+- **Editar y Publicar, solo con el instrumento que tiene la pista:** en la lista de otro tipo abrían o publicaban el que ya tenía.
+- **Mirar un sonido del programa ya no da por perdido el audio grabado:** solo si lo cambias. Y elegir otro sonido del mismo tipo, que no se notaba con el candado cerrado, ahora sí cuenta como cambio.
+- Al guardar un sonido, el cursor ya está en el nombre. Los avisos de las listas vacías se leen con temas oscuros. La ayuda y los avisos nombran los menús como se llaman ahora.
+
 ## 0.89.32 — 2026-12-25
 - **Los aparatos MIDI, en la barra de estado:** un icono nuevo con su led, que se enciende cuando llega o sale algo. Al conectarse o irse un aparato, un globo encima lo dice unos segundos. Con un clic, o con el botón derecho, sale un menú con cada teclado y cada salida, su propio led de actividad y si está conectado (y desde cuándo) o se ha ido.
 - **La regla, más clara:** el compás, el tiempo, el medio tiempo y lo más fino se distinguen a simple vista por su altura y su grosor.

@@ -25,7 +25,7 @@ struct TrackActions
     std::function<void (int trackIndex)> resetHue;
     std::function<juce::String (int trackIndex)> instrumentName;
     /** Qué tipo de instrumento es: se ve con su marca y su color en el mezclador. */
-    enum class InstrumentKind { SoundFont, Fm, Plugin, MidiPort, Samples };
+    enum class InstrumentKind { SoundFont, Fm, Plugin, MidiPort, Samples, Fm6 };
     /** Su marca (SF2, FM, SMP, VST, MIDI) y su color, los mismos en el mezclador y en los menús. */
     static juce::String kindTag (InstrumentKind);
     static juce::Colour kindColour (InstrumentKind);

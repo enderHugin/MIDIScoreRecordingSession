@@ -29,10 +29,12 @@
 #include "TransportBar.h"
 #include "../update/UpdateUI.h"
 #include <map>
+#include <optional>
 
 namespace ss
 {
 struct SampleInstrument;
+struct Dx7Voice;
 class MainComponent : public juce::Component,
                       public juce::MenuBarModel,
                       public juce::FileDragAndDropTarget,
@@ -213,6 +215,12 @@ private:
     juce::Component::SafePointer<TrackWindow> trackWindow;
     juce::String instrumentLabel (int trackIndex) const;
     void openEditor (int trackIndex);
+    /** Un aviso con un botón que lleva a donde se arregla. */
+    void offerPlace (const juce::String& title, const juce::String& text, const juce::String& where, std::function<void()> go);
+    /** Ha cambiado el sonido de esa pista: si está en el audio grabado, ese audio ya no corresponde. */
+    void soundTouched (uint32_t trackId);
+    /** Se ha retocado un instrumento del programa desde su ventana. */
+    void instrumentEdited (juce::AudioProcessor&);
     void closeEditor (uint32_t trackId);
     void loadInstrument (uint32_t trackId, const juce::PluginDescription* desc); // nullptr = sintetizador interno
 
@@ -275,7 +283,11 @@ private:
     juce::File themeImagesFolder() const { return themesFolder().getChildFile ("imagenes"); }
     /** Un tema de un archivo (de la biblioteca compartida): a la lista de temas, y se pone. */
     void importThemeFile (const juce::File&);
-    /** Un instrumento de la biblioteca (.muestras, .sonidofm o un sonido) para la pista elegida. */
+    /** FM de seis operadores (compatible con el DX7) en la pista, con ese sonido (nullptr: el que tenga). */
+    void useFm6 (int trackIndex, const Dx7Voice* voice, bool openWindow);
+    void importFm6 (int trackIndex);
+    void importFm6Files (int trackIndex, const juce::Array<juce::File>&);
+    /** Un instrumento de la biblioteca (.muestras, .sonidofm, .syx o un sonido) para la pista elegida. */
     void openInstrumentFile (const juce::File&);
     int libraryFormat = 0; // con qué formato se abre la biblioteca al guardar (2 = tema)
     void requestApplyTheme();
@@ -374,7 +386,6 @@ private:
     std::shared_ptr<std::atomic<bool>> renderDecodeCancel;
     const RenderedSound* renderDecodingFor = nullptr;
     double renderDecodingRate = 0.0;
-    void offerUnlock (std::function<void()> then);
     /** Huella de lo que suena ahora en esas pistas (con los instrumentos del motor). */
     juce::String currentSoundSignature (const std::vector<uint32_t>& tracks, bool external = false);
     /** Las pistas que se graban: todas menos las que suenan por un puerto MIDI. */
@@ -506,11 +517,11 @@ private:
     void useSamplesFile (int trackIndex, const juce::File&);
     void rememberSampleFile (const juce::File&);
     /** La ventana para elegir el instrumento de una pista, por tipos. */
-    void showInstrumentChooser (int trackIndex);
+    void showInstrumentChooser (int trackIndex, std::optional<TrackActions::InstrumentKind> kind = {});
     /** Lo que muestra y hace el elegidor de instrumentos de una pista. closeLater: cerrar su ventana
         (sin él, va dentro de la ventana de la pista: sin los botones que llevarían a ella). */
-    InstrumentChooser::Source instrumentSource (uint32_t trackId, std::function<void()> closeLater);
-    void showInstrumentMenu (int trackIndex, bool selector);
+    InstrumentChooser::Source instrumentSource (uint32_t trackId);
+    void showInstrumentMenu (int trackIndex);
     void showInsertMenu (int trackIndex, bool selector);
     void showInsertMenuFor (uint32_t id, bool selector);       // una pista o el master (AudioEngine::masterId)
     /** La ventana para elegir qué efecto va en esa ranura. */
@@ -568,6 +579,8 @@ private:
     void showMetricAccentsSettings();
     /** El panel de Configuración, por esa sección (si ya está abierto, va a ella). */
     void showConfig (const juce::String& section);
+    /** Cierra la configuración y va a otro sitio (donde se ajusta de verdad lo que se buscaba en ella). */
+    void leaveConfigFor (std::function<void()> then);
     std::vector<ConfigPanel::Section> configSections();
     juce::Component::SafePointer<ConfigPanel> configPanel;
     std::unique_ptr<juce::Component> createAudioPanel();

@@ -529,8 +529,10 @@ void SampleEditor::finishRecording()
     from = juce::jmax (0, from - (int) (rec->rate * 0.01)); // un poco antes del ataque
     if (to - from < (int) (rec->rate * 0.05))
     {
-        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Grabar audio"),
-                                                txt ("No ha llegado sonido. Mira que la entrada (micrófono, línea...) sea la buena en Configuración › Audio y dispositivos."));
+        juce::AlertWindow::showAsync (juce::MessageBoxOptions().withIconType (juce::MessageBoxIconType::InfoIcon).withTitle (txt ("Grabar audio"))
+                                          .withMessage (txt ("No ha llegado sonido. Mira que la entrada (micrófono, línea...) sea la buena."))
+                                          .withButton (txt ("Elegir la entrada...")).withButton (txt ("Cerrar")).withAssociatedComponent (this),
+                                      [] (int r) { if (auto& f = Sampler::onAudioSettings(); r == 1 && f) f(); });
         return;
     }
     SampleInstrument::Sample smp;

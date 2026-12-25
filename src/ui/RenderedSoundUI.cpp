@@ -386,13 +386,6 @@ juce::StringArray MainComponent::missingForRecording()
     return out;
 }
 
-void MainComponent::offerUnlock (std::function<void()> then)
-{
-    // Con el candado cerrado se puede hacer todo: si lo hecho cambia algo de lo grabado, se avisa después
-    // (askSoundBroken), con la opción de deshacerlo
-    if (then) then();
-}
-
 void MainComponent::recordSoundThen (std::function<void (bool ok)> then)
 {
     const auto ids = recordableTracks();

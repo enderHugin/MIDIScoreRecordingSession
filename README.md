@@ -46,6 +46,8 @@ Temas: en Ver > Temas se elige el color de las paletas, el mezclador, el menú y
 
 Sintetizador interno: suena sin plugins. Doble clic en su recuadro del mezclador abre su ventana: sonidos de fábrica (piano eléctrico, piano FM, campana, órgano, clarinete, flauta, cuerdas, clavecín, marimba, bajo FM), timbre (armónicos, hueco, coro), FM de dos operadores y envolvente ADSR. Los sonidos se guardan, se exportan y se importan (.json).
 
+FM de seis operadores (FM6), compatible con el Yamaha DX7: abre sus bancos y sonidos (.syx), los edita (algoritmos, envolventes, vibrato) y los exporta. Trae diez sonidos propios.
+
 ## Descargar e instalar
 
 **https://enderhugin.github.io/MIDIScoreRecordingSession/** → «Descargar para Windows» y abre el archivo
@@ -177,6 +179,7 @@ También está dentro del programa, en *Ayuda ▸ Acerca de MIDI Score Recording
 - Fuente musical **Bravura** © Steinberg Media Technologies, bajo SIL Open Font License (`resources/fonts/OFL.txt`).
 - Patrones de separación silábica de **hyph-utf8** (https://github.com/hyphenation/tex-hyphen) para inglés (Gerard D.C. Kuiken, uso libre conservando el aviso), alemán y francés (MIT), portugués (BSD) y latín (MIT); el español, catalán e italiano se separan con reglas propias. Ver `src/model/HyphenPatterns.cpp`.
 - **GeneralUser GS** v2.0.3 (https://www.schristiancollins.com), © S. Christian Collins: los sonidos realistas. Su licencia permite usarlo y redistribuirlo; no va en este repositorio: la página publicada lleva su copia en `dl/sonidos/` con su licencia.
+- **msfa** (https://github.com/google/music-synthesizer-for-android), © Google, con las mejoras de **Dexed** (https://github.com/asb2m10/dexed), © Pascal Gauthier, licencia Apache 2.0: el motor FM de seis operadores, en `third_party/msfa/`. DX7 es una marca de Yamaha; este programa no tiene relación con Yamaha.
 - **TinySoundFont** (https://github.com/schellingb/TinySoundFont), © Bernhard Schelling, licencia MIT: reproduce los SoundFont (.sf2) en `third_party/tsf/`.
 - Versión web: fuentes **Liberation** (Sans, Serif, Mono), licencia SIL OFL 1.1 (`web/fonts/LICENSE-Liberation.txt`); compilada con **Emscripten**. La capa de JUCE para el navegador (`web/juce/`) se inspira en el trabajo de juce_emscripten (beschulz, Dreamtonics), escrita de nuevo para JUCE 8.
 - **Transkun** 2.0 (https://github.com/Yujia-Yan/Transkun), © 2021 Yujia Yan, licencia MIT: el modelo que reconoce el piano. No va en este repositorio: la integración continua lo exporta a ONNX y la página lo publica en `dl/transkun/` con su licencia. `tools/transkun/audio_a_midi_piano.py` es el script de Python del que sale el ajuste a compases.

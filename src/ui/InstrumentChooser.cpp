@@ -11,6 +11,7 @@ juce::String InstrumentChooser::kindTitle (Kind k)
     {
         case Kind::SoundFont: return txt ("General MIDI");
         case Kind::Fm:        return txt ("Sintetizador FM");
+        case Kind::Fm6:       return txt ("FM de 6 (DX7)");
         case Kind::Samples:   return txt ("Muestras");
         case Kind::Plugin:    return txt ("Plugins VST3");
         case Kind::MidiPort:  return txt ("Aparato MIDI");
@@ -24,6 +25,7 @@ juce::String InstrumentChooser::kindHelp (Kind k)
     {
         case Kind::SoundFont: return txt ("Los 128 instrumentos de siempre, con sonidos grabados (SoundFont) o, si no hay, con el sintetizador interno.");
         case Kind::Fm:        return txt ("Sonidos del sintetizador interno (de fábrica y los que guardes). Se retocan en su ventana.");
+        case Kind::Fm6:       return txt ("Seis operadores, como el Yamaha DX7: abre sus sonidos (.syx). El timbre cambia con la fuerza. En su ventana se retoca cada operador.");
         case Kind::Samples:   return txt ("Sonidos grabados: WAV, AIFF, FLAC, OGG, MP3, IFF/8SVX, S3I, XI, ITS, ITI. En su ventana se ponen el bucle, las teclas, la envolvente...");
         case Kind::Plugin:    return txt ("Instrumentos VST3 instalados en el ordenador.");
         case Kind::MidiPort:  return txt ("Un teclado, un módulo o un sintetizador de fuera (o el de Windows), por un puerto MIDI.");
@@ -69,7 +71,7 @@ InstrumentChooser::InstrumentChooser (Source s) : source (std::move (s))
 void InstrumentChooser::setCompact (bool c)
 {
     compact = c;
-    static const char* const shortTitles[] = { "General MIDI", "FM", "Muestras", "Plugins", "Aparato MIDI" };
+    static const char* const shortTitles[] = { "General MIDI", "FM", "FM6 (DX7)", "Muestras", "Plugins", "Aparato MIDI" };
     for (int i = 0; i < kindButtons.size(); ++i)
     {
         kindButtons[i]->setButtonText (c ? txt (shortTitles[i]) : TrackActions::kindTag (order[i]) + "   " + kindTitle (order[i]));
@@ -86,6 +88,15 @@ void InstrumentChooser::showKind (Kind k)
     shown = k;
     for (int i = 0; i < kindButtons.size(); ++i)
         kindButtons[i]->setToggleState (order[i] == k, juce::dontSendNotification);
+    fillActions();
+    help.setText (kindHelp (k), juce::dontSendNotification);
+    refresh();
+    resized();
+}
+
+void InstrumentChooser::fillActions()
+{
+    const auto k = shown;
     actionButtons.clear();
     const auto names = source.actions ? source.actions (k) : juce::StringArray();
     for (int i = 0; i < names.size(); ++i)
@@ -96,9 +107,6 @@ void InstrumentChooser::showKind (Kind k)
         b->onClick = [this, k, i] { if (source.act) source.act (k, i); refresh(); };
         addAndMakeVisible (b);
     }
-    help.setText (kindHelp (k), juce::dontSendNotification);
-    refresh();
-    resized();
 }
 
 void InstrumentChooser::refresh()
@@ -117,8 +125,23 @@ void InstrumentChooser::refresh()
         list.deselectAllRows();
     emptyNote.setText (shown == Kind::Samples ? txt ("Aquí salen los sonidos que vayas abriendo.\nPara empezar: «Abrir archivo...»")
                      : shown == Kind::Plugin ? txt ("No hay plugins de instrumento: «Buscar plugins VST3...»")
+                     : shown == Kind::MidiPort ? txt ("No hay ninguna salida MIDI. Al enchufar un aparato, sale aquí.")
                      : txt ("No hay ninguno"), juce::dontSendNotification);
+    emptyNote.setColour (juce::Label::backgroundColourId, style::field()); // (va sobre la lista: su texto, el que se lea ahí)
     emptyNote.setVisible (rows.isEmpty());
+    // Los botones dependen del instrumento que tenga (editar, publicar): si han cambiado, se ponen los de ahora
+    // (después: esto puede venir del clic en uno de ellos)
+    const auto names = source.actions ? source.actions (shown) : juce::StringArray();
+    bool same = names.size() == actionButtons.size();
+    for (int i = 0; same && i < names.size(); ++i)
+        same = actionButtons[i]->getButtonText() == names[i];
+    if (! same)
+        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<InstrumentChooser> (this)]
+        {
+            if (safe == nullptr) return;
+            safe->fillActions();
+            safe->resized();
+        });
     repaint();
 }
 
@@ -328,7 +351,7 @@ void InstrumentChooser::resized()
     auto buttons = noButtons ? juce::Rectangle<int>() : r.removeFromBottom (compact ? 28 : 30);
     if (! noButtons) r.removeFromBottom (compact ? 6 : 8);
     list.setBounds (r);
-    emptyNote.setBounds (r);
+    emptyNote.setBounds (r.reduced (2));
     typedLabel.setBounds (r.getRight() - 230, r.getY() + 6, 210, 26);
     // Cada botón a su ancho; si no caben todos, se reparten el sitio (sin que se quede ninguno fuera)
     int total = 0;

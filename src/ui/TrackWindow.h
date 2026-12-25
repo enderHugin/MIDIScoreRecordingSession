@@ -66,6 +66,7 @@ public:
         std::function<juce::String (const juce::String& device)> inputAlias;
         std::function<void (const juce::String& device, const juce::String& alias)> setInputAlias;
         std::function<void()> metricSettings;     // «Cuánto...» de los acentos del compás (Reproducir)
+        std::function<void()> midiDevices;        // los aparatos MIDI (Configuración)
         /** Las ventanas de la pista que se pueden usar con esta abierta (su sonido, sus FX...). */
         std::function<bool (uint32_t trackId, const juce::Component& topLevel)> isTrackWindow;
         /** Al cerrar con cambios sin aplicar: 0 preguntar, 1 aplicarlos, 2 descartarlos. */
@@ -81,6 +82,10 @@ public:
     /** La abre (por encima de todo, hasta cerrarla) por la sección dada. */
     static TrackWindow* show (Project&, Host, int trackIndex, Section first, juce::Component* centreAround);
     void showSection (Section);
+    /** La sección Instrumento, con la lista de ese tipo. */
+    void showInstrumentKind (TrackActions::InstrumentKind);
+    /** Intro o doble clic en la lista de instrumentos: si se abrió para eso y no hay más cambios, se cierra. */
+    void instrumentChosen();
     /** Se ha enchufado o desenchufado algo MIDI: sus listas, al día. */
     void devicesChanged();
     /** El selector de color (lo de «Otro color...»). */
@@ -128,5 +133,6 @@ private:
     juce::ComboBox channel;
     void refreshChannel();
     bool closing = false;
+    const bool openedToChoose; // se abrió por la sección Instrumento
 };
 } // namespace ss

@@ -51,12 +51,8 @@ void MainComponent::registerValueActions()
     {
         Shortcuts::KeyAction a;
         a.id = id; a.category = txt (category); a.name = name;
-        a.run = [this, run, edits]
-        {
-            // Con el candado cerrado la obra no se cambia: se ofrece abrirlo, como en todo lo demás
-            if (edits && listeningMode) offerUnlock (run);
-            else run();
-        };
+        a.run = std::move (run); // (con el candado cerrado también: si cambia algo de lo grabado, se avisa después)
+        juce::ignoreUnused (edits);
         shortcuts.actions.push_back (std::move (a));
     };
     auto edit = [&] (const char* id, const char* name, std::function<void()> run) { add (id, txt (name), std::move (run), true); };

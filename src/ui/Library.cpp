@@ -12,7 +12,7 @@ juce::StringArray extensionsOf (Category c)
     switch (c)
     {
         case Category::Themes:      return { ".tema" };
-        case Category::Instruments: return { ".muestras", ".sonidofm", ".wav", ".aif", ".aiff", ".flac", ".xi", ".iti", ".its", ".s3i", ".iff", ".8svx" };
+        case Category::Instruments: return { ".muestras", ".sonidofm", ".syx", ".wav", ".aif", ".aiff", ".flac", ".xi", ".iti", ".its", ".s3i", ".iff", ".8svx" };
         case Category::Music:       break;
     }
     return { ".mid", ".midi", ".kar", ".session" };

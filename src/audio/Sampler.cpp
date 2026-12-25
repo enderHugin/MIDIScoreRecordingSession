@@ -33,6 +33,12 @@ bool Sampler::isSamplerDescription (const juce::PluginDescription& d)
     return d.pluginFormatName == "Interno" && d.fileOrIdentifier == "ss:muestras";
 }
 
+std::function<void()>& Sampler::onAudioSettings()
+{
+    static std::function<void()> f;
+    return f;
+}
+
 std::function<void (Sampler&)>& Sampler::onEdited()
 {
     static std::function<void (Sampler&)> f;

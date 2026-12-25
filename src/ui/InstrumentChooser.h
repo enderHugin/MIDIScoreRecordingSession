@@ -5,9 +5,9 @@
 
 namespace ss
 {
-/** Ventana para elegir el instrumento de una pista: a la izquierda, los cinco tipos (General MIDI con
-    SoundFont, sintetizador FM, muestras, plugins y aparatos MIDI), con sus marcas de color; a la derecha,
-    lo que hay de ese tipo. Un clic lo pone (y suena); doble clic lo pone y cierra. */
+/** Para elegir el instrumento de una pista (en su ventana): arriba, los seis tipos (General MIDI con
+    SoundFont, sintetizador FM, FM de seis operadores, muestras, plugins y aparatos MIDI), con sus marcas de color; debajo,
+    lo que hay de ese tipo. Un clic lo pone (y suena). */
 class InstrumentChooser : public juce::Component,
                           private juce::ListBoxModel,
                           private juce::Timer
@@ -30,11 +30,13 @@ public:
     void resized() override;
     bool keyPressed (const juce::KeyPress&) override;
     void visibilityChanged() override;
+    /** Enseñar la lista de ese tipo. */
+    void showKind (Kind);
     /** Volver a leerlo todo (después de elegir). */
     void refresh();
     /** Dentro de la ventana de la pista: los tipos en una fila arriba (no en columna) y sin título grande. */
     void setCompact (bool);
-    static constexpr Kind order[] = { Kind::SoundFont, Kind::Fm, Kind::Samples, Kind::Plugin, Kind::MidiPort };
+    static constexpr Kind order[] = { Kind::SoundFont, Kind::Fm, Kind::Fm6, Kind::Samples, Kind::Plugin, Kind::MidiPort };
     static juce::String kindTitle (Kind);
     static juce::String kindHelp (Kind);
 
@@ -47,7 +49,7 @@ private:
     void selectedRowsChanged (int lastRowSelected) override;
     void timerCallback() override;
     void search();
-    void showKind (Kind);
+    void fillActions();
 
     Source source;
     bool compact = false;
