@@ -1,6 +1,12 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.89.32 — 2026-12-25
+- **Los aparatos MIDI, en la barra de estado:** un icono nuevo con su led, que se enciende cuando llega o sale algo. Al conectarse o irse un aparato, un globo encima lo dice unos segundos. Con un clic, o con el botón derecho, sale un menú con cada teclado y cada salida, su propio led de actividad y si está conectado (y desde cuándo) o se ha ido.
+- **La regla, más clara:** el compás, el tiempo, el medio tiempo y lo más fino se distinguen a simple vista por su altura y su grosor.
+- **La regla dice dónde cabe la figura elegida:** con el lápiz, unas marcas azules arriba señalan los sitios posibles, y una franja, lo que va a ocupar donde apuntas.
+- **Al poner una nota con el ratón, solo donde quepa:** una blanca ya no se puede poner en el último tiempo de un 4/4 cruzando la barra; va al último sitio donde cabe entera. La rejilla cuenta desde el principio de cada compás (con compases irregulares podía ir corrida).
+
 ## 0.89.31 — 2026-12-25
 - **Los aparatos MIDI, al día en cuanto se enchufa o desenchufa algo:** también en la ventana Pista («Qué teclados escucha» y «Aparato MIDI») y en el elegidor de instrumentos, sin cerrarlos.
 - **Lo que se vuelve a enchufar, funciona:** un teclado o un módulo desenchufado y vuelto a enchufar con el programa abierto podía quedarse mudo hasta reiniciar. Ahora se abre de nuevo, y al módulo se le manda otra vez su instrumento.

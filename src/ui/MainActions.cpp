@@ -420,6 +420,8 @@ void MainComponent::registerValueActions()
     command ("sonido.al_apuntar", cmdSoundOnAim, "Al apuntar una nota nueva, oírla en cada altura, sí / no");
     command ("sonido.instrumento", cmdInstrumentChooser, "Elegir el instrumento de la pista...");
 
+    view ("midi.aparatos", "Aparatos MIDI conectados y su actividad (menú de la barra de estado)", [this] { showMidiDevicesMenu(); });
+
     category = "Archivos y nube";
     view ("nube.compartir_trabajo", "Compartir este trabajo entre mis dispositivos, sí / no", [this] { toggleWorkSharing(); });
     command ("archivo.copias", cmdBackups, "Copias de seguridad...");

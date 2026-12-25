@@ -243,8 +243,11 @@ private:
     juce::Rectangle<float> labelHitArea (int trackIndex) const;
     Hit noteAt (juce::Point<float> p) const;
     int snapTick (double tick) const noexcept;
+    /** Dónde va la figura elegida al ponerla con el lápiz: en su rejilla y sin pasarse de la barra de compás. */
+    int noteTickFor (double rawTick) const;
 public:
     /** Lo más fino que marca la regla en ese punto (medio pulso, o más fino con zoom). */
+    std::pair<int, int> noteSlots (int measure) const;
     int rulerStep (int tick) const;
     /** Resolución del arrastre que está en curso (0 si no se arrastra): la de la regla, más fina con
         Mayús (1/2), Ctrl+Mayús (1/4), Mayús+Alt (tresillo), Mayús+Alt+Ctrl (tresillo / 2); Alt sola

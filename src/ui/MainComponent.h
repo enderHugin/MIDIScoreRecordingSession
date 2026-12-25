@@ -5,6 +5,7 @@
 #include "SettingsSync.h"
 #include "DeviceShare.h"
 #include "ShareBadge.h"
+#include "MidiTray.h"
 #include "FactoryThemes.h"
 #include <optional>
 #include "../audio/AudioEngine.h"
@@ -336,6 +337,15 @@ private:
     // El trabajo abierto y las copias de seguridad, entre tus dispositivos: DeviceShareUI.cpp
     std::unique_ptr<DeviceShare> deviceShare;
     ShareBadge shareBadge;
+    // Los aparatos MIDI: su icono en la barra de estado, el globo al conectarse o irse uno, y los de esta sesión
+    MidiBadge midiBadge;
+    MidiNotice midiNotice;
+    struct SeenMidi { juce::String id, name; bool input, connected; juce::String since; };
+    std::vector<SeenMidi> seenMidi;
+    void setupMidiTray();
+    void updateSeenMidi (bool notify);
+    void showMidiDevicesMenu();
+    std::vector<MidiDeviceRow> midiDeviceRows();
     bool applyingShared = false, shownIsShared = false; // (lo abierto ha llegado de otro dispositivo)
     void missingPlugins (const juce::String& title, const juce::String& text);
     void createDeviceShare (std::function<void (library::Client&)> configure);

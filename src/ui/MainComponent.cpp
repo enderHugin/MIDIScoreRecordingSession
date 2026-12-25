@@ -1068,6 +1068,7 @@ MainComponent::MainComponent()
     {
         if (! guestPlaying)
             engine.updateSequence (project.song); // (abre los aparatos de las pistas: el que acaba de volver, también)
+        updateSeenMidi (true);
         if (trackWindow != nullptr)
             trackWindow->devicesChanged();
         // El elegidor de instrumentos suelto, si está abierto («Aparato MIDI»)
@@ -3729,6 +3730,7 @@ void MainComponent::setupLive()
     };
     liveBadge.onClick = [this] { showWatchersMenu(); };
     addChildComponent (toast);
+    setupMidiTray();
     // Con los avisos activados, se escucha desde el principio (no publica nada)
     if (props->getBoolValue ("directoAvisos", false))
         live.setListening (true);
@@ -5411,7 +5413,9 @@ void MainComponent::resized()
         if (lockBadge.isVisible())
             lockBadge.setBounds (bar.removeFromRight (24));
         shareBadge.setBounds (bar.removeFromRight (30));
+        midiBadge.setBounds (bar.removeFromRight (30));
         status.setBounds (bar);
+        midiNotice.place();
     }
 
     // Lo que se escucha sin abrir tapa la partitura y el mezclador de la tuya (que vuelven al parar)

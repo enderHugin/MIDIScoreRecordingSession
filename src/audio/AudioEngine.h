@@ -170,6 +170,12 @@ public:
         }
     };
     MidiActivity midiActivity;
+    /** Cuántos mensajes han salido por ese puerto MIDI. Hilo de mensajes. */
+    int sentTo (const juce::String& outputIdentifier) const
+    {
+        const auto it = outputCounts.find (outputIdentifier);
+        return it != outputCounts.end() ? it->second->load() : 0;
+    }
 
     // --- Exportar audio (sin tiempo real) ---
     /** Cuántas pistas suenan por un puerto MIDI (no se pueden grabar a un archivo). */
@@ -246,6 +252,7 @@ private:
         juce::String name;
         juce::String descriptionXml; // vacío = sintetizador interno
         juce::MidiOutput* output = nullptr; // si no es nulo, la pista suena por un puerto MIDI
+        std::atomic<int>* outputCount = nullptr; // lo que ha salido por ese puerto (su piloto)
         std::vector<Event> events;
         std::vector<juce::MidiMessage> setup; // programa, volumen, pan, efectos
         bool setupPending = true;
@@ -293,6 +300,7 @@ private:
     std::unique_ptr<Slot> masterSlot; // solo sus efectos de inserción (sobre toda la mezcla)
     void processMasterInserts (float* const* outputs, int numOutputs, int numSamples);
     std::map<juce::String, std::unique_ptr<juce::MidiOutput>> openOutputs;
+    std::map<juce::String, std::unique_ptr<std::atomic<int>>> outputCounts; // no se borran: los usa el hilo de audio
 
     double sampleRate = 44100.0;
     int blockSize = 512;

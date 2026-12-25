@@ -230,6 +230,14 @@ void AudioEngine::midiDevicesChanged()
             deviceManager.setMidiInputDeviceEnabled (id, true);
         }
     enableNewMidiInputs();
+    {
+        // De los que se han ido, ninguna tecla apretada (el piloto se quedaba encendido)
+        const juce::SpinLock::ScopedLockType sl (midiActivity.nameLock);
+        const auto names = juce::MidiInput::getAvailableDevices();
+        for (auto& [name, d] : midiActivity.devices)
+            if (std::none_of (names.begin(), names.end(), [&n = name] (const auto& x) { return x.name == n; }))
+                d.held.reset();
+    }
 
     // Las salidas: fuera las de lo que se ha ido, y las que se quedaron muertas o no se pudieron abrir y ahora están
     // (se vuelven a abrir al preparar las pistas)
@@ -384,6 +392,7 @@ void AudioEngine::updateSequence (const Song& song)
         std::vector<Event> events;
         std::vector<juce::MidiMessage> setup;
         juce::MidiOutput* output;
+        std::atomic<int>* outputCount = nullptr;
         int channel;
         float volume, pan, reverbSend, chorusSend;
         bool audible;
@@ -409,7 +418,9 @@ void AudioEngine::updateSequence (const Song& song)
     for (auto& t : song.tracks)
     {
         const int ch = channelFor (t);
-        Prepared p { t.id, {}, {}, openOutput (t.midiOutput), ch, t.volume, t.pan,
+        auto& sent = outputCounts[t.midiOutput];
+        if (sent == nullptr) sent = std::make_unique<std::atomic<int>> (0);
+        Prepared p { t.id, {}, {}, openOutput (t.midiOutput), sent.get(), ch, t.volume, t.pan,
                      t.reverb / 127.0f, t.chorus / 127.0f, ! t.mute && (! anySolo || t.solo),
                      lanesOf (t) };
 
@@ -549,6 +560,7 @@ void AudioEngine::updateSequence (const Song& song)
             s->setup.swap (p.setup);
             s->setupPending = s->setupPending || setupChanged || s->output != p.output;
             s->output = p.output;
+            s->outputCount = p.outputCount;
             s->channel = p.channel;
             s->volume = p.volume;
             s->pan = p.pan;
@@ -1438,6 +1450,8 @@ void AudioEngine::processBlock (float* const* outputs, int numOutputs, int numSa
                #endif
                 slot.output->sendBlockOfMessages (trackMidi, now + blockMs, sampleRate);
                 midiActivity.out += trackMidi.getNumEvents(); // el piloto «Out»
+                if (slot.outputCount != nullptr)
+                    *slot.outputCount += trackMidi.getNumEvents();
             }
             slot.peak.store (coveredLevel);
             continue;

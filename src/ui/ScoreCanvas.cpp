@@ -489,8 +489,29 @@ bool ScoreCanvas::isOnBeat (int tick) const
 
 int ScoreCanvas::snapTick (double tick) const noexcept
 {
-    const int g = project.gridTicks();
-    return juce::jmax (0, (int) std::lround (tick / g) * g);
+    return snapToGrid ((int) std::lround (tick), project.gridTicks()); // (desde el principio de su compás)
+}
+
+/** Los sitios de un compás donde cabe la figura elegida sin pasarse de la barra: cada cuánto y cuántos. */
+std::pair<int, int> ScoreCanvas::noteSlots (int measure) const
+{
+    const int g = juce::jmax (1, project.gridTicks());
+    const int room = project.song.measureStart (measure + 1) - project.song.measureStart (measure) - project.inputLength();
+    return { g, room < 0 ? 1 : room / g + 1 }; // (si no cabe en ningún sitio, al menos al principio)
+}
+
+int ScoreCanvas::noteTickFor (double raw) const
+{
+    const int m = measureOf (juce::jmax (0, (int) std::lround (raw)));
+    const int start = project.song.measureStart (m), end = project.song.measureStart (m + 1);
+    const auto [g, count] = noteSlots (m);
+    int best = start + juce::jlimit (0, count - 1, (int) std::lround ((raw - start) / g)) * g;
+    // Un tiempo del compás cerca manda sobre la rejilla (con tresillos), si la figura también cabe ahí
+    const int beat = magnet (raw, best);
+    if (beat != best && beat >= start && beat + project.inputLength() <= end)
+        best = beat;
+    // Más cerca del compás siguiente que del último sitio de este: a su principio
+    return std::abs (end - raw) < std::abs (best - raw) ? end : best;
 }
 
 int ScoreCanvas::pitchForStaffStep (int trackIndex, int step, int staff, int tick) const noexcept
@@ -3118,7 +3139,7 @@ void ScoreCanvas::mouseUp (const juce::MouseEvent& e)
         {
             const float headW = music.width (glyph::headBlack, sp);
             const double rawTick = tickForX (downPos.x - headW * 0.5f);
-            const int tick = magnet (rawTick, snapTick (rawTick));
+            const int tick = project.tool == Tool::Note ? noteTickFor (rawTick) : magnet (rawTick, snapTick (rawTick));
 
             if (project.tool == Tool::Note)
             {
@@ -3401,8 +3422,7 @@ void ScoreCanvas::mouseMove (const juce::MouseEvent& e)
     hoverTrack = ti;
     hoverStaff = staffAtY (ti, e.position.y);
     {
-        const double raw = tickForX (e.position.x - headW * 0.5f);
-        hoverTick = magnet (raw, snapTick (raw));
+        hoverTick = noteTickFor (tickForX (e.position.x - headW * 0.5f));
     }
     hoverStep = staffPos (ti, hoverStaff, measureOf (hoverTick)).stepForY (e.position.y);
     if (soundOnAim && onPreview)
@@ -4326,8 +4346,12 @@ void Ruler::paint (juce::Graphics& g)
         {
             const float x = (float) leftInset + canvas.xForTick (t);
             const bool bar = t == song.measureStart (m);
+            // Cada medida, distinta a simple vista: el compás, de arriba abajo y gruesa; el tiempo, media regla;
+            // el medio tiempo, un tercio; y lo más fino, corto y claro
+            const float h = (float) getHeight() - 1.0f;
             g.setColour (ink);
-            g.fillRect (juce::Rectangle<float> (x, bar ? 2.0f : (float) getHeight() - 8.0f, 1.0f, bar ? (float) getHeight() - 3.0f : 7.0f));
+            g.fillRect (juce::Rectangle<float> (bar ? x - 0.5f : x, bar ? 0.0f : std::round (h * 0.48f), bar ? 2.0f : 1.4f, bar ? h : h - std::round (h * 0.48f)));
+            g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
             if (bar)
                 g.drawText (juce::String (m + 1), juce::Rectangle<float> (x + 3, 2, 40, 14), juce::Justification::centredLeft);
 
@@ -4337,7 +4361,34 @@ void Ruler::paint (juce::Graphics& g)
             {
                 const float sx = (float) leftInset + canvas.xForTick (sub);
                 const bool halfBeat = (sub - t) * 2 == beat;
-                g.fillRect (juce::Rectangle<float> (sx, (float) getHeight() - (halfBeat ? 5.0f : 3.5f), 1.0f, halfBeat ? 4.0f : 2.5f));
+                const float len = std::round (h * (halfBeat ? 0.28f : 0.14f));
+                g.setColour (ink.withMultipliedAlpha (halfBeat ? 0.8f : 0.55f));
+                g.fillRect (juce::Rectangle<float> (sx, h - len, 1.0f, len));
+            }
+        }
+    }
+
+    // Con el lápiz: los sitios donde cabe la figura elegida (arriba, en azul) y lo que ocupa donde se va a poner
+    const auto blue = ink.getPerceivedBrightness() > 0.5f ? juce::Colour (0xff8fd0ff) : juce::Colour (0xff0a5fd0);
+    if (project.tool == Tool::Note && canvas.activeDragGrid <= 0)
+    {
+        const float h = (float) getHeight() - 1.0f;
+        if (const int at = canvas.guideTick(); at >= 0)
+        {
+            const float x1 = (float) leftInset + canvas.xForTick (at), x2 = (float) leftInset + canvas.xForTick (at + project.inputLength());
+            g.setColour (blue.withAlpha (0.28f));
+            g.fillRect (juce::Rectangle<float> (x1, 0.0f, x2 - x1, h));
+        }
+        g.setColour (blue);
+        for (int m = song.measureAt (first); song.measureStart (m) <= last; ++m)
+        {
+            const auto [step, count] = canvas.noteSlots (m);
+            if ((double) step * canvas.pxPerTick < 4.0)
+                continue; // (tan juntos no se distinguen)
+            for (int k = 0; k < count; ++k)
+            {
+                const float x = (float) leftInset + canvas.xForTick (song.measureStart (m) + k * step);
+                g.fillRect (juce::Rectangle<float> (x - 1.0f, 0.0f, 3.0f, 5.0f));
             }
         }
     }
@@ -4367,7 +4418,7 @@ void Ruler::paint (juce::Graphics& g)
         // Dónde va a quedar lo que se coloca (la misma línea que en la partitura)
         const float x = std::floor ((float) leftInset + canvas.xForTick (gt)) + 0.5f;
         const bool onBeat = canvas.isOnBeat (gt);
-        g.setColour (juce::Colour (0xff0a5fd0).withAlpha (onBeat ? 0.9f : 0.5f));
+        g.setColour (blue.withAlpha (onBeat ? 0.9f : 0.5f));
         g.drawLine (x, 0.0f, x, (float) getHeight(), onBeat ? 1.6f : 1.0f);
         if (onBeat)
         {
@@ -4379,7 +4430,7 @@ void Ruler::paint (juce::Graphics& g)
     }
 
     const float cx = (float) leftInset + canvas.xForTick (project.cursorTick);
-    g.setColour (juce::Colour (0xff0a5fd0));
+    g.setColour (blue);
     juce::Path marker;
     marker.addTriangle (cx - 5, 0, cx + 5, 0, cx, 7);
     g.fillPath (marker);
