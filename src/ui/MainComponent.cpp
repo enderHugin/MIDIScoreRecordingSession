@@ -5669,7 +5669,8 @@ void MainComponent::updateStatus()
     if (stepMode) text << "  |  Paso a paso (teclado MIDI)";
     text << "  |  " << (project.pianoMode ? txt ("Teclado: piano, octava ") + juce::String (project.pianoOctave)
                                           : txt ("Teclado: letras"))
-         << txt ("  |  F1: atajos");
+         << txt ("  |  F1: atajos")
+         << txt ("  |  Versión ") << JUCE_APPLICATION_VERSION_STRING;
     if (statusNotice.isNotEmpty())
     {
         if (juce::Time::getMillisecondCounter() < statusNoticeUntil)

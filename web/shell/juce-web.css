@@ -25,6 +25,7 @@ html, body {
 #cargando .caja { background: #d4d0c8; padding: 28px 36px; border: 1px solid #555; box-shadow: 0 6px 30px rgba(0,0,0,.4); text-align: center; min-width: 280px; }
 #cargando img { width: 64px; height: 64px; }
 #cargando .nombre { font-weight: 600; margin: 10px 0 6px; }
+#cargando .version { font-size: 13px; color: #333; margin: -2px 0 8px; }
 #cargando .estado { font-size: 13px; color: #333; max-width: 360px; }
 #cargando .barra { height: 6px; background: #fff; border: 1px solid #888; margin-top: 12px; }
 #progreso { height: 100%; width: 0; background: #1d3f80; transition: width .2s; }

@@ -1,6 +1,9 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.89.35 — 2026-12-25
+- **La versión, siempre a la vista:** al final de la barra de estado, en todos los sistemas, y también en la pantalla de carga de la web.
+
 ## 0.89.34 — 2026-12-25
 - **Regla: todas las rayas, del mismo grosor.** Se distinguen por el largo y la opacidad: el compás, de arriba abajo; el tiempo, media regla; y cada mitad, más corta y más clara. Las marcas azules de dónde cabe la figura son ahora rayas finas, justo encima de la suya. Todas caen en un punto exacto de la pantalla, así que ninguna sale más ancha ni más clara que las de su clase.
 - **iPad: página corrida hacia arriba, con el menú fuera de la vista.** Es un fallo del navegador que afecta a todas las páginas. El programa mide cuánto se ha corrido y se baja lo mismo, y queda entero a la vista.
