@@ -3,6 +3,7 @@
 #include "ShortcutEditor.h"
 #include "MainComponent.h"
 #include "FactorySounds.h"
+#include "FactoryStart.h"
 #include "../audio/FactoryHooks.h"
 #include "../util/ReadFile.h"
 #include "../model/DynamicsFromPlaying.h"
@@ -140,6 +141,10 @@ void MainComponent::ClassicLook::applyTint (const style::Tint& t)
     setColour (juce::PopupMenu::highlightedBackgroundColourId, style::selectionColour());
     setColour (juce::ListBox::backgroundColourId, style::field());
     setColour (juce::ListBox::textColourId, style::fieldInk());
+    // La lista de archivos de JUCE (en Linux sin zenity): también es un campo
+    setColour (juce::DirectoryContentsDisplayComponent::textColourId, style::fieldInk());
+    setColour (juce::DirectoryContentsDisplayComponent::highlightColourId, style::selectionColour());
+    setColour (juce::DirectoryContentsDisplayComponent::highlightedTextColourId, style::readable (juce::Colours::white, style::selectionColour()));
     setColour (juce::TextEditor::backgroundColourId, style::field());
     setColour (juce::TextEditor::textColourId, style::fieldInk());
     setColour (juce::TableHeaderComponent::backgroundColourId, face);
@@ -612,6 +617,7 @@ MainComponent::MainComponent()
     juce::LookAndFeel::setDefaultLookAndFeel (&look);
 
     auto* props = settings.getUserSettings();
+    firstStart = ! props->getFile().existsAsFile() && props->getAllProperties().size() == 0; // (nadie lo ha abierto antes aquí)
     // La marca de «sesión abierta» que dejó la vez anterior, leída antes de nada: abrir una obra con
     // plugins (al arrancar con un archivo) escribe la suya enseguida, y al comprobar si hay algo que
     // recuperar parecía que la vez anterior se había cerrado de golpe cargando ese plugin
@@ -978,7 +984,12 @@ MainComponent::MainComponent()
             {
                 if (safe != nullptr) safe->openLinkedWork (linked, autoplay);
             });
-        else // (quien llega por un enlace, a escuchar: solo si la obra lo necesita; al abrirla)
+        // (quien llega por un enlace, a escuchar: solo si la obra lo necesita; al abrirla)
+       #if JUCE_WASM
+        else if (stateFile (factorystart::fileName).existsAsFile()) // (la primera vez: al saber cuál es el de serie, para no bajar dos)
+       #else
+        else
+       #endif
             prepareSoundFont();
     }
    #if JUCE_WASM
@@ -991,21 +1002,7 @@ MainComponent::MainComponent()
    #endif
     // Los temas de fábrica: los de la última vez y, dentro de un momento, si hay otros
     factorythemes::loadCached (stateFile (factorythemes::fileName), themeImagesFolder());
-    juce::Timer::callAfterDelay (4000, [safe = juce::Component::SafePointer<MainComponent> (this)]
-    {
-        if (safe == nullptr) return;
-        if (const auto server = libraryTestServer(); server.isNotEmpty())
-        {
-            safe->factoryThemesClient.api = server + "/api";
-            safe->factoryThemesClient.raw = server + "/raw";
-        }
-        factorythemes::refresh (safe->factoryThemesClient, safe->stateFile (factorythemes::fileName), safe->themeImagesFolder(), [safe] (bool changed)
-        {
-            if (changed && safe != nullptr && safe->themeEditor != nullptr) safe->themeEditor->factoryChanged();
-        });
-        factorysounds::refresh (safe->factoryThemesClient, safe->stateFile (factorysounds::fileName), {});
-        safe->checkFactoryOwner();
-    });
+    juce::Timer::callAfterDelay (firstStart ? 200 : 4000, [safe = juce::Component::SafePointer<MainComponent> (this)] { if (safe != nullptr) safe->refreshFactory(); });
     // Instalación nueva (sin tema guardado): el tema predeterminado
     if (! stateFile ("tema.json").existsAsFile())
         theme = Theme::defaultTheme();
@@ -1015,6 +1012,7 @@ MainComponent::MainComponent()
         if (auto* p = settings.getUserSettings())
             theme.relief = p->getBoolValue ("relief", true);
     applyTheme();
+    noteFirstStart();
     canvas.shortcuts = &shortcuts;
     canvas.onShortcutKey = [this] (const juce::KeyPress& k) { return handleShortcut (k); };
     canvas.onClefMenu = [this] (int ti, int staff, int measure) { showClefMenu (ti, staff, measure, nullptr); };
@@ -2832,8 +2830,8 @@ std::vector<ConfigPanel::Section> MainComponent::configSections()
                    [] { return SynthPatch::newTracksRecorded.load() ? 1 : 0; },
                    [] (int i) { SynthPatch::newTracksRecorded = i == 1; gmmap::changed(); });
         p->note (txt ("El de cada pista se elige en su ventana (Instrumento) y se guarda con la obra."));
-        auto own = [] { const auto sf = gmmap::soundFontFile(); return sf != juce::File() && sf != gmmap::bundledSoundFontFile(); };
-        p->choice (txt ("El SF2"), { txt ("GeneralUser GS, el de serie"), txt ("Otro (.sf2)") },
+        auto own = [] { const auto sf = gmmap::soundFontFile(); return sf != juce::File() && ! gmmap::isStockSoundFont (sf); };
+        p->choice (txt ("El SF2"), { stockSoundFontName() + txt (", el de serie"), txt ("Otro (.sf2)") },
                    [own] { return own() ? 1 : 0; }, [this] (int i) { gmMapAction (i == 0 ? 8 : 6, -1, nullptr); });
         p->button (txt ("Elegir otro SoundFont..."), [this] { gmMapAction (6, -1, nullptr); });
         p->note ({}, [this, own]
@@ -3516,6 +3514,7 @@ void MainComponent::showLibrary (bool save, int start)
         if (fresh) accountConnected();
     };
     host.factoryOwner = factorythemes::owner;
+    host.examples = factorystart::current().examples;
     host.openFactory = [this]
     {
         checkFactoryOwner();
@@ -6001,7 +6000,7 @@ void MainComponent::toggleLoopPlayback()
     updateStatus();
 }
 
-void MainComponent::openLinkedWork (const library::Entry& e, bool autoplay)
+void MainComponent::openLinkedWork (const library::Entry& e, bool autoplay, bool quiet)
 {
     openedFromLink = true;
     applog::write ("Enlace: abrir " + e.owner + "/" + e.path);
@@ -6018,19 +6017,22 @@ void MainComponent::openLinkedWork (const library::Entry& e, bool autoplay)
     juce::Component::SafePointer<MainComponent> safe (this);
     library::Entry byPath = e; // sin sha: la última versión, por su ruta
     byPath.sha = {};
-    themeShareClient.download (byPath, dest, [safe, e, dest, autoplay] (bool ok, juce::String error)
+    themeShareClient.download (byPath, dest, [safe, e, dest, autoplay, quiet] (bool ok, juce::String error)
     {
-        if (safe == nullptr) return;
+        if (safe == nullptr || (quiet && ! ok)) return;
         if (! ok)
         {
             safe->showError ("No se pudo abrir la obra del enlace",
                              txt ("«") + e.name() + txt ("» de ") + e.owner + txt (": ") + (error.isNotEmpty() ? error : txt ("no está (o ya no está) publicada.")));
             return;
         }
-        safe->maybeSave ([safe, e, dest, autoplay] // lo que hubiera sin guardar, primero
+        safe->maybeSave ([safe, e, dest, autoplay, quiet] // lo que hubiera sin guardar, primero
         {
         if (safe == nullptr) return;
-        safe->openFile (dest);
+        {
+            const juce::ScopedValueSetter<bool> keep (safe->keepThemeOnce, quiet); // (la de ejemplo, al empezar: con el tema de quien empieza)
+            safe->openFile (dest);
+        }
         if (safe->project.file != dest && ! dest.hasFileExtension (".mid;.midi"))
             return;
         safe->cloudWork = e;
@@ -8213,7 +8215,7 @@ void MainComponent::openFile (const juce::File& file)
     // El tema con el que se guardó la obra (si la opción está activada)
     songThemeShown = {};
     songLayoutShown = false;
-    if (songTheme.isNotEmpty() && (applyingShared || settings.getUserSettings()->getBoolValue ("useSongTheme", true)))
+    if (songTheme.isNotEmpty() && ! keepThemeOnce && (applyingShared || settings.getUserSettings()->getBoolValue ("useSongTheme", true)))
     {
         const auto v = juce::JSON::parse (songTheme);
         if (v.isObject())
@@ -8435,8 +8437,16 @@ void MainComponent::openDroppedFile (const juce::File& f)
 
 void MainComponent::prepareSoundFont()
 {
-    if (gmmap::soundFontFile() != juce::File() || gmmap::soundFontLoading() || soundFontFetched >= 0.0)
-        return; // ya está, o en ello
+    // El de serie, si no se ha elegido otro. Lo elige el dueño de lo de fábrica (FactoryStart); si no, GeneralUser GS
+    const auto target = gmmap::stockSoundFontFile(), loaded = gmmap::soundFontFile();
+    if (loaded == target || (loaded != juce::File() && ! gmmap::isStockSoundFont (loaded)) || soundFontFetched >= 0.0)
+        return; // ya está, hay otro elegido, o en ello
+    if (gmmap::soundFontLoading())
+        if (const auto next = gmmap::soundFontWantedFile(); next == target || ! gmmap::isStockSoundFont (next))
+            return;
+    const auto& chosen = factorystart::current().soundFont;
+    const auto url = chosen.path.isEmpty() ? juce::String ("dl/sonidos/GeneralUser-GS.sf2")
+                                           : factoryThemesClient.publicUrl (chosen.entry()) + "?v=" + chosen.sha.substring (0, 12);
     juce::Component::SafePointer<MainComponent> safe (this);
     // Sin conexión, o a medias: más tarde, otra vez (y al elegir un instrumento SF2, en el momento)
     auto failed = [safe] (const juce::String& why)
@@ -8448,12 +8458,19 @@ void MainComponent::prepareSoundFont()
         juce::Timer::callAfterDelay (5 * 60 * 1000, [safe] { if (safe != nullptr) safe->prepareSoundFont(); });
     };
     auto progress = [safe] (double f) { if (safe != nullptr) safe->soundFontProgress (f); };
-    const auto file = gmmap::bundledSoundFontFile();
+    // ¿Sigue haciendo falta lo que se acaba de bajar? (entre medias se ha podido elegir otro, o cambiar el de serie)
+    auto stillWanted = [safe, target]
+    {
+        safe->soundFontFailed = false;
+        safe->soundFontProgress (-1.0);
+        const auto now = gmmap::soundFontLoading() ? gmmap::soundFontWantedFile() : gmmap::soundFontFile();
+        return gmmap::stockSoundFontFile() == target && (now == juce::File() || (now != target && gmmap::isStockSoundFont (now)));
+    };
    #if JUCE_WASM
     soundFontFetched = 0.0; // (sin enseñarlo: si está en la caché del navegador, es un momento)
     const auto before = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
                             .getChildFile ("MIDIScoreRecordingSession/sonidos/GeneralUser-GS.sf2"); // (hasta la 0.89)
-    web::fetchCached ("dl/sonidos/GeneralUser-GS.sf2", before.getFullPathName(), progress, [safe, file, failed] (void* data, int size)
+    web::fetchCached (url, chosen.path.isEmpty() ? before.getFullPathName() : juce::String(), progress, [safe, target, failed, stillWanted] (void* data, int size)
     {
         if (safe == nullptr || data == nullptr)
         {
@@ -8461,33 +8478,42 @@ void MainComponent::prepareSoundFont()
             failed ("no se pudo bajar");
             return;
         }
-        safe->soundFontFailed = false;
-        safe->soundFontProgress (-1.0);
-        if (gmmap::soundFontFile() != juce::File() || gmmap::soundFontLoading())
-            std::free (data); // entre medias se eligió otro
+        if (stillWanted())
+            gmmap::loadSoundFontInBackground (data, size, target, [failed] (bool ok, juce::String error) { if (! ok) failed (error); });
         else
-            gmmap::loadSoundFontInBackground (data, size, file, [failed] (bool ok, juce::String error) { if (! ok) failed (error); });
+        {
+            std::free (data);
+            safe->prepareSoundFont();
+        }
     });
    #else
-    if (file.existsAsFile())
+    if (target.existsAsFile())
     {
-        gmmap::loadSoundFontInBackground (file, [failed] (bool ok, juce::String error) { if (! ok) failed (error); });
+        gmmap::loadSoundFontInBackground (target, [failed] (bool ok, juce::String error) { if (! ok) failed (error); });
         return;
     }
+    // Mientras llega el elegido, el que trae el programa
+    if (const auto own = gmmap::bundledSoundFontFile(); own != target && loaded == juce::File() && ! gmmap::soundFontLoading() && own.existsAsFile())
+        gmmap::loadSoundFontInBackground (own);
     soundFontFetched = 0.0;
-    web::download ("dl/sonidos/GeneralUser-GS.sf2", file, progress, [safe, file, failed] (bool ok)
+    web::download (url, target, progress, [safe, target, failed, stillWanted] (bool ok)
     {
         if (safe == nullptr) return;
         if (! ok) { failed ("no se pudo bajar"); return; }
-        safe->soundFontFailed = false;
-        safe->soundFontProgress (-1.0);
-        if (gmmap::soundFontFile() == juce::File() && ! gmmap::soundFontLoading())
-            gmmap::loadSoundFontInBackground (file, [file, failed] (bool good, juce::String error)
+        if (! stillWanted()) { safe->prepareSoundFont(); return; }
+        gmmap::loadSoundFontInBackground (target, [target, failed] (bool good, juce::String error)
+        {
+            if (good)
             {
-                if (good) return;
-                file.deleteFile(); // (lo bajado no era: una página de aviso de la wifi, por ejemplo)
-                failed (error);
-            });
+                // Los de serie de antes ya no hacen falta (hasta 50 MB cada uno)
+                if (target.getParentDirectory().getFileName() == "sonidos-de-serie")
+                    for (auto& f : target.getParentDirectory().findChildFiles (juce::File::findFiles, false, "*.sf2"))
+                        if (f != target) f.deleteFile();
+                return;
+            }
+            target.deleteFile(); // (lo bajado no era: una página de aviso de la wifi, por ejemplo)
+            failed (error);
+        });
     });
    #endif
 }
@@ -8525,10 +8551,10 @@ void MainComponent::soundFontProgress (double fraction)
 
 juce::String MainComponent::soundFontStatus() const
 {
-    const auto meanwhile = txt (" Mientras tanto, estas pistas suenan con el OPL.");
+    const auto meanwhile = gmmap::soundFontFile() == juce::File() ? txt (" Mientras tanto, estas pistas suenan con el OPL.") : txt (" Mientras tanto, suenan con el de antes.");
     if (soundFontFetched > 0.0)
         return txt ("Bajando los sonidos grabados: ") + juce::String (juce::roundToInt (soundFontFetched * 100.0)) + " %." + meanwhile;
-    if (gmmap::soundFontLoading() || soundFontFetched >= 0.0)
+    if (gmmap::soundFontLoading() || (soundFontFetched >= 0.0 && gmmap::soundFontFile() == juce::File()))
         return txt ("Preparando los sonidos grabados.") + meanwhile;
     if (soundFontFailed && gmmap::soundFontFile() == juce::File())
         return txt ("No se han podido bajar los sonidos grabados (¿sin conexión?): se vuelve a intentar solo.") + meanwhile;
@@ -8580,7 +8606,7 @@ void MainComponent::gmMapAction (int what, int prog, std::shared_ptr<SynthPatch>
                     if (f == juce::File() || safe == nullptr) return;
                     if (! gmmap::exportTo (f.withFileExtension (".json")))
                         safe->showError (txt ("Exportar"), txt ("No se pudo escribir ") + f.getFullPathName());
-                    else if (gmmap::soundFontFile() != juce::File() && gmmap::soundFontFile() != gmmap::bundledSoundFontFile())
+                    else if (gmmap::soundFontFile() != juce::File() && ! gmmap::isStockSoundFont (gmmap::soundFontFile()))
                         juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Mapa exportado"),
                             txt ("El mapa dice que usa el SoundFont «") + gmmap::soundFontFile().getFileName()
                                 + txt ("», pero no lo lleva dentro (suelen ser muy grandes): para compartirlo, pon el .sf2 junto al archivo del mapa."), {}, safe.getComponent());

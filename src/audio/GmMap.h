@@ -47,6 +47,11 @@ void clearSoundFont();
 juce::File soundFontFile();
 /** El de serie: GeneralUser GS (en el escritorio, con el programa; en la web, solo su nombre: se baja a memoria). */
 juce::File bundledSoundFontFile();
+/** El de serie que haya elegido el dueño de lo de fábrica (FactoryStart); sin elegir, el que trae el programa. */
+void setStockSoundFont (const juce::File&);
+juce::File stockSoundFontFile();
+bool isStockSoundFont (const juce::File&);   // el de serie, de ahora o de antes: no lo ha elegido quien usa el programa
+juce::File soundFontWantedFile();            // el que se está preparando (o el que hay)
 
 /** Una copia propia del SoundFont para un sintetizador (comparte las muestras); nullptr si no hay. */
 tsf* newSoundFontInstance();

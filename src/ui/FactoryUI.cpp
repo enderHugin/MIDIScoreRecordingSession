@@ -2,7 +2,10 @@
 // Lo de fábrica, desde el programa de su dueño: la página de Configuración y lo que piden las ventanas de los sonidos
 #include "MainComponent.h"
 #include "FactoryPage.h"
+#include "ThemeEditor.h"
 #include "FactorySounds.h"
+#include "FactoryStart.h"
+#include "WebDownload.h"
 #include "FactoryThemes.h"
 #include "../audio/BasicSynth.h"
 #include "../model/GeneralMidi.h"
@@ -156,20 +159,31 @@ void MainComponent::setupFactorySounds()
             }, "Sonido FM6 de fabrica quitado: " + juce::String (name));
         });
     };
+    if (const auto server = libraryTestServer(); server.isNotEmpty())
+    {
+        factoryThemesClient.api = server + "/api";
+        factoryThemesClient.raw = server + "/raw";
+    }
     factorysounds::loadCached (stateFile (factorysounds::fileName));
+    factorystart::loadCached (stateFile (factorystart::fileName));
+    factoryStartChanged();
 }
 
-void MainComponent::editFactorySounds (std::function<void (factorysounds::Content&)> change, const juce::String& what, std::function<void()> then)
+bool MainComponent::beginFactoryEdit()
 {
     if (factoryBusy)
     {
         message (txt ("De fábrica"), txt ("Aún se está guardando el cambio anterior. Espera un momento."));
-        return;
+        return false;
     }
     factoryBusy = true;
     factoryState = txt ("Guardando para todos...");
-    factorysounds::edit (factorySoundsClient, stateFile (factorysounds::fileName), std::move (change), what,
-                         [safe = juce::Component::SafePointer<MainComponent> (this), then] (bool ok, juce::String error)
+    return true;
+}
+
+std::function<void (bool, juce::String)> MainComponent::factoryEditDone (std::function<void()> then)
+{
+    return [safe = juce::Component::SafePointer<MainComponent> (this), then = std::move (then)] (bool ok, juce::String error)
     {
         if (safe == nullptr) return;
         safe->factoryBusy = false;
@@ -181,7 +195,165 @@ void MainComponent::editFactorySounds (std::function<void (factorysounds::Conten
         if (ok && then) then();
         if (! ok) message (txt ("De fábrica"), safe->factoryState);
         factory::changes().sendChangeMessage(); // (las listas y sus botones)
+    };
+}
+
+void MainComponent::editFactorySounds (std::function<void (factorysounds::Content&)> change, const juce::String& what, std::function<void()> then)
+{
+    if (beginFactoryEdit())
+        factorysounds::edit (factorySoundsClient, stateFile (factorysounds::fileName), std::move (change), what, factoryEditDone (std::move (then)));
+}
+
+void MainComponent::editFactoryStart (std::function<void (factorystart::Content&)> change, const juce::String& what, std::function<void()> then)
+{
+    if (beginFactoryEdit())
+        factorystart::edit (factorySoundsClient, stateFile (factorystart::fileName), std::move (change), what, factoryEditDone ([this, then = std::move (then)]
+        {
+            factoryStartChanged();
+            if (then) then();
+        }));
+}
+
+namespace
+{
+/** Dónde queda en este equipo el SF2 de serie elegido (en la web, solo un nombre: va a la memoria). */
+juce::File stockFileFor (const factorystart::SoundFontFile& sf)
+{
+    if (sf.path.isEmpty()) return {};
+   #if JUCE_WASM
+    return juce::File ("/sonidos-de-serie/" + sf.sha + ".sf2");
+   #else
+    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+               .getChildFile ("MIDIScoreRecordingSession/sonidos-de-serie/" + sf.sha.retainCharacters ("0123456789abcdefABCDEF") + ".sf2");
+   #endif
+}
+} // namespace
+
+juce::String MainComponent::stockSoundFontName() const
+{
+    const auto& sf = factorystart::current().soundFont;
+    return sf.path.isEmpty() ? juce::String ("GeneralUser GS") : sf.name;
+}
+
+void MainComponent::factoryStartChanged()
+{
+    shortcuts.factory = factorystart::current().shortcuts;
+    gmmap::setStockSoundFont (stockFileFor (factorystart::current().soundFont));
+}
+
+void MainComponent::setFactorySoundFont (const juce::File& f)
+{
+    constexpr juce::int64 limit = 50 * 1024 * 1024;
+    juce::MemoryBlock data;
+    if (f.getSize() > limit)
+    {
+        message (txt ("SF2 de serie"), txt ("Ese pesa ") + juce::File::descriptionOfSizeInBytes (f.getSize()) + txt (". El de serie lo bajan todos, también en el móvil: como mucho, 50 MB."));
+        return;
+    }
+    if (! f.loadFileAsData (data) || data.getSize() < 12 || std::memcmp (data.getData(), "RIFF", 4) != 0 || std::memcmp (static_cast<const char*> (data.getData()) + 8, "sfbk", 4) != 0)
+    {
+        message (txt ("SF2 de serie"), txt ("Ese archivo no es un SoundFont (.sf2)."));
+        return;
+    }
+    const auto name = f.getFileNameWithoutExtension();
+    ask (txt ("SF2 de serie"), txt ("«") + name + "» (" + juce::File::descriptionOfSizeInBytes ((juce::int64) data.getSize())
+         + txt (") lo bajarán los programas de todos, por detrás. Las pistas GM SF2 de cualquier obra sonarán con él, salvo a quien haya elegido otro.\n\n"
+                "Queda en tu espacio público de GitHub: que sea uno que se pueda repartir."), txt ("Ponerlo para todos"), [this, f, name, data]
+    {
+        if (! beginFactoryEdit()) return;
+        auto finish = factoryEditDone ({});
+        const auto path = juce::String (factorystart::soundFontFolder) + "/" + juce::Time::getCurrentTime().formatted ("%Y%m%d-%H%M%S ") + juce::File::createLegalFileName (name) + ".sf2";
+        juce::Component::SafePointer<MainComponent> safe (this);
+        factorySoundsClient.ensureRepo ([safe, f, name, data, path, finish] (bool ready, juce::String why)
+        {
+            if (safe == nullptr) return;
+            if (! ready) { finish (false, why); return; }
+            safe->factorySoundsClient.upload (path, data, {}, "SF2 de serie: " + name, [safe, f, name, data, path, finish] (bool ok, juce::String sha, juce::String error)
+            {
+                if (safe == nullptr) return;
+                if (! ok) { finish (false, error); return; }
+                const factorystart::SoundFontFile next { name, path, sha, (juce::int64) data.getSize() };
+                const auto old = factorystart::current().soundFont;
+               #if ! JUCE_WASM
+                if (const auto here = stockFileFor (next); here.getParentDirectory().createDirectory()) f.copyFileTo (here); // (aquí ya está: no se baja)
+               #endif
+                safe->factoryBusy = false;
+                safe->editFactoryStart ([next] (factorystart::Content& c) { c.soundFont = next; }, "SF2 de serie: " + name, [safe, old]
+                {
+                    safe->prepareSoundFont();
+                    if (old.path.isNotEmpty()) safe->factorySoundsClient.remove (old.path, old.sha, [] (bool, juce::String) {});
+                });
+            }, [safe] (juce::int64 sent, juce::int64 total)
+            {
+                if (safe != nullptr && total > 0)
+                    safe->factoryState = txt ("Subiendo el SF2: ") + juce::String (juce::roundToInt (100.0 * (double) sent / (double) total)) + " %";
+            });
+        });
     });
+}
+
+void MainComponent::refreshFactory()
+{
+    juce::Component::SafePointer<MainComponent> safe (this);
+    factorythemes::refresh (factoryThemesClient, stateFile (factorythemes::fileName), themeImagesFolder(), [safe] (bool changed)
+    {
+        if (safe == nullptr) return;
+        if (changed && safe->themeEditor != nullptr) safe->themeEditor->factoryChanged();
+        // Después, con qué se empieza (el tema se busca por su nombre entre los que haya ahora) y el SF2 de serie
+        factorystart::refresh (safe->factoryThemesClient, safe->stateFile (factorystart::fileName), [safe] (bool)
+        {
+            if (safe == nullptr) return;
+            safe->factoryStartChanged();
+            safe->applyFactoryStart();
+            if (! safe->ephemeralSession) safe->prepareSoundFont();
+        });
+    });
+    factorysounds::refresh (factoryThemesClient, stateFile (factorysounds::fileName), {});
+    checkFactoryOwner();
+}
+
+void MainComponent::noteFirstStart()
+{
+    // La primera vez no hay red todavía: se apunta con qué tema se abre, y al llegar lo de fábrica se pone si sigue sin
+    // tocarse. Sin conexión, hasta un día después; luego ya no es alguien nuevo
+    auto& p = *settings.getUserSettings();
+    if (firstStart)
+    {
+        p.setValue ("inicioDesde", juce::String (juce::Time::currentTimeMillis()));
+        p.setValue ("inicioTema", themeSignature());
+    }
+}
+
+void MainComponent::applyFactoryStart()
+{
+    auto& p = *settings.getUserSettings();
+    const auto since = p.getValue ("inicioDesde").getLargeIntValue();
+    if (since == 0) return;
+    const auto& c = factorystart::current();
+    const bool known = stateFile (factorystart::fileName).existsAsFile();
+    const bool late = juce::Time::currentTimeMillis() - since > 24 * 3600 * 1000;
+    if (! known && ! late) return; // (aún no se sabe: a la próxima)
+    const auto themeThen = p.getValue ("inicioTema");
+    p.removeValue ("inicioDesde");
+    p.removeValue ("inicioTema");
+    if (! known || late) return;
+
+    if (themeSignature() == themeThen && themeEditor == nullptr)
+    {
+        const auto& all = Theme::builtIns();
+        const auto it = std::find_if (all.begin(), all.end(), [&c] (const Theme& t) { return t.name == c.theme; });
+        theme = it != all.end() ? *it : all.front();
+        applyTheme();
+        theme.saveTo (stateFile ("tema.json"), false, themeImagesFolder());
+    }
+    const auto own = shortcuts.toVar (true);
+    const auto touched = [&own] (const char* part) { const auto* o = own[part].getDynamicObject(); return o != nullptr && o->getProperties().size() > 0; };
+    if (c.shortcuts.isObject() && ! touched ("teclas") && ! touched ("rueda"))
+        shortcuts.fromVar (c.shortcuts);
+    bool blank = project.file == juce::File() && ! project.dirty && ! engine.isPlaying() && ! ephemeralSession;
+    for (auto& t : project.song.tracks) blank = blank && t.notes.empty() && t.marks.empty();
+    if (c.openFirstExample && ! c.examples.empty() && blank && p.getValue ("bibliotecaToken").isEmpty())
+        openLinkedWork (c.examples.front(), false, true);
 }
 
 std::unique_ptr<juce::Component> MainComponent::createFactoryPage()
@@ -198,6 +370,96 @@ std::unique_ptr<juce::Component> MainComponent::createFactoryPage()
                txt ("En la ventana de Temas, con el botón derecho sobre uno: añadirlo a los de fábrica, guardar en él los cambios, renombrarlo, ordenarlo o quitarlo."));
 
     auto busy = [this] { return factoryBusy; };
+    // Quien empieza
+    {
+        using Start = factorystart::Content;
+        p->heading (txt ("Quien abre el programa por primera vez"));
+        auto names = std::make_shared<juce::StringArray>();
+        p->list (txt ("Empieza con el tema"), [names] (juce::ComboBox& c)
+        {
+            c.addItem (txt ("El primero de la lista (") + Theme::builtIns().front().name + ")", 1);
+            c.addSeparator();
+            for (auto& t : Theme::builtIns()) { names->add (t.name); c.addItem (t.name, names->size() + 1); }
+        }, [names] { return names->indexOf (factorystart::current().theme) + 2 > 1 ? names->indexOf (factorystart::current().theme) + 2 : 1; },
+        [this, names] (int id)
+        {
+            const auto name = id >= 2 ? (*names)[id - 2] : juce::String();
+            if (name != factorystart::current().theme) editFactoryStart ([name] (Start& c) { c.theme = name; }, "Tema de quien empieza");
+        });
+        p->note ({}, []
+        {
+            const auto& v = factorystart::current().shortcuts;
+            int n = 0;
+            for (auto* part : { "teclas", "rueda" })
+                if (const auto* o = v[part].getDynamicObject()) n += o->getProperties().size();
+            return n == 0 ? txt ("Atajos: los del programa.") : txt ("Atajos: los del programa con ") + count (n, "cambio tuyo", "cambios tuyos") + ".";
+        });
+        p->button (txt ("Que empiece con mis atajos..."), [this]
+        {
+            ask (txt ("Atajos de fábrica"), txt ("Quien empiece tendrá tus atajos de ahora (teclado y rueda). A quien ya usa el programa no le cambian, pero «Restaurar los de fábrica» le dará estos."),
+                 txt ("Poner para todos"), [this] { editFactoryStart ([v = shortcuts.toVar (true)] (Start& c) { c.shortcuts = v; }, "Atajos de quien empieza"); });
+        });
+        p->button (txt ("Con los del programa..."), [this]
+        {
+            ask (txt ("Atajos de fábrica"), txt ("Quien empiece tendrá los atajos que trae el programa."), txt ("Poner para todos"),
+                 [this] { editFactoryStart ([] (Start& c) { c.shortcuts = juce::var(); }, "Atajos de quien empieza: los del programa"); });
+        });
+
+        p->heading (txt ("Obras de ejemplo"));
+        p->note (txt ("Salen en Nube / Social, en «Ejemplos». Se eligen entre las que tengas publicadas: si una la quitas o la cambias de carpeta, deja de salir."));
+        auto mine = std::make_shared<std::vector<library::Entry>>();
+        auto read = std::make_shared<bool> (false);
+        factorySoundsClient.listFiles (factorythemes::owner, [mine, read] (std::vector<library::Entry> found, juce::StringArray, juce::String)
+        {
+            *read = true;
+            for (auto& e : found)
+                if (library::categoryOfFile (e.path) == library::Category::Music && e.path.endsWithIgnoreCase (".session")) mine->push_back (e);
+            for (auto& e : found)
+                if (library::categoryOfFile (e.path) == library::Category::Music && (e.path.endsWithIgnoreCase (".mid") || e.path.endsWithIgnoreCase (".midi"))) mine->push_back (e);
+        });
+        FactoryList::Host h;
+        h.busy = busy;
+        h.atLeast = 0;
+        h.names = []
+        {
+            juce::StringArray list;
+            for (auto& e : factorystart::current().examples) list.add (e.path);
+            return list;
+        };
+        h.additions = [this, mine, read]
+        {
+            std::vector<FactoryList::Addition> all;
+            all.push_back ({ ! *read ? txt ("Aún se están leyendo tus obras: vuelve a abrirlo en un momento")
+                             : mine->empty() ? txt ("No tienes ninguna obra publicada") : txt ("Tus obras publicadas"), {} });
+            const auto& now = factorystart::current().examples;
+            for (auto& e : *mine)
+                if (std::none_of (now.begin(), now.end(), [&e] (const library::Entry& x) { return x.key() == e.key(); }))
+                    all.push_back ({ e.path, [this, e] { editFactoryStart ([e] (Start& c) { c.examples.push_back (e); }, "Obra de ejemplo: " + e.path); } });
+            return all;
+        };
+        h.move = [this] (int i, int by)
+        {
+            editFactoryStart ([i, by] (Start& c)
+            {
+                if (i >= 0 && i + by >= 0 && i < (int) c.examples.size() && i + by < (int) c.examples.size()) std::swap (c.examples[(size_t) i], c.examples[(size_t) (i + by)]);
+            }, "Obras de ejemplo: orden");
+        };
+        h.remove = [this] (int i)
+        {
+            const auto e = factorystart::current().examples[(size_t) i];
+            ask (txt ("Obras de ejemplo"), txt ("¿Quitar «") + e.path + txt ("» de los ejemplos de todos?\n(Sigue publicada en tu espacio.)"), txt ("Quitar para todos"), [this, e]
+            {
+                editFactoryStart ([e] (Start& c)
+                {
+                    c.examples.erase (std::remove_if (c.examples.begin(), c.examples.end(), [&e] (const library::Entry& x) { return x.key() == e.key(); }), c.examples.end());
+                }, "Obra de ejemplo quitada: " + e.path);
+            });
+        };
+        p->panel (std::make_unique<FactoryList> (std::move (h)), 150);
+        p->toggle (txt ("Quien empieza, con la primera de la lista ya abierta"), [] { return factorystart::current().openFirstExample; },
+                   [this] { editFactoryStart ([on = ! factorystart::current().openFirstExample] (Start& c) { c.openFirstExample = on; }, "Obra de ejemplo al empezar"); },
+                   [] (bool on) { return on ? txt ("En vez de una partitura en blanco.") : txt ("Ahora: una partitura en blanco."); });
+    }
     auto listenTo = [this] (const juce::String& extension, std::function<void (const juce::File&)> write)
     {
         const auto f = stateFile (("de-fabrica-prueba" + extension).toRawUTF8());
@@ -313,6 +575,36 @@ std::unique_ptr<juce::Component> MainComponent::createFactoryPage()
             ask (txt ("Mapa de fábrica"), txt ("El set OPL de todos vuelve a ser el que trae el programa. Se pierden los cambios que hubiera."), txt ("Volver, para todos"), [this]
             {
                 editFactorySounds ([] (Content& c) { c.gm.clear(); c.drums.clear(); }, "Mapa General MIDI de fabrica: el del programa");
+            });
+        });
+    }
+    // El SF2 de serie
+    {
+        p->heading (txt ("General MIDI, set SF2"));
+        p->note ({}, [this]
+        {
+            const auto& sf = factorystart::current().soundFont;
+            return txt ("El de serie, ahora: ") + stockSoundFontName() + (sf.path.isEmpty() ? txt (" (el que trae el programa).") : " (" + juce::File::descriptionOfSizeInBytes (sf.size) + ").");
+        });
+        p->button (txt ("Poner otro de serie (.sf2)..."), [this]
+        {
+            chooser = std::make_unique<juce::FileChooser> (txt ("El SF2 de serie, para todos"), juce::File(), "*.sf2");
+            chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this] (const juce::FileChooser& fc)
+            {
+                if (fc.getResult().existsAsFile()) setFactorySoundFont (fc.getResult());
+            });
+        }, txt ("Hasta 50 MB."));
+        p->button (txt ("Volver a GeneralUser GS..."), [this]
+        {
+            const auto old = factorystart::current().soundFont;
+            if (old.path.isEmpty()) { message (txt ("SF2 de serie"), txt ("Ya es GeneralUser GS.")); return; }
+            ask (txt ("SF2 de serie"), txt ("Las pistas GM SF2 de todos vuelven a sonar con GeneralUser GS."), txt ("Volver, para todos"), [this, old]
+            {
+                editFactoryStart ([] (factorystart::Content& c) { c.soundFont = {}; }, "SF2 de serie: GeneralUser GS", [this, old]
+                {
+                    prepareSoundFont();
+                    factorySoundsClient.remove (old.path, old.sha, [] (bool, juce::String) {});
+                });
             });
         });
     }

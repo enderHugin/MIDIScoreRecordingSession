@@ -361,6 +361,34 @@ void clearSoundFont()
     soundFontNews();
 }
 
+namespace { juce::File stockSoundFont; }
+
+void setStockSoundFont (const juce::File& f)
+{
+    const std::lock_guard<std::mutex> g (lock);
+    stockSoundFont = f;
+}
+
+juce::File stockSoundFontFile()
+{
+    {
+        const std::lock_guard<std::mutex> g (lock);
+        if (stockSoundFont != juce::File()) return stockSoundFont;
+    }
+    return bundledSoundFontFile();
+}
+
+bool isStockSoundFont (const juce::File& f)
+{
+    return f == stockSoundFontFile() || f == bundledSoundFontFile() || f.getParentDirectory().getFileName() == "sonidos-de-serie";
+}
+
+juce::File soundFontWantedFile()
+{
+    const std::lock_guard<std::mutex> g (lock);
+    return soundFontWanted;
+}
+
 juce::File bundledSoundFontFile()
 {
    #if JUCE_WASM
@@ -437,7 +465,7 @@ juce::var toVar (bool withLocalPaths)
         const std::lock_guard<std::mutex> g (lock);
         sf = soundFontWanted;
     }
-    if (sf != juce::File() && sf != bundledSoundFontFile())
+    if (sf != juce::File() && ! isStockSoundFont (sf))
         root->setProperty ("soundfont", withLocalPaths ? sf.getFullPathName() : sf.getFileName());
     if (withLocalPaths) // lo de este equipo: el set de las obras de antes y el de las pistas nuevas
     {

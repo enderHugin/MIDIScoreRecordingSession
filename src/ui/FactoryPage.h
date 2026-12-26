@@ -15,7 +15,8 @@ public:
     {
         std::function<juce::StringArray()> names;
         std::function<std::vector<Addition>()> additions;
-        std::function<void (int index, const juce::String& name)> rename;
+        std::function<void (int index, const juce::String& name)> rename; // (nada: sin botón)
+        int atLeast = 1;                                                  // cuántas tienen que quedar
         std::function<void (int index, int by)> move;
         std::function<void (int index)> remove;
         std::function<void (int index)> listen;                          // (nada: sin botón)

@@ -103,6 +103,7 @@ public:
 
     // --- Todo ---
     void resetAll();
+    juce::var factory;   // los de fábrica, si no son los del programa (como toVar): a ellos vuelve resetAll
     juce::StringArray conflicts() const;
     juce::var toVar (bool onlyChanges) const;
     void fromVar (const juce::var& v);

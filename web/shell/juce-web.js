@@ -1405,7 +1405,10 @@ window.Module = Module;
         }
         blob = new Blob (parts);
         if (! await riff (blob)) throw new Error ('no es un SF2');
-        if (cache) try { await cache.put (full, new Response (blob)); } catch (e) { console.warn ('caché', e); }
+        if (cache) try {
+          await cache.put (full, new Response (blob));
+          for (const k of await cache.keys()) if (k.url !== full) await cache.delete (k); // (el de serie de antes)
+        } catch (e) { console.warn ('caché', e); }
       }
       const data = new Uint8Array (await blob.arrayBuffer());
       const ptr = Module._malloc (data.length);

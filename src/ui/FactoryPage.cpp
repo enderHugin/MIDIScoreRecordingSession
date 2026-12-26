@@ -31,7 +31,8 @@ FactoryList::FactoryList (Host h) : host (std::move (h))
             if (r > 0) (*items)[(size_t) (r - 1)].run();
         });
     });
-    button (rename, txt ("Renombrar..."), [this] { askName(); });
+    if (host.rename)
+        button (rename, txt ("Renombrar..."), [this] { askName(); });
     button (up, txt ("Subir"), [this] { const int i = list.getSelectedRow(); selectNext = names[i]; host.move (i, -1); updateButtons(); });
     button (down, txt ("Bajar"), [this] { const int i = list.getSelectedRow(); selectNext = names[i]; host.move (i, 1); updateButtons(); });
     button (remove, txt ("Quitar..."), [this] { host.remove (list.getSelectedRow()); });
@@ -71,7 +72,7 @@ void FactoryList::updateButtons()
     rename.setEnabled (one && free);
     up.setEnabled (one && free && i > 0);
     down.setEnabled (one && free && i < names.size() - 1);
-    remove.setEnabled (one && free && names.size() > 1); // (tiene que quedar al menos uno)
+    remove.setEnabled (one && free && names.size() > host.atLeast);
     listen.setEnabled (one);
 }
 
@@ -116,7 +117,8 @@ void FactoryList::resized()
 {
     auto r = getLocalBounds();
     // Los botones en una columna a la derecha; si es estrecho, en dos filas debajo
-    std::vector<juce::TextButton*> all { &add, &rename, &up, &down, &remove };
+    std::vector<juce::TextButton*> all { &add, &up, &down, &remove };
+    if (host.rename) all.insert (all.begin() + 1, &rename);
     if (host.listen) all.push_back (&listen);
     if (r.getWidth() >= 380)
     {

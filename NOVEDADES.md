@@ -1,6 +1,13 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.92.0 — 2026-12-26
+- **Obras de ejemplo:** en Nube / Social, «Ejemplos», las que elija el dueño de lo de fábrica.
+- **Al abrir el programa por primera vez,** el tema, los atajos y, si se quiere, una obra de ejemplo ya abierta. A quien ya lo usa no le cambia nada; «Restaurar los de fábrica», en los atajos, da los de ahora.
+- **El SF2 de serie puede ser otro que GeneralUser GS.** Se baja por detrás y, mientras llega, suena el de antes. Quien haya elegido el suyo se queda con el suyo.
+- **Para su dueño (la cuenta enderHugin):** todo eso se elige en Configuración › De fábrica.
+- **Arreglado (Linux): en el cuadro de abrir archivos, los nombres salían casi blancos sobre blanco** con un tema de ventanas oscuras.
+
 ## 0.91.0 — 2026-12-26
 - **Los sonidos de fábrica se pueden cambiar sin sacar otra versión del programa,** como ya se hacía con los temas: los sonidos FM, los bancos de FM de seis operadores y el mapa General MIDI del set OPL. Los cambia solo su dueño, desde su espacio de GitHub, y cada programa los mira al abrirse. A las pistas que ya usan un sonido no les cambia, salvo el mapa General MIDI: las pistas GM OPL suenan con el que haya.
 - **Para su dueño (la cuenta enderHugin):** «De fábrica...», en Nube / Social y en Configuración, con todo junto: temas, sonidos FM (añadir, renombrar, ordenar, quitar, escuchar), mapa OPL y bancos. En las ventanas del FM y del FM6, «Guardar como... ▾» guarda también entre los de fábrica. Los demás no ven nada de esto.

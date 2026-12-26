@@ -29,6 +29,7 @@ enum class Category { Music, Themes, Instruments };
 constexpr const char* limboRoot = "limbo";
 constexpr const char* usedThemesFile = "temas-usados.json";
 constexpr const char* limboUser = "*sin-dueno*"; // el «usuario» de la lista que reúne el limbo de todos
+constexpr const char* examplesUser = "*ejemplos*"; // y el que reúne las obras de ejemplo (FactoryStart)
 Category categoryOfFile (const juce::String& path);
 juce::String rootOf (Category);                                   // "" para la música
 bool folderIn (Category, const juce::String& folder);             // si la carpeta es de esa clase

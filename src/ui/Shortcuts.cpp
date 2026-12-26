@@ -245,6 +245,7 @@ std::vector<WheelAction> Shortcuts::wheelActionsOn (WheelTarget target) const
 //==============================================================================
 void Shortcuts::resetAll()
 {
+    if (factory.isObject()) { fromVar (factory); return; }
     keyOverrides.clear();
     wheelOverride.fill (kDefault);
     changed();

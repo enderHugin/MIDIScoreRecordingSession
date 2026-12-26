@@ -1,6 +1,6 @@
 // FactorySounds.cpp
 #include "FactorySounds.h"
-#include "FactoryThemes.h"
+#include "FactoryFile.h"
 #include "../audio/FactoryHooks.h"
 
 namespace ss::factorysounds
@@ -8,9 +8,11 @@ namespace ss::factorysounds
 namespace
 {
 Content now;
-// Lo último que se guardó desde aquí: GitHub tarda un poco en darlo, y dos cambios seguidos se pisaban
-juce::String savedText, savedSha;
-juce::uint32 savedAt = 0;
+FactoryFile& file()
+{
+    static FactoryFile f (fileName);
+    return f;
+}
 
 juce::var write (const Content& c)
 {
@@ -113,62 +115,24 @@ void loadCached (const juce::File& cache)
 
 void refresh (library::Client& client, const juce::File& cache, std::function<void (bool)> done)
 {
-    client.readText (factorythemes::owner, fileName, [cache, done] (bool found, juce::String text, juce::String)
-    {
-        const bool changed = found && text.isNotEmpty() && text != cache.loadFileAsString() && use (text);
-        if (changed) cache.replaceWithText (text);
-        if (done) done (changed);
-    });
+    file().refresh (client, cache, use, std::move (done));
 }
 
 void edit (library::Client& client, const juce::File& cache, std::function<void (Content&)> change, const juce::String& message,
            std::function<void (bool, juce::String)> done)
 {
-    if (! client.me.equalsIgnoreCase (factorythemes::owner))
-    {
-        done (false, juce::String::fromUTF8 ("Solo los puede cambiar la cuenta de ") + factorythemes::owner + ".");
-        return;
-    }
-    auto save = [&client, cache, change, message, done] (bool found, juce::String text, juce::String sha)
+    file().edit (client, cache, [change] (const juce::String& text, juce::String& next) -> juce::String
     {
         Content c;
-        if (found && ! parse (text, c))
-        {
-            done (false, juce::String::fromUTF8 ("El archivo que hay en tu espacio no se entiende: no se toca."));
-            return;
-        }
+        if (text.isNotEmpty() && ! parse (text, c))
+            return juce::String::fromUTF8 ("El archivo que hay en tu espacio no se entiende: no se toca.");
         if (c.fm.empty())  c.fm = SynthPatch::builtIns();
         if (c.fm6.empty()) c.fm6 = dx7bank::factoryBanks();
         change (c);
         if (c.fm.empty() || c.fm6.empty())
-        {
-            done (false, juce::String::fromUTF8 ("Tiene que quedar al menos uno."));
-            return;
-        }
-        const auto next = juce::JSON::toString (write (c), true);
-        client.upload (fileName, juce::MemoryBlock (next.toRawUTF8(), next.getNumBytesAsUTF8()), sha, message,
-                       [cache, next, done] (bool ok, juce::String newSha, juce::String error)
-        {
-            if (ok)
-            {
-                savedText = next;
-                savedSha = newSha;
-                savedAt = juce::Time::getMillisecondCounter();
-                use (next);
-                cache.replaceWithText (next);
-            }
-            done (ok, error);
-        });
-    };
-    if (savedSha.isNotEmpty() && juce::Time::getMillisecondCounter() - savedAt < 120000)
-    {
-        save (true, savedText, savedSha);
-        return;
-    }
-    client.ensureRepo ([&client, save, done] (bool ok, juce::String error)
-    {
-        if (! ok) { done (false, error); return; }
-        client.readText (client.me, fileName, save);
-    });
+            return juce::String::fromUTF8 ("Tiene que quedar al menos uno.");
+        next = juce::JSON::toString (write (c), true);
+        return {};
+    }, use, message, std::move (done));
 }
 } // namespace ss::factorysounds

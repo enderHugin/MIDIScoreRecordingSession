@@ -32,6 +32,7 @@
 #include <optional>
 
 namespace ss::factorysounds { struct Content; }
+namespace ss::factorystart { struct Content; }
 
 namespace ss
 {
@@ -384,10 +385,22 @@ private:
     void setupFactorySounds();
     void editFactorySounds (std::function<void (factorysounds::Content&)> change, const juce::String& message, std::function<void()> then = {});
     std::unique_ptr<juce::Component> createFactoryPage();
+    void editFactoryStart (std::function<void (factorystart::Content&)> change, const juce::String& message, std::function<void()> then = {});
+    bool beginFactoryEdit();                     // false si aún se guarda el anterior
+    std::function<void (bool, juce::String)> factoryEditDone (std::function<void()> then);
+    void setFactorySoundFont (const juce::File&);
+    void factoryStartChanged();                  // el SF2 de serie y los atajos de fábrica, los que digan ahora
+    juce::String stockSoundFontName() const;
+    void refreshFactory();
+    // Quien abre el programa por primera vez (FactoryUI.cpp): con el tema, los atajos y la obra que diga lo de fábrica
+    bool firstStart = false;
+    bool keepThemeOnce = false;                  // abrir una obra sin ponerle su tema
+    void noteFirstStart();
+    void applyFactoryStart();
     // La obra abierta de la nube: de quién es y dónde está (Guardar la actualiza allí si es tuya)
     library::Entry cloudWork;
     // Abierta con un enlace (?obra=...): se descarga y se abre, en modo escucha
-    void openLinkedWork (const library::Entry& e, bool autoplay);
+    void openLinkedWork (const library::Entry& e, bool autoplay, bool quiet = false);
     bool openedFromLink = false;
 
     // --- Sonido grabado de la obra (el de quien la hizo, con sus instrumentos) ---

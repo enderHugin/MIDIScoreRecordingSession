@@ -66,6 +66,7 @@ public:
         std::function<void (bool withSound, std::function<void()> go)> prepareSession;
         bool withSoundDefault = true;
         /** Lo de fábrica (temas y sonidos de todos): su dueño, y dónde lo cambia. */
+        std::vector<library::Entry> examples;   // las obras de ejemplo (de fábrica): dueño y ruta
         juce::String factoryOwner;
         std::function<void()> openFactory;
     };

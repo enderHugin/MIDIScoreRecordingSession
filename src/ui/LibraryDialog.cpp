@@ -53,6 +53,21 @@ public:
             g.drawText (txt ("limbo"), 0, 0, w - 6, h, juce::Justification::centredRight);
             return;
         }
+        if (u == library::examplesUser)
+        {
+            // Las obras de ejemplo: una estrella en un círculo
+            const juce::Rectangle<float> pic (6.0f, ((float) h - 24.0f) * 0.5f, 24.0f, 24.0f);
+            g.setColour (juce::Colour (0xffd9a62b));
+            g.fillEllipse (pic);
+            juce::Path star;
+            star.addStar (pic.getCentre(), 5, 3.6f, 8.6f);
+            g.setColour (juce::Colours::white);
+            g.fillPath (star);
+            g.setColour (selected ? juce::Colours::white : style::fieldInk());
+            g.setFont (juce::FontOptions (14.0f, juce::Font::bold));
+            g.drawText (txt ("Ejemplos"), 38, 0, w - 38, h, juce::Justification::centredLeft, true);
+            return;
+        }
         const bool me = u == owner.lib.me;
         // Su foto de GitHub (redonda); mientras llega, un círculo con la inicial
         const juce::Rectangle<float> pic (6.0f, ((float) h - 24.0f) * 0.5f, 24.0f, 24.0f);
@@ -495,7 +510,8 @@ void LibraryDialog::updateButtons()
     withSound.setVisible (mode == Mode::Save && ! formatKinds.isEmpty() && formatKinds[juce::jmax (0, format.getSelectedItemIndex())] == 1);
     linkButton.setEnabled (e != nullptr && library::categoryOfFile (e->name()) == library::Category::Music);
     const auto what = category == library::Category::Music ? txt ("Música") : category == library::Category::Themes ? txt ("Temas") : txt ("Instrumentos");
-    filesHead.setText (user.isEmpty() ? what
+    filesHead.setText (user == library::examplesUser ? txt ("Obras de ejemplo")
+                       : user.isEmpty() ? what
                        : user == lib.me ? what + txt (" tuya (puedes renombrar, borrar y organizar en carpetas)")
                                         : what + txt (" de ") + user + txt (" (de otro: solo abrir y valorar)"), juce::dontSendNotification);
     const bool canRate = lib.canWrite() && e != nullptr && e->owner != lib.me && busy == 0;
@@ -530,6 +546,9 @@ void LibraryDialog::loadUsers()
             safe->users.removeString (safe->lib.me);
             safe->users.insert (0, safe->lib.me);
         }
+        // Las obras de ejemplo, detrás de lo tuyo (y sin cuenta, las primeras)
+        if (safe->mode == Mode::Open && safe->category == library::Category::Music && ! safe->host.examples.empty())
+            safe->users.insert (safe->users.indexOf (safe->lib.me) == 0 ? 1 : 0, library::examplesUser);
         // Los temas sin dueño, al final (solo para abrir temas)
         if (safe->mode == Mode::Open && safe->category == library::Category::Themes && ! found.isEmpty())
             safe->users.add (library::limboUser);
@@ -568,6 +587,33 @@ void LibraryDialog::loadFiles()
     updateButtons();
     juce::Component::SafePointer<LibraryDialog> safe (this);
     const auto who = user;
+    if (who == library::examplesUser)
+    {
+        // Las obras de ejemplo, en su orden: se mira lo que hay en el espacio de cada dueño (y las que ya no estén no salen)
+        juce::StringArray owners;
+        for (auto& e : host.examples) owners.addIfNotAlreadyThere (e.owner);
+        auto pending = std::make_shared<int> (owners.size());
+        auto all = std::make_shared<std::vector<library::Entry>>();
+        for (auto& u : owners)
+            lib.listFiles (u, [safe, who, pending, all] (std::vector<library::Entry> found, juce::StringArray, juce::String error)
+            {
+                if (safe == nullptr) return;
+                all->insert (all->end(), found.begin(), found.end());
+                if (--*pending > 0) return;
+                --safe->busy;
+                if (who != safe->user) { safe->updateButtons(); return; }
+                safe->files.clear();
+                for (auto& wanted : safe->host.examples)
+                    for (auto& e : *all)
+                        if (e.owner == wanted.owner && e.path == wanted.path) { safe->files.push_back (e); break; }
+                safe->folders.clear();
+                safe->showCategory (safe->category);
+                if (error.isNotEmpty() && safe->files.empty()) safe->setStatus (error, true);
+                else safe->setStatus (juce::String ((int) safe->files.size()) + (safe->files.size() == 1 ? txt (" obra para empezar") : txt (" obras para empezar")));
+                safe->updateButtons();
+            });
+        return;
+    }
     if (who == library::limboUser)
     {
         // El limbo de todos: lo que hay en limbo/temas de cada usuario
@@ -617,10 +663,13 @@ void LibraryDialog::loadRatings()
 {
     // Las estrellas de cada archivo: la media de lo que le han dado todos los usuarios
     auto all = std::make_shared<std::map<juce::String, std::map<juce::String, int>>>();
-    auto pending = std::make_shared<int> (users.size());
-    if (users.isEmpty()) return;
+    juce::StringArray people (users);
+    people.removeString (library::examplesUser);
+    people.removeString (library::limboUser);
+    auto pending = std::make_shared<int> (people.size());
+    if (people.isEmpty()) return;
     juce::Component::SafePointer<LibraryDialog> safe (this);
-    for (auto& u : users)
+    for (auto& u : people)
         lib.ratingsOf (u, [safe, u, all, pending] (std::map<juce::String, int> given, juce::String sha)
         {
             if (safe == nullptr) return;

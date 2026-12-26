@@ -62,7 +62,7 @@ void fetchCached (const juce::String& sitePath, const juce::String& oldPath, std
 {
     const int id = nextId++;
     pending()[id] = { std::move (progress), {}, std::move (done) };
-    const auto url = "../" + sitePath;
+    const auto url = sitePath.startsWith ("http") ? sitePath : "../" + sitePath;
     EM_ASM ({ Module.juceFetchCached (UTF8ToString ($0), UTF8ToString ($1), $2); }, url.toRawUTF8(), oldPath.toRawUTF8(), id);
 }
 
@@ -151,7 +151,7 @@ bool download (const juce::String& sitePath, const juce::File& dest,
                std::function<void (double)> progress, std::function<void (bool)> done)
 {
     dest.getParentDirectory().createDirectory();
-    auto* t = new DownloadThread (juce::URL (siteBase() + "/" + sitePath), dest, std::move (progress), std::move (done));
+    auto* t = new DownloadThread (juce::URL (sitePath.startsWith ("http") ? sitePath : siteBase() + "/" + sitePath), dest, std::move (progress), std::move (done));
     t->startThread();
     return true;
 }
