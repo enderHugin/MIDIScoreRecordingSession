@@ -1,6 +1,13 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.90.0 — 2026-12-26
+- **General MIDI con dos sets, y cada pista elige el suyo:** OPL (el sintetizador interno) o SF2 (los sonidos grabados). En la ventana de la pista, Instrumento: «GM OPL» y «GM SF2». Se guarda con la obra, y el mezclador lo dice con su marca.
+- **De serie, OPL:** las pistas nuevas y los MIDI que importes empiezan con él. Si prefieres que empiecen con SF2: Configuración › Sonidos General MIDI. Las obras que ya tenías siguen con SF2.
+- **Los SF2 se cargan en segundo plano:** el programa ya no los espera al abrirse, tampoco al elegir otro.
+- **Web: los sonidos SF2 se bajan solos, por detrás,** sin preguntar. Cómo va, en la barra de estado. Mientras llegan, las pistas SF2 suenan con el OPL. Se guardan en la caché del navegador y no en el disco del programa, que se lee entero al abrir.
+- Exportar audio, o publicar con el sonido grabado, espera a que los sonidos SF2 de la obra estén listos.
+
 ## 0.89.37 — 2026-12-26
 - **Arreglado: con un tema de ventanas oscuras, los teclados de «Tocar y grabar» salían casi blancos sobre blanco.** El nombre, la casilla y el lápiz usan ya la letra de los campos, no la de la ventana. Lo mismo con las marcas de las entradas en Configuración › Audio y dispositivos.
 - Al revés, con campos oscuros: se leen los textos grises de la biblioteca (de quién es, las valoraciones), las notas ya revisadas y el «Buscar...» de los atajos.

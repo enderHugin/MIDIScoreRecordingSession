@@ -28,6 +28,9 @@ const Field fields[] = {
 };
 } // namespace
 
+std::atomic<bool> SynthPatch::newTracksRecorded { false };
+std::atomic<bool> SynthPatch::oldWorksRecorded { true };
+
 juce::var SynthPatch::toVar() const
 {
     auto* o = new juce::DynamicObject();
@@ -35,7 +38,10 @@ juce::var SynthPatch::toVar() const
     o->setProperty ("version", 1);
     o->setProperty ("nombre", name);
     if (generalMidi)
+    {
         o->setProperty ("generalMidi", true);
+        o->setProperty ("set", recorded ? "sf2" : "opl");
+    }
     for (auto& f : fields)
         o->setProperty (f.key, std::round (this->*f.member * 1000.0f) / 1000.0f);
     return juce::var (o);
@@ -48,6 +54,8 @@ SynthPatch SynthPatch::fromVar (const juce::var& v)
         return p;
     p.name = v.getProperty ("nombre", {}).toString();
     p.generalMidi = (bool) v.getProperty ("generalMidi", false);
+    if (p.generalMidi)
+        p.recorded = v.hasProperty ("set") ? v.getProperty ("set", {}).toString() == "sf2" : oldWorksRecorded.load();
     for (auto& f : fields)
         if (v.hasProperty (f.key))
             p.*f.member = juce::jlimit (f.lo, f.hi, (float) (double) v.getProperty (f.key, 0.0));
@@ -108,11 +116,12 @@ std::vector<float> SynthPatch::buildTable (int size) const
     return table;
 }
 
-SynthPatch SynthPatch::generalMidiPatch()
+SynthPatch SynthPatch::generalMidiPatch (bool withRecorded)
 {
     SynthPatch p = forGmProgram (0);
     p.name = juce::String::fromUTF8 ("General MIDI (seg\xc3\xban la pista)");
     p.generalMidi = true;
+    p.recorded = withRecorded;
     return p;
 }
 

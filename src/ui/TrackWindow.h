@@ -95,6 +95,8 @@ public:
     void resized() override;
     bool tryToClose() override;
     bool allowsWindow (const juce::Component& topLevel) override;
+    /** Cómo va el SF2 que se prepara en segundo plano (en la página del instrumento). */
+    void soundsChanged();
 
     // Para las secciones
     Track* track();

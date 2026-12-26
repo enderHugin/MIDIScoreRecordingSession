@@ -398,6 +398,16 @@ void MainComponent::recordSoundThen (std::function<void (bool ok)> then)
         if (then) then (false);
         return;
     }
+    whenSoundsReady ([this, then] (bool go)
+    {
+        if (go) recordSoundNow (then);
+        else if (then) then (false);
+    });
+}
+
+void MainComponent::recordSoundNow (std::function<void (bool ok)> then)
+{
+    const auto ids = recordableTracks();
     stopPlayback();
     // Lo que va a sonar en la grabación: su huella, antes de empezar
     const auto signature = currentSoundSignature (ids);

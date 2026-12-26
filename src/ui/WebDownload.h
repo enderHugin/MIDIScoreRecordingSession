@@ -11,4 +11,11 @@ namespace ss::web
     mensajes. */
 bool download (const juce::String& sitePath, const juce::File& dest,
                std::function<void (double)> progress, std::function<void (bool)> done);
+#if JUCE_WASM
+/** Un archivo grande de la página, a memoria (de malloc: es de quien lo recibe), guardado en la caché del navegador:
+    la siguiente vez no se baja. No pasa por el disco de la aplicación, que se lee entero al arrancar; si estaba ahí de
+    versiones anteriores ('oldPath'), se lleva a la caché. progress (0-1) solo si hay que bajarlo. */
+void fetchCached (const juce::String& sitePath, const juce::String& oldPath, std::function<void (double)> progress,
+                  std::function<void (void* data, int size)> done); // data: nullptr si no se pudo
+#endif
 } // namespace ss::web

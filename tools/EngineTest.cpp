@@ -108,7 +108,7 @@ int main (int argc, char** argv)
         return 1;
 
     // General MIDI (con el SoundFont, si se ha dado)
-    synth->setPatch (SynthPatch::generalMidiPatch());
+    synth->setPatch (SynthPatch::generalMidiPatch (argc > 1));
     synth->setGmProgram (0);
     std::cout << "General MIDI con SoundFont: " << (synth->usesSoundFont() ? "sí" : "no") << std::endl;
     for (int ch : { 1, 2, 10 })

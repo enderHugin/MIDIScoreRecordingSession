@@ -471,6 +471,8 @@ bool loadProjectXml (const juce::XmlElement* root, Song& song, juce::String& err
 
         if (auto* xs = xt->getChildByName ("Synth"))
             t.synthPatch = xs->getAllSubText().trim();
+        else if (t.pluginXml.isEmpty()) // (de las primeras versiones: General MIDI, con lo que sonaba entonces)
+            t.synthPatch = SynthPatch::generalMidiPatch (SynthPatch::oldWorksRecorded.load()).toJson();
 
         for (auto* xi : xt->getChildWithTagNameIterator ("Insert"))
         {
@@ -1123,7 +1125,7 @@ bool importMidi (const juce::File& file, Song& song, juce::String& error)
                 t.program = gmDrumKitName (t.program) != nullptr ? t.program : (drums ? guess : 0);
             // Todas las pistas, con el General MIDI del sintetizador interno: el mismo "aparato" para
             // todas (sin desfases de latencia entre dispositivos) y sin depender de ningún plugin
-            t.synthPatch = SynthPatch::generalMidiPatch().toJson();
+            t.synthPatch = SynthPatch::newTrackPatch().toJson();
         }
     }
 

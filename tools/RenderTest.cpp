@@ -1467,7 +1467,7 @@ int main (int argc, char** argv)
                 juce::AudioBuffer<float> out (2, total);
                 out.clear();
                 BasicSynth synth;
-                synth.setPatch (SynthPatch::generalMidiPatch());
+                synth.setPatch (SynthPatch::generalMidiPatch (gmmap::soundFontFile() != juce::File()));
                 synth.setGmProgram (0);
                 synth.prepareToPlay (sr, 512);
                 juce::AudioBuffer<float> block (2, 512);
@@ -1512,7 +1512,7 @@ int main (int argc, char** argv)
             for (int prog : progs)
             {
                 BasicSynth synth;
-                synth.setPatch (SynthPatch::generalMidiPatch());
+                synth.setPatch (SynthPatch::generalMidiPatch (gmmap::soundFontFile() != juce::File()));
                 synth.setGmProgram (prog);
                 synth.prepareToPlay (sr, 512);
                 juce::MidiBuffer midi;
@@ -1768,13 +1768,23 @@ int main (int argc, char** argv)
         gmmap::resetAll();
         check (exported && resetOk && imported, "mapa GM: sonido propio, exportar e importar");
 
+        {
+            // El set de cada pista: lo nuevo, OPL; una obra de antes (sin el set), SF2; y lo elegido se guarda
+            const auto fresh = SynthPatch::newTrackPatch();
+            auto old = SynthPatch::generalMidiPatch().toVar();
+            old.getDynamicObject()->removeProperty ("set");
+            const bool sets = fresh.generalMidi && ! fresh.recorded && SynthPatch::fromVar (old).recorded
+                              && SynthPatch::fromJson (SynthPatch::generalMidiPatch (true).toJson()).recorded
+                              && ! SynthPatch::fromJson (fresh.toJson()).recorded && ! BasicSynth().isRecorded();
+            check (sets, "General MIDI: lo nuevo con OPL, lo de antes con SF2, y se guarda en la pista");
+        }
         const juce::File sf2 ("/tmp/tsf/florestan-subset.sf2");
         if (sf2.existsAsFile())
         {
             const bool loaded = gmmap::loadSoundFont (sf2, err);
             BasicSynth synth;
-            synth.setPatch (SynthPatch::generalMidiPatch());
-            synth.refreshGeneralMidi();
+            const bool oplFirst = ! synth.usesSoundFont();
+            synth.setPatch (SynthPatch::generalMidiPatch (true));
             synth.prepareToPlay (48000.0, 512);
             synth.setGmProgram (0);
             juce::AudioBuffer<float> buf (2, 512);
@@ -1782,7 +1792,7 @@ int main (int argc, char** argv)
             midi.addEvent (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 100), 0);
             double sum = 0;
             for (int b = 0; b < 20; ++b) { synth.processBlock (buf, midi); midi.clear(); sum += buf.getRMSLevel (0, 0, 512); }
-            check (loaded && synth.usesSoundFont() && sum > 0.01, "SoundFont (.sf2): carga y suena");
+            check (loaded && oplFirst && synth.usesSoundFont() && sum > 0.01, "SoundFont (.sf2): carga y suena");
             gmmap::clearSoundFont();
         }
         dir.deleteRecursively();

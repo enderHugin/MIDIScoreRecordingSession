@@ -229,7 +229,7 @@ try {
                 try { Get-File ($Dl + '/sonidos/LICENCIA-GeneralUser-GS.txt') (Join-Path $Prog 'sonidos\LICENCIA-GeneralUser-GS.txt') 60 } catch { }
                 Say 'sonidos realistas instalados'
             } catch {
-                Say ('aviso: no se pudieron bajar los sonidos realistas (' + $_.Exception.Message + '); el programa los ofrece en Configuracion > Sonidos General MIDI')
+                Say ('aviso: no se pudieron bajar los sonidos realistas (' + $_.Exception.Message + '); el programa los bajara solo al abrirse')
             }
         } else { Say 'sonidos realistas: ya estaban' }
     }

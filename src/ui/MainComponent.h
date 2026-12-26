@@ -404,6 +404,7 @@ private:
     /** En modo escucha: ofrece abrir el candado; si se abre, then (declarada arriba). */
     /** Graba el sonido de la obra (fuera de tiempo real, con progreso) y sigue con then (ok = grabado). */
     void recordSoundThen (std::function<void (bool ok)> then);
+    void recordSoundNow (std::function<void (bool ok)> then);
     /** Antes de guardar: si se guarda con su sonido y no está al día, se graba primero. */
     void exportRenderedMp3();
     /** Una grabación de la obra (de MuseScore, de un intérprete) como su sonido, de la mano de la partitura. */
@@ -680,8 +681,16 @@ private:
     void setToolbarCompact (bool);
     void setMixerCompact (bool);
     void toggleFullScreen();
-    /** Sonidos realistas en la web: descargar el SoundFont incluido (32 MB) con su barra de progreso. */
-    void downloadRealisticSounds();
+    /** El SF2 de serie, en segundo plano: se abre en otro hilo y, si falta (la web, la primera vez), se baja solo. */
+    void prepareSoundFont();
+    /** Cómo va, para la lista de instrumentos y Configuración; vacío si ya está. */
+    juce::String soundFontStatus() const;
+    void soundFontProgress (double fraction);
+    /** Antes de grabar o exportar: esperar a que las pistas SF2 tengan ya su sonido. */
+    void whenSoundsReady (std::function<void (bool go)> then);
+    double soundFontFetched = -1.0;  // 0-1 mientras se baja
+    bool soundFontFailed = false;    // no se pudo: se vuelve a intentar más tarde
+    void chooseGeneralMidi (uint32_t trackId, int program, bool recorded);
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     void mouseDown (const juce::MouseEvent& e) override { handleMouseShortcut (e, nullptr); }
     void mouseUp (const juce::MouseEvent&) override;

@@ -1258,6 +1258,12 @@ void TrackWindow::updateMarkers()
     applyButton.setEnabled (now != base);
 }
 
+void TrackWindow::soundsChanged()
+{
+    if (auto* page = static_cast<InstrumentPage*> (pages[TrackSettings::Instrument].get()))
+        page->chooser->refreshStatus();
+}
+
 void TrackWindow::refreshChannel()
 {
     if (auto* t = track())

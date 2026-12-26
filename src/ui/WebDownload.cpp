@@ -1,6 +1,7 @@
 // WebDownload.cpp
 #include "WebDownload.h"
 #include <juce_events/juce_events.h>
+#include <cstdlib>
 #include <map>
 #if JUCE_WASM
  #include <emscripten.h>
@@ -15,6 +16,7 @@ struct Pending
 {
     std::function<void (double)> progress;
     std::function<void (bool)> done;
+    std::function<void (void*, int)> data {};
 };
 std::map<int, Pending>& pending()
 {
@@ -40,6 +42,28 @@ extern "C" EMSCRIPTEN_KEEPALIVE void scoresession_fetchDone (int id, int ok)
     pending().erase (it);
     if (done)
         done (ok != 0);
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE void scoresession_fetchData (int id, void* data, int size)
+{
+    auto it = pending().find (id);
+    if (it == pending().end())
+    {
+        std::free (data);
+        return;
+    }
+    auto done = std::move (it->second.data);
+    pending().erase (it);
+    done (data, size);
+}
+
+void fetchCached (const juce::String& sitePath, const juce::String& oldPath, std::function<void (double)> progress,
+                  std::function<void (void*, int)> done)
+{
+    const int id = nextId++;
+    pending()[id] = { std::move (progress), {}, std::move (done) };
+    const auto url = "../" + sitePath;
+    EM_ASM ({ Module.juceFetchCached (UTF8ToString ($0), UTF8ToString ($1), $2); }, url.toRawUTF8(), oldPath.toRawUTF8(), id);
 }
 
 bool download (const juce::String& sitePath, const juce::File& dest,

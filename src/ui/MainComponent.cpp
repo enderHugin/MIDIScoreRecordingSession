@@ -765,15 +765,15 @@ MainComponent::MainComponent()
     actions.instrumentKind = [this] (int i)
     {
         using Kind = TrackActions::InstrumentKind;
-        if (i < 0 || i >= (int) project.song.tracks.size()) return Kind::SoundFont;
+        if (i < 0 || i >= (int) project.song.tracks.size()) return Kind::Opl;
         const auto& t = project.song.tracks[(size_t) i];
         if (t.usesMidiOutput()) return Kind::MidiPort;
         if (dynamic_cast<Sampler*> (engine.getProcessor (t.id)) != nullptr) return Kind::Samples;
         if (dynamic_cast<Dx7Synth*> (engine.getProcessor (t.id)) != nullptr) return Kind::Fm6;
         if (engine.hasPlugin (t.id)) return Kind::Plugin;
         if (auto* synth = dynamic_cast<BasicSynth*> (engine.getProcessor (t.id)))
-            return synth->isGeneralMidi() && synth->usesSoundFont() ? Kind::SoundFont : Kind::Fm;
-        return Kind::SoundFont;
+            return ! synth->isGeneralMidi() ? Kind::Fm : synth->isRecorded() ? Kind::SoundFont : Kind::Opl;
+        return Kind::Opl;
     };
     // Clic en el instrumento: la ventana para elegirlo (por tipos); clic derecho: el menú rápido
     actions.instrumentMenu = [this] (int i, bool selector) { if (selector) showInstrumentMenu (i); else showInstrumentChooser (i); };
@@ -912,38 +912,28 @@ MainComponent::MainComponent()
         juce::String ignored;
         const auto saved = juce::JSON::parse (stateFile ("mapa-gm.json").loadFileAsString());
         if (saved.isObject())
-            gmmap::fromVar (saved, ignored);
+            gmmap::fromVar (saved, ignored, true);
         gmmap::onChanged() = [this]
         {
             for (auto& t : project.song.tracks)
                 if (auto* synth = dynamic_cast<BasicSynth*> (engine.getProcessor (t.id)))
                     synth->refreshGeneralMidi();
-            repaint(); // (la etiqueta SF2 / FM de cada pista)
             stateFile ("mapa-gm.json").replaceWithText (juce::JSON::toString (gmmap::toVar (true)));
         };
-        // Sonidos realistas (GeneralUser GS): con el programa; en la web, se ofrece descargarlos
-        gmmap::applyRealisticDefault();
-       #if JUCE_WASM
-        library::Entry linkedProbe;
-        bool linkedPlay = false;
-        if (gmmap::realisticSounds() && ! gmmap::bundledSoundFontFile().existsAsFile()
-            && ! settings.getUserSettings()->getBoolValue ("realistaPreguntado", false)
-            && ! library::linkedWork (linkedProbe, linkedPlay)) // quien llega por un enlace, a escuchar: sin preguntas
+        // El SF2, cuando ya está (o es otro): solo lo notan las pistas que lo llevan
+        gmmap::onSoundFontChanged() = [this]
         {
-            juce::Component::SafePointer<MainComponent> safe (this);
-            juce::Timer::callAfterDelay (1500, [safe]
-            {
-                if (safe == nullptr) return;
-                safe->settings.getUserSettings()->setValue ("realistaPreguntado", true);
-                juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, txt ("Sonidos realistas"),
-                    txt ("Ahora los instrumentos suenan con el sintetizador interno (ligero). Para que suenen como instrumentos "
-                         "de verdad hacen falta sus muestras grabadas: 32 MB que se descargan una vez y se quedan guardados.\n\n"
-                         "También se puede hacer más tarde: Configuración > Sonidos General MIDI."),
-                    txt ("Descargar"), txt ("Ahora no"), safe.getComponent(),
-                    juce::ModalCallbackFunction::create ([safe] (int r) { if (r == 1 && safe != nullptr) safe->downloadRealisticSounds(); }));
-            });
-        }
-       #endif
+            if (! gmmap::soundFontLoading())
+                for (auto& t : project.song.tracks)
+                    if (auto* synth = dynamic_cast<BasicSynth*> (engine.getProcessor (t.id)))
+                        if (synth->isRecorded()) synth->refreshSoundFont();
+            if (! gmmap::soundFontLoading() && gmmap::soundFontFile() == juce::File()) // (el elegido no se puede abrir: el de serie)
+                juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainComponent> (this)]
+                {
+                    if (safe != nullptr && ! safe->soundFontFailed) safe->prepareSoundFont();
+                });
+            if (trackWindow != nullptr) trackWindow->soundsChanged();
+        };
     }
     BasicSynth::onGmMapMenu() = [this] (BasicSynth& synth, juce::Component* button, const SynthPatch& shown)
     {
@@ -984,6 +974,8 @@ MainComponent::MainComponent()
             {
                 if (safe != nullptr) safe->openLinkedWork (linked, autoplay);
             });
+        else // (quien llega por un enlace, a escuchar: solo si la obra lo necesita; al abrirla)
+            prepareSoundFont();
     }
    #if JUCE_WASM
     juce::BrowserGlyphs::setEnabled (settings.getUserSettings()->getBoolValue ("letrasNavegador", true));
@@ -2829,15 +2821,20 @@ std::vector<ConfigPanel::Section> MainComponent::configSections()
     all.push_back ({ "sonidos", txt ("Sonidos General MIDI"), [this]
     {
         auto p = std::make_unique<SettingsPage>();
-        auto which = [] { const auto sf = gmmap::soundFontFile(); return sf == juce::File() ? 1 : sf == gmmap::bundledSoundFontFile() ? 0 : 2; };
-        p->choice (txt ("Con qué suenan los instrumentos General MIDI"),
-                   { gmmap::bundledSoundFontFile().existsAsFile() ? txt ("Sonidos realistas (GeneralUser GS, muestras grabadas)")
-                                                                  : txt ("Sonidos realistas (se descargan: 32 MB, una vez)"),
-                     txt ("Sintetizador interno (ligero, sin muestras)"), txt ("Otro SoundFont (.sf2)") },
-                   which, [this] (int i) { gmMapAction (i == 0 ? 8 : i == 1 ? 7 : 6, -1, nullptr); });
+        p->choice (txt ("Las pistas nuevas y los MIDI que importes empiezan con"),
+                   { txt ("OPL: el sintetizador interno, ligero"), txt ("SF2: sonidos grabados") },
+                   [] { return SynthPatch::newTracksRecorded.load() ? 1 : 0; },
+                   [] (int i) { SynthPatch::newTracksRecorded = i == 1; gmmap::changed(); });
+        p->note (txt ("El de cada pista se elige en su ventana (Instrumento) y se guarda con la obra."));
+        auto own = [] { const auto sf = gmmap::soundFontFile(); return sf != juce::File() && sf != gmmap::bundledSoundFontFile(); };
+        p->choice (txt ("El SF2"), { txt ("GeneralUser GS, el de serie"), txt ("Otro (.sf2)") },
+                   [own] { return own() ? 1 : 0; }, [this] (int i) { gmMapAction (i == 0 ? 8 : 6, -1, nullptr); });
         p->button (txt ("Elegir otro SoundFont..."), [this] { gmMapAction (6, -1, nullptr); });
-        p->note ({}, [which] { return which() == 2 ? txt ("Ahora: ") + gmmap::soundFontFile().getFileName() : juce::String(); });
-        p->note (txt ("Lo usan las pistas en modo General MIDI: las de los MIDI importados y las que eligen un instrumento GM interno."));
+        p->note ({}, [this, own]
+        {
+            const auto now = soundFontStatus();
+            return now.isNotEmpty() ? now : own() ? txt ("Ahora: ") + gmmap::soundFontFile().getFileName() : juce::String();
+        });
         p->heading (txt ("El mapa: qué sonido lleva cada uno de los 128 instrumentos y la batería"));
         p->button (txt ("Exportar el mapa completo..."), [this] { gmMapAction (3, -1, nullptr); });
         p->button (txt ("Importar un mapa..."), [this] { gmMapAction (4, -1, nullptr); });
@@ -5741,6 +5738,8 @@ void MainComponent::updateStatus()
                                           : txt ("Teclado: letras"))
          << txt ("  |  F1: atajos")
          << txt ("  |  Versión ") << JUCE_APPLICATION_VERSION_STRING;
+    if (soundFontFetched > 0.0) // (en segundo plano, como las publicaciones)
+        text << txt ("  |  Bajando los sonidos SF2: ") << juce::roundToInt (soundFontFetched * 100.0) << " %";
     if (statusNotice.isNotEmpty())
     {
         if (juce::Time::getMillisecondCounter() < statusNoticeUntil)
@@ -6461,7 +6460,7 @@ void MainComponent::openEditor (int trackIndex)
     // General MIDI con el SoundFont: no hay sonido que retocar (por dentro es el mismo sintetizador que el del FM, y se
     // abría su editor): la lista de instrumentos
     if (auto* synth = dynamic_cast<BasicSynth*> (engine.getProcessor (track.id));
-        synth != nullptr && ! track.usesMidiOutput() && synth->isGeneralMidi() && synth->usesSoundFont())
+        synth != nullptr && ! track.usesMidiOutput() && synth->isRecorded())
     {
         showTrackSettings (trackIndex, TrackSettings::Instrument);
         return;
@@ -6600,7 +6599,7 @@ void MainComponent::loadInstrument (uint32_t trackId, const juce::PluginDescript
 
 void MainComponent::applyInstrumentChoice (uint32_t trackId, int result)
 {
-    // 2 General MIDI, 100+ plugin, 300+ sonido FM, 400+ puerto MIDI, 1000+ programa General MIDI
+    // 100+ plugin, 300+ sonido FM, 400+ puerto MIDI, 1000+ programa General MIDI
     auto instruments = plugins.instruments();
     std::sort (instruments.begin(), instruments.end(), [] (const auto& a, const auto& b)
     {
@@ -6660,27 +6659,38 @@ void MainComponent::applyInstrumentChoice (uint32_t trackId, int result)
         project.notifyChanged();
         return;
     }
-    if (result == 2)
-    {
-        // General MIDI con el sintetizador interno, con el instrumento que diga la pista
-        auto* synth = dynamic_cast<BasicSynth*> (engine.getProcessor (trackId));
-        if (synth == nullptr || project.song.tracks[(size_t) index].usesMidiOutput())
-        {
-            loadInstrument (trackId, nullptr);
-            synth = dynamic_cast<BasicSynth*> (engine.getProcessor (trackId));
-        }
-        if (synth != nullptr)
-        {
-            if (! synth->isGeneralMidi())
-                synth->setPatch (SynthPatch::generalMidiPatch());
-            synth->setGmProgram (juce::jmax (0, project.song.tracks[(size_t) index].program));
-            synth->auditionInstrument (project.song.tracks[(size_t) index].channel == 10);
-        }
-        project.dirty = true;
-        project.notifyChanged();
-    }
-    else if (result >= 100 && result - 100 < instruments.size())
+    if (result >= 100 && result - 100 < instruments.size())
         loadInstrument (trackId, &instruments.getReference (result - 100));
+}
+
+void MainComponent::chooseGeneralMidi (uint32_t trackId, int program, bool recorded)
+{
+    // Uno de los 128 (o un juego de batería), con el set OPL o el SF2
+    const int index = project.song.indexOfTrack (trackId);
+    if (index < 0)
+        return;
+    project.checkpoint();
+    project.song.tracks[(size_t) index].program = program;
+    auto* synth = dynamic_cast<BasicSynth*> (engine.getProcessor (trackId));
+    if (synth == nullptr || project.song.tracks[(size_t) index].usesMidiOutput())
+    {
+        loadInstrument (trackId, nullptr);
+        synth = dynamic_cast<BasicSynth*> (engine.getProcessor (trackId));
+    }
+    if (synth != nullptr)
+    {
+        if (recorded)
+            prepareSoundFont();
+        if (! synth->isGeneralMidi() || synth->isRecorded() != recorded)
+        {
+            synth->setPatch (SynthPatch::generalMidiPatch (recorded));
+            soundTouched (trackId);
+        }
+        synth->setGmProgram (juce::jmax (0, program));
+        synth->auditionInstrument (project.song.tracks[(size_t) index].channel == 10);
+    }
+    project.dirty = true;
+    project.notifyChanged();
 }
 
 InstrumentChooser::Source MainComponent::instrumentSource (uint32_t trackId)
@@ -6720,8 +6730,8 @@ InstrumentChooser::Source MainComponent::instrumentSource (uint32_t trackId)
         auto* p = engine.getProcessor (trackId);
         if (dynamic_cast<Sampler*> (p) != nullptr) return Kind::Samples;
         if (dynamic_cast<Dx7Synth*> (p) != nullptr) return Kind::Fm6;
-        if (auto* synth = dynamic_cast<BasicSynth*> (p)) return synth->isGeneralMidi() ? Kind::SoundFont : Kind::Fm;
-        return engine.hasPlugin (trackId) ? Kind::Plugin : Kind::SoundFont;
+        if (auto* synth = dynamic_cast<BasicSynth*> (p)) return ! synth->isGeneralMidi() ? Kind::Fm : synth->isRecorded() ? Kind::SoundFont : Kind::Opl;
+        return engine.hasPlugin (trackId) ? Kind::Plugin : Kind::Opl;
     };
     src.heading = [this, trackId, track]
     {
@@ -6737,6 +6747,7 @@ InstrumentChooser::Source MainComponent::instrumentSource (uint32_t trackId)
         juce::StringArray rows;
         switch (k)
         {
+            case Kind::Opl:
             case Kind::SoundFont:
                 if (drums())
                     for (auto& kit : gmDrumKits()) rows.add (juce::String (kit.program + 1) + "   " + txt (kit.name));
@@ -6760,6 +6771,7 @@ InstrumentChooser::Source MainComponent::instrumentSource (uint32_t trackId)
         if (t == nullptr) return -1;
         switch (k)
         {
+            case Kind::Opl:
             case Kind::SoundFont:
                 if (drums())
                 {
@@ -6804,21 +6816,20 @@ InstrumentChooser::Source MainComponent::instrumentSource (uint32_t trackId)
         }
         return -1;
     };
-    src.choose = [this, trackId, recentSamples, drums, kindOf = src.currentKind] (Kind k, int row)
+    src.choose = [this, trackId, recentSamples, drums] (Kind k, int row)
     {
         const int index = project.song.indexOfTrack (trackId);
         if (index < 0) return;
         switch (k)
         {
+            case Kind::Opl:
             case Kind::SoundFont:
                 if (drums())
                 {
                     if (row < 0 || row >= (int) gmDrumKits().size()) return;
                     row = gmDrumKits()[(size_t) row].program;
                 }
-                applyInstrumentChoice (trackId, 1000 + row);   // el programa (suena si ya es General MIDI)
-                if (kindOf() != Kind::SoundFont)
-                    applyInstrumentChoice (trackId, 2);        // y si no lo era, pasa a General MIDI
+                chooseGeneralMidi (trackId, row, k == Kind::SoundFont);
                 break;
             case Kind::Fm:       applyInstrumentChoice (trackId, 300 + row); break;
             case Kind::Plugin:   applyInstrumentChoice (trackId, 100 + row); break;
@@ -6844,6 +6855,8 @@ InstrumentChooser::Source MainComponent::instrumentSource (uint32_t trackId)
             }
         }
     };
+    src.status = [this] (Kind k) { return k == Kind::SoundFont ? soundFontStatus() : juce::String(); };
+    src.shown = [this] (Kind k) { if (k == Kind::SoundFont) prepareSoundFont(); };
     // Lo que se puede hacer con cada tipo. Editar, abrir su ventana o publicar, solo si la pista suena con ese
     // tipo (si no, sería con el instrumento que tiene, que es otro); si no, empezar con uno
     src.actions = [kindOf = src.currentKind] (Kind k)
@@ -6852,6 +6865,7 @@ InstrumentChooser::Source MainComponent::instrumentSource (uint32_t trackId)
         switch (k)
         {
             // (el canal, el programa y el banco están debajo, en la misma ventana)
+            case Kind::Opl:
             case Kind::SoundFont: break;
             case Kind::MidiPort:  return juce::StringArray { txt ("Aparatos MIDI...") };
             case Kind::Fm:        return has ? juce::StringArray { txt ("Editar el sonido..."), txt ("Explorar otros"), txt ("Publicar este") }
@@ -6884,6 +6898,7 @@ InstrumentChooser::Source MainComponent::instrumentSource (uint32_t trackId)
             }
             switch (k)
             {
+                case Kind::Opl:
                 case Kind::SoundFont: break;
                 case Kind::MidiPort: showConfig ("audio"); break;
                 case Kind::Fm:
@@ -7089,7 +7104,8 @@ void MainComponent::showInstrumentMenu (int trackIndex)
         m.addItem (1, txt ("Abrir su ventana (también con doble clic)"));
     m.addSectionHeader (txt ("Elegir otro"));
     const std::pair<Kind, juce::String> kinds[] = {
-        { Kind::SoundFont, txt ("General MIDI: los 128 instrumentos de siempre...") },
+        { Kind::Opl,       txt ("General MIDI, con el sintetizador interno...") },
+        { Kind::SoundFont, txt ("General MIDI, con sonidos grabados...") },
         { Kind::Fm,        txt ("Sintetizador interno: sonidos propios...") },
         { Kind::Fm6,       txt ("FM de 6 operadores, como el DX7 (sonidos .syx)...") },
         { Kind::Samples,   txt ("Muestras: sonidos grabados (WAV, XI, ITI...)...") },
@@ -7105,7 +7121,7 @@ void MainComponent::showInstrumentMenu (int trackIndex)
     m.addItem (2, txt ("Canal MIDI: ") + juce::String (track.channel) + "...");
     m.addItem (3, txt ("Todos los ajustes de la pista..."));
     m.showMenuAsync (juce::PopupMenu::Options().withMousePosition().withStandardItemHeight (24),
-        [this, trackId = track.id, order = std::vector<Kind> { Kind::SoundFont, Kind::Fm, Kind::Fm6, Kind::Samples, Kind::Plugin, Kind::MidiPort }] (int r)
+        [this, trackId = track.id, order = std::vector<Kind> { Kind::Opl, Kind::SoundFont, Kind::Fm, Kind::Fm6, Kind::Samples, Kind::Plugin, Kind::MidiPort }] (int r)
         {
             const int i = project.song.indexOfTrack (trackId);
             if (r <= 0 || i < 0) return;
@@ -7391,13 +7407,17 @@ void MainComponent::loadInstrumentsFromSong()
             master.repaint();
         });
     }
-    // Sonidos del sintetizador interno guardados con la obra
+    // Sonidos del sintetizador interno guardados con la obra (y, en las pistas con un plugin, lo que suena mientras se
+    // carga o si aquí no está: General MIDI con el set de siempre)
     for (auto& t : project.song.tracks)
-        if (t.pluginXml.isEmpty() && t.synthPatch.isNotEmpty())
+        if (t.pluginXml.isNotEmpty() || t.synthPatch.isNotEmpty())
             if (auto* synth = dynamic_cast<BasicSynth*> (engine.getProcessor (t.id)))
             {
-                synth->setPatch (SynthPatch::fromJson (t.synthPatch));
+                synth->setPatch (t.pluginXml.isEmpty() ? SynthPatch::fromJson (t.synthPatch)
+                                                       : SynthPatch::generalMidiPatch (SynthPatch::oldWorksRecorded.load()));
                 synth->setGmProgram (juce::jmax (0, t.program));
+                if (synth->isRecorded() && project.song.rendered == nullptr)
+                    prepareSoundFont();
             }
     auto missing = std::make_shared<juce::StringArray>();
 
@@ -8397,32 +8417,106 @@ void MainComponent::openDroppedFile (const juce::File& f)
     }
 }
 
-void MainComponent::downloadRealisticSounds()
+void MainComponent::prepareSoundFont()
 {
-    // Una ventana con la barra de progreso mientras se descargan (solo en la web)
-    auto progress = std::make_shared<double> (0.0);
-    auto window = std::make_shared<std::unique_ptr<juce::AlertWindow>> (
-        std::make_unique<juce::AlertWindow> (txt ("Sonidos realistas"), txt ("Descargando las muestras (32 MB)..."), juce::MessageBoxIconType::NoIcon, this));
-    (*window)->addProgressBarComponent (*progress);
-    (*window)->enterModalState (true, nullptr, false);
+    if (gmmap::soundFontFile() != juce::File() || gmmap::soundFontLoading() || soundFontFetched >= 0.0)
+        return; // ya está, o en ello
     juce::Component::SafePointer<MainComponent> safe (this);
-    const bool started = web::download ("dl/sonidos/GeneralUser-GS.sf2", gmmap::bundledSoundFontFile(),
-        [progress] (double f) { *progress = f; },
-        [safe, window, progress] (bool ok)
+    // Sin conexión, o a medias: más tarde, otra vez (y al elegir un instrumento SF2, en el momento)
+    auto failed = [safe] (const juce::String& why)
+    {
+        if (safe == nullptr) return;
+        if (! safe->soundFontFailed) applog::write ("SF2 de serie: " + why);
+        safe->soundFontFailed = true;
+        safe->soundFontProgress (-1.0);
+        juce::Timer::callAfterDelay (5 * 60 * 1000, [safe] { if (safe != nullptr) safe->prepareSoundFont(); });
+    };
+    auto progress = [safe] (double f) { if (safe != nullptr) safe->soundFontProgress (f); };
+    const auto file = gmmap::bundledSoundFontFile();
+   #if JUCE_WASM
+    soundFontFetched = 0.0; // (sin enseñarlo: si está en la caché del navegador, es un momento)
+    const auto before = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+                            .getChildFile ("MIDIScoreRecordingSession/sonidos/GeneralUser-GS.sf2"); // (hasta la 0.89)
+    web::fetchCached ("dl/sonidos/GeneralUser-GS.sf2", before.getFullPathName(), progress, [safe, file, failed] (void* data, int size)
+    {
+        if (safe == nullptr || data == nullptr)
         {
-            window->reset();
-            if (safe == nullptr) return;
-            if (! ok)
+            std::free (data);
+            failed ("no se pudo bajar");
+            return;
+        }
+        safe->soundFontFailed = false;
+        safe->soundFontProgress (-1.0);
+        if (gmmap::soundFontFile() != juce::File() || gmmap::soundFontLoading())
+            std::free (data); // entre medias se eligió otro
+        else
+            gmmap::loadSoundFontInBackground (data, size, file, [failed] (bool ok, juce::String error) { if (! ok) failed (error); });
+    });
+   #else
+    if (file.existsAsFile())
+    {
+        gmmap::loadSoundFontInBackground (file, [failed] (bool ok, juce::String error) { if (! ok) failed (error); });
+        return;
+    }
+    soundFontFetched = 0.0;
+    web::download ("dl/sonidos/GeneralUser-GS.sf2", file, progress, [safe, file, failed] (bool ok)
+    {
+        if (safe == nullptr) return;
+        if (! ok) { failed ("no se pudo bajar"); return; }
+        safe->soundFontFailed = false;
+        safe->soundFontProgress (-1.0);
+        if (gmmap::soundFontFile() == juce::File() && ! gmmap::soundFontLoading())
+            gmmap::loadSoundFontInBackground (file, [file, failed] (bool good, juce::String error)
             {
-                safe->showError (txt ("Sonidos realistas"), txt ("No se pudieron descargar. Prueba otra vez más tarde (Configuración > Sonidos General MIDI)."));
-                return;
-            }
-            juce::MouseCursor::showWaitCursor();
-            gmmap::setRealisticSounds (true);
-            juce::MouseCursor::hideWaitCursor();
-        });
-    if (! started)
-        window->reset();
+                if (good) return;
+                file.deleteFile(); // (lo bajado no era: una página de aviso de la wifi, por ejemplo)
+                failed (error);
+            });
+    });
+   #endif
+}
+
+void MainComponent::whenSoundsReady (std::function<void (bool go)> then)
+{
+    // Lo que se va a grabar lleva pistas SF2 y aún se están preparando: se espera (si no, saldrían con el OPL)
+    bool needed = false;
+    for (auto& t : project.song.tracks)
+        if (auto* synth = dynamic_cast<BasicSynth*> (engine.getProcessor (t.id)))
+            needed = needed || (! t.usesMidiOutput() && ! t.mute && synth->isRecorded() && ! synth->usesSoundFont());
+    if (! needed) { then (true); return; }
+    prepareSoundFont();
+    juce::Component::SafePointer<MainComponent> safe (this);
+    if (gmmap::soundFontLoading() || soundFontFetched >= 0.0)
+    {
+        statusNotice = txt ("Esperando a los sonidos SF2 de la obra...");
+        statusNoticeUntil = juce::Time::getMillisecondCounter() + 2000;
+        updateStatus();
+        juce::Timer::callAfterDelay (300, [safe, then] { if (safe != nullptr) safe->whenSoundsReady (then); });
+        return;
+    }
+    juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, txt ("Sonidos SF2"),
+        txt ("Esta obra tiene pistas con sonidos grabados (SF2) y no se han podido bajar. ¿Seguir, y que esas pistas salgan con el OPL?"),
+        txt ("Seguir con el OPL"), txt ("Cancelar"), this,
+        juce::ModalCallbackFunction::create ([then] (int r) { then (r == 1); }));
+}
+
+void MainComponent::soundFontProgress (double fraction)
+{
+    soundFontFetched = fraction;
+    updateStatus();
+    if (trackWindow != nullptr) trackWindow->soundsChanged();
+}
+
+juce::String MainComponent::soundFontStatus() const
+{
+    const auto meanwhile = txt (" Mientras tanto, estas pistas suenan con el OPL.");
+    if (soundFontFetched > 0.0)
+        return txt ("Bajando los sonidos grabados: ") + juce::String (juce::roundToInt (soundFontFetched * 100.0)) + " %." + meanwhile;
+    if (gmmap::soundFontLoading() || soundFontFetched >= 0.0)
+        return txt ("Preparando los sonidos grabados.") + meanwhile;
+    if (soundFontFailed && gmmap::soundFontFile() == juce::File())
+        return txt ("No se han podido bajar los sonidos grabados (¿sin conexión?): se vuelve a intentar solo.") + meanwhile;
+    return {};
 }
 
 void MainComponent::showGmMapMenu (juce::Component* target, const SynthPatch* shown, int shownProgram)
@@ -8470,7 +8564,7 @@ void MainComponent::gmMapAction (int what, int prog, std::shared_ptr<SynthPatch>
                     if (f == juce::File() || safe == nullptr) return;
                     if (! gmmap::exportTo (f.withFileExtension (".json")))
                         safe->showError (txt ("Exportar"), txt ("No se pudo escribir ") + f.getFullPathName());
-                    else if (gmmap::soundFontFile() != juce::File())
+                    else if (gmmap::soundFontFile() != juce::File() && gmmap::soundFontFile() != gmmap::bundledSoundFontFile())
                         juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Mapa exportado"),
                             txt ("El mapa dice que usa el SoundFont «") + gmmap::soundFontFile().getFileName()
                                 + txt ("», pero no lo lleva dentro (suelen ser muy grandes): para compartirlo, pon el .sf2 junto al archivo del mapa."), {}, safe.getComponent());
@@ -8498,25 +8592,18 @@ void MainComponent::gmMapAction (int what, int prog, std::shared_ptr<SynthPatch>
                 {
                     const auto f = fc.getResult();
                     if (! f.existsAsFile() || safe == nullptr) return;
-                    juce::String error;
-                    juce::MouseCursor::showWaitCursor();
-                    const bool ok = gmmap::loadSoundFont (f, error);
-                    juce::MouseCursor::hideWaitCursor();
-                    if (! ok) safe->showError (txt ("SoundFont"), error);
+                    gmmap::loadSoundFontInBackground (f, [safe] (bool ok, juce::String error)
+                    {
+                        if (safe == nullptr) return;
+                        if (ok) gmmap::changed(); // (se guarda cuál es)
+                        else    safe->showError (txt ("SoundFont"), error);
+                    });
                 });
                 break;
-            case 7: gmmap::setRealisticSounds (false); gmmap::clearSoundFont(); break;
             case 8:
-                if (gmmap::bundledSoundFontFile().existsAsFile())
-                {
-                    juce::MouseCursor::showWaitCursor();
-                    gmmap::setRealisticSounds (true);
-                    juce::MouseCursor::hideWaitCursor();
-                }
-                else
-                {
-                    self.downloadRealisticSounds();
-                }
+                gmmap::clearSoundFont();
+                gmmap::changed(); // (se guarda cuál es)
+                prepareSoundFont();
                 break;
             default: break;
         }
@@ -9559,7 +9646,10 @@ void MainComponent::exportAudioDialog()
                               {
                                   auto file = fc.getResult();
                                   if (file == juce::File()) return;
-                                  exportAudio (file.withFileExtension (audioExportChoices[formatIndex].ext), formatIndex, rate, avoidClip);
+                                  whenSoundsReady ([this, file, formatIndex, rate, avoidClip] (bool go)
+                                  {
+                                      if (go) exportAudio (file.withFileExtension (audioExportChoices[formatIndex].ext), formatIndex, rate, avoidClip);
+                                  });
                               });
     }), true);
 }

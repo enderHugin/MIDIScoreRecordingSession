@@ -347,12 +347,11 @@ struct Voice : public juce::SynthesiserVoice
 BasicSynth::BasicSynth()
     : AudioProcessor (BusesProperties().withOutput ("Salida", juce::AudioChannelSet::stereo(), true))
 {
-    // Por defecto, General MIDI: el instrumento del programa de la pista (con los sonidos realistas, si están)
-    setPatch (SynthPatch::generalMidiPatch());
+    // Por defecto, General MIDI: el instrumento del programa de la pista, con el set de serie (OPL)
+    setPatch (SynthPatch::newTrackPatch());
     for (int i = 0; i < 24; ++i)
         synth.addVoice (new Voice (*this));
     synth.addSound (new AnySound());
-    refreshGeneralMidi();
 }
 
 BasicSynth::~BasicSynth()
@@ -368,15 +367,29 @@ bool BasicSynth::usesSoundFont() const
     return soundFont != nullptr;
 }
 
+bool BasicSynth::isRecorded() const
+{
+    const auto now = current();
+    return now->patch.generalMidi && now->patch.recorded;
+}
+
 void BasicSynth::refreshGeneralMidi()
 {
-    // Los 128 sonidos del mapa (si está en modo GM) y una copia nueva del SoundFont (si hay)
-    if (isGeneralMidi())
+    // Los 128 sonidos del mapa, otra vez (si está en modo GM)
+    if (! isGeneralMidi())
+        return;
     {
-        gmSounds.clear();
-        setPatch (getPatch());
+        std::vector<std::shared_ptr<const Shared>> old;
+        const juce::SpinLock::ScopedLockType sl (patchLock);
+        gmSounds.swap (old);
     }
-    auto* fresh = gmmap::newSoundFontInstance();
+    setPatch (getPatch());
+}
+
+void BasicSynth::refreshSoundFont()
+{
+    // Una copia nueva del SoundFont, si la pista lo lleva y ya está listo
+    auto* fresh = isRecorded() ? gmmap::newSoundFontInstance() : nullptr;
     if (fresh != nullptr)
     {
         tsf_set_output (fresh, TSF_STEREO_INTERLEAVED, (int) currentRate, -4.0f);
@@ -462,8 +475,13 @@ void BasicSynth::setPatch (const SynthPatch& p)
     auto s = std::make_shared<Shared>();
     s->patch = p;
     s->table = p.buildTable (kTableSize);
-    const juce::SpinLock::ScopedLockType sl (patchLock);
-    shared = std::move (s);
+    {
+        const juce::SpinLock::ScopedLockType sl (patchLock);
+        shared = std::move (s);
+    }
+    // El SoundFont, solo mientras la pista lo lleva
+    if ((p.generalMidi && p.recorded) != usesSoundFont())
+        refreshSoundFont();
 }
 
 void BasicSynth::auditionNote (int pitch)

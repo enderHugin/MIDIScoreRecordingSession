@@ -17,7 +17,11 @@ public:
     ~BasicSynth() override;
     /** El mapa General MIDI o el SoundFont han cambiado: preparar de nuevo (hilo de mensajes). */
     void refreshGeneralMidi();
-    /** En modo General MIDI suena con un SoundFont (.sf2). */
+    /** El SoundFont ha cambiado (o ya está listo): solo lo notan las pistas con el set SF2. */
+    void refreshSoundFont();
+    /** General MIDI con el set SF2 (lo que tiene puesto la pista). */
+    bool isRecorded() const;
+    /** ...y que además suena ya con él (mientras el SF2 se prepara en segundo plano, suena con el OPL). */
     bool usesSoundFont() const;
 
     const juce::String getName() const override { return ss::txt ("Sintetizador interno"); }

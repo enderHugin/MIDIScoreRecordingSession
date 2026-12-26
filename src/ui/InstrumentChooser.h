@@ -24,6 +24,8 @@ public:
         std::function<juce::StringArray (Kind)> actions;        // botones de abajo para ese tipo
         std::function<void (Kind, int action)> act;
         std::function<void()> close;
+        std::function<juce::String (Kind)> status;              // lo que haya que saber ahora (vacío: la explicación de siempre)
+        std::function<void (Kind)> shown;                       // se está mirando la lista de ese tipo
     };
     explicit InstrumentChooser (Source);
     void paint (juce::Graphics&) override;
@@ -34,9 +36,11 @@ public:
     void showKind (Kind);
     /** Volver a leerlo todo (después de elegir). */
     void refresh();
+    /** Solo la explicación de arriba (cómo va el SF2 que se prepara). */
+    void refreshStatus();
     /** Dentro de la ventana de la pista: los tipos en una fila arriba (no en columna) y sin título grande. */
     void setCompact (bool);
-    static constexpr Kind order[] = { Kind::SoundFont, Kind::Fm, Kind::Fm6, Kind::Samples, Kind::Plugin, Kind::MidiPort };
+    static constexpr Kind order[] = { Kind::Opl, Kind::SoundFont, Kind::Fm, Kind::Fm6, Kind::Samples, Kind::Plugin, Kind::MidiPort };
     static juce::String kindTitle (Kind);
     static juce::String kindHelp (Kind);
 
@@ -53,7 +57,7 @@ private:
 
     Source source;
     bool compact = false;
-    Kind shown = Kind::SoundFont;
+    Kind shown = Kind::Opl;
     juce::OwnedArray<juce::TextButton> kindButtons, actionButtons;
     juce::ListBox list;
     juce::Label heading, help, emptyNote;

@@ -3,6 +3,7 @@
 #include "../util/ReadFile.h"
 #include "../model/GeneralMidi.h"
 #include <atomic>
+#include <cstdlib>
 #include <juce_events/juce_events.h>
 #include <map>
 #include <mutex>
@@ -43,6 +44,7 @@ std::map<int, SynthPatch> customPatches;
 std::map<int, DrumRecipe> customDrums;
 tsf* soundFont = nullptr;          // el original (las copias de cada sintetizador comparten sus muestras)
 juce::File soundFontPath;
+juce::File soundFontWanted;         // el pedido (mientras se prepara, el que se guarda como elegido)
 std::atomic<int> mapVersion { 1 };
 
 
@@ -208,33 +210,110 @@ void resetPatch (int program)
 namespace
 {
 std::atomic<int> soundFontRequest { 0 }; // la última petición: si llega otra mientras se prepara una, manda la nueva
+std::atomic<bool> soundFontBusy { false };
+
+void soundFontNews()
+{
+    ++mapVersion;
+    if (onSoundFontChanged())
+        onSoundFontChanged()();
 }
 
-bool loadSoundFont (const juce::File& file, juce::String& error)
+tsf* parseSoundFont (const void* data, size_t size, const juce::File& file, juce::String& error)
 {
-    ++soundFontRequest;
+    auto* f = size < 12 ? nullptr : tsf_load_memory (data, (int) size);
+    if (f == nullptr)
+        error = file.getFileName() + juce::String::fromUTF8 (" no es un SoundFont (.sf2) v\xc3\xa1lido.");
+    return f;
+}
+
+tsf* openSoundFont (const juce::File& file, juce::String& error)
+{
     juce::MemoryBlock data;
-    if (! readWholeFile (file, data) || data.getSize() < 12)
+    if (! readWholeFile (file, data))
     {
         error = "No se pudo leer " + file.getFullPathName();
-        return false;
+        return nullptr;
     }
-    auto* f = tsf_load_memory (data.getData(), (int) data.getSize());
-    if (f == nullptr)
-    {
-        error = file.getFileName() + juce::String::fromUTF8 (" no es un SoundFont (.sf2) v\xc3\xa1lido.");
-        return false;
-    }
+    return parseSoundFont (data.getData(), data.getSize(), file, error);
+}
+
+void useSoundFont (tsf* f, const juce::File& file)
+{
     {
         const std::lock_guard<std::mutex> g (lock);
         if (soundFont != nullptr)
             tsf_close (soundFont); // las copias que queden siguen funcionando hasta que se cierren
         soundFont = f;
-        soundFontPath = file;
+        soundFontPath = soundFontWanted = file;
     }
-    changed();
+    soundFontBusy = false;
+    soundFontNews();
+}
+
+void loadWith (std::function<tsf* (juce::String&)> open, const juce::File& file, SoundFontDone done)
+{
+    const int request = ++soundFontRequest;
+    {
+        const std::lock_guard<std::mutex> g (lock);
+        soundFontWanted = file;
+    }
+    soundFontBusy = true;
+    soundFontNews();
+    juce::Thread::launch ([open = std::move (open), file, request, done = std::move (done)]
+    {
+        juce::String error;
+        auto* f = open (error);
+        juce::MessageManager::callAsync ([f, file, request, done, error]
+        {
+            if (request != soundFontRequest.load())
+            {
+                if (f != nullptr) tsf_close (f);
+                return;
+            }
+            if (f != nullptr)
+                useSoundFont (f, file);
+            else
+            {
+                {
+                    const std::lock_guard<std::mutex> g (lock);
+                    soundFontWanted = soundFontPath; // se queda el de antes
+                }
+                soundFontBusy = false;
+                soundFontNews();
+            }
+            if (done) done (f != nullptr, error);
+        });
+    });
+}
+}
+
+bool loadSoundFont (const juce::File& file, juce::String& error)
+{
+    ++soundFontRequest;
+    auto* f = openSoundFont (file, error);
+    if (f == nullptr)
+        return false;
+    useSoundFont (f, file);
     return true;
 }
+
+void loadSoundFontInBackground (const juce::File& file, SoundFontDone done)
+{
+    loadWith ([file] (juce::String& error) { return openSoundFont (file, error); }, file, std::move (done));
+}
+
+void loadSoundFontInBackground (void* data, int size, const juce::File& name, SoundFontDone done)
+{
+    loadWith ([data, size, name] (juce::String& error)
+    {
+        auto* f = parseSoundFont (data, (size_t) size, name, error);
+        std::free (data);
+        return f;
+    }, name, std::move (done));
+}
+
+bool soundFontLoading() { return soundFontBusy.load(); }
 
 void clearSoundFont()
 {
@@ -244,22 +323,17 @@ void clearSoundFont()
         if (soundFont != nullptr)
             tsf_close (soundFont);
         soundFont = nullptr;
-        soundFontPath = juce::File();
+        soundFontPath = soundFontWanted = juce::File();
     }
-    changed();
-}
-
-namespace
-{
-std::atomic<bool> realistic { true };
+    soundFontBusy = false;
+    soundFontNews();
 }
 
 juce::File bundledSoundFontFile()
 {
    #if JUCE_WASM
-    // En el navegador se descarga la primera vez y se queda guardado
-    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
-               .getChildFile ("MIDIScoreRecordingSession/sonidos/GeneralUser-GS.sf2");
+    // En el navegador no está en su disco: se baja (una vez) a la caché y de ahí a la memoria
+    return juce::File ("/sonidos/GeneralUser-GS.sf2");
    #else
     const auto exeDir = juce::File::getSpecialLocation (juce::File::currentExecutableFile).getParentDirectory();
     for (auto dir : { exeDir, exeDir.getParentDirectory(), exeDir.getParentDirectory().getParentDirectory() })
@@ -268,68 +342,12 @@ juce::File bundledSoundFontFile()
         if (f.existsAsFile())
             return f;
     }
+    // El que se bajó el propio programa, si donde está instalado no se puede escribir
+    if (const auto own = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+                             .getChildFile ("MIDIScoreRecordingSession/sonidos/GeneralUser-GS.sf2");
+        own.existsAsFile() || ! exeDir.hasWriteAccess())
+        return own;
     return exeDir.getChildFile ("sonidos/GeneralUser-GS.sf2");
-   #endif
-}
-
-bool realisticSounds() { return realistic.load(); }
-
-void setRealisticSounds (bool on)
-{
-    realistic = on;
-    if (! on)
-    {
-        if (soundFontFile() == bundledSoundFontFile())
-            clearSoundFont();
-        else
-            changed();
-        return;
-    }
-    juce::String error;
-    if (bundledSoundFontFile().existsAsFile())
-        loadSoundFont (bundledSoundFontFile(), error);
-    else
-        changed();
-}
-
-void applyRealisticDefault()
-{
-    juce::String error;
-    if (! (realistic && soundFontFile() == juce::File() && bundledSoundFontFile().existsAsFile()))
-        return;
-   #if JUCE_WASM
-    // En el navegador (y sobre todo en un iPad), preparar los 32 MB de muestras dejaba el programa parado al
-    // arrancar: en otro hilo. Hasta que están, los instrumentos suenan con el sintetizador interno
-    const auto file = bundledSoundFontFile();
-    const int request = ++soundFontRequest;
-    juce::Thread::launch ([file, request]
-    {
-        juce::MemoryBlock data;
-        if (! readWholeFile (file, data) || data.getSize() < 12)
-            return;
-        auto* f = tsf_load_memory (data.getData(), (int) data.getSize());
-        data.reset();
-        if (f == nullptr)
-            return;
-        juce::MessageManager::callAsync ([f, file, request]
-        {
-            if (request != soundFontRequest.load() || ! realistic)
-            {
-                tsf_close (f);
-                return;
-            }
-            {
-                const std::lock_guard<std::mutex> g (lock);
-                if (soundFont != nullptr)
-                    tsf_close (soundFont);
-                soundFont = f;
-                soundFontPath = file;
-            }
-            changed();
-        });
-    });
-   #else
-    loadSoundFont (bundledSoundFontFile(), error);
    #endif
 }
 
@@ -379,14 +397,22 @@ juce::var toVar (bool withLocalPaths)
     for (int note = 35; note <= 81; ++note)
         drums->setProperty (juce::String (note), recipeToVar (standardRecipe (note)));
     root->setProperty ("bateria", juce::var (drums));
-    const auto sf = soundFontFile();
-    if (sf != juce::File() && ! (sf == bundledSoundFontFile() && ! withLocalPaths))
+    juce::File sf;
+    {
+        const std::lock_guard<std::mutex> g (lock);
+        sf = soundFontWanted;
+    }
+    if (sf != juce::File() && sf != bundledSoundFontFile())
         root->setProperty ("soundfont", withLocalPaths ? sf.getFullPathName() : sf.getFileName());
-    root->setProperty ("realista", realistic.load());
+    if (withLocalPaths) // lo de este equipo: el set de las obras de antes y el de las pistas nuevas
+    {
+        root->setProperty ("realista", SynthPatch::oldWorksRecorded.load());
+        root->setProperty ("setNuevas", SynthPatch::newTracksRecorded.load() ? "sf2" : "opl");
+    }
     return juce::var (root);
 }
 
-bool fromVar (const juce::var& v, juce::String& error)
+bool fromVar (const juce::var& v, juce::String& error, bool ownSettings)
 {
     if (v.getProperty ("tipo", {}).toString() != "mapa-gm-midi-score-recording-session")
     {
@@ -425,15 +451,18 @@ bool fromVar (const juce::var& v, juce::String& error)
         customPatches = std::move (patches);
         customDrums = std::move (drums);
     }
-    if (v.hasProperty ("realista"))
-        realistic = (bool) v.getProperty ("realista", true);
+    if (ownSettings)
+    {
+        // (hasta la 0.89 era un solo ajuste para todo: con otro SoundFont elegido, sonaban con ese)
+        SynthPatch::oldWorksRecorded = (bool) v.getProperty ("realista", true)
+                                       || (! v.hasProperty ("setNuevas") && v.getProperty ("soundfont", {}).toString().isNotEmpty());
+        SynthPatch::newTracksRecorded = v.getProperty ("setNuevas", {}).toString() == "sf2";
+    }
     // SoundFont: si es una ruta que existe, se carga; si solo es un nombre, se busca junto al mapa (lo hace quien importa)
     const auto sf = v.getProperty ("soundfont", {}).toString();
-    if (sf.isNotEmpty() && juce::File::isAbsolutePath (sf) && juce::File (sf).existsAsFile())
-    {
-        juce::String e;
-        loadSoundFont (juce::File (sf), e);
-    }
+    // (el de serie, no: lo prepara el programa al arrancar)
+    if (sf.isNotEmpty() && juce::File::isAbsolutePath (sf) && ! sf.replaceCharacter ('\\', '/').endsWith ("/sonidos/GeneralUser-GS.sf2") && juce::File (sf).existsAsFile())
+        loadSoundFontInBackground (juce::File (sf));
     changed();
     return true;
 }
@@ -454,9 +483,9 @@ bool importFrom (const juce::File& file, juce::String& error)
     {
         const auto beside = file.getSiblingFile (sf);
         if (beside.existsAsFile())
-            loadSoundFont (beside, error);
+            loadSoundFontInBackground (beside);
         else
-            error = juce::String::fromUTF8 ("El mapa usa el SoundFont \xc2\xab") + sf + juce::String::fromUTF8 ("\xc2\xbb, que no est\xc3\xa1 junto al archivo: los instrumentos suenan con el sintetizador interno.");
+            error = juce::String::fromUTF8 ("El mapa usa el SoundFont \xc2\xab") + sf + juce::String::fromUTF8 ("\xc2\xbb, que no est\xc3\xa1 junto al archivo: las pistas SF2 siguen con el de antes.");
     }
     return true;
 }
@@ -472,6 +501,12 @@ void resetAll()
 }
 
 std::function<void()>& onChanged()
+{
+    static std::function<void()> fn;
+    return fn;
+}
+
+std::function<void()>& onSoundFontChanged()
 {
     static std::function<void()> fn;
     return fn;

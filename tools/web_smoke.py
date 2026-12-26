@@ -47,7 +47,7 @@ async def main():
         await page.wait_for_timeout (3000)
         if await page.locator ('#cargando').count():
             errors.append ('sigue la pantalla de carga')
-        # La primera vez ofrece descargar los sonidos realistas: «Ahora no»
+        # (por si hay algún aviso abierto)
         await page.keyboard.press ('Escape')
         await page.wait_for_timeout (500)
         # Abrir un MIDI (Ctrl+O), luego una nota con el lápiz

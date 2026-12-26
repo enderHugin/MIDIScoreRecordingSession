@@ -1,5 +1,6 @@
 // SynthPatch.h
 #pragma once
+#include <atomic>
 #include <juce_core/juce_core.h>
 #include <vector>
 
@@ -37,6 +38,8 @@ struct SynthPatch
     float volume = 0.7f, velocity = 0.8f;
     /** "General MIDI": el sonido sale del programa de la pista (128 instrumentos) y el canal 10 es batería. */
     bool generalMidi = false;
+    /** Con qué set suena el General MIDI de esta pista: el SF2 (sonidos grabados) o el OPL (este sintetizador). */
+    bool recorded = false;
 
     juce::var toVar() const;
     static SynthPatch fromVar (const juce::var&);
@@ -49,8 +52,13 @@ struct SynthPatch
     std::vector<float> buildTable (int size) const;
 
     static const std::vector<SynthPatch>& builtIns();
-    /** El sonido General MIDI (sigue el programa de la pista). */
-    static SynthPatch generalMidiPatch();
+    /** El sonido General MIDI (sigue el programa de la pista), con el set OPL o con el SF2. */
+    static SynthPatch generalMidiPatch (bool withRecorded = false);
+    /** El de una pista nueva o de un MIDI importado: el set de serie (Configuración > Sonidos General MIDI). */
+    static SynthPatch newTrackPatch() { return generalMidiPatch (newTracksRecorded.load()); }
+    static std::atomic<bool> newTracksRecorded;  // de serie, no: OPL
+    /** Las obras de antes de la 0.90 no dicen el set: suenan con el que sonaban en este equipo (de serie, el SF2). */
+    static std::atomic<bool> oldWorksRecorded;
     /** Una aproximación de cada instrumento General MIDI con este sintetizador. */
     static SynthPatch forGmProgram (int program);
 };

@@ -9,6 +9,7 @@ juce::String InstrumentChooser::kindTitle (Kind k)
 {
     switch (k)
     {
+        case Kind::Opl:       return txt ("General MIDI");
         case Kind::SoundFont: return txt ("General MIDI");
         case Kind::Fm:        return txt ("Sintetizador FM");
         case Kind::Fm6:       return txt ("FM de 6 (DX7)");
@@ -23,7 +24,8 @@ juce::String InstrumentChooser::kindHelp (Kind k)
 {
     switch (k)
     {
-        case Kind::SoundFont: return txt ("Los 128 instrumentos de siempre, con sonidos grabados (SoundFont) o, si no hay, con el sintetizador interno.");
+        case Kind::Opl:       return txt ("Los 128 instrumentos de siempre, con el sintetizador interno: el sabor de las tarjetas de sonido OPL.");
+        case Kind::SoundFont: return txt ("Los 128 instrumentos de siempre, con sonidos grabados (SoundFont).");
         case Kind::Fm:        return txt ("Sonidos del sintetizador interno (de fábrica y los que guardes). Se retocan en su ventana.");
         case Kind::Fm6:       return txt ("Seis operadores, como el Yamaha DX7: abre sus sonidos (.syx). El timbre cambia con la fuerza. En su ventana se retoca cada operador.");
         case Kind::Samples:   return txt ("Sonidos grabados: WAV, AIFF, FLAC, OGG, MP3, IFF/8SVX, S3I, XI, ITS, ITI. En su ventana se ponen el bucle, las teclas, la envolvente...");
@@ -63,7 +65,7 @@ InstrumentChooser::InstrumentChooser (Source s) : source (std::move (s))
     typedLabel.setInterceptsMouseClicks (false, false);
     addChildComponent (typedLabel);
     addChildComponent (emptyNote);
-    shown = source.currentKind ? source.currentKind() : Kind::SoundFont;
+    shown = source.currentKind ? source.currentKind() : Kind::Opl;
     setSize (760, 520);
     showKind (shown);
 }
@@ -71,7 +73,7 @@ InstrumentChooser::InstrumentChooser (Source s) : source (std::move (s))
 void InstrumentChooser::setCompact (bool c)
 {
     compact = c;
-    static const char* const shortTitles[] = { "General MIDI", "FM", "FM6 (DX7)", "Muestras", "Plugins", "Aparato MIDI" };
+    static const char* const shortTitles[] = { "GM OPL", "GM SF2", "FM", "FM6 (DX7)", "Muestras", "Plugins", "MIDI" };
     for (int i = 0; i < kindButtons.size(); ++i)
     {
         kindButtons[i]->setButtonText (c ? txt (shortTitles[i]) : TrackActions::kindTag (order[i]) + "   " + kindTitle (order[i]));
@@ -89,7 +91,7 @@ void InstrumentChooser::showKind (Kind k)
     for (int i = 0; i < kindButtons.size(); ++i)
         kindButtons[i]->setToggleState (order[i] == k, juce::dontSendNotification);
     fillActions();
-    help.setText (kindHelp (k), juce::dontSendNotification);
+    if (source.shown) source.shown (k);
     refresh();
     resized();
 }
@@ -109,12 +111,19 @@ void InstrumentChooser::fillActions()
     }
 }
 
+void InstrumentChooser::refreshStatus()
+{
+    const auto now = source.status ? source.status (shown) : juce::String();
+    help.setText (now.isNotEmpty() ? now : kindHelp (shown), juce::dontSendNotification);
+}
+
 void InstrumentChooser::refresh()
 {
     const juce::ScopedValueSetter<bool> quiet (quietSelection, true);
     rows = source.items ? source.items (shown) : juce::StringArray();
     playingRow = source.currentKind && source.currentKind() == shown && source.currentRow ? source.currentRow (shown) : -1;
     heading.setText (source.heading ? source.heading() : juce::String(), juce::dontSendNotification);
+    refreshStatus();
     list.updateContent();
     if (playingRow >= 0)
     {
@@ -224,7 +233,7 @@ void InstrumentChooser::timerCallback()
 
 bool InstrumentChooser::keyPressed (const juce::KeyPress& key)
 {
-    // Izquierda / derecha: el tipo de antes o el de después (General MIDI, FM, muestras...)
+    // Izquierda / derecha: el tipo de antes o el de después (OPL, SF2, FM, muestras...)
     if (key == juce::KeyPress::leftKey || key == juce::KeyPress::rightKey)
     {
         int i = 0;

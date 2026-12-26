@@ -351,18 +351,9 @@ void MixerStrip::paint (juce::Graphics& g)
     // plugin VST o puerto MIDI
     {
         using Kind = TrackActions::InstrumentKind;
-        const auto kind = actions.instrumentKind ? actions.instrumentKind (index) : Kind::SoundFont;
-        juce::Colour mark;
-        juce::String tag;
-        switch (kind)
-        {
-            case Kind::SoundFont: mark = juce::Colour (0xff2e9d57); tag = "SF2"; break;
-            case Kind::Fm:        mark = juce::Colour (0xffd9822b); tag = "FM"; break;
-            case Kind::Plugin:    mark = juce::Colour (0xff7a4fc4); tag = "VST"; break;
-            case Kind::MidiPort:  mark = juce::Colour (0xff3f6fb5); tag = "MIDI"; break;
-            case Kind::Samples:   mark = juce::Colour (0xff1b8f96); tag = "SMP"; break;
-            case Kind::Fm6:       mark = juce::Colour (0xffc2456b); tag = "FM6"; break;
-        }
+        const auto kind = actions.instrumentKind ? actions.instrumentKind (index) : Kind::Opl;
+        const auto mark = TrackActions::kindColour (kind);
+        const auto tag = TrackActions::kindTag (kind);
         // La pista elegida (o las elegidas a la vez): el fondo del instrumento con el color de la selección
         const bool chosen = picked || index == project.currentTrack;
         const auto back = chosen ? style::selectionColour() : juce::Colours::white.interpolatedWith (mark, 0.16f);
@@ -772,6 +763,7 @@ juce::String TrackActions::kindTag (InstrumentKind k)
         case InstrumentKind::MidiPort:  return "MIDI";
         case InstrumentKind::Samples:   return "SMP";
         case InstrumentKind::Fm6:       return "FM6";
+        case InstrumentKind::Opl:       return "OPL";
     }
     return {};
 }
@@ -786,6 +778,7 @@ juce::Colour TrackActions::kindColour (InstrumentKind k)
         case InstrumentKind::MidiPort:  return juce::Colour (0xff3f6fb5);
         case InstrumentKind::Samples:   return juce::Colour (0xff1b8f96);
         case InstrumentKind::Fm6:       return juce::Colour (0xffc2456b);
+        case InstrumentKind::Opl:       return juce::Colour (0xff7d8221);
     }
     return juce::Colours::grey;
 }

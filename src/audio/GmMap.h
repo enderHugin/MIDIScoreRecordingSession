@@ -26,17 +26,19 @@ void resetPatch (int program);
 /** Un golpe de batería (nota 35-81 del canal 10) en un juego (0 Standard, 8 Room, 16 Power...). */
 DrumRecipe drumRecipe (int note, int kit);
 
-/** SoundFont (.sf2) para el modo General MIDI: si hay uno, los instrumentos GM y la batería suenan con él. */
-bool loadSoundFont (const juce::File& file, juce::String& error);
+/** SoundFont (.sf2) del set SF2: con él suenan las pistas General MIDI que lo llevan (SynthPatch::recorded). */
+bool loadSoundFont (const juce::File& file, juce::String& error); // (parando hasta tenerlo: solo para las pruebas)
+/** Lo mismo, en otro hilo: abrir 32 MB de muestras no hace esperar. done, en el hilo de mensajes (si entre medias se
+    pide otro, manda el último y del primero no se avisa). */
+using SoundFontDone = std::function<void (bool ok, juce::String error)>;
+void loadSoundFontInBackground (const juce::File& file, SoundFontDone done = {});
+/** Ya bajado a memoria (la web): 'data', de malloc, se libera aquí. 'name': el archivo que dice ser. */
+void loadSoundFontInBackground (void* data, int size, const juce::File& name, SoundFontDone done = {});
+bool soundFontLoading();
 void clearSoundFont();
 juce::File soundFontFile();
-/** Sonidos realistas: el SoundFont GeneralUser GS que acompaña al programa (en la web, el que se
-    descargó). Si están activados y no hay otro SoundFont elegido, los instrumentos GM suenan con él. */
+/** El de serie: GeneralUser GS (en el escritorio, con el programa; en la web, solo su nombre: se baja a memoria). */
 juce::File bundledSoundFontFile();
-bool realisticSounds();
-void setRealisticSounds (bool on);
-/** Al arrancar: si toca, cargar el SoundFont incluido. */
-void applyRealisticDefault();
 
 /** Una copia propia del SoundFont para un sintetizador (comparte las muestras); nullptr si no hay. */
 tsf* newSoundFontInstance();
@@ -46,12 +48,14 @@ int version();
 
 /** El mapa completo, para exportarlo e importarlo (instrumentos, batería y nombre del SoundFont). */
 juce::var toVar (bool withLocalPaths);
-bool fromVar (const juce::var& v, juce::String& error);
+bool fromVar (const juce::var& v, juce::String& error, bool ownSettings = false); // ownSettings: lo guardado aquí, no un mapa importado
 bool exportTo (const juce::File& file);
 bool importFrom (const juce::File& file, juce::String& error);
 void resetAll();
 
 /** Lo avisa la ventana principal (vuelve a preparar los sintetizadores y guarda el mapa). */
 std::function<void()>& onChanged();
+/** El SoundFont: ya listo, cambiado, o empieza a cargarse. */
+std::function<void()>& onSoundFontChanged();
 void changed();
 } // namespace ss::gmmap

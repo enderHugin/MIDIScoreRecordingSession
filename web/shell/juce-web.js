@@ -1143,7 +1143,6 @@ window.Module = Module;
   }
   Module.juceDownload = download;
 
-  // Descargar un archivo de la página al sistema de archivos (los sonidos realistas, 32 MB)
   // Transcripción de piano (Transkun en ONNX, con onnxruntime-web). La llama src/transcribe/
   // OnnxBackendWeb.cpp desde su hilo: aquí se hace el trabajo y se avisa escribiendo en 'call'
   // (memoria compartida): [0] = hecho, [1] = bien, [2..3] = salidas, [4..5] = sus tamaños.
@@ -1367,6 +1366,55 @@ window.Module = Module;
     } catch (e) {
       console.warn ('descarga', url, e);
       Module.ccall ('scoresession_fetchDone', null, ['number', 'number'], [id, 0]);
+    }
+  };
+  // Un archivo grande (el SF2, 32 MB): de la caché del navegador o, la primera vez, de la página; y a la memoria del
+  // programa. En su disco no: se lee entero al arrancar, y arrancaba más despacio
+  Module.juceFetchCached = async function (url, oldPath, id) {
+    const answer = (ptr, size) => Module.ccall ('scoresession_fetchData', null, ['number', 'number', 'number'], [id, ptr, size]);
+    try {
+      const full = new URL (url, location.href).href;
+      let cache = null, blob = null;
+      try { cache = await caches.open ('msrs-sonidos'); } catch (e) {} // (sin caché, se baja cada vez)
+      const riff = async (b) => b.size > 12 && await b.slice (0, 4).text() === 'RIFF';
+      const hit = cache && await cache.match (full);
+      if (hit) blob = await hit.blob();
+      if (oldPath && Module.FS.analyzePath (oldPath).exists) {
+        if (! blob) {
+          blob = new Blob ([Module.FS.readFile (oldPath)]);
+          if (cache && await riff (blob)) try { await cache.put (full, new Response (blob)); } catch (e) {}
+        }
+        if (cache && await cache.match (full)) Module.FS.unlink (oldPath); // (ya está en la caché)
+      }
+      if (! blob || ! await riff (blob)) {
+        const res = await fetch (full, { priority: 'low' });
+        if (! res.ok) throw new Error ('HTTP ' + res.status);
+        const total = +res.headers.get ('Content-Length') || 32e6;
+        const reader = res.body.getReader();
+        const parts = [];
+        let got = 0, last = 0;
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          parts.push (value);
+          got += value.length;
+          if (performance.now() - last > 500) {
+            last = performance.now();
+            Module.ccall ('scoresession_fetchProgress', null, ['number', 'number'], [id, Math.min (0.99, got / total)]);
+          }
+        }
+        blob = new Blob (parts);
+        if (! await riff (blob)) throw new Error ('no es un SF2');
+        if (cache) try { await cache.put (full, new Response (blob)); } catch (e) { console.warn ('caché', e); }
+      }
+      const data = new Uint8Array (await blob.arrayBuffer());
+      const ptr = Module._malloc (data.length);
+      if (! ptr) throw new Error ('sin memoria');
+      new Uint8Array (Module.wasmMemory.buffer, ptr, data.length).set (data);
+      answer (ptr, data.length);
+    } catch (e) {
+      console.warn ('descarga', url, e);
+      answer (0, 0);
     }
   };
   Module.juceOpenFile = function (p) {

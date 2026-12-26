@@ -252,7 +252,7 @@ bool importMusicXml (const juce::File& file, Song& s, juce::String& error)
                               staves >= 2 ? Clef::Grand : firstClef);
         if (pi.program >= 0) t.program = juce::jlimit (0, 127, pi.program);
         if (pi.channel >= 1 && pi.channel <= 16) t.channel = pi.channel;
-        t.synthPatch = SynthPatch::generalMidiPatch().toJson();
+        t.synthPatch = SynthPatch::newTrackPatch().toJson();
 
         int divisions = 1, m = 0, lastStart = 0;
         Transposition transposition; // las notas se guardan como suenan
