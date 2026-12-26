@@ -1,5 +1,6 @@
 // TrackWindow.cpp
 #include "TrackWindow.h"
+#include "../model/Percussion.h"
 #include "../model/GeneralMidi.h"
 #include <juce_gui_extra/juce_gui_extra.h>
 
@@ -16,7 +17,7 @@ const std::vector<TrackColourChoice>& trackColourChoices()
 
 //==============================================================================
 // Los campos, por secciones (lo mismo en todas las operaciones de abajo)
-#define SS_GENERAL(F)     F (name) F (clef) F (colour) F (colourBlend) F (colourAmount)
+#define SS_GENERAL(F)     F (name) F (clef) F (percussion) F (colour) F (colourBlend) F (colourAmount)
 #define SS_INSTRUMENT(F)  F (channel) F (program) F (bank) F (gsBankSelect)
 #define SS_PLAY(F)        F (midiInputs)
 #define SS_PERFORMANCE(F) F (metricAccents) F (referenceVelocity) F (dynamicsOf)
@@ -227,10 +228,17 @@ struct GeneralPage : public TrackWindow::Page
         addAndMakeVisible (name);
 
         const char* clefs[] = { "Clave de sol", "Clave de fa", "Piano (sol + fa)", "Clave de sol 8va", "Clave de fa 8va",
-                                "Clave de do en 3.\xc2\xaa (contralto)", "Clave de do en 4.\xc2\xaa (tenor)", "Clave de sol 8vb", "Clave de fa 8vb" };
+                                "Clave de do en 3.\xc2\xaa (contralto)", "Clave de do en 4.\xc2\xaa (tenor)", "Clave de sol 8vb", "Clave de fa 8vb", "Percusión (cinco líneas)", "Percusión (una línea)" };
         for (int i = 0; i < (int) std::size (clefs); ++i)
             clef.addItem (txt (clefs[i]), i + 1);
-        clef.onChange = [this] { w.edit ([this] (Track& t) { t.clef = (Clef) (clef.getSelectedId() - 1); }); };
+        clef.onChange = [this] 
+        {
+            w.edit ([this] (Track& t)
+            {
+                t.setShownClef ((Clef) (clef.getSelectedId() - 1));
+                if (t.percussion != 0) percussion::markHits (t);
+            });
+        };
         addAndMakeVisible (clef);
 
         swatches.add (new Swatch (txt ("Sin color"), 0));
@@ -262,7 +270,7 @@ struct GeneralPage : public TrackWindow::Page
         if (t == nullptr) return;
         if (! name.hasKeyboardFocus (true) && name.getText() != t->name)
             name.setText (t->name, false);
-        clef.setSelectedId ((int) t->clef + 1, juce::dontSendNotification);
+        clef.setSelectedId ((int) t->shownClef() + 1, juce::dontSendNotification);
         bool known = ! t->hasColour();
         for (auto* s : swatches)
         {
@@ -981,7 +989,7 @@ TrackWindow::TrackWindow (Project& p, Host h, uint32_t id, Section first)
         if (c <= 0) return;
         edit ([c] (Track& t)
         {
-            t.channel = c;
+            Project::setTrackChannel (t, c); // (en el 10, su pentagrama de percusión)
             if (c == 10) t.program = validDrumKit (t.program); // en el 10, un juego de batería
         });
         refreshPages();
@@ -1039,6 +1047,15 @@ void TrackWindow::showSection (Section s)
     pages[(size_t) s]->refresh();
     resized();
     repaint();
+    if (s == Section::Instrument)
+        static_cast<InstrumentPage*> (pages[(size_t) s].get())->chooser->takeFocus();
+}
+
+bool TrackWindow::keyPressed (const juce::KeyPress& key)
+{
+    // En Instrumento, lo que se teclea busca, esté donde esté el cursor
+    return current == Section::Instrument
+           && static_cast<InstrumentPage*> (pages[TrackSettings::Instrument].get())->chooser->keyPressed (key);
 }
 
 void TrackWindow::showInstrumentKind (TrackActions::InstrumentKind k)
@@ -1295,6 +1312,12 @@ void TrackWindow::changeListenerCallback (juce::ChangeBroadcaster*)
 
 void TrackWindow::timerCallback()
 {
+    if (! focusGiven && isShowing()) // (al crearse aún no se ve, y el teclado se queda en el marco)
+    {
+        focusGiven = true;
+        if (current == Section::Instrument)
+            static_cast<InstrumentPage*> (pages[TrackSettings::Instrument].get())->chooser->takeFocus();
+    }
     strip->updateMeter();
 }
 

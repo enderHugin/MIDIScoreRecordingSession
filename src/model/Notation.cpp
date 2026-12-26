@@ -154,14 +154,15 @@ void splitIntoRests (int fromTick, int toTick, int measureStart, std::vector<std
     while (toTick - t >= ticksOf (Dur::SixtyFourth))
     {
         int chosen = 0;
-        for (int i = 0; i < kNumDurations; ++i)
+        // Un hueco de tresillo (un tercio o dos de la negra): su silencio, no fusas que no llegan a llenarlo
+        const int third = kPPQ / 3, inBeat = (t - measureStart) % kPPQ, left = juce::jmin (toTick - t, kPPQ - inBeat);
+        if (inBeat % third == 0 && left % third == 0 && left < kPPQ)
+            chosen = left;
+        for (int i = 0; i < kNumDurations && chosen == 0; ++i)
         {
             const int d = ticksOf ((Dur) i);
             if (d <= toTick - t && (t - measureStart) % d == 0)
-            {
                 chosen = d;
-                break;
-            }
         }
         if (chosen == 0)
         {

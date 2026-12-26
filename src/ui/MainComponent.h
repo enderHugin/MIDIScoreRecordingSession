@@ -212,6 +212,10 @@ private:
     void handleMidiInput (const juce::MidiMessage& message, double tick, const juce::String& device);
     void recordMidiNote (const juce::MidiMessage& message, double tick, int trackIndex);
     void finishRecording();
+    /** «Preescucha»: tres notas al elegir un instrumento. Mientras suena la obra, apagada si no se enciende. */
+    bool instrumentPreview();
+    void setInstrumentPreview (bool on);
+    bool previewWhilePlaying = false;
     TransportBar::State transportState() const;
 
     // Pistas e instrumentos

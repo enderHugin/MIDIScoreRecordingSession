@@ -237,7 +237,7 @@ void MainComponent::registerValueActions()
             auto* t = project.track();
             if (t == nullptr) return;
             const int m = project.song.measureAt (project.cursorTick);
-            if (m == 0 && t->numStaves() == 1) { project.setClef (project.currentTrack, clef); return; }
+            if ((m == 0 && t->numStaves() == 1) || t->percussion != 0) { project.setClef (project.currentTrack, clef); return; }
             // En un gran pentagrama, el de la nota elegida (o el de arriba)
             int staff = 0;
             for (auto& n : t->notes)
@@ -245,6 +245,8 @@ void MainComponent::registerValueActions()
             project.setClefChange (project.currentTrack, staff, m, clef);
         });
     edit ("clave.gran", "Gran pentagrama (piano) en la pista", [this] { project.setClef (project.currentTrack, Clef::Grand); });
+    edit ("clave.percusion", "Percusión de cinco líneas en la pista", [this] { project.setClef (project.currentTrack, Clef::Percussion); });
+    edit ("clave.percusion1", "Percusión de una línea en la pista", [this] { project.setClef (project.currentTrack, Clef::PercussionLine); });
     pair ("armadura.quintas", "Armadura", "un sostenido más", "un bemol más", true, [this] (int d)
         { project.setKeySignature (juce::jlimit (-7, 7, project.song.keyFifths + d)); });
     struct TS { int num, den; };

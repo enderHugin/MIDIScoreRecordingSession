@@ -138,7 +138,8 @@ RATÓN
   Botón Bucle ..................... reproducir el bucle una y otra vez (otra vez = parar)
   Doble clic en el nombre de la pista (partitura o mezclador) ... ajustes de la pista
   Doble clic en una nota ... sus características (altura, duración, fuerza, articulación, letra...)
-      En la lista de instrumentos: escribir unas letras busca (f = flautas...); doble clic o Intro elige y cierra.
+      En la lista de instrumentos: al escribir quedan solo los que lo contienen; flechas para recorrerlos, Esc vacía.
+      Preescucha: tres notas al elegir uno (mientras suena la obra, apagada si no se enciende).
   Instrumento del mezclador: clic = elegir otro, por tipos (SF2, FM, FM6, SMP, VST, MIDI)
                              doble clic = su ventana (con General MIDI, la lista de los 128)
                              clic derecho = su menú
@@ -165,6 +166,8 @@ MARCAS (tercera columna de la paleta; se ponen donde está el cursor)
                   do en 3.ª -contralto- y do en 4.ª -tenor-)
                   Doble clic en la clave del principio: la clave de la pista.
                   Doble clic en un cambio de clave: cambiarlo o quitarlo.
+  Percusión ..... el canal 10 va en su pentagrama (clave neutra). Alt + rueda sobre un golpe: otro sonido del
+                  mismo sitio. Doble clic en un golpe: su cabeza y su sitio, en toda la pista.
   Dinámica ...... ppp pp p mp mf f ff fff: cambian de verdad lo fuerte que suena
   Reguladores ... < crescendo y > diminuendo: cambian poco a poco hasta la dinámica siguiente
                   (sobre las notas seleccionadas, o un compás desde el cursor)

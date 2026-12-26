@@ -1,5 +1,6 @@
 // SongIO.cpp
 #include "SongIO.h"
+#include "Percussion.h"
 #include "../util/ReadFile.h"
 #include "../util/FastBase64.h"
 #include "DynamicsFromPlaying.h"
@@ -102,6 +103,16 @@ bool saveProject (const Song& song, const juce::File& file, juce::String& error)
         xt->setAttribute ("id", (int) t.id);
         xt->setAttribute ("name", t.name);
         xt->setAttribute ("clef", (int) t.clef);
+        if (t.percussion != 0 || t.channel == 10) // (en el canal 10, también que no: si no se dice, se le pone)
+            xt->setAttribute ("perc", t.percussion);
+        for (auto& [pitch, look] : t.drumLooks)
+        {
+            auto* xd = xt->createNewChildElement ("Drum");
+            xd->setAttribute ("p", pitch);
+            xd->setAttribute ("step", look.step);
+            xd->setAttribute ("head", look.head);
+            if (look.feet) xd->setAttribute ("feet", 1);
+        }
         xt->setAttribute ("channel", t.channel);
         xt->setAttribute ("volume", t.volume);
         xt->setAttribute ("pan", t.pan);
@@ -174,6 +185,8 @@ bool saveProject (const Song& song, const juce::File& file, juce::String& error)
                 xn->setAttribute ("vo", n.velocityOff);
             if (n.played >= 0)
                 xn->setAttribute ("pv", n.played);
+            if (n.hit == n.length)
+                xn->setAttribute ("hit", 1);
         }
 
         for (auto& e : t.events)
@@ -435,6 +448,12 @@ bool loadProjectXml (const juce::XmlElement* root, Song& song, juce::String& err
         t.name = xt->getStringAttribute ("name", "Pista");
         t.clef = (Clef) juce::jlimit (0, kNumClefs - 1, xt->getIntAttribute ("clef", 0));
         t.channel = juce::jlimit (1, 16, xt->getIntAttribute ("channel", 1));
+        t.percussion = xt->getIntAttribute ("perc", 0);
+        if (t.percussion != 0) t.percussion = t.percussion == 1 ? 1 : 5;
+        for (auto* xd : xt->getChildWithTagNameIterator ("Drum"))
+            t.drumLooks[juce::jlimit (0, 127, xd->getIntAttribute ("p"))]
+                = { juce::jlimit (-6, 14, xd->getIntAttribute ("step", 5)),
+                    juce::jlimit (0, (int) percussion::numHeads - 1, xd->getIntAttribute ("head")), xd->getBoolAttribute ("feet") };
         t.volume = (float) xt->getDoubleAttribute ("volume", 0.8);
         t.pan = (float) xt->getDoubleAttribute ("pan", 0.0);
         t.mute = xt->getBoolAttribute ("mute");
@@ -502,9 +521,13 @@ bool loadProjectXml (const juce::XmlElement* root, Song& song, juce::String& err
             n.fill = juce::jlimit (5, 100, xn->getIntAttribute ("f", 100));
             n.velocityOff = xn->getIntAttribute ("vo", 64);
             n.played = juce::jlimit (-1, 127, xn->getIntAttribute ("pv", -1));
+            if (xn->getBoolAttribute ("hit")) n.hit = n.length;
             t.notes.push_back (n);
         }
         t.sortNotes();
+        // Las obras de antes de que hubiera pentagrama de percusión: a las del canal 10 se les pone el suyo
+        if (t.channel == 10 && ! xt->hasAttribute ("perc"))
+            percussion::adopt (t);
 
         for (auto* xe : xt->getChildWithTagNameIterator ("E"))
         {
@@ -672,6 +695,8 @@ bool exportMidi (const Song& song, const juce::File& file, juce::String& error)
 
 void chooseOctaveClefs (const Song& song, Track& t)
 {
+    if (t.percussion != 0)
+        return;
     const int measures = song.numMeasures();
     for (int st = 0; st < t.numStaves(); ++st)
     {
@@ -1122,7 +1147,10 @@ bool importMidi (const juce::File& file, Song& song, juce::String& error)
             // Batería: canal 10 con un juego de batería válido (p. ej. "Electric Drum Kit" con el
             // programa 118 -> juego electrónico, 24)
             if (t.channel == 10)
+            {
                 t.program = gmDrumKitName (t.program) != nullptr ? t.program : (drums ? guess : 0);
+                percussion::adopt (t, true);
+            }
             // Todas las pistas, con el General MIDI del sintetizador interno: el mismo "aparato" para
             // todas (sin desfases de latencia entre dispositivos) y sin depender de ningún plugin
             t.synthPatch = SynthPatch::newTrackPatch().toJson();

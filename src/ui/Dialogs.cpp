@@ -1,5 +1,6 @@
 // Dialogs.cpp
 #include "Dialogs.h"
+#include "../model/Percussion.h"
 #include "Style.h"
 #include "../model/Notation.h"
 
@@ -805,7 +806,7 @@ juce::String MidiListPanel::cellText (int row, int column) const
             case colChannel:  return juce::String (t->channel);
             case colStart:    return project.song.formatPosition (n->start);
             case colDuration: return juce::String (n->length);
-            case colPitch:    return notation::noteName (n->pitch, project.song.keyFifths, n->spelling);
+            case colPitch:    return percussion::noteLabel (*t, n->pitch, project.song.keyFifths, n->spelling);
             case colVelOn:    return juce::String (n->velocity);
             case colVelOff:   return juce::String (n->velocityOff);
             default: return {};
@@ -843,12 +844,18 @@ void MidiListPanel::setCellText (int row, int column, const juce::String& text)
         const int measure = juce::jmax (0, m - 1);
         return juce::jmax (0, song.measureStart (measure) + (b - 1) * song.timeSigAt (measure).beat() + k);
     };
-    auto parsePitch = [] (const juce::String& s)
+    auto parsePitch = [t] (const juce::String& s)
     {
         if (s.containsOnly ("0123456789")) return juce::jlimit (0, 127, s.getIntValue());
         static const char* names[] = { "do", "re", "mi", "fa", "sol", "la", "si" };
         static const int pcs[] = { 0, 2, 4, 5, 7, 9, 11 };
         const auto lower = s.toLowerCase().trim();
+        if (t->percussion != 0) // por su nombre: «Caja»
+        {
+            const int kit = percussion::Staff (*t).kit;
+            for (int p = 0; p < 128; ++p)
+                if (percussion::soundName (p, kit).toLowerCase() == lower) return p;
+        }
         for (int i = 6; i >= 0; --i)
             if (lower.startsWith (names[i]))
             {

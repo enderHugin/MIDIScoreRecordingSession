@@ -2,6 +2,7 @@
 #include "EffectChooser.h"
 #include "ShortcutEditor.h"
 #include "MainComponent.h"
+#include "../audio/InstrumentPreview.h"
 #include "FactorySounds.h"
 #include "FactoryStart.h"
 #include "../audio/FactoryHooks.h"
@@ -310,12 +311,12 @@ void MainComponent::ClassicLook::drawTabButton (juce::TabBarButton& button, juce
 {
     const style::TintScope scope (tintFor (button));
     const bool front = button.isFrontTab();
-    // La elegida baja hasta su página y se une a ella (sin raya); las demás quedan un poco más
-    // arriba, separadas de la página por la raya. Colores: los de los botones de la ventana
-    // («Ventanas» en el tema), así se integran con su fondo.
+    // La elegida baja hasta su página y se une a ella (sin raya); las demás, un poco más bajas, acaban
+    // justo en la raya. Colores: los de los botones de la ventana («Ventanas» en el tema), así se
+    // integran con su fondo.
     auto area = button.getActiveArea().toFloat();
     if (! front)
-        area = area.withTrimmedBottom (4.0f).withTrimmedTop (1.0f);
+        area = area.withTrimmedBottom (1.0f).withTrimmedTop (2.0f);
     // El color sin teñir (como los botones): quien pinta le pone el tinte. Teñido dos veces salía mucho más oscuro.
     auto base = button.findColour (juce::TextButton::buttonColourId);
     if (isMouseOver && ! front)
@@ -336,6 +337,8 @@ void MainComponent::ClassicLook::drawTabButton (juce::TabBarButton& button, juce
     }
     // La elegida pasa por encima de la raya hasta tocar la página
     const auto body = front ? area.withBottom (area.getBottom() + 1.0f) : area;
+    // La silueta: las dos esquinas de arriba, con el «Redondeo» del tema, y abierta por abajo
+    const float c = juce::jmin (style::rounded (5.0f), body.getHeight() * 0.8f, body.getWidth() * 0.5f);
     if (style::relief())
     {
         juce::Graphics::ScopedSaveState save (g);
@@ -345,26 +348,23 @@ void MainComponent::ClassicLook::drawTabButton (juce::TabBarButton& button, juce
     }
     else
     {
-        // Plana: las dos esquinas de arriba, con el «Redondeo» del tema
-        const float c = juce::jmin (style::rounded (5.0f), body.getHeight() * 0.8f, body.getWidth() * 0.5f);
         juce::Path shape;
         shape.addRoundedRectangle (body.getX() + 0.5f, body.getY() + 0.5f, body.getWidth() - 1.0f, body.getHeight(), c, c, true, true, false, false);
         g.setColour (style::bg (base));
         g.fillPath (shape);
-        if (c >= 0.5f)
-        {
-            juce::Graphics::ScopedSaveState save (g);
-            g.reduceClipRegion (body.withTrimmedBottom (1.0f).getSmallestIntegerContainer());
-            g.setColour (front ? edge : edge.withAlpha (0.6f));
-            g.strokePath (shape, juce::PathStrokeType (front ? 1.2f : 1.0f));
-        }
     }
-    if (style::relief() || style::rounded (5.0f) < 0.5f)
     {
-    g.setColour (front ? edge : edge.withAlpha (0.6f));
-    g.drawLine (body.getX() + 0.5f, body.getBottom(), body.getX() + 0.5f, body.getY() + 2.0f, front ? 1.2f : 1.0f);
-    g.drawLine (body.getX() + 2.0f, body.getY() + 0.5f, body.getRight() - 2.0f, body.getY() + 0.5f, front ? 1.2f : 1.0f);
-    g.drawLine (body.getRight() - 0.5f, body.getY() + 2.0f, body.getRight() - 0.5f, body.getBottom(), front ? 1.2f : 1.0f);
+        // El borde, de una sola línea que dobla las esquinas (tres rayas sueltas no llegaban a juntarse)
+        const float x1 = body.getX() + 0.5f, x2 = body.getRight() - 0.5f, top = body.getY() + 0.5f, bottom = body.getBottom();
+        juce::Path outline;
+        outline.startNewSubPath (x1, bottom);
+        outline.lineTo (x1, top + c);
+        if (c >= 0.5f) outline.quadraticTo (x1, top, x1 + c, top);
+        outline.lineTo (x2 - c, top);
+        if (c >= 0.5f) outline.quadraticTo (x2, top, x2, top + c);
+        outline.lineTo (x2, bottom);
+        g.setColour (front ? edge : edge.withAlpha (0.6f));
+        g.strokePath (outline, juce::PathStrokeType (front ? 1.2f : 1.0f));
     }
     g.setColour (style::readable (front ? style::ink() : style::ink().withAlpha (0.8f), style::bg (base)));
     g.setFont (juce::FontOptions (front ? 14.5f : 13.5f, front ? juce::Font::bold : juce::Font::plain));
@@ -972,6 +972,7 @@ MainComponent::MainComponent()
                 return;
             }
     };
+    instrumentpreview::allowed() = [this] { return instrumentPreview(); };
     registerShortcuts();
     setupLive();
     // Un enlace a una obra publicada (?obra=dueño/ruta&reproducir=1): abrirla, en una sesión aparte
@@ -1759,21 +1760,33 @@ void MainComponent::showClefMenu (int ti, int staff, int measure, juce::Componen
         for (int i = 0; i < numSimple; ++i)
         {
             juce::PopupMenu::Item it (txt (clefs[i].name));
-            it.setID (1 + i).setTicked (t.clef == clefs[i].clef).setImage (glyphIcon (clefs[i].sym, 7.0f));
+            it.setID (1 + i).setTicked (t.shownClef() == clefs[i].clef).setImage (glyphIcon (clefs[i].sym, 7.0f));
             m.addItem (std::move (it));
         }
         juce::PopupMenu::Item grand (txt ("Gran pentagrama (piano)"));
-        grand.setID (1 + numSimple).setTicked (t.clef == Clef::Grand).setImage (glyphIcon (glyph::gClef, 7.0f));
+        grand.setID (1 + numSimple).setTicked (t.shownClef() == Clef::Grand).setImage (glyphIcon (glyph::gClef, 7.0f));
         m.addItem (std::move (grand));
+        juce::PopupMenu::Item five (txt ("Percusión (cinco líneas)")), one (txt ("Percusión (una línea)"));
+        five.setID (10).setTicked (t.shownClef() == Clef::Percussion).setImage (glyphIcon (glyph::percussionClef, 7.0f));
+        one.setID (11).setTicked (t.shownClef() == Clef::PercussionLine).setImage (glyphIcon (glyph::percussionClef, 7.0f));
+        m.addItem (std::move (five));
+        m.addItem (std::move (one));
         m.addSeparator();
         addTrackMenuItems (m, ti);
         m.showMenuAsync (menuOptions (target), [this, ti] (int r)
         {
             const Clef choice[] = { Clef::Treble, Clef::Bass, Clef::Treble8va, Clef::Bass8va, Clef::Alto, Clef::Tenor,
-                                    Clef::Treble8vb, Clef::Bass8vb, Clef::Grand };
-            if (r >= 1 && r <= 9) project.setClef (ti, choice[r - 1]);
+                                    Clef::Treble8vb, Clef::Bass8vb, Clef::Grand, Clef::Percussion, Clef::PercussionLine };
+            if (r >= 1 && r <= 11) project.setClef (ti, choice[r - 1]);
             else if (r >= 1000) trackMenuChosen (r, ti);
         });
+        return;
+    }
+
+    if (t.percussion != 0)
+    {
+        // En la percusión no hay cambios de clave a mitad: la de toda la pista
+        showClefMenu (ti, staff, -1, target);
         return;
     }
 
@@ -2121,6 +2134,7 @@ void MainComponent::openRecovered (const juce::File& recovered, const juce::File
 
 MainComponent::~MainComponent()
 {
+    instrumentpreview::allowed() = nullptr;
     if (deviceShare != nullptr) deviceShare->keepForNextTime(); // lo que no dio tiempo a mandar
     deviceShare.reset();
     mouseShortcut = nullptr;
@@ -2826,10 +2840,13 @@ std::vector<ConfigPanel::Section> MainComponent::configSections()
     {
         auto p = std::make_unique<SettingsPage>();
         p->choice (txt ("Las pistas nuevas y los MIDI que importes empiezan con"),
-                   { txt ("OPL: el sintetizador interno, ligero"), txt ("SF2: sonidos grabados") },
+                   { txt ("OPL: el sintetizador interno (FM), ligero"), txt ("SF2: sonidos grabados") },
                    [] { return SynthPatch::newTracksRecorded.load() ? 1 : 0; },
                    [] (int i) { SynthPatch::newTracksRecorded = i == 1; gmmap::changed(); });
-        p->note (txt ("El de cada pista se elige en su ventana (Instrumento) y se guarda con la obra."));
+        p->button (txt ("El de una pista: elegir su instrumento..."), [this]
+        {
+            if (project.track() != nullptr) showTrackSettings (project.currentTrack, TrackSettings::Instrument);
+        }, txt ("Esto es solo con qué empiezan. Cada pista puede llevar el suyo (una batería OPL en una obra con SF2), y se guarda con la obra. El botón abre la de la pista elegida."));
         auto own = [] { const auto sf = gmmap::soundFontFile(); return sf != juce::File() && ! gmmap::isStockSoundFont (sf); };
         p->choice (txt ("El SF2"), { stockSoundFontName() + txt (", el de serie"), txt ("Otro (.sf2)") },
                    [own] { return own() ? 1 : 0; }, [this] (int i) { gmMapAction (i == 0 ? 8 : 6, -1, nullptr); });
@@ -5740,8 +5757,8 @@ void MainComponent::updateStatus()
         if (project.selection.size() == 1)
             project.forEachSelected ([&] (Track& t, Note& n)
             {
-                text << txt ("  |  Selección: ") << notation::noteName (n.pitch, song.keyFifths, n.spelling)
-                     << " (" << notation::durationName (n.length) << ", vel. " << juce::jlimit (1, 127, project.song.playedVelocity (t, n, project.song.playContext (t))) << ")"; // (la que suena, no la que guarda bajo una dinámica)
+                text << txt ("  |  Selección: ") << percussion::noteLabel (t, n.pitch, song.keyFifths, n.spelling)
+                     << " (" << notation::durationName (percussion::writtenLength (song, t, n)) << ", vel. " << juce::jlimit (1, 127, project.song.playedVelocity (t, n, project.song.playContext (t))) << ")"; // (la que suena, no la que guarda bajo una dinámica)
             });
         else
             text << txt ("  |  Selección: ") << (int) project.selection.size() << " notas";
@@ -5770,8 +5787,27 @@ TransportBar::State MainComponent::transportState() const
     return { engine.isPlaying() && ! guestPlaying, paused, recording, stepMode, loopPlaying };
 }
 
+bool MainComponent::instrumentPreview()
+{
+    // Sonando la obra, apagada de fábrica cada vez (se oye ya con el instrumento nuevo); parada, como se dejó
+    return engine.isPlaying() ? previewWhilePlaying : settings.getUserSettings()->getBoolValue ("preescucha", true);
+}
+
+void MainComponent::setInstrumentPreview (bool on)
+{
+    if (engine.isPlaying())
+    {
+        previewWhilePlaying = on;
+        return;
+    }
+    settings.getUserSettings()->setValue ("preescucha", on);
+    settings.saveIfNeeded();
+}
+
 void MainComponent::timerCallback()
 {
+    if (previewWhilePlaying && ! engine.isPlaying())
+        previewWhilePlaying = false;
     applog::alive(); // para el vigilante del registro: la ventana responde
     if (heldToggleKey != 0 && ! juce::KeyPress::isKeyCurrentlyDown (heldToggleKey))
         heldToggleKey = 0; // soltada: la próxima pulsación vuelve a valer
@@ -6331,7 +6367,11 @@ void MainComponent::recordMidiNote (const juce::MidiMessage& m, double tick, int
         const int length = juce::jmax (10, (int) (tick - p.start));
         const auto id = project.insertNote (p.track, start, pitch, length, 0, false);
         if (auto* n = project.song.tracks[(size_t) p.track].findNote (id))
+        {
             n->velocity = p.velocity;
+            if (project.song.tracks[(size_t) p.track].percussion != 0)
+                n->hit = n->length; // un golpe: lo que se tarda en soltar la tecla no es su figura
+        }
         project.notifyChanged();
     }
 }
@@ -6343,7 +6383,9 @@ void MainComponent::finishRecording()
     {
         const int pitch = key % 128;
         if (! recordCheckpointed) { project.checkpoint(); recordCheckpointed = true; }
-        project.insertNote (p.track, (int) p.start, pitch, juce::jmax (10, (int) (end - p.start)), 0, false);
+        const auto id = project.insertNote (p.track, (int) p.start, pitch, juce::jmax (10, (int) (end - p.start)), 0, false);
+        if (auto& t = project.song.tracks[(size_t) p.track]; t.percussion != 0)
+            if (auto* n = t.findNote (id)) n->hit = n->length;
     }
     pendingNotes.clear();
     recording = false;
@@ -6429,7 +6471,7 @@ TrackWindow::Host MainComponent::trackWindowHost()
         if ((t->program != before.program || t->channel != before.channel) && ! t->usesMidiOutput())
             if (auto* synth = dynamic_cast<BasicSynth*> (engine.getProcessor (id)); synth != nullptr && synth->isGeneralMidi())
                 synth->setGmProgram (juce::jmax (0, t->program));
-        if (t->clef != before.clef)
+        if (t->clef != before.clef || t->percussion != before.percussion)
             project.structureChanged();
         else
             project.notifyChanged (false); // (provisional: la obra no cambia hasta aplicar)
@@ -6656,7 +6698,7 @@ void MainComponent::applyInstrumentChoice (uint32_t trackId, int result)
         {
             synth->setPatch (patch);
             soundTouched (trackId);
-            synth->auditionInstrument (project.song.tracks[(size_t) index].channel == 10);
+            if (instrumentpreview::on()) synth->auditionInstrument (project.song.tracks[(size_t) index].channel == 10);
         }
         project.dirty = true;
         project.notifyChanged();
@@ -6671,7 +6713,7 @@ void MainComponent::applyInstrumentChoice (uint32_t trackId, int result)
         if (auto* synth = dynamic_cast<BasicSynth*> (engine.getProcessor (trackId)); synth != nullptr && synth->isGeneralMidi())
         {
             synth->setGmProgram (t.program);
-            synth->auditionInstrument (project.song.tracks[(size_t) index].channel == 10);
+            if (instrumentpreview::on()) synth->auditionInstrument (project.song.tracks[(size_t) index].channel == 10);
         }
         project.dirty = true;
         project.notifyChanged();
@@ -6705,7 +6747,7 @@ void MainComponent::chooseGeneralMidi (uint32_t trackId, int program, bool recor
             soundTouched (trackId);
         }
         synth->setGmProgram (juce::jmax (0, program));
-        synth->auditionInstrument (project.song.tracks[(size_t) index].channel == 10);
+        if (instrumentpreview::on()) synth->auditionInstrument (project.song.tracks[(size_t) index].channel == 10);
     }
     project.dirty = true;
     project.notifyChanged();
@@ -6758,6 +6800,8 @@ InstrumentChooser::Source MainComponent::instrumentSource (uint32_t trackId)
         const int i = project.song.indexOfTrack (trackId);
         return txt ("Suena con: ") + TrackActions::kindTag (actions.instrumentKind (i)) + "  " + instrumentLabel (i);
     };
+    src.previewOn = [this] { return instrumentPreview(); };
+    src.setPreview = [this] (bool on) { setInstrumentPreview (on); };
     // En el canal 10, General MIDI son los juegos de batería
     auto drums = [track] { auto* t = track(); return t != nullptr && t->channel == 10; };
     src.items = [this, sortedPlugins, fmSounds, recentSamples, drums] (Kind k)
@@ -6873,7 +6917,17 @@ InstrumentChooser::Source MainComponent::instrumentSource (uint32_t trackId)
             }
         }
     };
-    src.status = [this] (Kind k) { return k == Kind::SoundFont ? soundFontStatus() : juce::String(); };
+    src.status = [this, drums, kindOf = src.currentKind] (Kind k)
+    {
+        if (const auto now = k == Kind::SoundFont ? soundFontStatus() : juce::String(); now.isNotEmpty())
+            return now;
+        if (! drums() || (k != Kind::Opl && k != Kind::SoundFont))
+            return juce::String();
+        // En una pista de percusión, qué juegos son estos, y que hay que elegir uno
+        return (k == Kind::Opl ? txt ("Juegos de batería FM, del sintetizador interno (el sabor de las tarjetas OPL).")
+                               : txt ("Juegos de batería con sonidos grabados (SoundFont)."))
+               + (kindOf() == k ? juce::String() : txt (" Elige uno para que esta pista suene con él, sea cual sea el de Configuración."));
+    };
     src.shown = [this] (Kind k) { if (k == Kind::SoundFont) prepareSoundFont(); };
     // Lo que se puede hacer con cada tipo. Editar, abrir su ventana o publicar, solo si la pista suena con ese
     // tipo (si no, sería con el instrumento que tiene, que es otro); si no, empezar con uno
@@ -6985,7 +7039,7 @@ void MainComponent::useFm6 (int trackIndex, const Dx7Voice* voice, bool openWind
     }
     if (! already || voice != nullptr)
     {
-        fm6->auditionInstrument();
+        if (instrumentpreview::on()) fm6->auditionInstrument();
         project.dirty = true;
         project.notifyChanged();
     }
@@ -7572,18 +7626,20 @@ void MainComponent::dialogClef()
     auto f = std::make_unique<Form>();
     f->addCombo ("track", "Pista:", trackNames(), project.currentTrack);
     const auto* t = project.track();
-    const int current = t == nullptr ? 0 : (int) t->clef;
+    const int current = t == nullptr ? 0 : (int) t->shownClef();
     // Orden como en Midisoft: sol, fa, sol 8va, fa 8va (y el gran pentagrama de piano)
-    static const Clef order[] = { Clef::Treble, Clef::Bass, Clef::Treble8va, Clef::Bass8va, Clef::Grand, Clef::Treble8vb, Clef::Bass8vb };
+    static const Clef order[] = { Clef::Treble, Clef::Bass, Clef::Treble8va, Clef::Bass8va, Clef::Grand, Clef::Treble8vb, Clef::Bass8vb,
+                                  Clef::Percussion, Clef::PercussionLine };
     int selected = 0;
-    for (int i = 0; i < 7; ++i) if ((int) order[i] == current) selected = i;
+    for (int i = 0; i < 9; ++i) if ((int) order[i] == current) selected = i;
     f->addRadio ("clef", "Tipo de clave:", { "Clave de sol", "Clave de fa", "Clave de sol 8va", "Clave de fa 8va", "Piano (sol + fa)",
-                                              "Clave de sol 8vb", "Clave de fa 8vb" }, selected);
+                                              "Clave de sol 8vb", "Clave de fa 8vb", txt ("Percusión (cinco líneas)"), txt ("Percusión (una línea)") }, selected);
     f->addNote (txt ("La clave se aplica a toda la pista."));
     Form::show (std::move (f), "Cambiar clave", [this] (Form& form)
     {
-        static const Clef orderOk[] = { Clef::Treble, Clef::Bass, Clef::Treble8va, Clef::Bass8va, Clef::Grand, Clef::Treble8vb, Clef::Bass8vb };
-        project.setClef (form.getInt ("track"), orderOk[juce::jlimit (0, 6, form.getInt ("clef"))]);
+        static const Clef orderOk[] = { Clef::Treble, Clef::Bass, Clef::Treble8va, Clef::Bass8va, Clef::Grand, Clef::Treble8vb, Clef::Bass8vb,
+                                        Clef::Percussion, Clef::PercussionLine };
+        project.setClef (form.getInt ("track"), orderOk[juce::jlimit (0, 8, form.getInt ("clef"))]);
     });
 }
 
@@ -8658,7 +8714,7 @@ namespace
 class NotePanel : public juce::Component
 {
 public:
-    NotePanel (const Song& song, const Track& t, const Note& n, int selectedCount) : count (selectedCount)
+    NotePanel (const Song& song, const Track& t, const Note& n, int selectedCount) : count (selectedCount), drums (t.percussion != 0)
     {
         auto label = [this] (juce::Label& l, const juce::String& text)
         {
@@ -8676,8 +8732,33 @@ public:
         label (artL, txt ("Articulación"));
         label (lyricL, txt ("Sílaba de la letra"));
         for (int p = 0; p < 128; ++p)
-            pitch.addItem (notation::noteName (p, song.keyFifths, n.spelling) + "  (" + juce::String (p) + ")", p + 1);
+            pitch.addItem (percussion::noteLabel (t, p, song.keyFifths, n.spelling) + "  (" + juce::String (p) + ")", p + 1);
         pitch.setSelectedId (n.pitch + 1, juce::dontSendNotification);
+        if (drums)
+        {
+            // Percusión: en vez de sostenidos o bemoles, cómo se escribe ese sonido en toda la pista
+            staff = std::make_unique<percussion::Staff> (t);
+            looks = t.drumLooks;
+            pitchL.setText (txt ("Sonido"), juce::dontSendNotification);
+            label (headL, txt ("Se escribe con"));
+            label (placeL, txt ("En el pentagrama"));
+            for (int h = 0; h < percussion::numHeads; ++h)
+                head.addItem (txt (percussion::headName (h)), h + 1);
+            for (int s = 14; s >= -6; --s)
+                place.addItem (placeName (s), s + 100);
+            feet.setButtonText (txt ("Con los pies (plica hacia abajo)"));
+            factory.setButtonText (txt ("Como de fábrica"));
+            pitch.onChange = [this] { showLook(); };
+            head.onChange = place.onChange = feet.onClick = [this]
+            {
+                looks[pitch.getSelectedId() - 1] = { place.getSelectedId() - 100, head.getSelectedId() - 1, feet.getToggleState() };
+                showLook();
+            };
+            factory.onClick = [this] { looks.erase (pitch.getSelectedId() - 1); showLook(); };
+            for (auto* c : std::initializer_list<juce::Component*> { &head, &place, &feet, &factory })
+                addAndMakeVisible (c);
+            showLook();
+        }
         spell.addItemList ({ txt ("Automático"), txt ("Sostenidos"), txt ("Bemoles") }, 1);
         spell.setSelectedItemIndex (n.spelling == 1 ? 1 : n.spelling == -1 ? 2 : 0, juce::dontSendNotification);
         start.setText (song.formatPosition (n.start));
@@ -8688,11 +8769,13 @@ public:
         figure.addItem (txt ("Otra (en ticks)"), 1);
         for (int i = 0; i < 11; ++i)
             figure.addItem (txt (figs[i].second), figs[i].first + 1000);
-        figure.setSelectedId (n.length + 1000, juce::dontSendNotification);
+        // (un golpe de percusión: la figura con la que se ve, no lo poco que dura)
+        const int length = percussion::writtenLength (song, t, n);
+        figure.setSelectedId (length + 1000, juce::dontSendNotification);
         if (figure.getSelectedId() == 0) figure.setSelectedId (1, juce::dontSendNotification);
         figure.onChange = [this] { if (figure.getSelectedId() > 1000) ticks.setValue (figure.getSelectedId() - 1000); };
         ticks.setRange (1, kPPQ * 64, 1);
-        ticks.setValue (n.length, juce::dontSendNotification);
+        ticks.setValue (length, juce::dontSendNotification);
         ticks.setSliderStyle (juce::Slider::IncDecButtons);
         ticks.setTextBoxStyle (juce::Slider::TextBoxLeft, false, 70, 22);
         ticks.setTextValueSuffix (" ticks");
@@ -8702,7 +8785,7 @@ public:
             s->setTextBoxStyle (juce::Slider::TextBoxRight, false, 56, 20);
             addAndMakeVisible (s);
         }
-        velocity.setRange (1, 127, 1);  velocity.setValue (n.velocity, juce::dontSendNotification);
+        velocity.setRange (1, 127, 1);  velocity.setValue (juce::jlimit (1, 127, song.playedVelocity (t, n, song.playContext (t))), juce::dontSendNotification); // (la que suena: bajo una dinámica, la nota guarda otra cosa)
         velocityOff.setRange (0, 127, 1); velocityOff.setValue (n.velocityOff, juce::dontSendNotification);
         fill.setRange (10, 100, 1); fill.setValue (n.fill, juce::dontSendNotification); fill.setTextValueSuffix (" %");
         const std::pair<juce::ToggleButton*, const char*> arts[] = { { &stacc, "Staccato" }, { &staccis, "Staccatissimo" }, { &ten, "Tenuto" },
@@ -8722,10 +8805,38 @@ public:
             lyric.setText (l->text);
         allSelected.setButtonText (txt ("Fuerza, cuánto suena y articulación también a las ") + juce::String (count) + txt (" notas seleccionadas"));
         allSelected.setToggleState (count > 1, juce::dontSendNotification);
+        was = { (int) velocity.getValue(), (int) velocityOff.getValue(), (int) fill.getValue(), n.articulation, n.gliss, length };
         for (auto* c : std::initializer_list<juce::Component*> { &pitch, &spell, &start, &figure, &ticks, &lyric, &allSelected })
             addAndMakeVisible (c);
         allSelected.setVisible (count > 1);
-        setSize (560, 10 * 30 + 70 + (count > 1 ? 28 : 0));
+        spell.setVisible (! drums);
+        spellL.setVisible (! drums);
+        setSize (560, (drums ? 11 : 10) * 30 + 70 + (count > 1 ? 28 : 0));
+    }
+
+    /** «3.ª línea», «2.º espacio», «encima de la 5.ª línea»... (paso desde la línea de abajo). */
+    static juce::String placeName (int step)
+    {
+        if (step >= 0 && step <= 8)
+            return step % 2 == 0 ? juce::String (step / 2 + 1) + txt (".ª línea") : juce::String (step / 2 + 1) + txt (".º espacio");
+        if (step == 9)  return txt ("Encima del pentagrama");
+        if (step == -1) return txt ("Debajo del pentagrama");
+        const int out = step > 8 ? step - 8 : -step;
+        return (out % 2 == 0 ? txt ("En la ") + juce::String (out / 2) + txt (".ª línea adicional ")
+                             : txt ("Fuera de la ") + juce::String (out / 2) + txt (".ª línea adicional ")) + (step > 8 ? txt ("de arriba") : txt ("de abajo"));
+    }
+
+    void showLook()
+    {
+        const int p = pitch.getSelectedId() - 1;
+        const auto own = looks.find (p);
+        const auto l = own != looks.end() ? own->second : percussion::factoryLook (p, staff->kit);
+        head.setSelectedId (l.head + 1, juce::dontSendNotification);
+        place.setSelectedId (l.step + 100, juce::dontSendNotification);
+        feet.setToggleState (l.feet, juce::dontSendNotification);
+        factory.setEnabled (own != looks.end());
+        place.setEnabled (staff->lines == 5); // (en una línea, todos en ella)
+        feet.setEnabled (staff->lines == 5);
     }
 
     void resized() override
@@ -8733,7 +8844,13 @@ public:
         auto r = getLocalBounds();
         auto row = [&r] (juce::Label& l) { auto line = r.removeFromTop (28); r.removeFromTop (2); l.setBounds (line.removeFromLeft (170)); line.removeFromLeft (8); return line; };
         pitch.setBounds (row (pitchL).removeFromLeft (200));
-        spell.setBounds (row (spellL).removeFromLeft (200));
+        if (drums)
+        {
+            { auto line = row (headL); head.setBounds (line.removeFromLeft (200)); line.removeFromLeft (8); factory.setBounds (line.removeFromLeft (130)); }
+            { auto line = row (placeL); place.setBounds (line.removeFromLeft (200)); line.removeFromLeft (8); feet.setBounds (line); }
+        }
+        else
+            spell.setBounds (row (spellL).removeFromLeft (200));
         start.setBounds (row (startL).removeFromLeft (120));
         { auto line = row (lengthL); figure.setBounds (line.removeFromLeft (190)); line.removeFromLeft (6); ticks.setBounds (line); }
         velocity.setBounds (row (velL));
@@ -8752,6 +8869,15 @@ public:
     }
 
     int count;
+    const bool drums;
+    /** Como estaba al abrir: al aceptar solo se cambia lo que se haya tocado. */
+    struct Was { int velocity = 0, velocityOff = 0, fill = 0, articulation = 0; bool gliss = false; int length = 0; } was;
+    std::unique_ptr<percussion::Staff> staff;
+    std::map<int, DrumLook> looks; // cómo se escribe cada sonido en la pista
+    juce::Label headL, placeL;
+    juce::ComboBox head, place;
+    juce::ToggleButton feet;
+    juce::TextButton factory;
     juce::Label pitchL, spellL, startL, lengthL, velL, offL, fillL, artL, lyricL;
     juce::ComboBox pitch, spell, figure;
     juce::TextEditor start, lyric;
@@ -8842,22 +8968,32 @@ void MainComponent::showNoteProperties (int ti, uint32_t noteId)
         if (panel->ten.getToggleState()) art |= art::Tenuto;
         if (panel->acc.getToggleState()) art |= art::Accent;
         if (panel->marc.getToggleState()) art |= art::Marcato;
-        auto common = [&] (Note& x)
+        const auto& was = panel->was;
+        auto common = [&] (Track& track, Note& x)
         {
-            x.velocity = (int) panel->velocity.getValue();
-            x.velocityOff = (int) panel->velocityOff.getValue();
-            x.fill = (int) panel->fill.getValue();
-            x.articulation = art;
-            x.gliss = panel->gliss.getToggleState();
+            if (const int v = (int) panel->velocity.getValue(); v != was.velocity)
+                dynamicsFromPlaying::setSounding (project.song, track, x, v);
+            if (const int v = (int) panel->velocityOff.getValue(); v != was.velocityOff) x.velocityOff = v;
+            if (const int v = (int) panel->fill.getValue(); v != was.fill) x.fill = v;
+            if (art != was.articulation) x.articulation = art;
+            if (panel->gliss.getToggleState() != was.gliss) x.gliss = panel->gliss.getToggleState();
         };
         if (panel->allSelected.getToggleState() && panel->allSelected.isVisible())
-            project.forEachSelected ([&] (Track&, Note& x) { common (x); });
+            project.forEachSelected ([&] (Track& track, Note& x) { if (x.id != noteId) common (track, x); });
         note = t.findNote (noteId);
-        common (*note);
+        common (t, *note);
         note->pitch = panel->pitch.getSelectedId() - 1;
+        if (panel->drums)
+        {
+            // (lo que ha quedado igual que de fábrica no se guarda)
+            const int kit = percussion::Staff (t).kit;
+            for (auto it = panel->looks.begin(); it != panel->looks.end();)
+                it = it->second == percussion::factoryLook (it->first, kit) ? panel->looks.erase (it) : std::next (it);
+            t.drumLooks = panel->looks;
+        }
         const int sp = panel->spell.getSelectedItemIndex();
         note->spelling = sp == 1 ? 1 : sp == 2 ? -1 : 0;
-        if ((int) panel->ticks.getValue() != note->length)
+        if ((int) panel->ticks.getValue() != was.length)
         {
             note->length = (int) panel->ticks.getValue();
             note->unsure = false;

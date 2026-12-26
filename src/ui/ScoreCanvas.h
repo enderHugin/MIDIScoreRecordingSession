@@ -5,6 +5,7 @@
 #include <set>
 #include "../model/Project.h"
 #include "../model/Notation.h"
+#include "../model/Percussion.h"
 #include "../model/Agogics.h"
 #include "MusicFont.h"
 #include "Shortcuts.h"
@@ -200,6 +201,11 @@ private:
         float lineY (int line) const noexcept { return bottomY - (float) line * s; }
         float yForStep (int step) const noexcept { return bottomY - (float) (step - bottomStep) * s * 0.5f; }
         int stepForY (float y) const noexcept { return bottomStep + juce::roundToInt ((bottomY - y) / (s * 0.5f)); }
+        /** Las líneas que se ven: las cinco (0 a 4), o solo la de en medio en la percusión de una línea; y hasta
+            dónde llegan las barras de compás. */
+        bool oneLine() const noexcept { return clef == Clef::PercussionLine; }
+        float barTop() const noexcept { return lineY (oneLine() ? 3 : 4); }
+        float barBottom() const noexcept { return lineY (oneLine() ? 1 : 0); }
     };
 
     struct Hit
@@ -289,6 +295,9 @@ private:
     int dragAnchorStart = 0;
     int pitchForStaffStep (int trackIndex, int step, int staff = 0, int tick = 0) const noexcept;
     int displayStep (const Track& t, const Note& n) const;
+    /** El pentagrama de percusión de una pista (dónde va cada sonido): se calcula al pintar y se guarda. */
+    const percussion::Staff& drumStaff (const Track& t) const;
+    mutable std::map<uint32_t, std::pair<std::array<int, 4>, percussion::Staff>> drumStaffs;
     int endMeasure() const noexcept;
     int measureAtX (float x) const noexcept;
 
@@ -422,6 +431,9 @@ private:
     bool dragCheckpointed = false;
     int lastDragTicks = 0, lastDragSteps = 0;
     std::vector<std::pair<uint32_t, Note>> dragOriginals;
+    std::map<uint32_t, percussion::Staff> dragStaffs; // los pentagramas de percusión al empezar a arrastrar
+    std::map<uint32_t, int> dragDrumSteps;            // y el sitio de cada golpe arrastrado
+    bool dragDrums = false;
     juce::Rectangle<float> lasso;
 
     int hoverTrack = -1, hoverStaff = 0, hoverStep = 0, hoverTick = 0;

@@ -256,6 +256,8 @@ public:
     void moveTrack (int from, int to);
     void copyTrack (int index);
     void combineTracks (int source, int destination);
+    /** El canal de una pista; en el 10 (percusión) se escribe en su pentagrama, y al salir de él vuelve a su clave. */
+    static void setTrackChannel (Track&, int channel);
     void rechannelTrack (int index, int channel);
     void splitByPitch (int index, int splitPitch);
     void setDuration (int ticks);

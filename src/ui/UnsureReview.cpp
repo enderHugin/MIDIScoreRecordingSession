@@ -1,5 +1,6 @@
 // UnsureReview.cpp
 #include "UnsureReview.h"
+#include "../model/Percussion.h"
 #include "Style.h"
 #include "../model/Notation.h"
 
@@ -98,7 +99,7 @@ void UnsureReview::paintListBoxItem (int row, juce::Graphics& g, int width, int 
     g.setFont (juce::FontOptions (13.0f));
     juce::String s;
     s << (e.done ? txt ("√ ") : "   ") << t.name << "  ·  " << (n != nullptr ? song.formatPosition (n->start) : juce::String ("?"))
-      << "  ·  " << (n != nullptr ? notation::noteName (n->pitch, song.keyFifths, n->spelling) : juce::String())
+      << "  ·  " << (n != nullptr ? percussion::noteLabel (t, n->pitch, song.keyFifths, n->spelling) : juce::String())
       << "  ·  " << (n != nullptr ? describe (song, n->length) : juce::String());
     g.drawText (s, 6, 0, width - 8, height, juce::Justification::centredLeft, true);
 }
@@ -143,7 +144,7 @@ void UnsureReview::selectedRowsChanged (int row)
         addAndMakeVisible (b);
     }
     info.setText (t.name + "  ·  " + project.song.formatPosition (n->start) + "  ·  "
-                      + notation::noteName (n->pitch, project.song.keyFifths, n->spelling) + txt ("  —  ¿cuánto dura?"),
+                      + percussion::noteLabel (t, n->pitch, project.song.keyFifths, n->spelling) + txt ("  —  ¿cuánto dura?"),
                   juce::dontSendNotification);
     if (onShowNote)
         onShowNote (ti, n->id);

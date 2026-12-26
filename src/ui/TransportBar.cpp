@@ -430,7 +430,9 @@ public:
         else
         {
             if (framed)
-                style::joinedButton (g, r, latched ? juce::Colour (0xffe8e4dc) : style::face, over, pressed);
+                // Pegados, pero cada uno con sus dos lados: un punto a cada lado para su sombra (un tema sin
+                // borde, como el predeterminado, solo la tiene a ella para separarlos), como las pistas del mezclador
+                style::joinedButton (g, r.reduced (1.0f, 0.0f), latched ? juce::Colour (0xffe8e4dc) : style::face, over, pressed);
             else
                 style::toolButton (g, r, latched ? juce::Colour (0xffe8e4dc) : style::face, over, pressed, false);
         }

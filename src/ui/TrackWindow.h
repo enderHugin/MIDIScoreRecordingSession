@@ -23,6 +23,7 @@ struct TrackSettings
 
     juce::String name;
     Clef clef = Clef::Treble;
+    int percussion = 0;
     juce::uint32 colour = 0;
     int colourBlend = 0, colourAmount = 60;
     int channel = 1, program = 0, bank = 0;
@@ -92,6 +93,7 @@ public:
     void pickColour();
 
     void paint (juce::Graphics&) override;
+    bool keyPressed (const juce::KeyPress&) override;
     void resized() override;
     bool tryToClose() override;
     bool allowsWindow (const juce::Component& topLevel) override;
@@ -136,5 +138,6 @@ private:
     void refreshChannel();
     bool closing = false;
     const bool openedToChoose; // se abrió por la sección Instrumento
+    bool focusGiven = false;   // el teclado, a la lista de instrumentos la primera vez que se ve
 };
 } // namespace ss

@@ -68,7 +68,7 @@ int ScoreCanvas::rowHeight (const Track& t) const noexcept
     // Debajo queda sitio para dinámicas, reguladores y pedal (y para la letra, si la hay)
     const int staffHeight = (int) (4 * sp);
     const int below = topMargin - 6 + (int) (2.5f * sp) + (int) lyricBand (t);
-    return t.clef == Clef::Grand ? topMargin + staffHeight + grandGap + staffHeight + below
+    return t.numStaves() == 2 ? topMargin + staffHeight + grandGap + staffHeight + below
                                  : topMargin + staffHeight + below;
 }
 
@@ -111,7 +111,7 @@ ScoreCanvas::StaffPos ScoreCanvas::staffPos (int trackIndex, int staff, int meas
 int ScoreCanvas::staffAtY (int trackIndex, float y) const noexcept
 {
     const auto& t = project.song.tracks[(size_t) trackIndex];
-    if (t.clef != Clef::Grand)
+    if (t.numStaves() != 2)
         return 0;
     const float split = staffPos (trackIndex, 0).bottomY + (float) grandGap * 0.5f;
     return y < split ? 0 : 1;
@@ -146,6 +146,8 @@ static juce::juce_wchar clefGlyph (Clef c) noexcept
         case Clef::Treble8vb: return glyph::gClef8vb;
         case Clef::Alto:
         case Clef::Tenor:     return glyph::cClef;
+        case Clef::Percussion:
+        case Clef::PercussionLine: return glyph::percussionClef;
         default:              return glyph::gClef;
     }
 }
@@ -156,6 +158,7 @@ static int clefLine (Clef c) noexcept
     {
         case Clef::Bass: case Clef::Bass8va: case Clef::Bass8vb: return 3;
         case Clef::Alto:                      return 2;
+        case Clef::Percussion: case Clef::PercussionLine: return 2;
         case Clef::Tenor:                     return 3;
         default:                              return 1;
     }
@@ -517,12 +520,25 @@ int ScoreCanvas::noteTickFor (double raw) const
 int ScoreCanvas::pitchForStaffStep (int trackIndex, int step, int staff, int tick) const noexcept
 {
     const auto& t = project.song.tracks[(size_t) trackIndex];
+    if (t.percussion != 0)
+        return drumStaff (t).pitchAt (step - bottomLineStep (t.shownClef(), 0));
     const int written = midiFromStep (step, keyAlter (project.song.keyFifths, letterOfStep (step)));
     return juce::jlimit (0, 127, written - Track::displayOffsetFor (t.clefFor (staff, measureOf (tick))));
 }
 
+const percussion::Staff& ScoreCanvas::drumStaff (const Track& t) const
+{
+    const std::array<int, 4> key { t.percussion, t.program, (int) t.notes.size(), (int) t.drumLooks.size() };
+    auto it = drumStaffs.find (t.id);
+    if (it == drumStaffs.end() || it->second.first != key)
+        it = drumStaffs.insert_or_assign (t.id, std::make_pair (key, percussion::Staff (t))).first;
+    return it->second.second;
+}
+
 int ScoreCanvas::displayStep (const Track& t, const Note& n) const
 {
+    if (t.percussion != 0)
+        return bottomLineStep (t.shownClef(), 0) + drumStaff (t).steps[(size_t) juce::jlimit (0, 127, n.pitch)];
     const auto c = t.clefFor (t.staffForPitch (n.pitch), measureOf (n.start));
     return spell (n.pitch + Track::displayOffsetFor (c), project.song.keyFifths, n.spelling).step();
 }
@@ -714,6 +730,7 @@ int ScoreCanvas::soundingVelocity (int trackIndex, const Note& n)
 void ScoreCanvas::paint (juce::Graphics& g)
 {
     playContexts.clear(); // (las pistas pueden haber cambiado)
+    drumStaffs.clear();
     placeLyricEditor(); // sigue a su nota al desplazar o cambiar el zoom
     paintBackdrop (g, getLocalBounds(), false);
 
@@ -757,7 +774,7 @@ void ScoreCanvas::paint (juce::Graphics& g)
         for (int staff = 0; staff < t.numStaves(); ++staff)
         {
             const auto pos = staffPos (i, staff);
-            for (int l = 0; l < 5; ++l)
+            for (int l = pos.oneLine() ? 2 : 0; l < (pos.oneLine() ? 3 : 5); ++l)
                 g.fillRect (juce::Rectangle<float> (6.0f, pos.lineY (l) - 0.5f, (float) getWidth() - 6.0f, 1.0f));
         }
 
@@ -786,7 +803,7 @@ void ScoreCanvas::paint (juce::Graphics& g)
                 if (song.barlineAt (m) != Barline::Single)
                     continue; // las barras especiales las dibuja paintBarlines
                 const float x = xForTick ((double) song.measureStart (m));
-                g.fillRect (juce::Rectangle<float> (x - 0.5f, top.lineY (4), 1.0f, bottom.bottomY - top.lineY (4)));
+                g.fillRect (juce::Rectangle<float> (x - 0.5f, top.barTop(), 1.0f, bottom.barBottom() - top.barTop()));
             }
 
             paintBarlines (g, i, firstTick, lastTick);
@@ -836,7 +853,7 @@ void ScoreCanvas::paint (juce::Graphics& g)
         for (int staff = 0; staff < t.numStaves(); ++staff)
         {
             const auto pos = staffPos (i, staff);
-            for (int l = 0; l < 5; ++l)
+            for (int l = pos.oneLine() ? 2 : 0; l < (pos.oneLine() ? 3 : 5); ++l)
                 g.fillRect (juce::Rectangle<float> (6.0f, pos.lineY (l) - 0.5f, (float) zone - 6.0f, 1.0f));
         }
         paintHeaderZone (g, i);
@@ -1045,7 +1062,7 @@ void ScoreCanvas::paintBarlines (juce::Graphics& g, int trackIndex, int firstTic
     const auto& song = project.song;
     const auto& t = song.tracks[(size_t) trackIndex];
     const auto top = staffPos (trackIndex, 0), bottom = staffPos (trackIndex, t.numStaves() - 1);
-    const float y0 = top.lineY (4), h = bottom.bottomY - y0;
+    const float y0 = top.barTop(), h = bottom.barBottom() - y0;
     const float thin = juce::jmax (1.0f, sp * 0.12f), thick = sp * 0.45f, gap = sp * 0.35f, dotR = sp * 0.22f;
 
     auto line = [&] (float x, float w) { g.fillRect (juce::Rectangle<float> (x - w * 0.5f, y0, w, h)); };
@@ -1409,7 +1426,7 @@ ScoreCanvas::PartHit ScoreCanvas::partAt (juce::Point<float> p) const
         const auto h = headerLayout();
         const int m = measureOf (scrollTick);
         if (p.x < h.keyX)  return { Part::Clef, ti, staff, m, true };
-        if (p.x < h.timeX) return { Part::Key, ti, staff, m, true };
+        if (p.x < h.timeX) return t.percussion != 0 ? PartHit {} : PartHit { Part::Key, ti, staff, m, true };
         return { timePart(), ti, staff, m, true };
     }
 
@@ -1621,7 +1638,7 @@ void ScoreCanvas::paintHeaderZone (juce::Graphics& g, int trackIndex)
     const auto& song = project.song;
     const auto& t = song.tracks[(size_t) trackIndex];
 
-    if (t.clef == Clef::Grand)
+    if (t.numStaves() == 2)
     {
         g.setColour (colours.line);
         const auto a = staffPos (trackIndex, 0), b = staffPos (trackIndex, 1);
@@ -1645,7 +1662,7 @@ void ScoreCanvas::paintKeySignature (juce::Graphics& g, const StaffPos& pos, flo
     // Posiciones de los sostenidos y bemoles en clave de sol; las demás claves se desplazan
     static const int sharpSteps[7] = { 38, 35, 39, 36, 33, 37, 34 };
     static const int flatSteps[7]  = { 34, 37, 33, 36, 32, 35, 31 };
-    const int fifths = project.song.keyFifths;
+    const int fifths = isPercussion (pos.clef) ? 0 : project.song.keyFifths; // (la percusión no lleva)
     for (int k = 0; k < std::abs (fifths); ++k)
     {
         int st = fifths > 0 ? sharpSteps[k] : flatSteps[k];
@@ -1719,11 +1736,11 @@ void ScoreCanvas::paintRests (juce::Graphics& g, const StaffPos& pos, const std:
         {
             const float w = music.width (glyph::restWhole, sp);
             const float x = (xForTick (measureStart) + xForTick (measureStart + length)) * 0.5f - w * 0.5f;
-            music.draw (g, glyph::restWhole, x, pos.lineY (3), sp);
+            music.draw (g, glyph::restWhole, x, pos.lineY (pos.oneLine() ? 2 : 3), sp);
             return;
         }
         const auto gl = glyphFor (length);
-        music.draw (g, glyph::rests[(int) gl.dur], xForTick (tick), gl.dur == Dur::Whole ? pos.lineY (3) : pos.lineY (2), sp);
+        music.draw (g, glyph::rests[(int) gl.dur], xForTick (tick), gl.dur == Dur::Whole && ! pos.oneLine() ? pos.lineY (3) : pos.lineY (2), sp);
     };
 
     std::vector<std::pair<int, int>> pieces;
@@ -1772,12 +1789,26 @@ void ScoreCanvas::paintStaffMusic (juce::Graphics& g, int trackIndex, int staff,
         return std::make_pair (song.measureStart (m), song.measureStart (m + 1));
     };
 
+    // Percusión: cada golpe con su cabeza y su figura (la que cabe hasta el siguiente), en dos voces
+    const bool drums = t.percussion != 0;
+    std::vector<percussion::Written> written;
     std::vector<const Note*> notes;
-    for (auto& n : t.notes)
-        if (t.staffForPitch (n.pitch) == staff)
-            notes.push_back (&n);
-
-    paintRests (g, pos, notes, firstTick, lastTick);
+    if (drums)
+    {
+        written = percussion::write (song, t, drumStaff (t), firstTick - kPPQ * 16, lastTick + kPPQ * 8);
+        const auto sounding = percussion::forRests (song, written);
+        for (auto& n : sounding) notes.push_back (&n);
+        paintRests (g, pos, notes, firstTick, lastTick);
+        notes.clear();
+        for (auto& w : written) notes.push_back (&w.note);
+    }
+    else
+    {
+        for (auto& n : t.notes)
+            if (t.staffForPitch (n.pitch) == staff)
+                notes.push_back (&n);
+        paintRests (g, pos, notes, firstTick, lastTick);
+    }
 
     // Cada nota se divide en figuras dibujables (ligadas si hace falta).
     struct Piece
@@ -1787,14 +1818,26 @@ void ScoreCanvas::paintStaffMusic (juce::Graphics& g, int trackIndex, int staff,
         bool first, last;
         Spelled spelled;
         int step;
+        const percussion::Written* drum = nullptr;
+        int voice() const noexcept { return drum != nullptr && drum->look.feet ? 0 : 1; } // (los pies, antes)
     };
     std::vector<Piece> pieces;
     std::vector<Segment> segs;
     const int scanFrom = song.measureStart (song.measureAt (firstTick));
 
+    for (auto& w : written)
+    {
+        if (w.note.end() < scanFrom || w.note.start > lastTick)
+            continue;
+        if (w.split) splitForDisplay (w.note.start, w.note.length, measureBounds, segs);
+        else         segs.assign (1, { w.note.start, w.note.length, w.glyph });
+        for (size_t k = 0; k < segs.size(); ++k)
+            if (segs[k].start + segs[k].length >= scanFrom && segs[k].start <= lastTick)
+                pieces.push_back ({ &w.note, segs[k], k == 0, k + 1 == segs.size(), {}, pos.bottomStep + w.step, &w });
+    }
     for (auto* n : notes)
     {
-        if (n->end() < scanFrom || n->start > lastTick)
+        if (drums || n->end() < scanFrom || n->start > lastTick)
             continue;
         const auto sp1 = spell (n->pitch + pos.offset, fifths, n->spelling);
         splitForDisplay (n->start, n->length, measureBounds, segs);
@@ -1804,7 +1847,8 @@ void ScoreCanvas::paintStaffMusic (juce::Graphics& g, int trackIndex, int staff,
     }
     std::stable_sort (pieces.begin(), pieces.end(), [] (const Piece& a, const Piece& b)
     {
-        return a.seg.start != b.seg.start ? a.seg.start < b.seg.start : a.step < b.step;
+        return a.seg.start != b.seg.start ? a.seg.start < b.seg.start
+             : a.voice() != b.voice() ? a.voice() < b.voice() : a.step < b.step;
     });
 
     const float headW = music.width (glyph::headBlack, sp);
@@ -1854,10 +1898,12 @@ void ScoreCanvas::paintStaffMusic (juce::Graphics& g, int trackIndex, int staff,
         }
 
         std::vector<Head> heads;
-        for (; i < pieces.size() && pieces[i].seg.start == start; ++i)
+        const int voice = pieces[i].voice();
+        for (; i < pieces.size() && pieces[i].seg.start == start && pieces[i].voice() == voice; ++i)
         {
             const auto& p = pieces[i];
             Head h { &p, pos.yForStep (p.step), 0, false };
+            if (drums) { heads.push_back (h); continue; }
             auto found = accidentals.find (p.step);
             const int inForce = found != accidentals.end() ? found->second : keyAlter (fifths, p.spelled.letter);
             if (p.spelled.alter != inForce)
@@ -1878,18 +1924,20 @@ void ScoreCanvas::paintStaffMusic (juce::Graphics& g, int trackIndex, int staff,
         double average = 0;
         for (auto& h : heads) average += h.piece->step - pos.bottomStep;
         average /= (double) heads.size();
-        const bool stemUp = average < 4.0;
+        const bool stemUp = drums ? voice == 1 : average < 4.0;
+        const int second = drums ? 0 : 1; // (en la percusión, dos cabezas en el mismo sitio también se apartan)
+        auto close = [second] (int distance) { return distance >= second && distance <= 1; };
 
         if (stemUp)
         {
             for (size_t k = 1; k < heads.size(); ++k)
-                if (heads[k].piece->step - heads[k - 1].piece->step == 1 && ! heads[k - 1].displaced)
+                if (close (heads[k].piece->step - heads[k - 1].piece->step) && ! heads[k - 1].displaced)
                     heads[k].displaced = true;
         }
         else
         {
             for (size_t k = heads.size() - 1; k-- > 0;)
-                if (heads[k + 1].piece->step - heads[k].piece->step == 1 && ! heads[k + 1].displaced)
+                if (close (heads[k + 1].piece->step - heads[k].piece->step) && ! heads[k + 1].displaced)
                     heads[k].displaced = true;
         }
 
@@ -1930,12 +1978,16 @@ void ScoreCanvas::paintStaffMusic (juce::Graphics& g, int trackIndex, int staff,
             auto& h = *it;
             const auto* n = h.piece->note;
             const auto hg = h.piece->seg.glyph;
-            const auto head = hg.dur == Dur::Whole ? glyph::headWhole : (hg.dur == Dur::Half ? glyph::headHalf : glyph::headBlack);
-            const float w = hg.dur == Dur::Whole ? music.width (glyph::headWhole, sp) : headW;
-            const float hx = x + (h.displaced ? (stemUp ? headW : -headW) : 0.0f);
+            const auto* drum = h.piece->drum;
+            const auto head = drum != nullptr ? percussion::headGlyph (drum->look.head, hg.dur)
+                            : hg.dur == Dur::Whole ? glyph::headWhole : (hg.dur == Dur::Half ? glyph::headHalf : glyph::headBlack);
+            const float w = drum != nullptr ? music.width (head, sp) : hg.dur == Dur::Whole ? music.width (glyph::headWhole, sp) : headW;
+            // (las cabezas de percusión no son todas igual de anchas: pegadas a su plica)
+            const float hx = x + (h.displaced ? (stemUp ? headW : -headW) : 0.0f) + (drum != nullptr && stemUp && w < headW ? headW - w : 0.0f);
 
             g.setColour (colours.line);
-            paintLedgerLines (g, pos, hx, w, h.piece->step);
+            if (! pos.oneLine())
+                paintLedgerLines (g, pos, hx, w, h.piece->step);
 
             g.setColour (colourFor (n));
             if (h.accidental != 0)
@@ -1996,6 +2048,22 @@ void ScoreCanvas::paintStaffMusic (juce::Graphics& g, int trackIndex, int staff,
         g.setColour (stemHovered ? juce::Colour (0xffd81e1e) : allSelected ? colours.accent : colourFor (heads.front().piece->note));
         const float lowY = heads.front().y, highY = heads.back().y;
         const float middle = pos.lineY (2);
+        // Dónde agarra la plica cada cabeza (el aspa, en la esquina del lado de la plica)
+        auto grip = [stemUp] (const Head& h)
+        {
+            switch (h.piece->drum != nullptr ? h.piece->drum->look.head : percussion::Normal)
+            {
+                case percussion::Cross: case percussion::Square: return 0.45f;
+                case percussion::CircleCross: case percussion::Diamond: return 0.05f;
+                case percussion::TriangleUp:   return stemUp ? -0.45f : 0.45f;
+                case percussion::TriangleDown: return stemUp ? 0.45f : -0.45f;
+                default: return 0.15f;
+            }
+        };
+        const float stemLength = drums ? 3.1f : 3.5f;
+        // (la percusión no estira la plica hasta la línea de en medio: hay dos voces)
+        const float stemTop = drums ? highY - stemLength * sp : juce::jmin (highY - stemLength * sp, middle);
+        const float stemBottom = drums ? lowY + stemLength * sp : juce::jmax (lowY + stemLength * sp, middle);
 
         if (gl.dur != Dur::Whole)
         {
@@ -2003,24 +2071,44 @@ void ScoreCanvas::paintStaffMusic (juce::Graphics& g, int trackIndex, int staff,
             if (stemUp)
             {
                 const float sx = x + headW - stemW;
-                const float topY = juce::jmin (highY - 3.5f * sp, middle);
-                g.fillRect (juce::Rectangle<float> (sx, topY, stemW, lowY - topY - sp * 0.15f));
+                const float topY = stemTop;
+                g.fillRect (juce::Rectangle<float> (sx, topY, stemW, lowY - topY - sp * grip (heads.front())));
                 if (glyph::flagsUp[d] != 0) music.draw (g, glyph::flagsUp[d], sx, topY, sp);
             }
             else
             {
                 const float sx = x;
-                const float bottomY = juce::jmax (lowY + 3.5f * sp, middle);
-                g.fillRect (juce::Rectangle<float> (sx, highY + sp * 0.15f, stemW, bottomY - highY - sp * 0.15f));
+                const float bottomY = stemBottom;
+                g.fillRect (juce::Rectangle<float> (sx, highY + sp * grip (heads.back()), stemW, bottomY - highY - sp * grip (heads.back())));
                 if (glyph::flagsDown[d] != 0) music.draw (g, glyph::flagsDown[d], sx, bottomY, sp);
             }
         }
 
         if (gl.triplet)
         {
-            const float y = stemUp ? juce::jmin (highY - 3.5f * sp, middle) - sp * 0.6f : highY - sp * 1.6f;
+            const float y = stemUp ? stemTop - sp * 0.6f : drums ? stemBottom + sp * 1.5f : highY - sp * 1.6f;
             music.draw (g, glyph::tuplet3, x + headW * 0.2f, y, sp * 0.8f);
         }
+
+        // Percusión: el charles abierto «o» y cerrado «+» (o apagado), y los acentos, por fuera de la plica
+        float outside = stemUp ? (gl.dur == Dur::Whole ? highY - sp * 0.7f : stemTop) : (gl.dur == Dur::Whole ? lowY + sp * 0.7f : stemBottom);
+        if (gl.triplet && drums) outside += stemUp ? -sp * 1.5f : sp * 1.5f;
+        for (auto& h : heads)
+            if (h.piece->drum != nullptr && h.piece->first && h.piece->drum->sign != percussion::Sign::None)
+            {
+                const float r = sp * 0.42f, cx = x + headW * 0.5f + (stemUp ? headW * 0.35f : -headW * 0.35f);
+                outside += stemUp ? -sp * 0.75f : sp * 0.75f;
+                const float line = juce::jmax (1.0f, sp * 0.14f);
+                if (h.piece->drum->sign == percussion::Sign::Open)
+                    g.drawEllipse (juce::Rectangle<float> (r * 2.0f, r * 2.0f).withCentre ({ cx, outside }), line);
+                else
+                {
+                    g.fillRect (juce::Rectangle<float> (r * 2.0f, line).withCentre ({ cx, outside }));
+                    g.fillRect (juce::Rectangle<float> (line, r * 2.0f).withCentre ({ cx, outside }));
+                }
+                outside += stemUp ? -sp * 0.45f : sp * 0.45f;
+                break; // (uno por golpe)
+            }
 
         // Articulaciones: junto a la cabeza, del lado contrario a la plica (solo en el primer trozo de la nota)
         int artFlags = 0;
@@ -2029,7 +2117,7 @@ void ScoreCanvas::paintStaffMusic (juce::Graphics& g, int trackIndex, int staff,
                 artFlags |= h.piece->note->articulation;
         if (artFlags != 0)
         {
-            const bool below = stemUp;
+            const bool below = drums ? ! stemUp : stemUp;
             std::vector<juce::juce_wchar> syms; // de la cabeza hacia fuera
             const bool stacc = (artFlags & art::Staccato) != 0, ten = (artFlags & art::Tenuto) != 0;
             if (stacc && ten)                              syms.push_back (below ? glyph::portatoBelow : glyph::portatoAbove);
@@ -2038,11 +2126,11 @@ void ScoreCanvas::paintStaffMusic (juce::Graphics& g, int trackIndex, int staff,
             if ((artFlags & art::Staccatissimo) != 0)      syms.push_back (below ? glyph::staccatissimoBelow : glyph::staccatissimoAbove);
             if ((artFlags & art::Accent) != 0)             syms.push_back (below ? glyph::accentBelow : glyph::accentAbove);
             if ((artFlags & art::Marcato) != 0)            syms.push_back (below ? glyph::marcatoBelow : glyph::marcatoAbove);
-            float y = below ? lowY + sp * 1.25f : highY - sp * 1.25f;
+            float y = drums ? outside + (below ? sp * 0.8f : -sp * 0.8f) : below ? lowY + sp * 1.25f : highY - sp * 1.25f;
             for (auto sym : syms)
             {
                 // Dentro del pentagrama, en el centro de un espacio (no sobre una línea)
-                if (y > pos.lineY (4) - sp * 0.2f && y < pos.bottomY + sp * 0.2f)
+                if (! drums && y > pos.lineY (4) - sp * 0.2f && y < pos.bottomY + sp * 0.2f)
                 {
                     const float spaces = (pos.bottomY - y) / sp;
                     y = pos.bottomY - (std::floor (spaces) + 0.5f) * sp;
@@ -2077,6 +2165,28 @@ void ScoreCanvas::paintGhost (juce::Graphics& g)
         return;
 
     const float w = music.width (glyph::headBlack, sp);
+    if (const auto& t = project.song.tracks[(size_t) hoverTrack]; t.percussion != 0)
+    {
+        // Percusión: el sonido que va a sonar, en su sitio, con su cabeza y su nombre
+        const auto& staff = drumStaff (t);
+        const auto p = (size_t) staff.pitchAt (hoverStep - pos.bottomStep);
+        const int step = pos.bottomStep + staff.steps[p];
+        g.setColour (colours.accent.withAlpha (0.35f));
+        if (! pos.oneLine())
+            paintLedgerLines (g, pos, x, w, step);
+        music.draw (g, percussion::headGlyph (staff.looks[p].head, Dur::Quarter), x, pos.yForStep (step), sp);
+        const juce::Font f (juce::FontOptions (12.0f, juce::Font::bold));
+        const auto name = percussion::noteLabel (t, (int) p, 0, 0);
+        const float tw = juce::GlyphArrangement::getStringWidth (f, name) + 10.0f;
+        auto box = juce::Rectangle<float> (tw, 17.0f).withPosition (x + w + sp * 0.8f, pos.yForStep (step) - 8.5f);
+        if (box.getRight() > (float) getWidth()) box.setX (x - sp * 0.6f - tw);
+        g.setColour (juce::Colour (0xe6fffff4));
+        g.fillRoundedRectangle (box, 4.0f);
+        g.setColour (juce::Colour (0xff333333));
+        g.setFont (f);
+        g.drawText (name, box, juce::Justification::centred, false);
+        return;
+    }
     g.setColour (colours.accent.withAlpha (0.35f));
     paintLedgerLines (g, pos, x, w, hoverStep);
     music.draw (g, glyph::headBlack, x, pos.yForStep (hoverStep), sp);
@@ -2591,6 +2701,17 @@ void ScoreCanvas::mouseDown (const juce::MouseEvent& e)
         collectSelectedMarks();
 
         const auto& track = project.song.tracks[(size_t) ti];
+        // El sitio de cada golpe de percusión, como estaba (al arrastrarlos cambian de sonido)
+        dragDrumSteps.clear();
+        dragStaffs.clear();
+        for (auto& tr : project.song.tracks)
+            if (tr.percussion != 0)
+            {
+                const auto& staff = dragStaffs.emplace (tr.id, percussion::Staff (tr)).first->second;
+                for (auto& [id, n] : dragOriginals)
+                    if (tr.findNote (id) != nullptr)
+                        dragDrumSteps[id] = staff.steps[(size_t) juce::jlimit (0, 127, n.pitch)];
+            }
         if (auto* n = track.findNote (hit.noteId))
         {
             anchorStep = staffPos (ti, track.staffForPitch (n->pitch), measureOf (n->start)).stepForY (e.position.y);
@@ -2900,9 +3021,21 @@ void ScoreCanvas::dragAt (const juce::MouseEvent& e)
         const int tt = dragAnchorTrack + shift;
         const int tStaff = staffAtY (tt, e.position.y);
         const int written = staffPos (tt, tStaff, measureOf (dragAnchorNote.start)).stepForY (e.position.y) - dragAnchorOffset;
+        const auto& to = project.song.tracks[(size_t) tt];
+        // De percusión a percusión: por sitios del pentagrama (cada golpe, al sonido que va en el suyo)
+        dragDrums = dragStaffs.count (to.id) > 0 && dragDrumSteps.count (dragAnchorNote.id) > 0;
+        if (dragDrums)
+        {
+            const auto& there = dragStaffs.at (to.id);
+            dSteps = there.steps[(size_t) there.pitchAt (written - bottomLineStep (to.shownClef(), 0), dragAnchorNote.pitch)]
+                     - dragDrumSteps[dragAnchorNote.id];
+        }
+        else
+        {
         const int target = pitchForStaffStep (tt, written, tStaff, dragAnchorNote.start);
         dSteps = spell (target, project.song.keyFifths, 0).step()
                - spell (dragAnchorNote.pitch, project.song.keyFifths, dragAnchorNote.spelling).step();
+        }
     }
 
     {
@@ -2951,6 +3084,16 @@ void ScoreCanvas::dragAt (const juce::MouseEvent& e)
                     const int pc = n->pitch % 12;
                     const bool black = pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10;
                     n->spelling = semis == 0 ? original.spelling : black ? (semis > 0 ? 1 : -1) : 0;
+                }
+                else if (dSteps != 0 && dragDrums)
+                {
+                    const auto o = dragOrigTrack.find (id);
+                    const int k = juce::jlimit (0, (int) project.song.tracks.size() - 1, (o != dragOrigTrack.end() ? o->second : dragAnchorTrack) + shift);
+                    const auto& to = project.song.tracks[(size_t) k];
+                    const auto from = dragDrumSteps.find (id);
+                    if (dragStaffs.count (to.id) > 0 && from != dragDrumSteps.end())
+                        n->pitch = dragStaffs.at (to.id).pitchAt (from->second + dSteps, original.pitch);
+                    n->spelling = 0;
                 }
                 else if (dSteps != 0)
                 {
@@ -3147,7 +3290,7 @@ void ScoreCanvas::mouseUp (const juce::MouseEvent& e)
                 int pitch = pitchForStaffStep (ti, staffPos (ti, staff, measureOf (tick)).stepForY (downPos.y), staff, tick);
                 int spelling = 0;
 
-                const int acc = project.pendingAccidental;
+                const int acc = project.song.tracks[(size_t) ti].percussion != 0 ? 0 : project.pendingAccidental;
                 if (acc != 0)
                 {
                     const auto s = spell (pitch, project.song.keyFifths, 0);
@@ -3580,7 +3723,9 @@ void ScoreCanvas::doWheel (WheelAction a, const WheelHit& hit, int dir, float an
             const auto& t = song.tracks[(size_t) hit.part.track];
             const Clef cur = t.clefFor (hit.part.staff, hit.part.measure);
             Clef next = cur;
-            if (a == WheelAction::ClefType)
+            if (isPercussion (cur)) // la de percusión: de cinco líneas o de una
+                next = a == WheelAction::ClefOctave ? cur : dir > 0 ? Clef::Percussion : Clef::PercussionLine;
+            else if (a == WheelAction::ClefType)
             {
                 // sol -> do (contralto) -> do (tenor) -> fa (conserva el 8va o el 8vb)
                 const int octave = clefOctave (cur);
@@ -3670,7 +3815,22 @@ void ScoreCanvas::doWheel (WheelAction a, const WheelHit& hit, int dir, float an
         case WheelAction::NoteAlter:
         {
             auto& t = project.song.tracks[(size_t) hit.note.track];
-            if (auto* n = t.findNote (hit.note.noteId))
+            if (auto* n = t.findNote (hit.note.noteId); n != nullptr && t.percussion != 0)
+            {
+                // Un golpe: otro de los sonidos que van en su mismo sitio (caja, aro, palmas...)
+                const int pitch = drumStaff (t).nextAt (n->pitch, dir);
+                if (pitch == n->pitch)
+                    return;
+                project.checkpoint();
+                n = t.findNote (hit.note.noteId);
+                n->pitch = pitch;
+                n->spelling = 0;
+                t.sortNotes();
+                project.notifyChanged();
+                if (onNotice) onNotice (percussion::noteLabel (t, pitch, 0, 0));
+                if (onPreview) onPreview (pitch);
+            }
+            else if (n != nullptr)
             {
                 // La misma nota con otra alteración (bb, b, becuadro, #, ##)
                 const int offset = Track::displayOffsetFor (t.clefFor (t.staffForPitch (n->pitch), measureOf (n->start)));
@@ -3731,10 +3891,11 @@ void ScoreCanvas::doWheel (WheelAction a, const WheelHit& hit, int dir, float an
                 const int figures[] = { kPPQ * 4, kPPQ * 2, kPPQ, kPPQ / 2, kPPQ / 4, kPPQ / 8, kPPQ / 16 };
                 int idx = 6;
                 bool dotted = false;
+                const int seen = percussion::writtenLength (song, t, *n); // (un golpe de un MIDI se ve más largo de lo que dura)
                 for (int k = 0; k < 7; ++k)
                 {
-                    if (n->length == figures[k] + figures[k] / 2) { idx = k; dotted = true; break; }
-                    if (n->length >= figures[k]) { idx = k; break; }
+                    if (seen == figures[k] + figures[k] / 2) { idx = k; dotted = true; break; }
+                    if (seen >= figures[k]) { idx = k; break; }
                 }
                 const int next = juce::jlimit (0, 6, idx - dir);
                 const int length = figures[next] + (dotted ? figures[next] / 2 : 0);
@@ -3994,7 +4155,19 @@ void ScoreCanvas::paintWheelHint (juce::Graphics& g)
 
     // Etiqueta: lo que hace ahora, y debajo lo que hace con las otras combinaciones
     const auto& defs = Shortcuts::wheelDefs();
-    juce::String main = Shortcuts::modsText (liveMods) + ": " + txt (defs[(size_t) *action].hint);
+    const Track* drums = hit.target == WheelTarget::Note && hit.note.track >= 0 && hit.note.track < (int) project.song.tracks.size()
+                             && project.song.tracks[(size_t) hit.note.track].percussion != 0 ? &project.song.tracks[(size_t) hit.note.track] : nullptr;
+    const bool drumClef = hit.target == WheelTarget::Clef && project.song.tracks[(size_t) hit.part.track].percussion != 0;
+    auto hintOf = [&] (WheelAction a)
+    {
+        if (a == WheelAction::NoteAlter && drums != nullptr) return txt ("otro sonido en el mismo sitio");
+        if (drumClef) return a == WheelAction::ClefType ? txt ("percusión de cinco líneas / de una") : txt ("nada en la de percusión");
+        return txt (defs[(size_t) a].hint);
+    };
+    juce::String main = Shortcuts::modsText (liveMods) + ": " + hintOf (*action);
+    if (*action == WheelAction::NoteAlter && drums != nullptr)
+        if (const auto* n = drums->findNote (hit.note.noteId))
+            main << "   (" << percussion::noteLabel (*drums, n->pitch, 0, 0) << ")";
     // La fuerza: el valor de la nota de debajo (0 a 127, lo que va en el MIDI)
     if (*action == WheelAction::NoteVelocity && hit.note.track >= 0 && hit.note.track < (int) project.song.tracks.size())
         if (const auto* n = project.song.tracks[(size_t) hit.note.track].findNote (hit.note.noteId))
@@ -4006,7 +4179,7 @@ void ScoreCanvas::paintWheelHint (juce::Graphics& g)
     juce::StringArray others;
     for (auto a : keys().wheelActionsOn (hit.target))
         if (a != *action)
-            others.add (Shortcuts::modsText (keys().wheelMods (a)) + ": " + txt (defs[(size_t) a].hint));
+            others.add (Shortcuts::modsText (keys().wheelMods (a)) + ": " + hintOf (a));
 
     const juce::Font f1 (juce::FontOptions (13.0f, juce::Font::bold)), f2 (juce::FontOptions (12.0f));
     float w = juce::GlyphArrangement::getStringWidth (f1, main);

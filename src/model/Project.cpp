@@ -5,6 +5,7 @@
 #include "SongIO.h"
 #include <limits>
 #include "Notation.h"
+#include "Percussion.h"
 #include <algorithm>
 #include <cmath>
 #include <climits>
@@ -113,8 +114,8 @@ Project::Snapshot Project::makeSnapshot() const
 void Project::restore (const Snapshot& s)
 {
     std::vector<std::pair<uint32_t, int>> before, after;
-    for (auto& t : song.tracks) before.emplace_back (t.id, (int) t.clef);
-    for (auto& t : s.tracks) after.emplace_back (t.id, (int) t.clef);
+    for (auto& t : song.tracks) before.emplace_back (t.id, (int) t.shownClef());
+    for (auto& t : s.tracks) after.emplace_back (t.id, (int) t.shownClef());
 
     song = s;
     selection.clear();
@@ -490,8 +491,26 @@ void Project::moveSelectionDiatonic (int steps)
     if (selection.empty())
         return;
     checkpoint();
-    forEachSelected ([&] (Track&, Note& n)
+    std::map<uint32_t, percussion::Staff> drums;
+    for (auto& t : song.tracks)
+        if (t.percussion != 0) drums.emplace (t.id, percussion::Staff (t));
+    forEachSelected ([&] (Track& t, Note& n)
     {
+        if (auto d = drums.find (t.id); d != drums.end())
+        {
+            // En la percusión, el sonido del sitio siguiente que tenga alguno
+            const auto& staff = d->second;
+            const int now = staff.steps[(size_t) n.pitch];
+            for (int away = steps; std::abs (away) < 24; away += steps > 0 ? 1 : -1)
+                if (const int p = staff.pitchAt (now + away, n.pitch); (staff.steps[(size_t) p] - now) * steps > 0)
+                {
+                    n.pitch = p;
+                    break;
+                }
+            n.spelling = 0;
+            lastPitch = n.pitch;
+            return;
+        }
         const auto s = spell (n.pitch, song.keyFifths, n.spelling);
         const int step = s.step() + steps;
         n.pitch = juce::jlimit (0, 127, midiFromStep (step, keyAlter (song.keyFifths, letterOfStep (step))));
@@ -533,8 +552,9 @@ void Project::applyAccidentalToSelection (int accidental)
     }
 
     checkpoint();
-    forEachSelected ([&] (Track&, Note& n)
+    forEachSelected ([&] (Track& t, Note& n)
     {
+        if (t.percussion != 0) return; // un golpe no lleva alteraciones
         const auto s = spell (n.pitch, song.keyFifths, n.spelling);
         const int natural = n.pitch - s.alter;
         if (accidental == 2) { n.pitch = natural; n.spelling = 0; }
@@ -988,7 +1008,10 @@ void Project::setClef (int trackIndex, Clef clef)
     if (trackIndex < 0 || trackIndex >= (int) song.tracks.size())
         return;
     checkpoint();
-    song.tracks[(size_t) trackIndex].clef = clef;
+    auto& t = song.tracks[(size_t) trackIndex];
+    t.setShownClef (clef);
+    if (t.percussion != 0)
+        percussion::markHits (t);
     dirty = true;
     structureChanged();
 }
@@ -1542,7 +1565,7 @@ void Project::combineTracks (int source, int destination)
     for (auto& e : src.events) dst.events.push_back (e);
     dst.sortNotes();
     dst.sortEvents();
-    if (dst.clef != Clef::Grand)
+    if (dst.clef != Clef::Grand && dst.percussion == 0)
     {
         int lo = 127, hi = 0;
         for (auto& note : dst.notes) { lo = std::min (lo, note.pitch); hi = std::max (hi, note.pitch); }
@@ -1555,13 +1578,22 @@ void Project::combineTracks (int source, int destination)
     structureChanged();
 }
 
+void Project::setTrackChannel (Track& t, int channel)
+{
+    const bool was = t.channel == 10, now = channel == 10;
+    t.channel = channel;
+    if (now && ! was && t.percussion == 0) percussion::adopt (t);
+    else if (was && ! now)                 t.percussion = 0; // vuelve a la clave que tenía
+}
+
 void Project::rechannelTrack (int index, int channel)
 {
     if (index < 0 || index >= (int) song.tracks.size())
         return;
     checkpoint();
-    song.tracks[(size_t) index].channel = juce::jlimit (1, 16, channel);
-    notifyChanged();
+    setTrackChannel (song.tracks[(size_t) index], juce::jlimit (1, 16, channel));
+    dirty = true;
+    structureChanged(); // (al entrar o salir del 10 cambia su pentagrama)
 }
 
 void Project::splitByPitch (int index, int splitPitch)

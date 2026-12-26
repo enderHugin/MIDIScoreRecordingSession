@@ -46,6 +46,41 @@ using namespace ss;
 
 int main (int argc, char** argv)
 {
+    // Diagnóstico: RENDERTEST_PARTITURA=obra.mid|.session|.musicxml dibuja sus pentagramas en el PNG y sale
+    // (RENDERTEST_COMPAS: desde qué compás; RENDERTEST_ZOOM: tamaño)
+    if (auto* path = std::getenv ("RENDERTEST_PARTITURA"); path != nullptr && argc > 1)
+    {
+        juce::ScopedJuceInitialiser_GUI init;
+        Project project;
+        juce::String error;
+        const juce::File f (path);
+        const bool ok = f.hasFileExtension ("mid") ? io::importMidi (f, project.song, error)
+                      : io::isMusicXmlFile (f) ? io::importMusicXml (f, project.song, error) : io::loadProject (f, project.song, error);
+        if (! ok) { std::cout << error << std::endl; return 1; }
+        if (std::getenv ("RENDERTEST_SOLO_PERCUSION") != nullptr)
+            project.song.tracks.erase (std::remove_if (project.song.tracks.begin(), project.song.tracks.end(),
+                                                       [] (const Track& t) { return t.percussion == 0; }), project.song.tracks.end());
+        MusicFont font;
+        ScoreCanvas canvas (project, font);
+        if (auto* z = std::getenv ("RENDERTEST_ZOOM")) canvas.setScoreZoom (juce::String (z).getDoubleValue());
+        canvas.setSize (1500, canvas.totalHeight());
+        const int from = std::getenv ("RENDERTEST_COMPAS") != nullptr ? std::atoi (std::getenv ("RENDERTEST_COMPAS")) - 1 : 0;
+        canvas.pxPerTick = 0.17;
+        canvas.scrollTick = project.song.measureStart (from);
+        juce::Image image (juce::Image::ARGB, canvas.getWidth(), juce::jmin (3000, canvas.getHeight()), true);
+        {
+            juce::Graphics g (image);
+            canvas.paintEntireComponent (g, false);
+        }
+        const juce::File out = juce::File::getCurrentWorkingDirectory().getChildFile (juce::String (argv[1]));
+        out.deleteFile();
+        juce::FileOutputStream stream (out);
+        juce::PNGImageFormat().writeImageToStream (image, stream);
+        for (auto& t : project.song.tracks)
+            std::cout << t.name << ": canal " << t.channel << ", percusion " << t.percussion << ", notas " << t.notes.size() << std::endl;
+        return 0;
+    }
+
     // Diagnóstico: RENDERTEST_MIDI=archivo.mid imprime las notas largas de cada pista y sale
     if (auto* path = std::getenv ("RENDERTEST_MIDI"))
     {
@@ -994,6 +1029,83 @@ int main (int argc, char** argv)
                 }
             std::cout << "textura: degradado (rojo arriba, azul abajo): " << (rTop > bTop * 3 && bBottom > rBottom * 3 ? "ok" : "FALLO") << std::endl;
         }
+    }
+
+    {
+        // Percusión: pentagrama propio en el canal 10, dónde y con qué figura va cada golpe, y que se guarda
+        auto check = [] (bool ok, const char* what) { std::cout << "percusion: " << what << ": " << (ok ? "ok" : "FALLO") << std::endl; };
+        const auto dir = juce::File::createTempFile ("perc");
+        dir.createDirectory();
+        juce::MidiFile midi;
+        midi.setTicksPerQuarterNote (480);
+        auto part = [&midi] (int channel, const std::vector<std::pair<int, int>>& hits) // {tick, nota}
+        {
+            juce::MidiMessageSequence seq;
+            for (auto& [tick, pitch] : hits)
+            {
+                seq.addEvent (juce::MidiMessage::noteOn (channel, pitch, (juce::uint8) 90), tick);
+                seq.addEvent (juce::MidiMessage::noteOff (channel, pitch), tick + 25);
+            }
+            seq.updateMatchedPairs();
+            midi.addTrack (seq);
+        };
+        // Bombo en 1 y 3, caja en 2 y 4 (tocada un pelo tarde), charles en corcheas (el último de cada compás, abierto)
+        std::vector<std::pair<int, int>> kit { { 0, 36 }, { 960, 36 }, { 487, 38 }, { 1440, 38 }, { 1920, 36 } };
+        for (int i = 0; i < 9; ++i) kit.push_back ({ i * 240, i == 7 ? 46 : 42 });
+        part (10, kit);
+        part (10, { { 0, 81 }, { 960, 81 } });
+        part (3, { { 0, 60 }, { 480, 64 } });
+        {
+            juce::FileOutputStream out (dir.getChildFile ("b.mid"));
+            midi.writeTo (out);
+        }
+        Song song;
+        juce::String error;
+        check (io::importMidi (dir.getChildFile ("b.mid"), song, error) && song.tracks.size() == 3, "se importa");
+        auto& drums = song.tracks[0];
+        check (drums.percussion == 5 && song.tracks[1].percussion == 1 && song.tracks[2].percussion == 0, "canal 10: cinco lineas, una con un solo sonido");
+        const percussion::Staff staff (drums);
+        auto lookAt = [&] (const Song& so, int trackIndex)
+        {
+            juce::String text;
+            const auto& t = so.tracks[(size_t) trackIndex];
+            for (auto& w : percussion::write (so, t, percussion::Staff (t)))
+                text << w.note.start << ":" << w.note.pitch << ":" << w.note.length << (w.sign == percussion::Sign::Open ? "o" : w.sign == percussion::Sign::Closed ? "+" : "") << " ";
+            return text;
+        };
+        const auto wrote = lookAt (song, 0);
+        std::cout << "  " << wrote << std::endl;
+        check (wrote.contains ("0:36:480 ") && wrote.contains ("960:36:480 ") && wrote.contains ("1200:42:240 "), "la figura llega hasta el golpe siguiente de su voz");
+        check (wrote.contains ("480:38:240 "), "lo tocado a la vez se escribe junto");
+        check (wrote.contains ("1680:46:240o") && wrote.contains ("1920:42:480+"), "charles abierto y cerrado");
+        check (drums.notes[1].length < 40, "lo que suena no cambia");
+        const auto gaps = percussion::forRests (song, percussion::write (song, drums, staff));
+        int covered = 0;
+        bool holes = false;
+        for (auto& n : gaps) { holes = holes || n.start > covered; covered = juce::jmax (covered, n.end()); }
+        check (! holes, "sin silencios donde no los hay");
+        check (staff.pitchAt (1) == 36 && staff.pitchAt (5) == 38 && staff.pitchAt (9) == 42 && staff.pitchAt (-1) == 44 && staff.pitchAt (10) == 49, "que sonido va en cada sitio");
+        check (staff.nextAt (38, 1) == 40 && staff.nextAt (40, -1) == 38 && staff.looks[37].head == percussion::Cross, "otros en el mismo sitio");
+        // Guardar y abrir; y una obra de antes, sin nada de esto, se abre igual y su huella no cambia
+        drums.drumLooks[38] = { 4, percussion::Diamond, true };
+        const auto file = dir.getChildFile ("b.session");
+        const auto hash = soundSignature (song, { drums.id, song.tracks[1].id }, false);
+        Song back;
+        check (io::saveProject (song, file, error) && io::loadProject (file, back, error) && back.tracks[0].percussion == 5
+               && back.tracks[1].percussion == 1 && back.tracks[0].drumLooks == drums.drumLooks && lookAt (back, 0) == lookAt (song, 0), "se guarda con la obra");
+        check (soundSignature (back, { drums.id, song.tracks[1].id }, false) == hash, "su huella no cambia");
+        auto old = file.loadFileAsString().replace (" perc=\"5\"", "").replace (" perc=\"1\"", "").replace (" hit=\"1\"", "");
+        file.replaceWithText (old);
+        check (io::loadProject (file, back, error) && back.tracks[0].percussion == 5 && back.tracks[1].percussion == 1
+               && lookAt (back, 0) == lookAt (song, 0), "a las obras de antes se les pone");
+        // Entrar y salir del canal 10
+        auto& piano = back.tracks[2];
+        piano.clef = Clef::Bass;
+        Project::setTrackChannel (piano, 10);
+        const bool in = piano.percussion == 5 && piano.clefFor (0, 0) == Clef::Percussion && piano.numStaves() == 1;
+        Project::setTrackChannel (piano, 4);
+        check (in && piano.percussion == 0 && piano.clefFor (0, 0) == Clef::Bass, "entrar y salir del canal 10");
+        dir.deleteRecursively();
     }
 
     {

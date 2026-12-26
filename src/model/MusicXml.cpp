@@ -1,6 +1,7 @@
 // MusicXml.cpp
 #include "MusicXml.h"
 #include "SongIO.h"
+#include "Percussion.h"
 #include "../audio/SynthPatch.h"
 #include <map>
 
@@ -237,7 +238,8 @@ bool importMusicXml (const juce::File& file, Song& s, juce::String& error)
         const auto& pi = info[part->getStringAttribute ("id")];
         int staves = 1;
         Clef firstClef = Clef::Treble;
-        bool clefSeen = false;
+        bool clefSeen = false, percussionClef = false;
+        int lines = 5;
         for (auto* meas : part->getChildWithTagNameIterator ("measure"))
             for (auto* at : meas->getChildWithTagNameIterator ("attributes"))
             {
@@ -246,6 +248,9 @@ bool importMusicXml (const juce::File& file, Song& s, juce::String& error)
                 {
                     firstClef = clefFrom (*c);
                     clefSeen = true;
+                    percussionClef = c->getChildElementAllSubText ("sign", {}) == "percussion";
+                    if (auto* d = at->getChildByName ("staff-details"))
+                        lines = d->getChildElementAllSubText ("staff-lines", "5").getIntValue();
                 }
             }
         auto& t = s.addTrack (pi.name.isNotEmpty() ? pi.name : "Pista " + juce::String ((int) s.tracks.size() + 1),
@@ -439,6 +444,9 @@ bool importMusicXml (const juce::File& file, Song& s, juce::String& error)
         }
         t.sortNotes();
         t.sortMarks();
+        // Percusión: como diga el archivo (una línea o cinco); si solo se sabe por el canal, según lo que toque
+        if (percussionClef && staves < 2) t.percussion = lines == 1 ? 1 : 5;
+        else if (t.channel == 10)         percussion::adopt (t);
         chooseOctaveClefs (s, t);
     }
     return true;

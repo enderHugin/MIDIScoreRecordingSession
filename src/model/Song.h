@@ -18,7 +18,9 @@ constexpr int kPPQ = 480;
 
 /** Claves como en Midisoft (sol, fa, sol 8va, fa 8va) más el gran pentagrama de piano. */
 enum class Clef { Treble = 0, Bass = 1, Grand = 2, Treble8va = 3, Bass8va = 4, Alto = 5, Tenor = 6,
-                  Treble8vb = 7, Bass8vb = 8 }; // 8vb: suenan una octava por debajo de lo escrito
+                  Treble8vb = 7, Bass8vb = 8,  // 8vb: suenan una octava por debajo de lo escrito
+                  Percussion = 9, PercussionLine = 10 }; // la neutra, con cinco líneas o con una (Track::percussion)
+inline bool isPercussion (Clef c) noexcept { return c == Clef::Percussion || c == Clef::PercussionLine; }
 
 /** Octava de una clave: +1 (8va, suena más aguda), -1 (8vb, más grave) o 0. */
 inline int clefOctave (Clef c) noexcept
@@ -43,7 +45,7 @@ inline Clef clefWithOctave (Clef c, int octave) noexcept
     if (plain == Clef::Bass)   return octave > 0 ? Clef::Bass8va   : octave < 0 ? Clef::Bass8vb   : Clef::Bass;
     return c;
 }
-inline constexpr int kNumClefs = 9;
+inline constexpr int kNumClefs = 9; // (las que se guardan como clave; la de percusión va aparte)
 
 /** Compás (2/4, 3/4, 6/8...). */
 struct TimeSig
@@ -77,6 +79,9 @@ struct Note
     bool gliss = false;  // glissando hasta la nota siguiente (se ve la línea y suena el deslizamiento)
     bool unsure = false; // al importar: el archivo no decía cuánto dura (se quita al cambiarle la duración)
     int spelling = 0;    // 0 = automática, +1 = con sostenidos, -1 = con bemoles; 8...12 = alteración exacta (bb ... ##)
+    /** Percusión: la duración con la que vino de un MIDI o del teclado. Mientras siga siendo la suya, es la de
+        un golpe, que no dice con qué figura se escribe: se le pone la que cabe (percussion::write). */
+    int hit = -1;
 
     int end() const noexcept { return start + length; }
     int soundingLength() const noexcept { return juce::jmax (1, length * fill / 100); }
@@ -168,11 +173,24 @@ struct Lyric
 /** Tipo de la línea divisoria al principio de un compás. */
 enum class Barline { Single = 0, Double, Final, Dashed, RepeatStart, RepeatEnd, RepeatBoth };
 
+/** Cómo se escribe un sonido de percusión: en qué paso del pentagrama (0, la línea de abajo), con qué cabeza
+    (percussion::Head) y si es de los pies (plica hacia abajo). */
+struct DrumLook
+{
+    int step = 5, head = 0;
+    bool feet = false;
+    bool operator== (const DrumLook& o) const noexcept { return step == o.step && head == o.head && feet == o.feet; }
+};
+
 struct Track
 {
     uint32_t id = 0;
     juce::String name;
     Clef clef = Clef::Treble;
+    /** Percusión: 5 o 1, las líneas de su pentagrama de percusión; 0, no es de percusión (y va con su clave,
+        que se conserva por si se vuelve a ella). */
+    int percussion = 0;
+    std::map<int, DrumLook> drumLooks; // los sonidos que en esta pista se escriben de otra manera que de fábrica
     int channel = 1;
     float volume = 0.8f;
     float pan = 0.0f;   // -1 izquierda ... +1 derecha
@@ -229,10 +247,15 @@ struct Track
     const Note* findNote (uint32_t noteId) const;
 
     /** 0 = pentagrama superior (o único), 1 = inferior del gran pentagrama. */
-    int staffForPitch (int pitch) const noexcept { return clef == Clef::Grand && pitch < 60 ? 1 : 0; }
-    int numStaves() const noexcept { return clef == Clef::Grand ? 2 : 1; }
-    /** Las claves 8va suenan una octava por encima de lo escrito. */
-    int displayOffset() const noexcept { return -12 * clefOctave (clef); }
+    int staffForPitch (int pitch) const noexcept { return numStaves() == 2 && pitch < 60 ? 1 : 0; }
+    int numStaves() const noexcept { return clef == Clef::Grand && percussion == 0 ? 2 : 1; }
+    /** La clave con la que se ve (la de percusión, si lo es), y ponerla. */
+    Clef shownClef() const noexcept { return percussion == 0 ? clef : percussion == 1 ? Clef::PercussionLine : Clef::Percussion; }
+    void setShownClef (Clef c) noexcept
+    {
+        percussion = c == Clef::Percussion ? 5 : c == Clef::PercussionLine ? 1 : 0;
+        if (percussion == 0) clef = c;
+    }
     bool usesMidiOutput() const noexcept { return midiOutput.isNotEmpty(); }
 
     /** Clave de un pentagrama en un compás (teniendo en cuenta los cambios). */

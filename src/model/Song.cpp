@@ -33,6 +33,8 @@ const Note* Track::findNote (uint32_t noteId) const
 
 Clef Track::baseClef (int staff) const noexcept
 {
+    if (percussion != 0)
+        return shownClef();
     if (clef == Clef::Grand)
         return staff == 0 ? Clef::Treble : Clef::Bass;
     return clef;
@@ -41,6 +43,8 @@ Clef Track::baseClef (int staff) const noexcept
 Clef Track::clefFor (int staff, int measure) const noexcept
 {
     Clef c = baseClef (staff);
+    if (percussion != 0)
+        return c; // (sus cambios de clave esperan a que deje de serlo)
     for (auto& ch : clefChanges)
     {
         if (ch.measure > measure)
@@ -53,6 +57,8 @@ Clef Track::clefFor (int staff, int measure) const noexcept
 
 void Track::setClefChange (int staff, int measure, Clef c)
 {
+    if (percussion != 0 || isPercussion (c))
+        return;
     clefChanges.erase (std::remove_if (clefChanges.begin(), clefChanges.end(),
                                        [&] (const ClefChange& x) { return x.staff == staff && x.measure == measure; }),
                        clefChanges.end());

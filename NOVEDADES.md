@@ -1,6 +1,23 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.93.0 — 2026-12-27
+- **La percusión se escribe como percusión.** Las pistas del canal 10 van en su propio pentagrama, con la clave neutra. También las de tus obras de antes, al abrirlas. No cambia nada de cómo suenan.
+  - **Cada sonido, en su sitio y con su cabeza:** en aspa los platos, normal los tambores, y rombos y triángulos la percusión menor. Lo que se toca con las manos lleva la plica hacia arriba; lo de los pies (bombo y pedal del charles), hacia abajo.
+  - **Charles:** abierto con «o» encima y, al cerrarlo, «+».
+  - **La figura que corresponde:** los golpes de un MIDI duran un instante y salían como semifusas entre silencios. Ahora cada uno se escribe hasta el golpe siguiente.
+  - **Una sola línea** si la pista toca un solo sonido (un triángulo, un bombo suelto). Se cambia con doble clic en la clave: cinco líneas, una, o cualquier otra clave. Un MusicXML entra con las líneas que diga.
+  - **Escribir:** con el lápiz se ve el nombre del sonido que vas a poner. Alt + rueda sobre un golpe pasa por los demás sonidos de ese mismo sitio (caja, golpe de aro, palmas...). Arrastrando arriba y abajo se va de un sonido a otro.
+  - **A tu manera:** con doble clic en un golpe eliges la cabeza, el sitio y si es de los pies, para todos los de ese sonido en la pista. «Como de fábrica» lo devuelve.
+  - Los golpes se llaman por su nombre (Bombo, Caja, Charles cerrado...) en la barra de estado, en la lista MIDI y en las características de la nota.
+- **Buscar un instrumento:** al escribir, solo quedan los que contienen lo que escribes, sin importar mayúsculas ni acentos. No hace falta pulsar antes en ningún sitio. Escribir no cambia el instrumento; las flechas, un clic o Intro sí. Esc vacía la búsqueda.
+- **Botón «Preescucha»**, con su piloto, junto a la búsqueda: con él encendido suenan tres notas al elegir un instrumento. Mientras suena la obra empieza apagado; si lo enciendes, vale hasta que pares.
+- **OPL o SF2 en cada pista de batería, más claro:** la lista de juegos dice cuáles son los FM y cuáles los grabados, y en Configuración › Sonidos General MIDI un botón lleva al instrumento de la pista elegida.
+- **Botones de arriba:** cada uno vuelve a tener sus dos lados. En los temas sin borde, como el predeterminado, se fundían con el de al lado.
+- **Pestañas (Temas y demás ventanas):** el borde de cada una es una sola línea que dobla las esquinas y llega hasta la raya de abajo. Eran tres rayas sueltas que no se juntaban.
+- Los silencios de tresillo se escriben con su figura, no con fusas sueltas.
+- Arreglado: aceptar las características de una nota sin tocar nada podía cambiar la fuerza de esa nota y de todas las seleccionadas. Ahora solo cambia lo que toques.
+
 ## 0.92.0 — 2026-12-26
 - **Obras de ejemplo:** en Nube / Social, «Ejemplos», las que elija el dueño de lo de fábrica.
 - **Al abrir el programa por primera vez,** el tema, los atajos y, si se quiere, una obra de ejemplo ya abierta. A quien ya lo usa no le cambia nada; «Restaurar los de fábrica», en los atajos, da los de ahora.

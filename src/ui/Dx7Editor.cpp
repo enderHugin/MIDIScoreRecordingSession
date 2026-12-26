@@ -1,5 +1,6 @@
 // Dx7Editor.cpp
 #include "Dx7Editor.h"
+#include "../audio/InstrumentPreview.h"
 #include "../audio/FactoryHooks.h"
 #include "Style.h"
 #include "../model/Song.h"
@@ -295,7 +296,7 @@ void Dx7Editor::useVoice (const Dx7Voice& v)
 {
     voice = v;
     synth.setVoice (voice, false);
-    synth.auditionInstrument();
+    if (instrumentpreview::on()) synth.auditionInstrument();
     if (auto& f = Dx7Synth::onEdited()) f (synth);
     refreshCells();
 }

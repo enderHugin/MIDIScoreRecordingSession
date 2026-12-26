@@ -2,6 +2,7 @@
 #pragma once
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "TrackPanels.h"
+#include <vector>
 
 namespace ss
 {
@@ -27,6 +28,8 @@ public:
         std::function<void()> close;
         std::function<juce::String (Kind)> status;              // lo que haya que saber ahora (vacío: la explicación de siempre)
         std::function<void (Kind)> shown;                       // se está mirando la lista de ese tipo
+        std::function<bool()> previewOn;                        // «Preescucha»: tres notas al elegir
+        std::function<void (bool)> setPreview;
     };
     explicit InstrumentChooser (Source);
     ~InstrumentChooser() override;
@@ -34,6 +37,8 @@ public:
     void resized() override;
     bool keyPressed (const juce::KeyPress&) override;
     void visibilityChanged() override;
+    /** Que las flechas y lo que se teclee vayan ya a la lista (al abrirse). */
+    void takeFocus();
     /** Enseñar la lista de ese tipo. */
     void showKind (Kind);
     /** Volver a leerlo todo (después de elegir). */
@@ -55,7 +60,8 @@ private:
     void selectedRowsChanged (int lastRowSelected) override;
     void timerCallback() override;
     void changeListenerCallback (juce::ChangeBroadcaster*) override { refresh(); }
-    void search();
+    void filter();
+    void choose (int visibleRow);
     void fillActions();
 
     Source source;
@@ -64,14 +70,27 @@ private:
     juce::OwnedArray<juce::TextButton> kindButtons, actionButtons;
     juce::ListBox list;
     juce::Label heading, help, emptyNote;
+    /** Lo que se ve: todo lo de ese tipo o, si se ha escrito algo, solo lo que lo contiene; y qué fila es
+        cada uno en la lista entera. */
     juce::StringArray rows;
+    std::vector<int> sourceRows;
     int playingRow = -1;
-    // Con las flechas se recorre y suena cada uno (un poco después, si se pasa rápido); tecleando
-    // el nombre o el número se salta a él
+    // Con las flechas se recorre y suena cada uno (un poco después, si se pasa rápido); lo que se teclea,
+    // esté donde esté el cursor, va a la casilla de buscar
     bool quietSelection = false;
     int pendingRow = -1;
-    juce::String typed;
-    juce::uint32 typedAt = 0;
-    juce::Label typedLabel;
+    struct SearchBox : juce::TextEditor
+    {
+        std::function<void()> onDown;
+        bool keyPressed (const juce::KeyPress&) override;
+    } searchBox;
+    /** El piloto encendido: al elegir suenan tres notas. (Mientras suena la obra, apagado si no se enciende.) */
+    struct PreviewButton : juce::Button, juce::Timer
+    {
+        PreviewButton() : juce::Button ("Preescucha") {}
+        std::function<bool()> isOn;
+        void paintButton (juce::Graphics&, bool over, bool down) override;
+        void timerCallback() override;
+    } previewButton;
 };
 } // namespace ss
