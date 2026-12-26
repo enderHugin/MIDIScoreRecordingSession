@@ -94,7 +94,7 @@ void UnsureReview::paintListBoxItem (int row, juce::Graphics& g, int width, int 
     const auto* n = t.findNote (e.noteId);
     if (selected)
         g.fillAll (style::onField (juce::Colour (0xffcfe0fb)));
-    g.setColour (e.done ? juce::Colour (0xff2e7d32) : style::fieldInk());
+    g.setColour (e.done ? style::readable (juce::Colour (0xff2e7d32), style::field()) : style::fieldInk());
     g.setFont (juce::FontOptions (13.0f));
     juce::String s;
     s << (e.done ? txt ("√ ") : "   ") << t.name << "  ·  " << (n != nullptr ? song.formatPosition (n->start) : juce::String ("?"))

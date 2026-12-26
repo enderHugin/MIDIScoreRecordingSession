@@ -415,7 +415,7 @@ ShortcutEditor::ShortcutEditor (Shortcuts& s, juce::File profilesFolder) : short
     for (auto* b : { &load, &saveAs, &remove, &import, &exportButton, &reset })
         addAndMakeVisible (b);
 
-    search.setTextToShowWhenEmpty (txt ("Buscar funci\xc3\xb3n o atajo..."), grey);
+    search.setTextToShowWhenEmpty (txt ("Buscar funci\xc3\xb3n o atajo..."), style::fieldInk().withAlpha (0.55f));
     search.onTextChange = [this] { refresh(); };
     addAndMakeVisible (search);
     styleButton (expand, txt ("Abrir todo"));

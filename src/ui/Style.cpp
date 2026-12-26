@@ -1391,6 +1391,14 @@ juce::Colour fieldInk (juce::Colour normal)
         return normal;
     return normal.withBrightness (juce::jlimit (0.0f, 1.0f, 0.95f - normal.getBrightness() * 0.8f));
 }
+void markField (juce::Component& c) { c.getProperties().set ("campo", true); }
+bool overField (const juce::Component& c)
+{
+    for (auto* p = &c; p != nullptr; p = p->getParentComponent())
+        if (dynamic_cast<const juce::ListBox*> (p) != nullptr || p->getProperties().contains ("campo"))
+            return true;
+    return false;
+}
 void setWindowTint (const Tint& t) { windowTintValue = t; }
 const Tint& windowTint() { return windowTintValue; }
 juce::Colour windowFace() { return windowTintValue.apply (face); }

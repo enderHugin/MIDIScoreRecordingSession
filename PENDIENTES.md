@@ -7,6 +7,7 @@ Estados: **hecho** (y en qué versión) · **a medias** (y qué falta) · **sin 
 
 ## Abierto
 
+- **«No sé por qué no se ve bien el dispositivo en la lista»** (26/12 13:58, con su tema Classic_Noise). **Hecho** (0.89.37): la fila usaba la letra de la ventana (clara) sobre un campo blanco; ahora las casillas y textos dentro de una lista usan la letra de los campos (style::overField). También las marcas de Audio y dispositivos.
 - **Esquinas claras de las ventanas redondeadas y «in B□ 1»** (captura, 25/12 18:49). **Hecho** (0.89.36): la sombra de JUCE son cuatro tiras cuadradas y la ventana pinta ahora el trozo de sus esquinas; en la web, fuente de signos (web/fonts/MSRS-Signos.ttf, de DejaVu) para lo que Liberation no tiene.
 - **«Safari: 1, sigue sucediendo que no se ve el menú, aunque salga del diálogo»** (18:57). **Hecho** (0.89.36): la página estaba ampliada al 103 % y corrida 12 y 32 puntos; se coloca todo en lo que dice visualViewport. Falta que lo confirme en el iPad.
 - **«2, las entradas de dispositivo no aparecen listadas»** (18:57). Safari no tiene Web MIDI (WebKit, error 107250, sin hacer): la explicación, ahora justo debajo de la lista. **Por preguntar:** si se refería a los micrófonos (en la web solo sale «La predeterminada»; se podrían listar).

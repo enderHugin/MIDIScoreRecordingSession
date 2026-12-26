@@ -133,6 +133,8 @@ private:
         // oscuro), se dibujan en negro o en blanco
         void drawLabel (juce::Graphics&, juce::Label&) override;
         void drawToggleButton (juce::Graphics&, juce::ToggleButton&, bool highlighted, bool down) override;
+        void drawTickBox (juce::Graphics&, juce::Component&, float x, float y, float w, float h,
+                          bool ticked, bool enabled, bool highlighted, bool down) override;
         void drawButtonText (juce::Graphics&, juce::TextButton&, bool highlighted, bool down) override;
         void drawDocumentWindowTitleBar (juce::DocumentWindow&, juce::Graphics&, int w, int h,
                                          int titleSpaceX, int titleSpaceW, const juce::Image* icon, bool drawTitleTextOnLeft) override;

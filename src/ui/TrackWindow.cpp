@@ -494,11 +494,11 @@ public:
         }
         g.setColour (lit ? on : off.withAlpha (connected ? 1.0f : 0.35f));
         g.fillEllipse (dot);
-        g.setColour (juce::Colours::black.withAlpha (0.6f));
+        g.setColour (style::fieldInk().withAlpha (0.6f));
         g.drawEllipse (dot, 0.8f);
         if (editor != nullptr)
             return;
-        const auto ink = findColour (juce::ToggleButton::textColourId);
+        const auto ink = style::fieldInk(); // (la lista es un campo: con su letra, no con la de la ventana)
         auto r = getLocalBounds().withTrimmedLeft (46).withTrimmedRight (26);
         const juce::Font font (juce::FontOptions (14.0f));
         const auto name = alias.isNotEmpty() ? alias : device;
@@ -542,7 +542,7 @@ private:
             p.addRectangle (-2.0f, -5.0f, 4.0f, 8.5f);
             p.addTriangle (-2.0f, 4.5f, 2.0f, 4.5f, 0.0f, 8.0f);
             p.addRectangle (-2.0f, -8.0f, 4.0f, 2.0f);
-            g.setColour (findColour (juce::ToggleButton::textColourId).withMultipliedAlpha (down ? 1.0f : over ? 0.9f : 0.5f));
+            g.setColour (style::fieldInk().withMultipliedAlpha (down ? 1.0f : over ? 0.9f : 0.5f));
             g.fillPath (p, juce::AffineTransform::rotation (juce::MathConstants<float>::pi * 0.25f)
                                .translated (getLocalBounds().toFloat().getCentre()));
         }
@@ -623,6 +623,7 @@ struct PlayPage : public TrackWindow::Page,
         addAndMakeVisible (all);
         addAndMakeVisible (some);
         box.setInterceptsMouseClicks (false, true);
+        style::markField (box); // (se pinta como una lista: sus casillas, con la letra de los campos)
         addAndMakeVisible (box);
         devicesButton.setTooltip (txt ("Qué entradas MIDI se usan y qué llega de cada una (Configuración › Audio y dispositivos)"));
         devicesButton.onClick = [this] { if (w.host.midiDevices) w.host.midiDevices(); };
@@ -677,7 +678,7 @@ struct PlayPage : public TrackWindow::Page,
         for (int i = 0; i < toggles.size(); ++i)
             toggles[i]->tick.setToggleState (t->midiInputs.contains (devices[i]), juce::dontSendNotification);
         channelText.setText (juce::String (t->channel) + (t->channel == 10 ? txt (" (percusión)") : juce::String())
-                             + txt (", el de la pista (abajo, junto a Aceptar), envíe el teclado por el que envíe"), juce::dontSendNotification);
+                             + txt (", el de la pista (abajo), sea cual sea el del teclado"), juce::dontSendNotification);
         hint.setText (t->midiInputs.isEmpty()
                           ? txt ("Lo que se toca, en cualquier teclado, va a la pista elegida. Con «Solo estos», esos teclados tocan "
                                  "siempre esta pista (esté elegida o no), a la vez que los demás tocan la elegida.")

@@ -184,6 +184,10 @@ juce::Colour field();
 juce::Colour onField (juce::Colour colourOnWhite);
 /** Texto de un campo: el normal si el campo es claro; si es oscuro, en claro. */
 juce::Colour fieldInk (juce::Colour normal = juce::Colours::black);
+/** ¿Va sobre un campo (dentro de una lista, o de algo marcado con markField)? Su letra y sus marcas son las del
+    campo, no las de la ventana: con un tema de ventanas oscuras y campos blancos no se veían. */
+bool overField (const juce::Component& c);
+void markField (juce::Component& c);
 /** Fondo de las ventanas y diálogos, teñido. */
 juce::Colour windowFace();
 /** Color de la barra de título de una ventana (activa o no), teñido. */

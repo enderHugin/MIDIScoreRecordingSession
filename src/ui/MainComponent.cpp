@@ -404,7 +404,8 @@ void MainComponent::ClassicLook::drawToggleButton (juce::Graphics& g, juce::Togg
     const auto tickWidth = fontSize * 1.1f;
     drawTickBox (g, button, 4.0f, ((float) button.getHeight() - tickWidth) * 0.5f, tickWidth, tickWidth,
                  button.getToggleState(), button.isEnabled(), highlighted, down);
-    const auto text = style::readable (button.findColour (juce::ToggleButton::textColourId), style::bg (style::face));
+    const auto text = style::overField (button) ? style::fieldInk()
+                    : style::readable (button.findColour (juce::ToggleButton::textColourId), style::bg (style::face));
     g.setColour (text);
     g.setFont (fontSize);
     if (! button.isEnabled())
@@ -412,6 +413,26 @@ void MainComponent::ClassicLook::drawToggleButton (juce::Graphics& g, juce::Togg
     g.drawFittedText (button.getButtonText(),
                       button.getLocalBounds().withTrimmedLeft (juce::roundToInt (tickWidth) + 10).withTrimmedRight (2),
                       juce::Justification::centredLeft, 10);
+}
+
+void MainComponent::ClassicLook::drawTickBox (juce::Graphics& g, juce::Component& c, float x, float y, float w, float h,
+                                              bool ticked, bool enabled, bool highlighted, bool down)
+{
+    if (! style::overField (c))
+    {
+        LookAndFeel_V4::drawTickBox (g, c, x, y, w, h, ticked, enabled, highlighted, down);
+        return;
+    }
+    // Dentro de una lista (las entradas MIDI, los teclados de una pista): con la letra del campo
+    const juce::Rectangle<float> box (x, y, w, h);
+    g.setColour (style::fieldInk().withAlpha (0.5f));
+    g.drawRoundedRectangle (box, 4.0f, 1.0f);
+    if (ticked)
+    {
+        g.setColour (style::fieldInk());
+        const auto tick = getTickShape (0.75f);
+        g.fillPath (tick, tick.getTransformToScaleToFit (box.reduced (4, 5), false));
+    }
 }
 
 void MainComponent::ClassicLook::drawButtonText (juce::Graphics& g, juce::TextButton& button, bool highlighted, bool down)

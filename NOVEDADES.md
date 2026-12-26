@@ -1,6 +1,11 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.89.37 — 2026-12-26
+- **Arreglado: con un tema de ventanas oscuras, los teclados de «Tocar y grabar» salían casi blancos sobre blanco.** El nombre, la casilla y el lápiz usan ya la letra de los campos, no la de la ventana. Lo mismo con las marcas de las entradas en Configuración › Audio y dispositivos.
+- Al revés, con campos oscuros: se leen los textos grises de la biblioteca (de quién es, las valoraciones), las notas ya revisadas y el «Buscar...» de los atajos.
+- «Suena por el canal»: el texto, más corto, ya no se corta.
+
 ## 0.89.36 — 2026-12-25
 - **Al conectar tu cuenta en un dispositivo nuevo, se pone igual que los demás, en unos segundos:** el último tema usado, el tema por defecto, los atajos y la reproducción, si los tienes elegidos en otro; y la obra que estés compartiendo (si ya hay algo abierto, pregunta cuál). Antes había que activarlo a mano en cada uno, y podía tardar hasta cinco minutos en mirar. Los tamaños y el aspecto no se copian: son de cada pantalla.
 - **Arreglado: al activar «El último tema usado» en un dispositivo, se subía su tema encima del de los demás.** Ahora manda el que ya hay en tu cuenta. Lo mismo con los otros grupos.

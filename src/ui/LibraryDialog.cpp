@@ -49,7 +49,7 @@ public:
             g.setFont (juce::FontOptions (14.0f, juce::Font::italic));
             g.drawText (txt ("Sin dueño"), 38, 0, w - 38, h, juce::Justification::centredLeft, true);
             g.setFont (juce::FontOptions (12.0f));
-            g.setColour (selected ? juce::Colours::white.withAlpha (0.7f) : juce::Colour (0xff808080));
+            g.setColour (selected ? juce::Colours::white.withAlpha (0.7f) : style::fieldInk (juce::Colour (0xff707070)));
             g.drawText (txt ("limbo"), 0, 0, w - 6, h, juce::Justification::centredRight);
             return;
         }
@@ -82,7 +82,7 @@ public:
         g.setFont (juce::FontOptions (14.0f, me ? juce::Font::bold : juce::Font::plain));
         g.drawText (u, 38, 0, w - 38, h, juce::Justification::centredLeft, true);
         g.setFont (juce::FontOptions (12.0f));
-        g.setColour (selected ? juce::Colours::white.withAlpha (0.7f) : (me ? juce::Colour (0xff2e9d57) : juce::Colour (0xff808080)));
+        g.setColour (selected ? juce::Colours::white.withAlpha (0.7f) : (me ? style::readable (juce::Colour (0xff2e9d57), style::field()) : style::fieldInk (juce::Colour (0xff707070))));
         g.drawText (me ? txt ("tú") : txt ("de otro"), 0, 0, w - 6, h, juce::Justification::centredRight);
     }
     void selectedRowsChanged (int row) override
@@ -150,13 +150,13 @@ public:
             g.setColour (selected ? juce::Colour (0xffffd257) : juce::Colour (0xffc88a00));
             paintStars (g, { (float) w - 160.0f, 3.0f, 78.0f, (float) h - 6.0f }, juce::roundToInt (it->second.average),
                         selected ? juce::Colour (0xffffd257) : juce::Colour (0xffd89a00), juce::Colour (0xff909090));
-            g.setColour (selected ? juce::Colours::white : juce::Colour (0xff505050));
+            g.setColour (selected ? juce::Colours::white : style::fieldInk (juce::Colour (0xff505050)));
             g.drawText (juce::String (it->second.average, 1) + " (" + juce::String (it->second.count) + ")", w - 78, 0, 72, h,
                         juce::Justification::centredRight);
         }
         else
         {
-            g.setColour (selected ? juce::Colours::white.withAlpha (0.7f) : juce::Colour (0xff909090));
+            g.setColour (selected ? juce::Colours::white.withAlpha (0.7f) : style::fieldInk (juce::Colour (0xff707070)));
             g.drawText (txt ("sin valorar"), w - 160, 0, 154, h, juce::Justification::centredRight);
         }
     }
