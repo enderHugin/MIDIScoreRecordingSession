@@ -9,6 +9,7 @@ namespace ss
     SoundFont, sintetizador FM, FM de seis operadores, muestras, plugins y aparatos MIDI), con sus marcas de color; debajo,
     lo que hay de ese tipo. Un clic lo pone (y suena). */
 class InstrumentChooser : public juce::Component,
+                          private juce::ChangeListener,
                           private juce::ListBoxModel,
                           private juce::Timer
 {
@@ -28,6 +29,7 @@ public:
         std::function<void (Kind)> shown;                       // se está mirando la lista de ese tipo
     };
     explicit InstrumentChooser (Source);
+    ~InstrumentChooser() override;
     void paint (juce::Graphics&) override;
     void resized() override;
     bool keyPressed (const juce::KeyPress&) override;
@@ -52,6 +54,7 @@ private:
     void returnKeyPressed (int row) override;
     void selectedRowsChanged (int lastRowSelected) override;
     void timerCallback() override;
+    void changeListenerCallback (juce::ChangeBroadcaster*) override { refresh(); }
     void search();
     void fillActions();
 

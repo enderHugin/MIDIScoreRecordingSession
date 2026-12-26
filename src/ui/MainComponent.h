@@ -31,6 +31,8 @@
 #include <map>
 #include <optional>
 
+namespace ss::factorysounds { struct Content; }
+
 namespace ss
 {
 struct SampleInstrument;
@@ -372,7 +374,16 @@ private:
     bool applySharedWork (const DeviceShare::Work&, bool sameWork);
     int accountTicks = 0;
     library::Client themeShareClient; // la casilla «Compartir» de la ventana de temas
-    library::Client factoryThemesClient; // solo para leer los temas de fábrica (sin cuenta)
+    library::Client factoryThemesClient; // solo para leer lo de fábrica (sin cuenta)
+    // Los sonidos de fábrica, para su dueño (FactoryUI.cpp)
+    library::Client factorySoundsClient;
+    bool factoryBusy = false;
+    juce::String factoryState;
+    bool isFactoryOwner();
+    void checkFactoryOwner();
+    void setupFactorySounds();
+    void editFactorySounds (std::function<void (factorysounds::Content&)> change, const juce::String& message, std::function<void()> then = {});
+    std::unique_ptr<juce::Component> createFactoryPage();
     // La obra abierta de la nube: de quién es y dónde está (Guardar la actualiza allí si es tuya)
     library::Entry cloudWork;
     // Abierta con un enlace (?obra=...): se descarga y se abre, en modo escucha

@@ -1,6 +1,7 @@
 // InstrumentChooser.cpp
 #include "InstrumentChooser.h"
 #include "Style.h"
+#include "../audio/FactoryHooks.h"
 #include "../model/Song.h"
 
 namespace ss
@@ -68,6 +69,13 @@ InstrumentChooser::InstrumentChooser (Source s) : source (std::move (s))
     shown = source.currentKind ? source.currentKind() : Kind::Opl;
     setSize (760, 520);
     showKind (shown);
+    factory::changes().addChangeListener (this); // (los sonidos de fábrica pueden cambiar)
+}
+
+InstrumentChooser::~InstrumentChooser()
+{
+    factory::changes().removeChangeListener (this);
+    list.setModel (nullptr);
 }
 
 void InstrumentChooser::setCompact (bool c)

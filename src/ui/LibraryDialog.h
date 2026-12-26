@@ -65,6 +65,9 @@ public:
         /** Antes de guardar una sesión: con su sonido grabado (lo graba si hace falta); después, go. */
         std::function<void (bool withSound, std::function<void()> go)> prepareSession;
         bool withSoundDefault = true;
+        /** Lo de fábrica (temas y sonidos de todos): su dueño, y dónde lo cambia. */
+        juce::String factoryOwner;
+        std::function<void()> openFactory;
     };
 
     LibraryDialog (Mode, Host);
@@ -118,6 +121,7 @@ private:
     void fetch (const library::Entry& e, std::function<void (bool ok, juce::File, juce::String error)> done);
     void togglePlay();
     void stopPreview();
+    juce::TextButton factoryButton;          // solo en tu área, si eres quien pone lo de fábrica
     juce::TextButton connect, refresh, newFolder, renameButton, removeButton, action, cancel;
     juce::OwnedArray<juce::TextButton> categoryTabs;
     juce::TextEditor nameEditor;

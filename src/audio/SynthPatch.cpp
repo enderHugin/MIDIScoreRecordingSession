@@ -327,7 +327,15 @@ SynthPatch SynthPatch::forGmProgram (int program)
     return p;
 }
 
-const std::vector<SynthPatch>& SynthPatch::builtIns()
+namespace
+{
+std::vector<SynthPatch>& factoryList()
+{
+    static std::vector<SynthPatch> list;
+    return list;
+}
+
+const std::vector<SynthPatch>& programList()
 {
     static const std::vector<SynthPatch> list = []
     {
@@ -362,4 +370,8 @@ const std::vector<SynthPatch>& SynthPatch::builtIns()
     }();
     return list;
 }
+} // namespace
+
+const std::vector<SynthPatch>& SynthPatch::builtIns() { return factoryList().empty() ? programList() : factoryList(); }
+void SynthPatch::setBuiltIns (std::vector<SynthPatch> list) { factoryList() = std::move (list); }
 } // namespace ss

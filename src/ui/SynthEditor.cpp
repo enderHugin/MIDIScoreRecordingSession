@@ -1,5 +1,6 @@
 // SynthEditor.cpp
 #include "SynthEditor.h"
+#include "../audio/FactoryHooks.h"
 #include "Style.h"
 #include "../model/GeneralMidi.h"
 #include "../audio/GmMap.h"
@@ -76,7 +77,20 @@ SynthEditor::SynthEditor (BasicSynth& s) : juce::AudioProcessorEditor (s), synth
         b.setTooltip (tip);
         addAndMakeVisible (b);
     };
-    button (saveAsButton, txt ("Guardar como..."), [this] { saveAs(); }, txt ("Guardar este sonido con un nombre"));
+    button (saveAsButton, factory::mine() ? txt ("Guardar como... ▾") : txt ("Guardar como..."), [this]
+    {
+        if (! factory::mine()) { saveAs(); return; }
+        juce::PopupMenu m; // el dueño de los de fábrica: en los suyos o en los de todos
+        m.addItem (1, txt ("En tus sonidos..."));
+        m.addSectionHeader (txt ("De fábrica, para todos"));
+        m.addItem (2, txt ("Entre los sonidos FM de fábrica..."), ! patch.generalMidi);
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (saveAsButton), [safe = juce::Component::SafePointer<SynthEditor> (this)] (int r)
+        {
+            if (safe == nullptr) return;
+            if (r == 1)      safe->saveAs();
+            else if (r == 2) factory::hooks().saveFm (safe->patch);
+        });
+    }, txt ("Guardar este sonido con un nombre"));
     button (remove, "Eliminar", [this] { deleteSound(); }, txt ("Eliminar el sonido guardado elegido"));
     button (import, txt ("Importar..."), [this] { importSound(); }, txt ("Añadir un sonido desde un archivo .json"));
     button (exportButton, txt ("Exportar..."), [this] { exportSound(); }, txt ("Guardar este sonido en un archivo .json"));
@@ -127,6 +141,7 @@ SynthEditor::SynthEditor (BasicSynth& s) : juce::AudioProcessorEditor (s), synth
     }
     fillSounds();
     refreshKnobs();
+    factory::changes().addChangeListener (this);
     setSize (960, 496);
 
     // Espacio = reproducir / parar también con esta ventana delante: los mandos no se quedan el
@@ -144,7 +159,7 @@ SynthEditor::SynthEditor (BasicSynth& s) : juce::AudioProcessorEditor (s), synth
     setWantsKeyboardFocus (true);
 }
 
-SynthEditor::~SynthEditor() = default;
+SynthEditor::~SynthEditor() { factory::changes().removeChangeListener (this); }
 
 void SynthEditor::fillSounds()
 {
@@ -299,7 +314,7 @@ void SynthEditor::resized()
 {
     auto r = getLocalBounds().reduced (12);
     auto top = r.removeFromTop (28);
-    sounds.setBounds (top.removeFromLeft (220));
+    sounds.setBounds (top.removeFromLeft (factory::mine() ? 196 : 220));
     top.removeFromLeft (8);
     for (auto* b : { &saveAsButton, &remove, &import, &exportButton })
     {

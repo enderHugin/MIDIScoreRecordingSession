@@ -3,6 +3,7 @@
 #include "SynthPatch.h"
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <functional>
+#include <map>
 #include <memory>
 
 struct tsf;
@@ -23,6 +24,13 @@ SynthPatch patchFor (int program);
 bool isCustom (int program);
 void setPatch (int program, const SynthPatch& patch);   // en el mapa (sustituye al de fábrica)
 void resetPatch (int program);
+/** Lo que hay cambiado en el mapa de este equipo. */
+std::map<int, SynthPatch> customPatchesNow();
+std::map<int, DrumRecipe> customDrumsNow();
+/** El mapa de fábrica de su dueño (FactorySounds): lo cambiado sobre el del programa. El de este equipo manda sobre él. */
+void setFactory (std::map<int, SynthPatch>, std::map<int, DrumRecipe>);
+juce::var drumToVar (const DrumRecipe&);
+DrumRecipe drumFromVar (const juce::var&, int note);
 /** Un golpe de batería (nota 35-81 del canal 10) en un juego (0 Standard, 8 Room, 16 Power...). */
 DrumRecipe drumRecipe (int note, int kit);
 

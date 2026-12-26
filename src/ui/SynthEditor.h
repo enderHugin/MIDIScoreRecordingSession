@@ -5,7 +5,7 @@
 namespace ss
 {
 /** Ventana del sintetizador interno: sonidos (de fábrica y tuyos), timbre, FM y envolvente. */
-class SynthEditor : public juce::AudioProcessorEditor
+class SynthEditor : public juce::AudioProcessorEditor, private juce::ChangeListener
 {
 public:
     explicit SynthEditor (BasicSynth&);
@@ -22,6 +22,7 @@ private:
     };
 
     void fillSounds();
+    void changeListenerCallback (juce::ChangeBroadcaster*) override { fillSounds(); refreshKnobs(); }
     void chooseSound (int index);
     void pushToSynth();
     void refreshKnobs();

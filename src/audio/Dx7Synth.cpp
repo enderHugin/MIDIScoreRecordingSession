@@ -204,7 +204,27 @@ juce::AudioProcessorEditor* Dx7Synth::createEditor()
 //==============================================================================
 namespace dx7bank
 {
-namespace { std::vector<Bank> banks; bool known = false; }
+namespace { std::vector<Bank> banks, ownFactory; bool known = false; }
+
+juce::String Bank::shownName() const
+{
+    const auto base = txt ("De fábrica");
+    return factory && name != base ? base + ": " + name : name;
+}
+
+std::vector<Bank> factoryBanks()
+{
+    if (! ownFactory.empty())
+        return ownFactory;
+    return { { txt ("De fábrica"), {}, Dx7Voice::builtIns(), true } };
+}
+
+void setFactory (std::vector<Bank> list)
+{
+    ownFactory = std::move (list);
+    forget();
+}
+
 
 juce::File folder()     { return BasicSynth::soundsFolder().getSiblingFile ("fm6"); }
 juce::File mineFolder() { return folder().getChildFile ("mios"); }
@@ -229,10 +249,9 @@ const std::vector<Bank>& all()
     if (known)
         return banks;
     known = true;
-    banks.clear();
-    banks.push_back ({ txt ("De fábrica"), {}, Dx7Voice::builtIns() });
+    banks = factoryBanks();
     juce::String ignored;
-    Bank mine { txt ("Los tuyos"), mineFolder(), {} };
+    Bank mine { txt ("Los tuyos"), mineFolder(), {}, false };
     auto files = mineFolder().findChildFiles (juce::File::findFiles, false, "*.syx");
     files.sort();
     for (auto& f : files)
@@ -243,7 +262,7 @@ const std::vector<Bank>& all()
     files = folder().findChildFiles (juce::File::findFiles, false, "*.syx");
     files.sort();
     for (auto& f : files)
-        if (Bank b { f.getFileNameWithoutExtension(), f, {} }; readFile (f, b.voices, ignored))
+        if (Bank b { f.getFileNameWithoutExtension(), f, {}, false }; readFile (f, b.voices, ignored))
             banks.push_back (std::move (b));
     return banks;
 }

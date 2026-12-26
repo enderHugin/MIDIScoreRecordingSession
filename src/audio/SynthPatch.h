@@ -52,6 +52,8 @@ struct SynthPatch
     std::vector<float> buildTable (int size) const;
 
     static const std::vector<SynthPatch>& builtIns();
+    /** Otros de fábrica (FactorySounds); con una lista vacía, los del programa. Desde el hilo de mensajes. */
+    static void setBuiltIns (std::vector<SynthPatch>);
     /** El sonido General MIDI (sigue el programa de la pista), con el set OPL o con el SF2. */
     static SynthPatch generalMidiPatch (bool withRecorded = false);
     /** El de una pista nueva o de un MIDI importado: el set de serie (Configuración > Sonidos General MIDI). */

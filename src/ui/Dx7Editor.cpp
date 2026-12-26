@@ -1,5 +1,6 @@
 // Dx7Editor.cpp
 #include "Dx7Editor.h"
+#include "../audio/FactoryHooks.h"
 #include "Style.h"
 #include "../model/Song.h"
 
@@ -156,7 +157,7 @@ Dx7Editor::Dx7Editor (Dx7Synth& s) : juce::AudioProcessorEditor (s), synth (s), 
             if (safe != nullptr && r > 0) safe->exportVoice (r == 2);
         });
     }, txt ("Como mensaje del DX7: sirve para un DX7, un Volca FM, Dexed..."));
-    button (saveButton, txt ("Guardar como..."), [this] { saveMine(); }, txt ("Guardar este sonido con un nombre, en «Los tuyos»"));
+    button (saveButton, factory::mine() ? txt ("Guardar como... ▾") : txt ("Guardar como..."), [this] { if (factory::mine()) saveMenu(); else saveMine(); }, txt ("Guardar este sonido con un nombre, en «Los tuyos»"));
     button (removeButton, "Eliminar...", [this] { removeCurrent(); }, txt ("Quitar de la lista el banco importado, o el sonido tuyo elegido"));
     button (testButton, "Probar", [this] { synth.auditionInstrument(); }, txt ("Tres notas, en octavas distintas"));
     button (otherButton, txt ("Otros instrumentos..."), [this] { if (auto& f = Dx7Synth::onChooseOtherInstrument()) f (synth); },
@@ -212,6 +213,7 @@ Dx7Editor::Dx7Editor (Dx7Synth& s) : juce::AudioProcessorEditor (s), synth (s), 
         }
     fillBanks();
     refreshCells();
+    factory::changes().addChangeListener (this);
     setSize (1000, 610);
 
     // Espacio = reproducir / parar también aquí: los mandos no se quedan el foco del teclado
@@ -228,7 +230,7 @@ Dx7Editor::Dx7Editor (Dx7Synth& s) : juce::AudioProcessorEditor (s), synth (s), 
     setWantsKeyboardFocus (true);
 }
 
-Dx7Editor::~Dx7Editor() = default;
+Dx7Editor::~Dx7Editor() { factory::changes().removeChangeListener (this); }
 
 const std::vector<Dx7Voice>& Dx7Editor::shownVoices() const
 {
@@ -246,7 +248,7 @@ void Dx7Editor::fillBanks (const juce::File& select)
     bankIndex = juce::jlimit (0, (int) banks.size() - 1, bankIndex);
     bankBox.clear (juce::dontSendNotification);
     for (int i = 0; i < (int) banks.size(); ++i)
-        bankBox.addItem (banks[(size_t) i].name + " (" + juce::String (banks[(size_t) i].voices.size()) + ")", i + 1);
+        bankBox.addItem (banks[(size_t) i].shownName() + " (" + juce::String (banks[(size_t) i].voices.size()) + ")", i + 1);
     bankBox.setSelectedId (bankIndex + 1, juce::dontSendNotification);
     list.updateContent();
     list.deselectAllRows();
@@ -257,7 +259,7 @@ void Dx7Editor::fillBanks (const juce::File& select)
             list.selectRow (i, false, true);
             break;
         }
-    removeButton.setEnabled (banks[(size_t) bankIndex].file != juce::File());
+    removeButton.setEnabled (banks[(size_t) bankIndex].file != juce::File() || (banks[(size_t) bankIndex].factory && factory::mine()));
     list.repaint();
 }
 
@@ -617,6 +619,27 @@ void Dx7Editor::exportVoice (bool wholeBank)
     });
 }
 
+void Dx7Editor::saveMenu()
+{
+    juce::PopupMenu m;
+    m.addItem (1, txt ("En «Los tuyos»..."));
+    m.addSectionHeader (txt ("De fábrica, para todos"));
+    const auto banks = dx7bank::factoryBanks();
+    for (int i = 0; i < (int) banks.size(); ++i)
+        m.addItem (100 + i, txt ("En el banco «") + banks[(size_t) i].name + txt ("»..."));
+    m.addItem (2, txt ("En un banco nuevo..."));
+    const auto now = dx7bank::all()[(size_t) bankIndex];
+    if (! now.factory)
+        m.addItem (3, txt ("El banco que se ve, entero: «") + now.name + txt ("»..."));
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (saveButton), [safe = juce::Component::SafePointer<Dx7Editor> (this), now] (int r)
+    {
+        if (safe == nullptr || r == 0) return;
+        if (r == 1)      safe->saveMine();
+        else if (r == 3) factory::hooks().saveFm6Bank (now.name, now.voices);
+        else             factory::hooks().saveFm6 (safe->voice, r == 2 ? -1 : r - 100);
+    });
+}
+
 void Dx7Editor::saveMine()
 {
     auto* w = new juce::AlertWindow (txt ("Guardar sonido"), txt ("Nombre (hasta 10 letras, sin acentos, como en el DX7):"), juce::MessageBoxIconType::NoIcon);
@@ -641,6 +664,11 @@ void Dx7Editor::removeCurrent()
 {
     const auto& banks = dx7bank::all();
     const auto bank = banks[(size_t) juce::jlimit (0, (int) banks.size() - 1, bankIndex)];
+    if (bank.factory && factory::mine()) // (los de fábrica van los primeros)
+    {
+        factory::hooks().removeFm6 (bankIndex, list.getSelectedRow());
+        return;
+    }
     if (bank.file == juce::File()) return;
     juce::File target = bank.file;
     juce::String what = txt ("el banco «") + bank.name + txt ("»");

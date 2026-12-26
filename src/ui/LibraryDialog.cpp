@@ -286,6 +286,13 @@ LibraryDialog::LibraryDialog (Mode m, Host h) : mode (m), host (std::move (h))
     };
     button (connect, txt ("Conectar..."), [this] { connectDialog(); },
             txt ("Tu cuenta de GitHub: para guardar en tu espacio en Social, crear carpetas y valorar las de otros"));
+    button (factoryButton, txt ("De fábrica..."), [this]
+    {
+        auto open = host.openFactory;
+        if (host.close) host.close();
+        if (open) open();
+    }, txt ("Los temas y los sonidos que traen los programas de todos. Este botón solo lo ves tú."));
+    factoryButton.setVisible (false);
     button (refresh, txt ("Actualizar"), [this] { loadUsers(); });
     button (newFolder, txt ("Nueva carpeta..."), [this] { doNewFolder(); }, txt ("Una carpeta nueva en tu espacio en Social (dentro de la elegida)"));
     button (renameButton, txt ("Renombrar..."), [this] { doRename(); },
@@ -374,7 +381,14 @@ void LibraryDialog::resized()
     auto top = r.removeFromTop (28);
     connect.setBounds (top.removeFromRight (120).reduced (0, 1));
     top.removeFromRight (8);
-    title.setBounds (top.removeFromLeft (420));
+    if (factoryButton.isVisible())
+    {
+        factoryButton.setBounds (top.removeFromRight (110).reduced (0, 1));
+        top.removeFromRight (8);
+        title.setBounds (top.removeFromLeft (juce::GlyphArrangement::getStringWidthInt (title.getFont(), title.getText()) + 16));
+    }
+    else
+        title.setBounds (top.removeFromLeft (420));
     account.setBounds (top);
     r.removeFromTop (10);
 
@@ -456,6 +470,11 @@ const library::Entry* LibraryDialog::selectedFile() const
 
 void LibraryDialog::updateButtons()
 {
+    if (const bool owner = host.openFactory && lib.canWrite() && lib.me.equalsIgnoreCase (host.factoryOwner); owner != factoryButton.isVisible())
+    {
+        factoryButton.setVisible (owner);
+        resized();
+    }
     account.setText (lib.canWrite() ? txt ("Conectado como ") + lib.me
                                     : txt ("Sin cuenta: puedes abrir y ver (solo lectura)"), juce::dontSendNotification);
     connect.setButtonText (lib.canWrite() ? txt ("Cuenta...") : txt ("Conectar..."));

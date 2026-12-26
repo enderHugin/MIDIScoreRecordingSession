@@ -42,6 +42,8 @@ namespace
 std::mutex lock;
 std::map<int, SynthPatch> customPatches;
 std::map<int, DrumRecipe> customDrums;
+std::map<int, SynthPatch> factoryPatches;  // el mapa de fábrica de su dueño, sobre el del programa
+std::map<int, DrumRecipe> factoryDrums;
 tsf* soundFont = nullptr;          // el original (las copias de cada sintetizador comparten sus muestras)
 juce::File soundFontPath;
 juce::File soundFontWanted;         // el pedido (mientras se prepara, el que se guarda como elegido)
@@ -162,6 +164,8 @@ DrumRecipe standardRecipe (int note)
         const std::lock_guard<std::mutex> g (lock);
         if (auto it = customDrums.find (note); it != customDrums.end())
             return it->second;
+        if (auto it = factoryDrums.find (note); it != factoryDrums.end())
+            return it->second;
     }
     return defaultRecipe (note);
 }
@@ -175,11 +179,39 @@ SynthPatch patchFor (int program)
         const std::lock_guard<std::mutex> g (lock);
         if (auto it = customPatches.find (program); it != customPatches.end())
             return it->second;
+        if (auto it = factoryPatches.find (program); it != factoryPatches.end())
+            return it->second;
     }
     auto p = SynthPatch::forGmProgram (program);
     p.name = "GM " + juce::String (program + 1) + ": " + gmInstrumentName (program);
     return p;
 }
+
+std::map<int, SynthPatch> customPatchesNow()
+{
+    const std::lock_guard<std::mutex> g (lock);
+    return customPatches;
+}
+
+std::map<int, DrumRecipe> customDrumsNow()
+{
+    const std::lock_guard<std::mutex> g (lock);
+    return customDrums;
+}
+
+void setFactory (std::map<int, SynthPatch> patches, std::map<int, DrumRecipe> drums)
+{
+    {
+        const std::lock_guard<std::mutex> g (lock);
+        for (auto& [program, p] : patches) p.generalMidi = false;
+        factoryPatches = std::move (patches);
+        factoryDrums = std::move (drums);
+    }
+    changed();
+}
+
+juce::var drumToVar (const DrumRecipe& r) { return recipeToVar (r); }
+DrumRecipe drumFromVar (const juce::var& v, int note) { return recipeFromVar (v, defaultRecipe (note)); }
 
 bool isCustom (int program)
 {
@@ -397,6 +429,9 @@ juce::var toVar (bool withLocalPaths)
     for (int note = 35; note <= 81; ++note)
         drums->setProperty (juce::String (note), recipeToVar (standardRecipe (note)));
     root->setProperty ("bateria", juce::var (drums));
+    juce::Array<juce::var> ownDrums; // cuáles de ellos son cambios de aquí (los demás, de fábrica)
+    for (auto& entry : customDrumsNow()) ownDrums.add (entry.first);
+    root->setProperty ("bateriaPropia", ownDrums);
     juce::File sf;
     {
         const std::lock_guard<std::mutex> g (lock);
@@ -435,6 +470,13 @@ bool fromVar (const juce::var& v, juce::String& error, bool ownSettings)
             const int note = name.toString().getIntValue();
             if (note >= 35 && note <= 81)
             {
+                if (const auto* own = v["bateriaPropia"].getArray())
+                {
+                    if (own->contains (juce::var (note)))
+                        drums[note] = recipeFromVar (value, defaultRecipe (note));
+                    continue;
+                }
+                // (los mapas de antes no lo dicen: los que no son como los del programa)
                 const auto r = recipeFromVar (value, defaultRecipe (note));
                 const auto d = defaultRecipe (note);
                 const bool same = juce::approximatelyEqual (r.f0, d.f0) && juce::approximatelyEqual (r.f1, d.f1)

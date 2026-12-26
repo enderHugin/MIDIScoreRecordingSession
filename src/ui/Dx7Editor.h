@@ -6,7 +6,8 @@ namespace ss
 {
 /** La ventana del FM de seis operadores: a la izquierda los bancos y sus sonidos; a la derecha, cómo se conectan
     los operadores, la envolvente del elegido y todos sus datos, y los comunes (vibrato, tono...). */
-class Dx7Editor : public juce::AudioProcessorEditor, public juce::FileDragAndDropTarget, private juce::ListBoxModel
+class Dx7Editor : public juce::AudioProcessorEditor, public juce::FileDragAndDropTarget, private juce::ListBoxModel,
+                  private juce::ChangeListener
 {
 public:
     explicit Dx7Editor (Dx7Synth&);
@@ -25,6 +26,8 @@ private:
     void selectedRowsChanged (int row) override;
 
     void fillBanks (const juce::File& select = {});
+    void changeListenerCallback (juce::ChangeBroadcaster*) override { fillBanks(); }
+    void saveMenu();                               // el dueño de los de fábrica: en los suyos o en los de todos
     void useVoice (const Dx7Voice&);
     void changed();                                // se ha tocado un dato
     void refreshCells();

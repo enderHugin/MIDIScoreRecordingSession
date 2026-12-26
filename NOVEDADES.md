@@ -1,6 +1,11 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.91.0 — 2026-12-26
+- **Los sonidos de fábrica se pueden cambiar sin sacar otra versión del programa,** como ya se hacía con los temas: los sonidos FM, los bancos de FM de seis operadores y el mapa General MIDI del set OPL. Los cambia solo su dueño, desde su espacio de GitHub, y cada programa los mira al abrirse. A las pistas que ya usan un sonido no les cambia, salvo el mapa General MIDI: las pistas GM OPL suenan con el que haya.
+- **Para su dueño (la cuenta enderHugin):** «De fábrica...», en Nube / Social y en Configuración, con todo junto: temas, sonidos FM (añadir, renombrar, ordenar, quitar, escuchar), mapa OPL y bancos. En las ventanas del FM y del FM6, «Guardar como... ▾» guarda también entre los de fábrica. Los demás no ven nada de esto.
+- Mapa General MIDI: los golpes de batería que no hayas cambiado siguen a los de fábrica.
+
 ## 0.90.0 — 2026-12-26
 - **General MIDI con dos sets, y cada pista elige el suyo:** OPL (el sintetizador interno) o SF2 (los sonidos grabados). En la ventana de la pista, Instrumento: «GM OPL» y «GM SF2». Se guarda con la obra, y el mezclador lo dice con su marca.
 - **De serie, OPL:** las pistas nuevas y los MIDI que importes empiezan con él. Si prefieres que empiecen con SF2: Configuración › Sonidos General MIDI. Las obras que ya tenías siguen con SF2.

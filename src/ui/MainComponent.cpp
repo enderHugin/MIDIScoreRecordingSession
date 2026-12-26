@@ -2,6 +2,8 @@
 #include "EffectChooser.h"
 #include "ShortcutEditor.h"
 #include "MainComponent.h"
+#include "FactorySounds.h"
+#include "../audio/FactoryHooks.h"
 #include "../util/ReadFile.h"
 #include "../model/DynamicsFromPlaying.h"
 #include "../model/TempoFromPlaying.h"
@@ -43,9 +45,10 @@
 
 namespace ss
 {
+juce::String libraryTestServer(); // más abajo
+
 namespace
 {
-juce::String libraryTestServer(); // más abajo
 
 /** En la web: lo guardado, al almacén del navegador ya, sin esperar a la copia de cada poco (lo que no
     puede perderse si la página se cierra de golpe: la cuenta al conectarse). */
@@ -907,6 +910,7 @@ MainComponent::MainComponent()
     addMouseListener (this, true); // Ctrl+rueda en la barra superior y el mezclador
     // Sintetizador interno: dónde se guardan sus sonidos y qué hacen sus botones
     BasicSynth::soundsFolder() = stateFile ("sonidos");
+    setupFactorySounds(); // (antes que el mapa de aquí, que va encima)
     // Mapa General MIDI (sonidos propios y SoundFont) de la última vez
     {
         juce::String ignored;
@@ -999,6 +1003,8 @@ MainComponent::MainComponent()
         {
             if (changed && safe != nullptr && safe->themeEditor != nullptr) safe->themeEditor->factoryChanged();
         });
+        factorysounds::refresh (safe->factoryThemesClient, safe->stateFile (factorysounds::fileName), {});
+        safe->checkFactoryOwner();
     });
     // Instalación nueva (sin tema guardado): el tema predeterminado
     if (! stateFile ("tema.json").existsAsFile())
@@ -2927,6 +2933,8 @@ std::vector<ConfigPanel::Section> MainComponent::configSections()
        #endif
         return p;
     } });
+    if (isFactoryOwner())
+        all.push_back ({ "fabrica", txt ("De fábrica"), [this] { return createFactoryPage(); } });
     if (settingsSync != nullptr)
         all.push_back ({ "sincronizar", txt ("Mis dispositivos"), [this]
         {
@@ -3368,6 +3376,8 @@ public:
     }
 };
 
+} // namespace
+
 /** Para probar con un servidor de mentira: otra dirección en lugar de la de GitHub. */
 juce::String libraryTestServer()
 {
@@ -3383,7 +3393,6 @@ juce::String libraryTestServer()
     return juce::SystemStats::getEnvironmentVariable ("MSRS_BIBLIOTECA", {});
    #endif
 }
-} // namespace
 
 void MainComponent::showCloudAccount()
 {
@@ -3503,7 +3512,14 @@ void MainComponent::showLibrary (bool save, int start)
         settings.getUserSettings()->setValue ("bibliotecaToken", t);
         settings.saveIfNeeded();
         saveBrowserStorageNow();
+        checkFactoryOwner();
         if (fresh) accountConnected();
+    };
+    host.factoryOwner = factorythemes::owner;
+    host.openFactory = [this]
+    {
+        checkFactoryOwner();
+        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainComponent> (this)] { if (safe != nullptr) safe->showConfig ("fabrica"); });
     };
     host.open = [this] (const juce::File& f)
     {
@@ -6759,7 +6775,7 @@ InstrumentChooser::Source MainComponent::instrumentSource (uint32_t trackId)
             case Kind::Plugin:    for (auto& d : sortedPlugins()) rows.add (pluginLabel (d)); break;
             case Kind::Fm6:
                 for (auto& b : dx7bank::all())
-                    for (auto& v : b.voices) rows.add (juce::String (v.name()) + "   (" + b.name + ")");
+                    for (auto& v : b.voices) rows.add (juce::String (v.name()) + "   (" + b.shownName() + ")");
                 break;
             case Kind::MidiPort:  for (auto& d : AudioEngine::midiOutputs()) rows.add (d.name); break;
         }

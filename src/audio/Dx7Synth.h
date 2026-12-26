@@ -68,11 +68,16 @@ struct Bank
     juce::String name;
     juce::File file;                      // (ninguno: los de fábrica)
     std::vector<Dx7Voice> voices;
+    bool factory = false;
+    juce::String shownName() const;       // «De fábrica: Pianos»
 };
 juce::File folder();
 /** De fábrica, los tuyos y los importados. Se vuelve a leer solo si ha cambiado la carpeta. */
 const std::vector<Bank>& all();
 void forget();                            // que se vuelva a leer
+/** Los bancos de fábrica: los de su dueño (FactorySounds) o, sin ellos, el del programa. Salen los primeros en all(). */
+std::vector<Bank> factoryBanks();
+void setFactory (std::vector<Bank>);
 /** Copia un .syx a la carpeta. Devuelve cuántos sonidos trae (0: error dice por qué). */
 int addFile (const juce::File&, juce::String& error);
 bool readFile (const juce::File&, std::vector<Dx7Voice>&, juce::String& error);
