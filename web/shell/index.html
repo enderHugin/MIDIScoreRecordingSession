@@ -173,9 +173,19 @@
 
     // Versión nueva descargada en segundo plano (por el service worker): se avisa, y se usa al volver
     // a abrir o al pulsar «Usar ahora»
-    if (navigator.serviceWorker)
+    if (navigator.serviceWorker) {
+      let closed = ''; // la versión cuyo aviso ya se cerró: no se repite
+      // Al volver a la pestaña se mira otra vez (si se queda abierta, no hay otra ocasión de enterarse)
+      const look = () => {
+        const sw = navigator.serviceWorker.controller;
+        if (sw && document.visibilityState === 'visible' && ! document.getElementById ('aviso-version'))
+          sw.postMessage ({ tipo: 'mira-version', version: '__WEBVERSION__' });
+      };
+      document.addEventListener ('visibilitychange', look);
+      window.addEventListener ('focus', look);
       navigator.serviceWorker.addEventListener ('message', (e) => {
-        if (! e.data || e.data.tipo !== 'nueva-version' || e.data.version === '__WEBVERSION__' || document.getElementById ('aviso-version')) return;
+        if (! e.data || e.data.tipo !== 'nueva-version' || e.data.version === '__WEBVERSION__' || e.data.version === closed
+            || document.getElementById ('aviso-version')) return;
         const d = document.createElement ('div');
         d.id = 'aviso-version';
         d.className = 'sin-juce';
@@ -186,10 +196,11 @@
         const no = document.createElement ('button');
         no.textContent = '\u2715';
         no.title = 'Cerrar';
-        no.onclick = () => d.remove();
+        no.onclick = () => { closed = e.data.version; d.remove(); };
         d.append (now, no);
         document.body.appendChild (d);
       });
+    }
 
     // La memoria compartida: el iPad no deja reservar mucha de una vez ("Out of memory"),
     // así que se prueba de más a menos. Empieza en 32 MB y crece hasta ese máximo si hace falta.

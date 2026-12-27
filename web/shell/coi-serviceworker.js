@@ -5,7 +5,8 @@
 
     Además guarda una copia de la aplicación: después de la primera vez arranca desde aquí, sin
     esperar a la red, y la versión nueva se descarga en segundo plano (se usa la próxima vez que se
-    abre, o al pulsar «Usar ahora» en el aviso). */
+    abre, o al pulsar «Usar ahora» en el aviso). Se mira al abrir y cada vez que se vuelve a la pestaña:
+    una que se quedaba abierta días no se enteraba nunca. */
 if (typeof window === 'undefined') {
   const CACHE = 'msrs-app';
   const KEEP_VERSIONS = 2; // la que está abierta y la nueva
@@ -85,7 +86,7 @@ if (typeof window === 'undefined') {
 
   // La página nueva: si es otra versión, se bajan sus archivos (en segundo plano) y se avisa
   let checking = null;
-  async function refreshPage (cachedHtml) {
+  async function refreshPage (cachedHtml, open) { // open: la versión de una pestaña abierta, que no se borra
     const res = await freshPage();
     if (! res.ok) return;
     const html = await res.clone().text();
@@ -115,7 +116,7 @@ if (typeof window === 'undefined') {
     // Fuera las versiones viejas (se quedan la abierta y la nueva)
     const keys = await cache.keys();
     const versions = [...new Set (keys.map ((k) => new URL (k.url).searchParams.get ('v')).filter (Boolean))];
-    const old = versions.filter ((v) => v !== version && v !== versionOf (cachedHtml || ''));
+    const old = versions.filter ((v) => v !== version && v !== versionOf (cachedHtml || '') && v !== open);
     if (versions.length > KEEP_VERSIONS)
       for (const k of keys)
         if (old.includes (new URL (k.url).searchParams.get ('v'))) await cache.delete (k);
@@ -147,6 +148,21 @@ if (typeof window === 'undefined') {
     await cache.put (pageKey(), out.clone());
     return out;
   }
+
+  // Una pestaña abierta pregunta (al volver a ella) si hay versión nueva; se le contesta cuando está bajada
+  // entera, también si la bajó otra pestaña
+  async function look (client, open) {
+    const cache = await caches.open (CACHE);
+    const saved = async () => { const p = await cache.match (pageKey()); return p ? p.text() : ''; };
+    if (! checking) checking = refreshPage (await saved(), open).catch (() => {}).finally (() => { checking = null; });
+    await checking;
+    const html = await saved(), version = versionOf (html);
+    if (client && version && version !== open && await complete (cache, html))
+      client.postMessage ({ tipo: 'nueva-version', version });
+  }
+  self.addEventListener ('message', (e) => {
+    if (e.data && e.data.tipo === 'mira-version') e.waitUntil (look (e.source, String (e.data.version || '')));
+  });
 
   self.addEventListener ('install', () => self.skipWaiting());
   self.addEventListener ('activate', (e) => e.waitUntil (self.clients.claim()));

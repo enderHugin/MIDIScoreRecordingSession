@@ -1,6 +1,10 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.97.1 — 2026-12-27
+
+- **En la web, una pestaña que dejas abierta también se entera de que hay versión nueva.** Solo se miraba al abrir la página, así que podía seguir días con la vieja. Ahora se mira cada vez que vuelves a ella; cuando la nueva está bajada, sale el aviso con «Usar ahora».
+
 ## 0.97.0 — 2026-12-27
 
 - **Las muescas de la regla son las de la figura elegida**, como en Recording Session y Studio 4: ninguna es más pequeña que lo que dura la figura, y no se puede poner en otro sitio. En un 4/4, la redonda va al principio del compás, la blanca en 1 y 3, la negra en cada tiempo, y así hasta la fusa. Los tiempos donde esa figura no puede empezar se ven como una raya baja y clara. Con puntillo, van de dos en dos (la que lleva el puntillo y la que lo completa); en 6/8, 9/8 y 12/8, se cuentan en cada grupo de tres corcheas.
