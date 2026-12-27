@@ -18,7 +18,8 @@ namespace ss
 /** Motor de audio: un instrumento (plugin VST3 o sintetizador interno) o un puerto MIDI por pista,
     reproducción, grabación, metrónomo, efectos de reverb/chorus y entrada desde teclado MIDI. */
 class AudioEngine : public juce::AudioIODeviceCallback,
-                    public juce::MidiInputCallback
+                    public juce::MidiInputCallback,
+                    private juce::ChangeListener
 {
 public:
     explicit AudioEngine (PluginManager& plugins);
@@ -50,7 +51,8 @@ public:
         una sola, la de menos latencia que se pueda abrir (ASIO, Windows Audio de baja latencia, Windows
         Audio, DirectSound...). Devuelve si hay salida; en chosen, cuál se eligió (vacío si ya había). */
     bool ensureOutputDevice (juce::String& chosen);
-    void initialise (const juce::XmlElement* savedState);
+    /** midiOff: los teclados apagados a propósito (por su identificador). Los demás que haya se abren todos. */
+    void initialise (const juce::XmlElement* savedState, const juce::StringArray& midiOff = {});
     void shutdown();
 
     // --- Pistas e instrumentos (llamar desde el hilo de mensajes) ---
@@ -88,6 +90,13 @@ public:
     void storeInternalSynthPatches (Song& song);
     /** Se ha enchufado o desenchufado algo MIDI (ya abierto o soltado lo que tocaba). Hilo de mensajes. */
     std::function<void()> onMidiDevicesChanged;
+    /** Se ha apagado o encendido un teclado a propósito (en Configuración): los apagados. */
+    std::function<void (const juce::StringArray&)> onMidiInputsOff;
+    /** Abre los teclados que hay y no están abiertos ni apagados a propósito. true si se ha abierto alguno. */
+    bool openMidiInputs();
+    /** Los que no se han dejado abrir (en Windows, cada uno solo lo puede tener un programa): sus nombres. */
+    juce::StringArray refusedMidiInputs() const;
+    bool midiInputIsOff (const juce::String& identifier) const { return midiInputsOff.count (identifier) > 0; }
     static juce::Array<juce::MidiDeviceInfo> midiOutputs() { return juce::MidiOutput::getAvailableDevices(); }
 
     // --- Transporte ---
@@ -234,9 +243,10 @@ public:
 
 private:
     // Teclados MIDI que aparecen con el programa abierto (o, en el navegador, cuando se da permiso)
-    std::set<juce::String> knownMidiInputs, connectedMidiInputs, connectedMidiOutputs;
+    std::set<juce::String> connectedMidiInputs, connectedMidiOutputs;
+    std::set<juce::String> midiInputsOpen, midiInputsOff; // abiertos ahora; apagados a propósito
     juce::MidiDeviceListConnection midiListConnection;
-    void enableNewMidiInputs();
+    void changeListenerCallback (juce::ChangeBroadcaster*) override; // en Configuración se ha tocado algo
     void midiDevicesChanged();
 
     struct Event

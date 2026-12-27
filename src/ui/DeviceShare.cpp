@@ -68,6 +68,13 @@ void DeviceShare::say (const juce::String& s, bool bad)
     if (host.changed) host.changed();
 }
 
+void DeviceShare::tell (Step s, const Work* w)
+{
+    if (s == Step::Nothing && shown == Step::Nothing) return;
+    shown = s;
+    if (host.step) host.step (s, w);
+}
+
 void DeviceShare::setPending (bool on)
 {
     pending = on;
@@ -100,6 +107,7 @@ void DeviceShare::start()
     }
     left.deleteFile();
     host.stateDir.getChildFile (kArriving).deleteFile();
+    if (sharing() && connected()) tell (Step::Look); // (antes de que cambie nada: puede que no se quiera)
     startTimer (1000);
 }
 
@@ -178,6 +186,7 @@ void DeviceShare::finish()
 {
     busy = false;
     nextPoll = ticks() + (asking != nullptr ? 3000 : sharing() ? 12000 : 30000);
+    if (shown == Step::Look || shown == Step::Bring) tell (Step::Nothing); // no había nada más nuevo, o no se ha podido
     if (host.changed) host.changed();
 }
 
@@ -265,7 +274,9 @@ void DeviceShare::stopSharing()
     host.props->setValue ("compartirTrabajo", false);
     host.props->saveIfNeeded();
     pending = false;
+    waitingSha.clear();
     say ({});
+    tell (Step::Nothing);
     if (host.changed) host.changed();
 }
 
@@ -320,13 +331,19 @@ void DeviceShare::take (const juce::String& commit, std::map<juce::String, juce:
     if (! mineIsNewer && ! host.ready())
     {
         say (txt ("Hay una versión más nueva, de ") + head.deviceName + " (" + at (head.edited) + txt ("): se pondrá en cuanto pares"));
+        if (head.workId != workId && waitingSha != commit) { waitingSha = commit; tell (Step::Wait, &head); } // (una vez por versión)
         then();
         return;
     }
     if (! mineIsNewer)
+    {
         say (txt ("Trayendo «") + head.name + txt ("», de ") + head.deviceName + "...");
+        // (la misma obra, que va cambiando en el otro: sin aviso cada vez)
+        if (head.workId != workId || shown == Step::Look) tell (Step::Bring, &head);
+    }
     auto withSong = [this, commit, head, mineIsNewer, then] (juce::MemoryBlock song)
     {
+        if (! sharing()) { then(); return; } // (se ha dejado de compartir mientras llegaba: lo de aquí se queda como está)
         auto w = head;
         w.song = std::move (song);
         if (mineIsNewer)
@@ -364,6 +381,7 @@ void DeviceShare::take (const juce::String& commit, std::map<juce::String, juce:
         lastRevision = host.revision();
         lastPrint = host.print();
         say (txt ("Compartiendo «") + w.name + txt ("»: puesta la versión de ") + w.deviceName + " (" + at (w.edited) + ")");
+        if (shown == Step::Bring) tell (Step::Put, &w);
         nextIndexCheck = 0;
         then();
     };

@@ -377,6 +377,17 @@ private:
     /** Se acaba de conectar la cuenta en este dispositivo: se trae lo que comparten los demás. */
     void accountConnected();
     void offerSharedWork (bool justConnected);
+    void showShareNotice (DeviceShare::Step, const DeviceShare::Work*);
+    void leaveSharedWork();
+    Theme themeBeforeShared;       // el que había aquí antes de que llegara el del trabajo compartido
+    juce::String themeFromShared;  // y la huella de ese: si se ha cambiado después, no se toca
+    void restoreOwnTheme();
+    bool shareNoticeIsPut = false, sharedOverBlank = false; // sharedOverBlank: lo que llegó se puso donde no había nada
+    /** Los teclados que no se han dejado abrir: se dice, y se reintenta al volver al programa. */
+    void tellRefusedMidi();
+    void retryRefusedMidi();
+    bool wasInFront = true;
+    juce::String refusedMidiNotice; // lo que dice el aviso, para quitarlo cuando ya no toque
     bool applySharedWork (const DeviceShare::Work&, bool sameWork);
     int accountTicks = 0;
     library::Client themeShareClient; // la casilla «Compartir» de la ventana de temas
@@ -475,7 +486,7 @@ private:
     const Theme& themeToKeep() const { return previewSavedTheme != nullptr ? *previewSavedTheme : theme; }
     // En directo: quién comparte lo que compone (servidor público de mensajes)
     net::Live live;
-    Toast toast;
+    Toast toast, shareNotice;
     std::unique_ptr<juce::DocumentWindow> liveWindow;
     LiveDialog* liveDialog = nullptr;
     std::map<juce::String, std::unique_ptr<juce::DocumentWindow>> watchWindows;

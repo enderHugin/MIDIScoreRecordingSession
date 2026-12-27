@@ -133,17 +133,21 @@ private:
     void timerCallback() override { blink = ! blink; repaint(); }
 };
 
-/** Aviso que aparece un momento arriba a la derecha («Ana ha empezado a compartir»), con un botón. */
+/** Aviso que aparece arriba a la derecha («Ana ha empezado a compartir»), con un botón. Un momento o, con stay, hasta
+    que se pulsa o se quita (hide). Clic: cerrarlo. */
 class Toast : public juce::Component, private juce::Timer
 {
 public:
     Toast();
-    void show (const juce::String& text, const juce::String& buttonText, std::function<void()> action);
+    void show (const juce::String& text, const juce::String& buttonText, std::function<void()> action, bool stay = false);
+    void hide() { stopTimer(); setVisible (false); }
+    void hideIf (const juce::String& shown) { if (isVisible() && text == shown) hide(); } // (si sigue siendo ese aviso)
     void paint (juce::Graphics&) override;
     void resized() override;
     void mouseUp (const juce::MouseEvent&) override;
 
 private:
+    int buttonWidth() const;
     juce::String text;
     juce::TextButton button;
     std::function<void()> action;

@@ -539,16 +539,24 @@ Toast::Toast()
     setAlwaysOnTop (true);
 }
 
-void Toast::show (const juce::String& t, const juce::String& buttonText, std::function<void()> a)
+int Toast::buttonWidth() const
+{
+    return ! button.isVisible() ? 0
+         : juce::jmax (84, juce::roundToInt (juce::GlyphArrangement::getStringWidth (juce::Font (juce::FontOptions (15.0f)), button.getButtonText())) + 26);
+}
+
+void Toast::show (const juce::String& t, const juce::String& buttonText, std::function<void()> a, bool stay)
 {
     text = t;
     action = std::move (a);
     button.setButtonText (buttonText);
     button.setVisible (buttonText.isNotEmpty());
+    resized();
     setVisible (true);
     toFront (false);
     repaint();
-    startTimer (9000);
+    if (stay) stopTimer();
+    else      startTimer (9000);
 }
 
 void Toast::timerCallback()
@@ -566,12 +574,13 @@ void Toast::paint (juce::Graphics& g)
     g.fillEllipse (14.0f, r.getCentreY() - 5.0f, 10.0f, 10.0f);
     g.setColour (juce::Colours::white);
     g.setFont (juce::FontOptions (14.0f));
-    g.drawFittedText (text, 32, 0, getWidth() - (button.isVisible() ? 130 : 40), getHeight(), juce::Justification::centredLeft, 2);
+    g.drawFittedText (text, 32, 4, getWidth() - 46 - buttonWidth(), getHeight() - 8, juce::Justification::centredLeft, juce::jmax (2, getHeight() / 19));
 }
 
 void Toast::resized()
 {
-    button.setBounds (getWidth() - 96, (getHeight() - 28) / 2, 84, 28);
+    const int w = juce::jmax (84, buttonWidth());
+    button.setBounds (getWidth() - w - 12, (getHeight() - 28) / 2, w, 28);
 }
 
 void Toast::mouseUp (const juce::MouseEvent&) { setVisible (false); }

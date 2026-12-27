@@ -26,6 +26,7 @@ public:
         juce::MemoryBlock song;
         juce::String soundRef;            // el sonido está en la carpeta de copias (Store::soundFile)
     };
+    enum class Step { Nothing, Look, Bring, Wait, Put };
     struct Host
     {
         juce::PropertiesFile* props = nullptr;
@@ -41,6 +42,9 @@ public:
         std::function<bool (const Work&, bool sameWork)> apply;
         std::function<void()> keepOpen;           // lo que hay abierto, a las copias
         std::function<void()> changed;            // el estado, para la barra
+        /** Para el aviso: se está mirando si hay algo más nuevo (al abrir el programa), se trae otro trabajo, espera a
+            que se pare, ya está puesto, o ya no hay nada que decir. work: de cuál se habla (en Bring, Wait y Put). */
+        std::function<void (Step, const Work* work)> step;
     };
     DeviceShare (Host, backups::Store);
     ~DeviceShare() override;
@@ -57,6 +61,9 @@ public:
     void stopSharing();
     juce::String status() const { return lastStatus; }
     bool failing() const { return trouble; }
+    /** Lo abierto es, tal cual, lo que llegó de otro dispositivo: aquí no se ha cambiado nada. */
+    bool untouched() { noticeChanges(); return ! changedHere; }
+    bool changedAfterTaking() const { return changedHere; } // (lo mismo, sin mirar otra vez)
     bool connected() const { return host.token && host.token().isNotEmpty(); }
     /** Se ha abierto otra obra (o una nueva): ya no es la de antes. recovered: es la que se recupera tras un cierre. */
     void workReplaced (bool recovered = false);
@@ -78,6 +85,8 @@ private:
     backups::Store store;
     library::Client client;
     juce::String lastStatus;
+    Step shown = Step::Nothing;
+    void tell (Step, const Work* = nullptr);
     bool trouble = false, busy = false, started = false, everPolled = false;
     juce::uint32 nextPoll = 0, busySince = 0;
 

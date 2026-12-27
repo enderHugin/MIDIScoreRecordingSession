@@ -1,6 +1,12 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.98.0 — 2026-12-27
+
+- **Trabajo compartido entre tus dispositivos: ahora se anuncia, y se puede parar ahí mismo.** Al abrir el programa con ese modo encendido sale un aviso, «Un momento: sincronizando con tus otros dispositivos», con el botón «Dejar de sincronizar». Si llega un trabajo, el aviso dice cuál y de qué equipo, y se queda hasta que lo cierras o cambias algo. Si pulsas el botón antes de que llegue, no se pone; si ya había llegado sobre una partitura en blanco y no lo has tocado, vuelves a la partitura en blanco y a tu tema.
+- **Archivo › Nuevo apaga el trabajo compartido en ese equipo.** Antes, a los pocos segundos volvía a ponerse el trabajo de fuera, con su tema. El aviso trae un botón para volver a seguirlo.
+- **Arreglado: un teclado MIDI enchufado que no sonaba.** En Windows, un teclado solo lo puede tener un programa a la vez. Si al arrancar lo tenía otro (la versión web en el navegador, por ejemplo), aquí se quedaba apagado para siempre, y ni desenchufarlo lo recuperaba. Ahora se dice quién lo impide y se vuelve a intentar al volver al programa o al enchufarlo. Los que apagues tú en Configuración siguen apagados (si ya tenías alguno apagado, apágalo otra vez).
+
 ## 0.97.1 — 2026-12-27
 
 - **En la web, una pestaña que dejas abierta también se entera de que hay versión nueva.** Solo se miraba al abrir la página, así que podía seguir días con la vieja. Ahora se mira cada vez que vuelves a ella; cuando la nueva está bajada, sale el aviso con «Usar ahora».

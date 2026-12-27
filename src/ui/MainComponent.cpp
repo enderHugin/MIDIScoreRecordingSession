@@ -630,7 +630,8 @@ MainComponent::MainComponent()
         previousMarker = juce::JSON::parse (stateFile ("sesion-abierta.json"));
     auto audioState = props->getXmlValue ("audioState");
     applog::init (stateFile ("registro.log").getParentDirectory());
-    engine.initialise (audioState.get());
+    engine.onMidiInputsOff = [this] (const juce::StringArray& off) { settings.getUserSettings()->setValue ("midiApagados", off.joinIntoString ("\n")); };
+    engine.initialise (audioState.get(), juce::StringArray::fromLines (props->getValue ("midiApagados")));
     // La salida guardada no está (otro aparato, la interfaz desconectada): una, la de menos latencia
     if (juce::String chosen; engine.deviceManager.getCurrentAudioDevice() == nullptr && engine.ensureOutputDevice (chosen))
     {
@@ -1189,6 +1190,7 @@ MainComponent::MainComponent()
         if (! guestPlaying)
             engine.updateSequence (project.song); // (abre los aparatos de las pistas: el que acaba de volver, también)
         updateSeenMidi (true);
+        tellRefusedMidi();
         if (trackWindow != nullptr)
             trackWindow->devicesChanged();
         // El elegidor de instrumentos suelto, si está abierto («Aparato MIDI»)
@@ -3903,7 +3905,9 @@ void MainComponent::setupLive()
     };
     liveBadge.onClick = [this] { showWatchersMenu(); };
     addChildComponent (toast);
+    addChildComponent (shareNotice);
     setupMidiTray();
+    juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainComponent> (this)] { if (safe != nullptr) safe->tellRefusedMidi(); });
     // Con los avisos activados, se escucha desde el principio (no publica nada)
     if (props->getBoolValue ("directoAvisos", false))
         live.setListening (true);
@@ -5588,6 +5592,10 @@ void MainComponent::resized()
 {
     auto r = getLocalBounds();
     toast.setBounds (getWidth() - 440, 70, 420, 58);
+    {
+        const int w = juce::jmin (520, getWidth() - 20);
+        shareNotice.setBounds (getWidth() - w - 20 + (w < 520 ? 10 : 0), 134, w, 66);
+    }
 
     // Cada zona con su tamaño (Ctrl+rueda sobre ella): se dibuja a escala
     auto placeScaled = [] (juce::Component& c, juce::Rectangle<int> area, double zoom)
@@ -5862,6 +5870,15 @@ void MainComponent::timerCallback()
     if (previewWhilePlaying && ! engine.isPlaying())
         previewWhilePlaying = false;
     applog::alive(); // para el vigilante del registro: la ventana responde
+    // De vuelta en el programa: el teclado que tenía otro, quizá ya esté libre
+    if (const bool front = juce::Process::isForegroundProcess(); front != wasInFront)
+    {
+        wasInFront = front;
+        if (front) retryRefusedMidi();
+    }
+    // Lo que ha llegado de otro dispositivo ya se está usando: el aviso sobra
+    if (shareNotice.isVisible() && shareNoticeIsPut && (engine.isPlaying() || deviceShare == nullptr || deviceShare->changedAfterTaking()))
+        shareNotice.hide();
     if (heldToggleKey != 0 && ! juce::KeyPress::isKeyCurrentlyDown (heldToggleKey))
         heldToggleKey = 0; // soltada: la próxima pulsación vuelve a valer
     if (lockHovered)
@@ -8226,10 +8243,18 @@ void MainComponent::newProject()
         insertWindows.clear();
         project.newSong();
         if (deviceShare != nullptr) deviceShare->workReplaced();
+        // De cero es de cero: si no, a los pocos segundos volvía a ponerse el trabajo de los otros dispositivos
+        if (deviceShare != nullptr && deviceShare->sharing())
+        {
+            deviceShare->stopSharing();
+            toast.show (txt ("Empiezas de cero: este equipo deja de seguir el trabajo de tus otros dispositivos."),
+                        txt ("Volver a seguirlo"), [this] { toggleWorkSharing(); });
+        }
         workName.clear();
         resetRenderedSoundState();
         songThemeShown = {}; // de cero: lo de tus otros dispositivos ya se puede ver
         songLayoutShown = false;
+        restoreOwnTheme();   // si el que se ve vino con el trabajo de otro dispositivo
         applyDefaultTheme(); // de cero: con el tema por defecto (si hay uno elegido)
         engine.syncTracks (project.song);
         engine.clearMasterInserts();

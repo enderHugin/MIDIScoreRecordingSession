@@ -86,6 +86,7 @@ void MainComponent::createDeviceShare (std::function<void (library::Client&)> co
     h.apply = [this] (const DeviceShare::Work& w, bool same) { return applySharedWork (w, same); };
     h.keepOpen = [this] { backupNow (true); }; // (también si está guardada: la de aquí, tal como estaba)
     h.changed = [this] { refreshShareBadge(); };
+    h.step = [this] (DeviceShare::Step s, const DeviceShare::Work* w) { showShareNotice (s, w); };
     deviceShare = std::make_unique<DeviceShare> (std::move (h), backupStore());
     shareBadge.onClick = [this] { toggleWorkSharing(); };
     addAndMakeVisible (shareBadge);
@@ -186,9 +187,16 @@ bool MainComponent::applySharedWork (const DeviceShare::Work& w, bool sameWork)
     const auto cloud = cloudWork;
     const bool wasListening = listeningMode, hadSound = project.song.rendered != nullptr;
     const auto folder = settings.getUserSettings()->getValue ("lastFolder");
+    if (! sameWork)
+    {
+        sharedOverBlank = own == juce::File();
+        for (auto& t : project.song.tracks) sharedOverBlank = sharedOverBlank && t.notes.empty() && t.marks.empty();
+    }
+    if (themeFromShared.isEmpty() || themeSignature() != themeFromShared) themeBeforeShared = theme;
     applyingShared = true;
     openFile (file);
     applyingShared = false;
+    themeFromShared = themeSignature();
     settings.getUserSettings()->setValue ("lastFolder", folder);
     file.deleteFile();
     project.file = sameWork ? own : juce::File();
@@ -209,6 +217,46 @@ bool MainComponent::applySharedWork (const DeviceShare::Work& w, bool sameWork)
     statusNoticeUntil = juce::Time::getMillisecondCounter() + 8000;
     updateStatus();
     return true;
+}
+
+/** El aviso de que se está siguiendo el trabajo de otros dispositivos, con el botón para dejarlo: antes de que llegue nada
+    y cuando ya ha llegado (sigue ahí hasta que se cierra, se cambia algo o se toca). */
+void MainComponent::showShareNotice (DeviceShare::Step step, const DeviceShare::Work* w)
+{
+    using Step = DeviceShare::Step;
+    if (step == Step::Nothing) { shareNotice.hide(); return; }
+    const auto what = w == nullptr ? juce::String()
+                    : txt ("«") + (w->name.isNotEmpty() ? w->name : txt ("Sin título")) + txt ("»") + (w->deviceName.isNotEmpty() ? txt (", de ") + w->deviceName : juce::String());
+    const auto text = step == Step::Look  ? txt ("Un momento: sincronizando con tus otros dispositivos. Este equipo está en modo trabajo compartido.")
+                    : step == Step::Bring ? txt ("Un momento: trayendo ") + what + txt (". Este equipo está en modo trabajo compartido.")
+                    : step == Step::Wait  ? txt ("Trabajo compartido: en cuanto pares, aquí se pondrá ") + what + "."
+                                          : txt ("Puesto ") + what + txt (", con su tema. Este equipo está en modo trabajo compartido.");
+    shareNoticeIsPut = step == Step::Put;
+    shareNotice.show (text, txt ("Dejar de sincronizar"), [this] { leaveSharedWork(); }, true);
+}
+
+void MainComponent::restoreOwnTheme()
+{
+    if (themeFromShared.isEmpty() || themeSignature() != themeFromShared) return;
+    themeFromShared.clear();
+    theme = themeBeforeShared;
+    applyTheme();
+    if (! ephemeralSession) theme.saveTo (stateFile ("tema.json"), false, themeImagesFolder());
+    if (themeEditor != nullptr) themeEditor->repaint();
+}
+
+void MainComponent::leaveSharedWork()
+{
+    if (deviceShare == nullptr || ! deviceShare->sharing()) return;
+    // Si lo que ha llegado se puso donde no había nada, y no se ha tocado: se vuelve a empezar de cero. Si no, se queda
+    const bool blankAgain = shareNoticeIsPut && sharedOverBlank && deviceShare->untouched();
+    deviceShare->stopSharing();
+    if (blankAgain)
+    {
+        project.dirty = false; // (está, tal cual, en el otro dispositivo)
+        newProject();
+    }
+    toast.show (txt ("Este equipo ya no sigue el trabajo de tus otros dispositivos."), txt ("Volver a seguirlo"), [this] { toggleWorkSharing(); });
 }
 
 void MainComponent::accountConnected()

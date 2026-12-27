@@ -125,8 +125,9 @@ void AudioEngine::disableAudioInput()
    #endif
 }
 
-void AudioEngine::initialise (const juce::XmlElement* savedState)
+void AudioEngine::initialise (const juce::XmlElement* savedState, const juce::StringArray& midiOff)
 {
+    midiInputsOff.insert (midiOff.begin(), midiOff.end());
     deviceManager.initialise (0, 2, savedState, true);
    #if ! JUCE_WASM
     // La 0.53 abría la entrada junto con la salida (y en Windows, con frecuencias distintas, salía un
@@ -144,24 +145,16 @@ void AudioEngine::initialise (const juce::XmlElement* savedState)
     }
    #endif
 
-    // La primera vez, activa todos los teclados MIDI conectados. En la web, siempre: el permiso del
-    // navegador llega tarde o se da después, y con lo guardado de antes el teclado se quedaba apagado.
-   #if JUCE_WASM
-    const bool enableAll = true;
-   #else
-    const bool enableAll = savedState == nullptr;
-   #endif
-    if (enableAll)
-        for (auto& d : juce::MidiInput::getAvailableDevices())
-            deviceManager.setMidiInputDeviceEnabled (d.identifier, true);
+    // Todos los teclados que haya, menos los apagados a propósito. Antes, solo los que estaban abiertos la última vez:
+    // uno que una vez no se dejó abrir (en Windows, lo tenía otro programa) se quedaba apagado para siempre, y ni
+    // desenchufarlo lo recuperaba
     for (auto& d : juce::MidiInput::getAvailableDevices())
-    {
-        knownMidiInputs.insert (d.identifier);
         connectedMidiInputs.insert (d.identifier);
-    }
+    openMidiInputs();
     for (auto& d : juce::MidiOutput::getAvailableDevices())
         connectedMidiOutputs.insert (d.identifier);
-    // Los que se conectan después se activan al aparecer (los que ya se conocían se dejan como estén)
+    deviceManager.addChangeListener (this);
+    // Los que se conectan después se abren al aparecer
     midiListConnection = juce::MidiDeviceListConnection::make ([this] { midiDevicesChanged(); });
 
     deviceManager.addMidiInputDeviceCallback ({}, this);
@@ -230,7 +223,7 @@ void AudioEngine::midiDevicesChanged()
             deviceManager.setMidiInputDeviceEnabled (id, false);
             deviceManager.setMidiInputDeviceEnabled (id, true);
         }
-    enableNewMidiInputs();
+    openMidiInputs();
     {
         // De los que se han ido, ninguna tecla apretada (el piloto se quedaba encendido)
         const juce::SpinLock::ScopedLockType sl (midiActivity.nameLock);
@@ -264,20 +257,58 @@ void AudioEngine::midiDevicesChanged()
         onMidiDevicesChanged();
 }
 
-void AudioEngine::enableNewMidiInputs()
+bool AudioEngine::openMidiInputs()
 {
+    bool any = false;
+    std::set<juce::String> open;
     for (auto& d : juce::MidiInput::getAvailableDevices())
-       #if JUCE_WASM
-        if (knownMidiInputs.insert (d.identifier).second || ! deviceManager.isMidiInputDeviceEnabled (d.identifier))
-       #else
-        if (knownMidiInputs.insert (d.identifier).second)
-       #endif
+    {
+        const bool was = deviceManager.isMidiInputDeviceEnabled (d.identifier);
+        if (! was && ! midiInputIsOff (d.identifier))
             deviceManager.setMidiInputDeviceEnabled (d.identifier, true);
+        if (deviceManager.isMidiInputDeviceEnabled (d.identifier))
+        {
+            open.insert (d.identifier);
+            any = any || ! was;
+        }
+    }
+    midiInputsOpen = std::move (open); // (ya: el aviso del cambio llega después, y lo hecho aquí no cuenta como «a propósito»)
+    return any;
+}
+
+juce::StringArray AudioEngine::refusedMidiInputs() const
+{
+    juce::StringArray names;
+    for (auto& d : juce::MidiInput::getAvailableDevices())
+        if (! deviceManager.isMidiInputDeviceEnabled (d.identifier) && ! midiInputIsOff (d.identifier))
+            names.addIfNotAlreadyThere (d.name);
+    return names;
+}
+
+void AudioEngine::changeListenerCallback (juce::ChangeBroadcaster*)
+{
+    // Uno que estaba abierto, sigue enchufado y ya no lo está: lo ha apagado quien usa el programa. Y al revés
+    bool changed = false;
+    for (auto& d : juce::MidiInput::getAvailableDevices())
+    {
+        if (deviceManager.isMidiInputDeviceEnabled (d.identifier))
+        {
+            midiInputsOpen.insert (d.identifier);
+            changed = midiInputsOff.erase (d.identifier) > 0 || changed;
+        }
+        else if (midiInputsOpen.erase (d.identifier) > 0)
+            changed = midiInputsOff.insert (d.identifier).second || changed;
+    }
+    if (! changed || ! onMidiInputsOff) return;
+    juce::StringArray off;
+    for (auto& id : midiInputsOff) off.add (id);
+    onMidiInputsOff (off);
 }
 
 void AudioEngine::shutdown()
 {
     midiListConnection = {};
+    deviceManager.removeChangeListener (this);
     deviceManager.removeAudioCallback (this);
     deviceManager.removeMidiInputDeviceCallback ({}, this);
     deviceManager.closeAudioDevice();

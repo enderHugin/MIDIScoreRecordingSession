@@ -1,5 +1,6 @@
 // MidiTrayUI.cpp: los aparatos MIDI en la barra de estado de MainComponent
 #include "MainComponent.h"
+#include "../util/AppLog.h"
 #if JUCE_WASM
  #include <emscripten.h>
 #endif
@@ -64,6 +65,38 @@ void MainComponent::updateSeenMidi (bool notify)
                           + juce::String (outs) + (outs == 1 ? txt (" salida") : txt (" salidas")) + txt (". Clic para verlos y ver si les llega algo."));
 }
 
+void MainComponent::tellRefusedMidi()
+{
+    const auto refused = engine.refusedMidiInputs();
+    toast.hideIf (refusedMidiNotice);
+    if (refused.isEmpty()) return;
+    juce::StringArray names;
+    for (auto& n : refused) { const auto a = midiAlias (n); names.add (txt ("«") + (a.isNotEmpty() ? a : n) + txt ("»")); }
+    applog::write ("MIDI: no se dejan abrir " + refused.joinIntoString (", "));
+   #if JUCE_WASM
+    const auto who = txt (" (¿el de escritorio?). Ciérralo y vuelve aquí.");
+   #else
+    const auto who = txt (" (¿la web, en el navegador?). Ciérralo y vuelve aquí.");
+   #endif
+    refusedMidiNotice = names.joinIntoString (", ") + (refused.size() == 1 ? txt (" no suena: lo tiene otro programa") : txt (" no suenan: los tiene otro programa")) + who;
+    toast.show (refusedMidiNotice, txt ("Reintentar"), [this] { retryRefusedMidi(); tellRefusedMidi(); }, true);
+}
+
+void MainComponent::retryRefusedMidi()
+{
+    const auto refused = engine.refusedMidiInputs();
+    if (refused.isEmpty() || ! engine.openMidiInputs()) return;
+    const auto left = engine.refusedMidiInputs();
+    for (auto& n : refused)
+        if (! left.contains (n))
+        {
+            const auto a = midiAlias (n);
+            midiNotice.add (a.isNotEmpty() ? a : n, true);
+            applog::write ("MIDI: ya se ha podido abrir " + n);
+        }
+    tellRefusedMidi(); // (quita el aviso, o dice los que quedan)
+}
+
 std::vector<MidiDeviceRow> MainComponent::midiDeviceRows()
 {
     std::vector<MidiDeviceRow> rows;
@@ -79,7 +112,7 @@ std::vector<MidiDeviceRow> MainComponent::midiDeviceRows()
             if (! s.connected)
                 r.aside = txt ("desconectado, ") + s.since;
             else if (input && ! engine.deviceManager.isMidiInputDeviceEnabled (s.id))
-                r.aside = txt ("apagado");
+                r.aside = engine.midiInputIsOff (s.id) ? txt ("apagado") : txt ("lo tiene otro programa");
             else if (s.since.isNotEmpty())
                 r.aside = txt ("conectado, ") + s.since;
             if (input)
