@@ -402,7 +402,7 @@ void MixerStrip::paint (juce::Graphics& g)
     {
         const auto summary = actions.insertSummary ? actions.insertSummary (index) : juce::String();
         g.setColour (style::ink (summary.isEmpty() ? juce::Colour (0xff707070) : juce::Colours::black));
-        g.drawText ("FX: " + (summary.isEmpty() ? juce::String ("-") : summary), fxArea.reduced (2, 0),
+        g.drawText (summary.isEmpty() ? juce::String ("FX: -") : summary, fxArea.reduced (2, 0),
                     juce::Justification::centredLeft, true);
     }
     if (picked)
@@ -714,7 +714,7 @@ void MasterStrip::paint (juce::Graphics& g)
         style::well (g, fxArea.toFloat(), style::bg (juce::Colour (0xffe8e6e0)));
         g.setFont (juce::FontOptions (11.0f));
         g.setColour (style::ink (summary.isEmpty() ? juce::Colour (0xff707070) : juce::Colours::black));
-        g.drawText ("FX: " + (summary.isEmpty() ? juce::String ("-") : summary), fxArea.reduced (3, 0),
+        g.drawText (summary.isEmpty() ? juce::String ("FX: -") : summary, fxArea.reduced (3, 0),
                     juce::Justification::centredLeft, true);
     }
     auto r = content();

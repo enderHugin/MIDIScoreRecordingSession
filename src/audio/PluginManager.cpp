@@ -96,6 +96,7 @@ void installSpanishPluginTexts()
     juce::String map = "language: Spanish\n";
     const char* pairs[][2] = {
         { "Options", "Opciones" },
+        { "Options...", "Opciones..." },
         { "Clear list", "Vaciar la lista" },
         { "Remove selected plug-in from list", "Quitar de la lista el plugin elegido" },
         { "Remove any plug-ins whose files no longer exist", "Quitar los plugins cuyos archivos ya no existen" },

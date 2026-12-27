@@ -124,7 +124,14 @@ Kind fromCategory (const juce::String& category)
 Kind kindOf (const juce::String& rawName, const juce::String& maker, const juce::String& category)
 {
     // Sin la marca delante («Waves Tune» la lleva a propósito: por eso se mira también entero)
-    const auto name = rawName.toLowerCase().trim();
+    auto name = rawName.toLowerCase().trim();
+    // Los canales del final («C1 comp Stereo», «H-Delay Mono/Stereo») no dicen lo que hace
+    for (auto* channels : { " mono/stereo", " mono->stereo", " stereo", " mono" })
+        if (name.endsWith (channels))
+        {
+            name = name.dropLastCharacters (juce::String (channels).length()).trimEnd();
+            break;
+        }
     juce::ignoreUnused (maker);
     int generic = -1;
     const auto& rules = nameRules();

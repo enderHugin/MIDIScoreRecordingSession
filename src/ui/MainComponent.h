@@ -577,6 +577,10 @@ private:
     void showInsertMenuFor (uint32_t id, bool selector);       // una pista o el master (AudioEngine::masterId)
     /** La ventana para elegir qué efecto va en esa ranura. */
     void showEffectChooser (uint32_t id, int slot, const juce::String& title);
+    void removeInsertAt (uint32_t id, int slot);
+    juce::String monoNotice; // el último aviso de «trabaja en mono» (se quita al quitar o cambiar ese efecto)
+    /** La misma familia, en estéreo (Waves trae cada efecto en Mono, Mono/Stereo y Stereo): si está instalada. */
+    std::optional<juce::PluginDescription> stereoVariant (const juce::String& name) const;
     bool insertTargetExists (uint32_t id) const;
     juce::String insertTargetName (uint32_t id) const;
     juce::String insertSummaryFor (uint32_t id) const;

@@ -1,6 +1,15 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.99.1 — 2026-12-27
+
+- **Arreglado: Solo y Mute no hacían nada en la pista elegida.** La elegida es la que suena con tu teclado, y por eso se dejaba abierta; pero sonaba también lo escrito. Ahora, con otra en Solo o con su Mute, se calla lo escrito y solo se oye lo que tocas en ella.
+- **Efectos en estéreo.** Algunos plugins se abren en mono aunque puedan trabajar en estéreo: ahora se les pide el estéreo. A los que solo saben trabajar en mono les llega la mezcla de los dos canales (antes, solo el izquierdo), y lo que sacan va a los dos (antes, el derecho se quedaba sin efecto). Al poner uno así sale un aviso y, si tienes instalada su versión estéreo, un botón para cambiarlo. Cómo trabaja cada uno, en su menú (clic en FX).
+- **Espacio reproduce y para también con el teclado dentro de un plugin** (en Windows), salvo si estás escribiendo en un campo suyo. Esc sale de ese campo; otra vez Esc cierra la ventana.
+- **«Ninguno», lo primero de la lista** de efectos y de la de instrumentos VST.
+- **La cadena de efectos se ve.** Con más de uno, en el mezclador pone «FX 2: ...», y al añadir otro la ventana dice detrás de cuál va, o a cuál sustituye.
+- En la lista de efectos por tipo, los que acaban en «Stereo» ya no van todos a «Estéreo y espacio»: van a lo que hacen.
+
 ## 0.99.0 — 2026-12-27
 
 - **Los sonidos de un SF2, con sus nombres de verdad.** En Pista › Instrumento › GM SF2 sale lo que trae el archivo que tengas puesto, y no los 128 nombres del estándar. También en el mezclador, en los cambios de instrumento de la partitura y al pasar de un instrumento al siguiente con un atajo. Encima de la lista dice qué archivo es y cuánto trae. (Dentro de un SF2 los nombres solo pueden tener 20 letras: por eso alguno sale cortado.)

@@ -16,6 +16,7 @@ public:
     {
         juce::Array<juce::PluginDescription> effects;
         juce::String current;                                         // el que hay (al cambiar uno por otro)
+        std::function<void()> none;                                   // «Ninguno», lo primero de la lista: quitar el que hay
         std::function<void (const juce::PluginDescription&)> choose;  // y se cierra
         std::function<void()> scan;                                   // «Buscar plugins VST3...»
     };
@@ -24,7 +25,8 @@ public:
     void resized() override;
 
 private:
-    struct Item { int level = 0; juce::String key, label; int count = 0; int effect = -1; }; // effect < 0: un grupo
+    struct Item { int level = 0; juce::String key, label; int count = 0; int effect = -1; }; // effect < 0: un grupo; kNone: «Ninguno»
+    static constexpr int kNone = -2;
     struct Effect { juce::PluginDescription description; juce::String kind, maker, search; int kindOrder = 0; };
 
     void rebuild();

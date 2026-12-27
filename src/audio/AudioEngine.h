@@ -96,6 +96,14 @@ public:
     bool openMidiInputs();
     /** Los que no se han dejado abrir (en Windows, cada uno solo lo puede tener un programa): sus nombres. */
     juce::StringArray refusedMidiInputs() const;
+    /** Pide a un plugin que trabaje en estéreo (algunos se abren en mono aunque puedan). Con lo que no pueda, se queda. */
+    static void askForStereo (juce::AudioProcessor&);
+    /** Pasa un sonido por un efecto. monoIn: el efecto solo oye un canal, y se le da la mezcla de los dos (antes, solo el
+        izquierdo); monoOut: lo que saca va a los dos (antes, el derecho se quedaba sin efecto). channels: cuántos trae
+        el sonido, y cuántos quedan. */
+    static void runInsert (juce::AudioProcessor&, bool monoIn, bool monoOut, juce::AudioBuffer<float>& scratch, int& channels, int numSamples, juce::MidiBuffer&);
+    /** Cómo entra y sale un efecto puesto (1 = mono); 0, 0 si no hay. */
+    std::pair<int, int> insertChannels (uint32_t trackId, int slotIndex) const;
     bool midiInputIsOff (const juce::String& identifier) const { return midiInputsOff.count (identifier) > 0; }
     static juce::Array<juce::MidiDeviceInfo> midiOutputs() { return juce::MidiOutput::getAvailableDevices(); }
 
@@ -275,6 +283,7 @@ private:
         bool covered = false;   // suena en lo grabado: aquí no se toca
         juce::uint32 inputLanes = 0; // con sus propios teclados (Track::midiInputs): sus carriles en inputLanes (bits)
         bool needsAllNotesOff = false;
+        bool writtenSilent = false; // en la última vuelta, lo escrito iba callado (mute, o solo en otra) sin bajarle el volumen
         std::atomic<float> peak { 0.0f };
 
         struct Insert
@@ -282,6 +291,7 @@ private:
             std::unique_ptr<juce::AudioProcessor> processor;
             juce::String name, descriptionXml;
             bool bypass = false;
+            bool monoIn = false, monoOut = false; // no admite estéreo a la entrada / a la salida
         };
         std::array<Insert, Track::numInserts> inserts;
     };

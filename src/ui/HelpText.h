@@ -148,6 +148,11 @@ RATÓN
                              clic derecho = su menú
   FX del mezclador (hasta 4 efectos por pista): clic = opciones; doble clic = abrir sus ventanas;
                              clic derecho = añadir un efecto
+                             Van en cadena: el sonido pasa por cada uno, en orden («FX 2: ...» = hay dos)
+                             Para quitar uno: su menú, o «Ninguno» al cambiarlo por otro
+  En la ventana de un plugin: Espacio = reproducir / parar (menos si se escribe en un campo suyo);
+                             Esc = salir de ese campo; otra vez Esc = cerrar la ventana
+  Solo / Mut en la pista elegida: se calla lo escrito, y se oye lo que se toca en ella con el teclado
   Clic derecho .................... menú con más opciones
   RUEDA DEL RATÓN (al pulsar Alt o Ctrl, se resalta lo que va a cambiar y sale una etiqueta)
   Alt + rueda sobre una nota ...... su alteración: bb  b  becuadro  #  x  (mantiene el nombre)

@@ -20,6 +20,74 @@ using namespace ss;
 
 namespace
 {
+/** Un efecto de mentira: multiplica por 0,5, con los canales que admita. */
+struct FakeEffect : juce::AudioProcessor
+{
+    enum Can { Both, OnlyMono, MonoToStereo };
+    FakeEffect (Can c, bool sidechain) : juce::AudioProcessor (buses (c, sidechain)), can (c) {}
+    static BusesProperties buses (Can c, bool sidechain)
+    {
+        auto b = BusesProperties().withInput ("In", juce::AudioChannelSet::mono(), true) // (los que pueden los dos también se abren en mono)
+                                  .withOutput ("Out", c == MonoToStereo ? juce::AudioChannelSet::stereo() : juce::AudioChannelSet::mono(), true);
+        return sidechain ? b.withInput ("Side", juce::AudioChannelSet::mono(), true) : b;
+    }
+    bool isBusesLayoutSupported (const BusesLayout& l) const override
+    {
+        const int in = l.getMainInputChannels(), out = l.getMainOutputChannels();
+        return can == Both ? in == out && (in == 1 || in == 2) : can == OnlyMono ? in == 1 && out == 1 : in == 1 && out == 2;
+    }
+    void processBlock (juce::AudioBuffer<float>& b, juce::MidiBuffer&) override
+    {
+        const int in = getMainBusNumInputChannels(), out = getMainBusNumOutputChannels();
+        if (in == 1 && out == 2) b.copyFrom (1, 0, b, 0, 0, b.getNumSamples());
+        for (int ch = 0; ch < out; ++ch) b.applyGain (ch, 0, b.getNumSamples(), 0.5f);
+    }
+    const juce::String getName() const override { return "falso"; }
+    void prepareToPlay (double, int) override {}
+    void releaseResources() override {}
+    double getTailLengthSeconds() const override { return 0; }
+    bool acceptsMidi() const override { return false; }
+    bool producesMidi() const override { return false; }
+    juce::AudioProcessorEditor* createEditor() override { return nullptr; }
+    bool hasEditor() const override { return false; }
+    int getNumPrograms() override { return 1; }
+    int getCurrentProgram() override { return 0; }
+    void setCurrentProgram (int) override {}
+    const juce::String getProgramName (int) override { return {}; }
+    void changeProgramName (int, const juce::String&) override {}
+    void getStateInformation (juce::MemoryBlock&) override {}
+    void setStateInformation (const void*, int) override {}
+    Can can;
+};
+
+/** Los canales de los efectos: izquierda 1,0 y derecha 0,2, y qué sale por cada lado. */
+bool testInserts()
+{
+    bool all = true;
+    auto check = [&all] (const char* what, FakeEffect::Can can, bool side, int channels, float l, float r)
+    {
+        FakeEffect fx (can, side);
+        AudioEngine::askForStereo (fx);
+        const bool monoIn = fx.getMainBusNumInputChannels() == 1, monoOut = fx.getMainBusNumOutputChannels() == 1;
+        juce::AudioBuffer<float> b (8, 64);
+        b.clear();
+        for (int i = 0; i < 64; ++i) { b.setSample (0, i, 1.0f); if (channels > 1) b.setSample (1, i, 0.2f); }
+        juce::MidiBuffer midi;
+        int n = channels;
+        AudioEngine::runInsert (fx, monoIn, monoOut, b, n, 64, midi);
+        const bool good = n == 2 && std::abs (b.getSample (0, 10) - l) < 1e-4f && std::abs (b.getSample (1, 10) - r) < 1e-4f;
+        std::cout << "efecto, " << what << ": entra " << (monoIn ? "mono" : "estereo") << ", sale " << (monoOut ? "mono" : "estereo") << ", " << b.getSample (0, 10) << " / "
+                  << b.getSample (1, 10) << (good ? "  ok" : "  FALLO") << std::endl;
+        all = all && good;
+    };
+    check ("puede estereo pero se abre en mono", FakeEffect::Both, false, 2, 0.5f, 0.1f);
+    check ("igual, con sidechain", FakeEffect::Both, true, 2, 0.5f, 0.1f);
+    check ("solo mono", FakeEffect::OnlyMono, false, 2, 0.3f, 0.3f);
+    check ("mono a estereo", FakeEffect::MonoToStereo, false, 2, 0.3f, 0.3f);
+    check ("instrumento mono", FakeEffect::Both, false, 1, 0.5f, 0.5f);
+    return all;
+}
+
 /** Un aparato de sonido de mentira: solo dice su frecuencia y su tamaño de bloque. */
 struct FakeDevice : juce::AudioIODevice
 {
@@ -307,6 +375,69 @@ int main (int argc, char** argv)
     }
 
     gmmap::clearSoundFont();
+    ok = testInserts() && ok;
+    // Solo y mute, también en la pista elegida (la que se toca con el teclado): callada, suena lo que se toca y no lo escrito
+    {
+        auto& audio = static_cast<juce::AudioIODeviceCallback&> (engine);
+        juce::AudioBuffer<float> out (2, 512);
+        float* chans[2] = { out.getWritePointer (0), out.getWritePointer (1) };
+        Song two;
+        for (uint32_t id : { 1u, 2u })
+        {
+            Track tr;
+            tr.id = id;
+            tr.name = "Pista " + juce::String (id);
+            tr.channel = (int) id;
+            two.tracks.push_back (tr);
+        }
+        for (int i = 0; i < 4; ++i) // la 1 tiene redondas; la 2, nada
+        {
+            Note n;
+            n.start = i * 4 * kPPQ;
+            n.length = 4 * kPPQ;
+            n.pitch = 60;
+            two.tracks[0].notes.push_back (n);
+        }
+        engine.syncTracks (two);
+        const auto loudness = [&] (int blocks)
+        {
+            float peak = 0.0f;
+            for (int i = 0; i < blocks; ++i)
+            {
+                audio.audioDeviceIOCallbackWithContext (nullptr, 0, chans, 2, 512, {});
+                peak = juce::jmax (peak, out.getMagnitude (0, 0, 512));
+            }
+            return peak;
+        };
+        const auto rest = [&] { for (int i = 0; i < 400; ++i) audio.audioDeviceIOCallbackWithContext (nullptr, 0, chans, 2, 512, {}); };
+        for (uint32_t selected : { 1u, 2u })
+        {
+            two.tracks[0].mute = two.tracks[1].solo = false;
+            engine.updateSequence (two);
+            engine.setLiveTrack (selected, engine.channelFor (two.tracks[selected - 1]));
+            engine.play (0);
+            const juce::String which = selected == 1 ? "elegida" : "sin elegir";
+            check (loudness (40) > 0.01f, "pista " + which + ": suena");
+            two.tracks[1].solo = true;
+            engine.updateSequence (two);
+            loudness (200); // (la cola de la reverberación)
+            const float left = loudness (250);
+            check (left < 0.002f, "pista " + which + ": con otra en solo, callada (" + juce::String (left, 4) + ")");
+            if (selected == 1) check (playKey (engine, 1) > 0.01f, "pista elegida, callada: suena lo que se toca");
+            engine.stop();
+            rest();
+            two.tracks[1].solo = false;
+            two.tracks[0].mute = true;
+            engine.updateSequence (two);
+            engine.play (0);
+            check (loudness (100) < 0.002f, "pista " + which + ": con mute, callada");
+            two.tracks[0].mute = false;
+            engine.updateSequence (two);
+            check (loudness (250) > 0.01f, "pista " + which + ": al quitar el mute, vuelve");
+            engine.stop();
+            rest();
+        }
+    }
     std::cout << (ok ? "TODO BIEN" : "HAY FALLOS") << std::endl;
     return ok ? 0 : 1;
 }

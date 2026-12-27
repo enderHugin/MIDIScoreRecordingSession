@@ -1,5 +1,6 @@
 // PluginWindow.h
 #pragma once
+#include "PluginKeys.h"
 #include "Style.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <functional>
@@ -25,6 +26,8 @@ public:
         style::floatAbove (*this);
         // Algunos plugins (HALion...) tardan en preparar su ventana y Windows deja delante la
         // anterior: un segundo intento cuando ya está lista
+        // Con el teclado dentro del plugin, Espacio también es del programa
+        pluginkeys::watch (*this, [this] { if (onKey) onKey (juce::KeyPress (juce::KeyPress::spaceKey)); });
         juce::Timer::callAfterDelay (600, [safe = juce::Component::SafePointer<juce::Component> (this)]
         {
             if (safe != nullptr && safe->isShowing())
@@ -42,6 +45,7 @@ public:
 
     ~PluginWindow() override
     {
+        pluginkeys::forget (*this);
         clearContentComponent(); // el editor debe destruirse antes que el plugin
     }
 

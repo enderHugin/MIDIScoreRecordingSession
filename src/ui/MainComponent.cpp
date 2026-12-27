@@ -6934,7 +6934,10 @@ InstrumentChooser::Source MainComponent::instrumentSource (uint32_t trackId)
                 break;
             case Kind::Fm:        rows = fmSounds(); break;
             case Kind::Samples:   for (auto& f : recentSamples()) rows.add (f.getFileName() + "   (" + f.getParentDirectory().getFileName() + ")"); break;
-            case Kind::Plugin:    for (auto& d : sortedPlugins()) rows.add (pluginLabel (d)); break;
+            case Kind::Plugin:
+                rows.add (txt ("Ninguno (la pista vuelve a General MIDI)"));
+                for (auto& d : sortedPlugins()) rows.add (pluginLabel (d));
+                break;
             case Kind::Fm6:
                 for (auto& b : dx7bank::all())
                     for (auto& v : b.voices) rows.add (juce::String (v.name()) + "   (" + b.shownName() + ")");
@@ -6974,7 +6977,7 @@ InstrumentChooser::Source MainComponent::instrumentSource (uint32_t trackId)
             {
                 const auto list = sortedPlugins();
                 for (int i = 0; i < list.size(); ++i)
-                    if (list[i].name == engine.instrumentName (trackId)) return i;
+                    if (list[i].name == engine.instrumentName (trackId)) return i + 1; // (el primero es «Ninguno»)
                 return -1;
             }
             case Kind::MidiPort:
@@ -7024,7 +7027,10 @@ InstrumentChooser::Source MainComponent::instrumentSource (uint32_t trackId)
                 chooseGeneralMidi (trackId, row, k == Kind::SoundFont);
                 break;
             case Kind::Fm:       applyInstrumentChoice (trackId, 300 + row); break;
-            case Kind::Plugin:   applyInstrumentChoice (trackId, 100 + row); break;
+            case Kind::Plugin:
+                if (row > 0) applyInstrumentChoice (trackId, 100 + row - 1);
+                else if (dynamic_cast<BasicSynth*> (engine.getProcessor (trackId)) == nullptr) loadInstrument (trackId, nullptr);
+                break;
             case Kind::Fm6:
                 for (auto& b : dx7bank::all())
                 {
@@ -7366,7 +7372,9 @@ juce::String MainComponent::insertSummaryFor (uint32_t id) const
         if (n.isNotEmpty())
             names.add (engine.insertBypassed (id, i) ? "(" + n + ")" : n);
     }
-    return names.joinIntoString (", ");
+    // Con más de uno, cuántos: van en cadena, y en el hueco del mezclador solo cabe el nombre del primero
+    return names.isEmpty() ? juce::String()
+                           : (names.size() > 1 ? "FX " + juce::String (names.size()) + ": " : juce::String ("FX: ")) + names.joinIntoString (", ");
 }
 
 juce::String MainComponent::insertSummary (int trackIndex) const
@@ -7421,7 +7429,7 @@ void MainComponent::showInsertMenuFor (uint32_t id, bool selector)
         if (project.song.tracks[i].id == id) trackNumber = (int) i + 1;
     const auto title = isMaster ? txt ("Efectos del master (toda la mezcla)")
                                 : txt ("Efectos de la pista ") + juce::String (trackNumber) + " (" + track->name + ")";
-    int freeSlot = -1, used = 0;
+    int freeSlot = -1, used = 0; // used: cuántos hay puestos
     for (int slot = 0; slot < Track::numInserts; ++slot)
     {
         if (engine.insertName (id, slot).isEmpty()) { if (freeSlot < 0) freeSlot = slot; }
@@ -7449,6 +7457,7 @@ void MainComponent::showInsertMenuFor (uint32_t id, bool selector)
     // ids: ranura * 1000 + (1 abrir, 2 desactivar, 3 quitar, 4 cambiar por otro); 900000 añadir
     juce::PopupMenu m;
     m.addSectionHeader (title);
+    if (used > 1) m.addItem (-1, txt ("(en cadena: el sonido pasa por cada uno, en este orden)"), false);
     for (int slot = 0; slot < Track::numInserts; ++slot)
     {
         const auto name = engine.insertName (id, slot);
@@ -7461,6 +7470,17 @@ void MainComponent::showInsertMenuFor (uint32_t id, bool selector)
         sub.addItem (slot * 1000 + 3, txt ("Quitar"));
         sub.addSeparator();
         sub.addItem (slot * 1000 + 4, txt ("Cambiar por otro..."));
+        // En qué trabaja, y su variante estéreo si la hay
+        if (const auto [in, out] = engine.insertChannels (id, slot); out > 0)
+        {
+            sub.addSeparator();
+            sub.addItem (-1, in == 1 && out == 1 ? txt ("Trabaja en mono: junta izquierda y derecha")
+                           : in == 1 ? txt ("Entra en mono (junta izquierda y derecha) y sale en estéreo")
+                           : out == 1 ? txt ("Sale en mono") : txt ("Trabaja en estéreo"), false);
+            if (in == 1 || out == 1)
+                if (const auto better = stereoVariant (name))
+                    sub.addItem (slot * 1000 + 5, txt ("Cambiar por «") + better->name + txt ("» (los ajustes no se pasan)"));
+        }
         m.addSubMenu (juce::String (slot + 1) + ". " + name + (bypass ? txt ("  [desactivado]") : juce::String()), sub);
     }
     m.addSeparator();
@@ -7482,7 +7502,6 @@ void MainComponent::showInsertMenuFor (uint32_t id, bool selector)
             const int slot = result / 1000, action = result % 1000;
             if (slot < 0 || slot >= Track::numInserts)
                 return;
-            const auto key = std::make_pair (id, slot);
             if (action == 1) openInsertEditor (id, slot);
             else if (action == 2)
             {
@@ -7491,17 +7510,40 @@ void MainComponent::showInsertMenuFor (uint32_t id, bool selector)
                 project.notifyChanged (false);
                 master.repaint();
             }
-            else if (action == 3)
+            else if (action == 3) removeInsertAt (id, slot);
+            else if (action == 5)
             {
-                insertWindows.erase (key);
-                engine.removeInsert (id, slot);
-                project.dirty = true;
-                project.notifyChanged (false);
-                master.repaint();
+                if (const auto better = stereoVariant (engine.insertName (id, slot))) loadInsertAt (id, slot, *better);
             }
             else if (action == 4)
                 showEffectChooser (id, slot, title);
         });
+}
+
+void MainComponent::removeInsertAt (uint32_t id, int slot)
+{
+    toast.hideIf (monoNotice);
+    insertWindows.erase (std::make_pair (id, slot));
+    engine.removeInsert (id, slot);
+    project.dirty = true;
+    project.notifyChanged (false);
+    master.repaint();
+}
+
+std::optional<juce::PluginDescription> MainComponent::stereoVariant (const juce::String& name) const
+{
+    // «C1 comp Mono», «H-Delay Mono/Stereo» o «Plate (m->s)» -> «... Stereo» o «... (s)»
+    static const char* const endings[] = { " mono/stereo", " mono->stereo", " mono to stereo", " (m->s)", " (m/s)", " mono", " (m)" };
+    for (auto* ending : endings)
+        if (name.endsWithIgnoreCase (ending))
+        {
+            const auto base = name.dropLastCharacters (juce::String (ending).length());
+            for (auto& d : plugins.effects())
+                if (d.name.equalsIgnoreCase (base + " stereo") || d.name.equalsIgnoreCase (base + " (s)"))
+                    return d;
+            break;
+        }
+    return {};
 }
 
 void MainComponent::showEffectChooser (uint32_t id, int slot, const juce::String& title)
@@ -7511,6 +7553,16 @@ void MainComponent::showEffectChooser (uint32_t id, int slot, const juce::String
     EffectChooser::Source src;
     src.effects = plugins.effects();
     src.current = engine.insertName (id, slot);
+    src.none = [safe = juce::Component::SafePointer<MainComponent> (this), id, slot]
+    {
+        if (safe != nullptr && safe->insertTargetExists (id) && safe->engine.insertName (id, slot).isNotEmpty()) safe->removeInsertAt (id, slot);
+    };
+    // Lo que va a pasar: cambiar el que hay, o añadir uno detrás de los que ya hay
+    juce::String before;
+    for (int i = 0; i < slot; ++i)
+        if (const auto n = engine.insertName (id, i); n.isNotEmpty()) before = n;
+    const auto what = src.current.isNotEmpty() ? txt ("Cambiar «") + src.current + txt ("» por otro")
+                    : before.isNotEmpty() ? txt ("Añadir otro efecto, detrás de «") + before + txt ("»") : txt ("Añadir un efecto");
     src.choose = [safe = juce::Component::SafePointer<MainComponent> (this), id, slot] (const juce::PluginDescription& d)
     {
         if (safe != nullptr && safe->insertTargetExists (id)) safe->loadInsertAt (id, slot, d);
@@ -7518,7 +7570,7 @@ void MainComponent::showEffectChooser (uint32_t id, int slot, const juce::String
     src.scan = [safe = juce::Component::SafePointer<MainComponent> (this)] { if (safe != nullptr) safe->showConfig ("plugins"); };
     juce::DialogWindow::LaunchOptions o;
     o.content.setOwned (new EffectChooser (std::move (src), *settings.getUserSettings()));
-    o.dialogTitle = title;
+    o.dialogTitle = what + txt (" · ") + title;
     o.dialogBackgroundColour = style::windowBackground();
     o.escapeKeyTriggersCloseButton = true;
     o.useNativeTitleBar = false;
@@ -7530,6 +7582,7 @@ void MainComponent::showEffectChooser (uint32_t id, int slot, const juce::String
 
 void MainComponent::loadInsertAt (uint32_t trackId, int slot, const juce::PluginDescription& desc)
 {
+    toast.hideIf (monoNotice);
     insertWindows.erase (std::make_pair (trackId, slot));
     engine.loadInsert (trackId, slot, desc, {}, false, [this, trackId, slot] (const juce::String& error)
     {
@@ -7542,6 +7595,15 @@ void MainComponent::loadInsertAt (uint32_t trackId, int slot, const juce::Plugin
         project.notifyChanged (false);
         master.repaint();
         openInsertEditor (trackId, slot);
+        // Uno que solo oye un canal deja en mono una pista estéreo: que se sepa, y su variante estéreo si la hay
+        if (const auto [in, out] = engine.insertChannels (trackId, slot); in == 1 || out == 1)
+        {
+            const auto name = engine.insertName (trackId, slot);
+            const auto better = stereoVariant (name);
+            monoNotice = txt ("«") + name + txt ("» trabaja en mono: junta el canal izquierdo y el derecho.");
+            toast.show (monoNotice, better ? txt ("Poner el estéreo") : juce::String(),
+                        [this, trackId, slot, better, name] { if (better && engine.insertName (trackId, slot) == name) loadInsertAt (trackId, slot, *better); });
+        }
     });
 }
 

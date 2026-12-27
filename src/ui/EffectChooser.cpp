@@ -97,6 +97,7 @@ void EffectChooser::rebuild()
     }
 
     items.clear();
+    if (! searching) items.push_back ({ 0, "ninguno", txt ("Ninguno"), 0, kNone });
     const int mode = grouping.getSelectedItemIndex();
     // Los grupos de un nivel, en orden (los tipos, en el suyo; las marcas, por orden alfabético), y lo de dentro
     std::function<void (const std::vector<int>&, std::vector<bool>, int, const juce::String&)> fill =
@@ -140,7 +141,7 @@ void EffectChooser::rebuild()
     else          list.deselectAllRows();
     emptyNote.setText (effects.empty() ? txt ("No hay plugins de efecto.\nBúscalos con «Buscar plugins VST3...»") : txt ("Ninguno con eso"), juce::dontSendNotification);
     emptyNote.setColour (juce::Label::backgroundColourId, style::field()); // (va sobre la lista: su texto, el que se lea ahí)
-    emptyNote.setVisible (items.empty());
+    emptyNote.setVisible (found.empty());
     const bool grouped = mode != Ungrouped && ! searching;
     openAll.setEnabled (grouped);
     closeAll.setEnabled (grouped);
@@ -151,12 +152,12 @@ void EffectChooser::rebuild()
 void EffectChooser::updateButton()
 {
     const int row = list.getSelectedRow();
-    addButton.setEnabled (row >= 0 && row < (int) items.size() && items[(size_t) row].effect >= 0);
+    addButton.setEnabled (row >= 0 && row < (int) items.size() && items[(size_t) row].effect != -1);
 }
 
 void EffectChooser::toggle (int row)
 {
-    if (row < 0 || row >= (int) items.size() || items[(size_t) row].effect >= 0 || search.getText().trim().isNotEmpty())
+    if (row < 0 || row >= (int) items.size() || items[(size_t) row].effect != -1 || search.getText().trim().isNotEmpty())
         return;
     const auto key = items[(size_t) row].key;
     if (open.erase (key) == 0) open.insert (key);
@@ -174,7 +175,7 @@ void EffectChooser::setAllOpen (bool on)
         for (size_t before = 0;;) // (al abrir unos aparecen los de dentro)
         {
             rebuild();
-            for (auto& i : items) if (i.effect < 0) open.insert (i.key);
+            for (auto& i : items) if (i.effect == -1) open.insert (i.key);
             if (open.size() == before) break;
             before = open.size();
         }
@@ -186,13 +187,19 @@ void EffectChooser::pick (int row)
 {
     if (row < 0 || row >= (int) items.size())
         return;
-    if (items[(size_t) row].effect < 0) { toggle (row); return; }
+    if (items[(size_t) row].effect == -1) { toggle (row); return; }
+    if (items[(size_t) row].effect == kNone)
+    {
+        juce::MessageManager::callAsync ([none = source.none] { if (none) none(); });
+        if (auto* w = findParentComponentOfClass<juce::DialogWindow>()) w->closeButtonPressed();
+        return;
+    }
     juce::MessageManager::callAsync ([choose = source.choose, d = effects[(size_t) items[(size_t) row].effect].description] { if (choose) choose (d); });
     if (auto* w = findParentComponentOfClass<juce::DialogWindow>()) w->closeButtonPressed();
 }
 
 void EffectChooser::listBoxItemClicked (int row, const juce::MouseEvent& e) { if (e.getNumberOfClicks() == 1) toggle (row); }
-void EffectChooser::listBoxItemDoubleClicked (int row, const juce::MouseEvent&) { if (row >= 0 && row < (int) items.size() && items[(size_t) row].effect >= 0) pick (row); }
+void EffectChooser::listBoxItemDoubleClicked (int row, const juce::MouseEvent&) { if (row >= 0 && row < (int) items.size() && items[(size_t) row].effect != -1) pick (row); }
 void EffectChooser::returnKeyPressed (int row) { pick (row); }
 
 void EffectChooser::paintListBoxItem (int row, juce::Graphics& g, int width, int height, bool selected)
@@ -206,6 +213,12 @@ void EffectChooser::paintListBoxItem (int row, juce::Graphics& g, int width, int
     auto r = juce::Rectangle<int> (width, height).reduced (8, 0);
     r.removeFromLeft (it.level * 18);
     g.setColour (ink);
+    if (it.effect == kNone)
+    {
+        g.setFont (juce::FontOptions (14.0f));
+        g.drawText (it.label, r.withTrimmedLeft (18), juce::Justification::centredLeft, true);
+        return;
+    }
     if (it.effect < 0)
     {
         const bool isOpen = open.count (it.key) > 0 || search.getText().trim().isNotEmpty();

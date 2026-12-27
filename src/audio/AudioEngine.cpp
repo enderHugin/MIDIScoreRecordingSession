@@ -685,7 +685,7 @@ void AudioEngine::loadPlugin (uint32_t trackId, const juce::PluginDescription& d
                 return;
             }
 
-            instance->enableAllBuses();
+            askForStereo (*instance);
             if (state.getSize() > 0)
                 instance->setStateInformation (state.getData(), (int) state.getSize());
             prepare (*instance);
@@ -714,7 +714,7 @@ void AudioEngine::loadInsert (uint32_t trackId, int slotIndex, const juce::Plugi
                 if (done) done (error.isNotEmpty() ? error : "No se pudo cargar " + desc.name);
                 return;
             }
-            instance->enableAllBuses();
+            askForStereo (*instance);
             if (state.getSize() > 0)
                 instance->setStateInformation (state.getData(), (int) state.getSize());
             prepare (*instance);
@@ -734,6 +734,8 @@ void AudioEngine::loadInsert (uint32_t trackId, int slotIndex, const juce::Plugi
                     fx.name = desc.name;
                     fx.descriptionXml = xml;
                     fx.bypass = bypass;
+                    fx.monoIn = fx.processor->getBusCount (true) > 0 && fx.processor->getMainBusNumInputChannels() == 1;
+                    fx.monoOut = fx.processor->getMainBusNumOutputChannels() == 1;
                 }
                 else
                     old = std::move (instance); // la pista ya no existe
@@ -759,6 +761,56 @@ void AudioEngine::clearMasterInserts()
         p->releaseResources();
 }
 
+void AudioEngine::askForStereo (juce::AudioProcessor& p)
+{
+    p.enableAllBuses();
+    if (p.getBusCount (false) == 0)
+        return;
+    const auto stereo = juce::AudioChannelSet::stereo();
+    const auto now = p.getBusesLayout();
+    const bool hasInput = p.getBusCount (true) > 0;
+    if ((! hasInput || now.getMainInputChannelSet() == stereo) && now.getMainOutputChannelSet() == stereo)
+        return;
+    // Entrada y salida en estéreo; si no, también sin las demás entradas (la de «sidechain»); y si no, al menos la salida
+    auto both = now;
+    if (hasInput) both.inputBuses.getReference (0) = stereo;
+    both.outputBuses.getReference (0) = stereo;
+    auto alone = both;
+    for (int i = 1; i < alone.inputBuses.size(); ++i)  alone.inputBuses.getReference (i) = juce::AudioChannelSet::disabled();
+    for (int i = 1; i < alone.outputBuses.size(); ++i) alone.outputBuses.getReference (i) = juce::AudioChannelSet::disabled();
+    auto outOnly = now;
+    outOnly.outputBuses.getReference (0) = stereo;
+    if (! p.setBusesLayout (both) && ! p.setBusesLayout (alone) && ! p.setBusesLayout (outOnly))
+        p.setBusesLayout (now);
+}
+
+void AudioEngine::runInsert (juce::AudioProcessor& p, bool monoIn, bool monoOut, juce::AudioBuffer<float>& scratch, int& channels, int numSamples, juce::MidiBuffer& midi)
+{
+    const int fxChannels = juce::jlimit (1, scratch.getNumChannels(), juce::jmax (2, p.getTotalNumInputChannels(), p.getTotalNumOutputChannels()));
+    if (monoIn && channels > 1)
+    {
+        scratch.addFrom (0, 0, scratch, 1, 0, numSamples);
+        scratch.applyGain (0, 0, numSamples, 0.5f);
+        channels = 1;
+    }
+    // Un sonido mono alimenta los dos canales del efecto
+    for (int ch = channels; ch < fxChannels; ++ch)
+        scratch.copyFrom (ch, 0, scratch, channels == 1 ? 0 : ch % channels, 0, numSamples);
+    juce::AudioBuffer<float> buffer (scratch.getArrayOfWritePointers(), fxChannels, numSamples);
+    midi.clear();
+    p.processBlock (buffer, midi);
+    if (monoOut && fxChannels > 1)
+        scratch.copyFrom (1, 0, scratch, 0, 0, numSamples);
+    channels = juce::jmax (2, channels, juce::jmin (fxChannels, p.getTotalNumOutputChannels()));
+}
+
+std::pair<int, int> AudioEngine::insertChannels (uint32_t trackId, int slotIndex) const
+{
+    auto* p = const_cast<AudioEngine*> (this)->getInsert (trackId, slotIndex);
+    if (p == nullptr) return { 0, 0 };
+    return { p->getBusCount (true) > 0 ? p->getMainBusNumInputChannels() : 0, p->getMainBusNumOutputChannels() };
+}
+
 void AudioEngine::processMasterInserts (float* const* outputs, int numOutputs, int numSamples)
 {
     bool any = false;
@@ -774,14 +826,8 @@ void AudioEngine::processMasterInserts (float* const* outputs, int numOutputs, i
     {
         if (fx.processor == nullptr || fx.bypass)
             continue;
-        auto& p = *fx.processor;
-        const int fxChannels = juce::jlimit (2, scratch.getNumChannels(),
-                                             juce::jmax (p.getTotalNumInputChannels(), p.getTotalNumOutputChannels()));
-        for (int ch = 2; ch < fxChannels; ++ch)
-            scratch.clear (ch, 0, numSamples);
-        juce::AudioBuffer<float> fxBuffer (scratch.getArrayOfWritePointers(), fxChannels, numSamples);
-        fxMidi.clear();
-        p.processBlock (fxBuffer, fxMidi);
+        int channels = 2;
+        runInsert (*fx.processor, fx.monoIn, fx.monoOut, scratch, channels, numSamples, fxMidi);
     }
     juce::FloatVectorOperations::copy (outputs[0], scratch.getReadPointer (0), numSamples);
     if (numOutputs > 1 && outputs[1] != nullptr)
@@ -1397,6 +1443,15 @@ void AudioEngine::processBlock (float* const* outputs, int numOutputs, int numSa
         auto& slot = *slotPtr;
         trackMidi.clear();
 
+        // Pista callada (mute, o solo en otra) que no se puede callar bajándole el volumen: la que se toca con un
+        // teclado (la elegida, o la que tiene el suyo), que ha de oírse, y la que va a un puerto MIDI. En esas no se
+        // mandan las notas escritas, y lo que estuviera sonando al callarla se apaga
+        const bool played = ! offline && (slot.trackId == live || slot.inputLanes != 0); // se toca en directo
+        const bool writtenSilent = ! slot.audible && (slot.output != nullptr || played);
+        if (writtenSilent && ! std::exchange (slot.writtenSilent, writtenSilent))
+            slot.needsAllNotesOff = true;
+        slot.writtenSilent = writtenSilent;
+
         if (slot.needsAllNotesOff)
         {
             for (int c = 1; c <= 16; ++c)
@@ -1420,9 +1475,8 @@ void AudioEngine::processBlock (float* const* outputs, int numOutputs, int numSa
                                         [] (const Event& e, double t) { return e.tick < t; });
             for (; it != slot.events.end() && it->tick < stopTick && ! (slot.covered && ! offline); ++it)
             {
-                // Pista silenciada: no se envían notas nuevas (sí los finales de nota). También en la que
-                // tiene su teclado: suena lo que se toca en él, no lo escrito
-                if (! slot.audible && (slot.output != nullptr || (slot.inputLanes != 0 && slot.trackId != live)) && it->message.isNoteOn())
+                // Pista silenciada: no se envían notas nuevas (sí los finales de nota)
+                if (writtenSilent && it->message.isNoteOn())
                     continue;
                 const int offset = juce::jlimit (0, numSamples - 1, (int) samplesBetween (startTick, it->tick));
                 trackMidi.addEvent (it->message, offset);
@@ -1445,7 +1499,6 @@ void AudioEngine::processBlock (float* const* outputs, int numOutputs, int numSa
             }
         }
         // Aquí, nada (salvo apagar lo que sonara al empezar a cubrirla)
-        const bool played = ! offline && (slot.trackId == live || slot.inputLanes != 0); // se toca en directo
         if (slot.covered && ! offline && ! played && ! slot.needsAllNotesOff && trackMidi.isEmpty())
         {
             slot.peak.store (coveredLevel);
@@ -1523,16 +1576,7 @@ void AudioEngine::processBlock (float* const* outputs, int numOutputs, int numSa
         {
             if (fx.processor == nullptr || fx.bypass)
                 continue;
-            auto& p = *fx.processor;
-            const int fxChannels = juce::jlimit (1, scratch.getNumChannels(),
-                                                 juce::jmax (2, p.getTotalNumInputChannels(), p.getTotalNumOutputChannels()));
-            // Un instrumento mono alimenta los dos canales del efecto
-            for (int ch = numChannels; ch < fxChannels; ++ch)
-                scratch.copyFrom (ch, 0, scratch, numChannels == 1 ? 0 : ch % numChannels, 0, numSamples);
-            juce::AudioBuffer<float> fxBuffer (scratch.getArrayOfWritePointers(), fxChannels, numSamples);
-            fxMidi.clear();
-            p.processBlock (fxBuffer, fxMidi);
-            numChannels = juce::jmax (numChannels, juce::jmin (fxChannels, juce::jmax (1, p.getTotalNumOutputChannels())));
+            runInsert (*fx.processor, fx.monoIn, fx.monoOut, scratch, numChannels, numSamples, fxMidi);
         }
         juce::AudioBuffer<float> buffer (scratch.getArrayOfWritePointers(), numChannels, numSamples);
 
