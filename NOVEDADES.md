@@ -1,6 +1,15 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.94.0 — 2026-12-27
+- **La percusión de los FM6 (DX7), aparte.** En la lista de instrumentos, junto a la búsqueda: «Todos», «Percusión» y «Lo demás», cada uno con cuántos hay. Se combina con lo que escribas.
+  - Se reparten por el nombre (COWBELL, K SNARE, Claves...). Si alguno está donde no es, clic derecho en él lo cambia de grupo, y se queda así esté en el banco que esté.
+  - En la ventana de los FM6, el último de los bancos es **«Percusión, de todos»**: la de todos los bancos junta. Se puede exportar como `.syx`.
+- **Pestañas sin líneas dobles:** la pieza llena su contorno, y entre dos pestañas hay una sola línea.
+- **Pie del mezclador:** el volumen en números de cada pista y la fila de FX del Master quedan a la misma altura y separados del borde. Lo pisaban, y se notaba en los temas con borde ancho.
+- Al cambiar de tipo de instrumento, la lista empieza por el principio.
+- **Para el dueño de lo de fábrica (la cuenta enderHugin):** en Temas, «Guardar como ▾» deja elegir entre tus temas y los de fábrica.
+
 ## 0.93.0 — 2026-12-27
 - **La percusión se escribe como percusión.** Las pistas del canal 10 van en su propio pentagrama, con la clave neutra. También las de tus obras de antes, al abrirlas. No cambia nada de cómo suenan.
   - **Cada sonido, en su sitio y con su cabeza:** en aspa los platos, normal los tambores, y rombos y triángulos la percusión menor. Lo que se toca con las manos lleva la plica hacia arriba; lo de los pies (bombo y pedal del charles), hacia abajo.

@@ -39,6 +39,7 @@
 #include "ui/UnsureReview.h"
 #include "ui/IconSets.h"
 #include "audio/Sampler.h"
+#include "audio/Dx7Synth.h"
 #include <iostream>
 #include <set>
 
@@ -1029,6 +1030,17 @@ int main (int argc, char** argv)
                 }
             std::cout << "textura: degradado (rojo arriba, azul abajo): " << (rTop > bTop * 3 && bBottom > rBottom * 3 ? "ok" : "FALLO") << std::endl;
         }
+    }
+
+    {
+        // FM6: qué sonidos son de percusión, por el nombre
+        auto check = [] (bool ok, const char* what) { std::cout << "FM6: " << what << ": " << (ok ? "ok" : "FALLO") << std::endl; };
+        bool yes = true, no = false;
+        for (auto* n : { "COWBELL", "E. DRUMS 3", "B.DR.LO-F", "K SNARE  7", "KickDrm.3", "AutoHi-Hat", "HAND CLAPS", "Claves", "CONGAS   2", "TIMPANI", "TOM2", "gong sorta", "Bass Drum1", "4BD-SD-TD" })
+            if (! dx7bank::percussionByName (n)) { yes = false; std::cout << "  no lo es: " << n << std::endl; }
+        for (auto* n : { "STEEL DRUM", "PERC ORGAN", "PERC-CLAV2", "PERCESTRA", "PLUCKEDRUM", "FANTOMES", "Trident", "ANALOG 1", "TUB BELLS", "Tamboura 4", "MARIMBA", "MUSICBLOCK", "E.PIANO 1", "CLAVINET", "BRIDE" })
+            if (dx7bank::percussionByName (n)) { no = true; std::cout << "  lo es: " << n << std::endl; }
+        check (yes && ! no, "percusion por el nombre");
     }
 
     {

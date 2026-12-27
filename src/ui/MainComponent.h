@@ -164,6 +164,7 @@ private:
         juce::Button* createDocumentWindowButton (int buttonType) override;
         // Pestañas: con el color de la zona; con relieve, redondeadas por arriba
         void drawTabButton (juce::TabBarButton&, juce::Graphics&, bool isMouseOver, bool isMouseDown) override;
+        int getTabButtonOverlap (int) override { return 1; } // entre dos pestañas, una línea: la de las dos
         void drawTabAreaBehindFrontButton (juce::TabbedButtonBar&, juce::Graphics&, int w, int h) override;
     };
 

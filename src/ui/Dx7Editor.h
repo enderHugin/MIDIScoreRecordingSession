@@ -38,7 +38,10 @@ private:
     void exportVoice (bool wholeBank);
     void saveMine();
     void removeCurrent();
-    const std::vector<Dx7Voice>& shownVoices() const;
+    /** El banco que se ve: uno de los que hay o, el último de la lista, la percusión de todos juntos. */
+    const dx7bank::Bank& shownBank() const;
+    const std::vector<Dx7Voice>& shownVoices() const { return shownBank().voices; }
+    dx7bank::Bank percussion;
     void layoutOperators();
     juce::String frequencyText() const;            // la del operador elegido: «2.00 veces la nota», «440 Hz (fija)»
 

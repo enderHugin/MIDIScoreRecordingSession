@@ -233,10 +233,10 @@ Dx7Editor::Dx7Editor (Dx7Synth& s) : juce::AudioProcessorEditor (s), synth (s), 
 
 Dx7Editor::~Dx7Editor() { factory::changes().removeChangeListener (this); }
 
-const std::vector<Dx7Voice>& Dx7Editor::shownVoices() const
+const dx7bank::Bank& Dx7Editor::shownBank() const
 {
     const auto& banks = dx7bank::all();
-    return banks[(size_t) juce::jlimit (0, (int) banks.size() - 1, bankIndex)].voices;
+    return bankIndex >= (int) banks.size() ? percussion : banks[(size_t) juce::jmax (0, bankIndex)];
 }
 
 void Dx7Editor::fillBanks (const juce::File& select)
@@ -246,10 +246,20 @@ void Dx7Editor::fillBanks (const juce::File& select)
     if (select != juce::File())
         for (int i = 0; i < (int) banks.size(); ++i)
             if (banks[(size_t) i].file == select) bankIndex = i;
-    bankIndex = juce::jlimit (0, (int) banks.size() - 1, bankIndex);
+    percussion.name = txt ("Percusión");
+    percussion.voices.clear();
+    for (auto& b : banks)
+        for (auto& v : b.voices)
+            if (dx7bank::isPercussion (v)) percussion.voices.push_back (v);
+    bankIndex = juce::jlimit (0, (int) banks.size() - (percussion.voices.empty() ? 1 : 0), bankIndex);
     bankBox.clear (juce::dontSendNotification);
     for (int i = 0; i < (int) banks.size(); ++i)
         bankBox.addItem (banks[(size_t) i].shownName() + " (" + juce::String (banks[(size_t) i].voices.size()) + ")", i + 1);
+    if (! percussion.voices.empty())
+    {
+        bankBox.addSeparator();
+        bankBox.addItem (txt ("Percusión, de todos (") + juce::String (percussion.voices.size()) + ")", (int) banks.size() + 1);
+    }
     bankBox.setSelectedId (bankIndex + 1, juce::dontSendNotification);
     list.updateContent();
     list.deselectAllRows();
@@ -260,7 +270,7 @@ void Dx7Editor::fillBanks (const juce::File& select)
             list.selectRow (i, false, true);
             break;
         }
-    removeButton.setEnabled (banks[(size_t) bankIndex].file != juce::File() || (banks[(size_t) bankIndex].factory && factory::mine()));
+    removeButton.setEnabled (shownBank().file != juce::File() || (shownBank().factory && factory::mine()));
     list.repaint();
 }
 
@@ -277,8 +287,23 @@ void Dx7Editor::paintListBoxItem (int row, juce::Graphics& g, int w, int h, bool
     g.drawText (juce::String (row + 1).paddedLeft (' ', 2) + "  " + juce::String (voices[(size_t) row].name()), 6, 0, w - 8, h, juce::Justification::centredLeft, true);
 }
 
-void Dx7Editor::listBoxItemClicked (int row, const juce::MouseEvent&)
+void Dx7Editor::listBoxItemClicked (int row, const juce::MouseEvent& e)
 {
+    if (e.mods.isPopupMenu())
+    {
+        // Si es percusión o no, dicho a mano (el nombre a veces engaña)
+        if (row < 0 || row >= (int) shownVoices().size()) return;
+        const auto v = shownVoices()[(size_t) row];
+        juce::PopupMenu m;
+        m.addItem (1, txt ("Es percusión"), true, dx7bank::isPercussion (v));
+        m.showMenuAsync (juce::PopupMenu::Options().withMousePosition(), [safe = juce::Component::SafePointer<Dx7Editor> (this), v] (int r)
+        {
+            if (r != 1) return;
+            dx7bank::setPercussion (v, ! dx7bank::isPercussion (v));
+            if (safe != nullptr) safe->fillBanks();
+        });
+        return;
+    }
     // (al elegirlo ya ha sonado; otro clic en el mismo lo vuelve a poner como estaba en el banco)
     const auto& voices = shownVoices();
     if (row >= 0 && row < (int) voices.size() && ! voices[(size_t) row].sameSound (voice))
@@ -288,7 +313,7 @@ void Dx7Editor::listBoxItemClicked (int row, const juce::MouseEvent&)
 void Dx7Editor::selectedRowsChanged (int row)
 {
     const auto& voices = shownVoices();
-    if (! updating && row >= 0 && row < (int) voices.size())
+    if (! updating && row >= 0 && row < (int) voices.size() && ! juce::ModifierKeys::currentModifiers.isPopupMenu())
         useVoice (voices[(size_t) row]);
 }
 
@@ -608,11 +633,17 @@ void Dx7Editor::addFiles (const juce::Array<juce::File>& files)
 
 void Dx7Editor::exportVoice (bool wholeBank)
 {
-    const auto& banks = dx7bank::all();
-    auto name = juce::File::createLegalFileName (wholeBank ? banks[(size_t) bankIndex].name : juce::String (voice.name()));
+    auto name = juce::File::createLegalFileName (wholeBank ? shownBank().name : juce::String (voice.name()));
     chooser = std::make_unique<juce::FileChooser> (txt ("Exportar .syx"),
         juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ((name.isNotEmpty() ? name : juce::String ("sonido")) + ".syx"), "*.syx");
-    const auto bytes = wholeBank ? V::bankToSysex (shownVoices()) : voice.toSysex();
+    auto bytes = wholeBank ? std::vector<std::uint8_t>() : voice.toSysex();
+    if (wholeBank)
+        for (size_t from = 0; from < shownVoices().size(); from += 32) // (un banco del DX7 son 32: si hay más, varios seguidos)
+        {
+            const auto& all = shownVoices();
+            const auto part = V::bankToSysex ({ all.begin() + (std::ptrdiff_t) from, all.begin() + (std::ptrdiff_t) juce::jmin (all.size(), from + 32) });
+            bytes.insert (bytes.end(), part.begin(), part.end());
+        }
     chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting, [bytes] (const juce::FileChooser& fc)
     {
         if (const auto f = fc.getResult(); f != juce::File())
@@ -629,7 +660,7 @@ void Dx7Editor::saveMenu()
     for (int i = 0; i < (int) banks.size(); ++i)
         m.addItem (100 + i, txt ("En el banco «") + banks[(size_t) i].name + txt ("»..."));
     m.addItem (2, txt ("En un banco nuevo..."));
-    const auto now = dx7bank::all()[(size_t) bankIndex];
+    const auto now = shownBank();
     if (! now.factory)
         m.addItem (3, txt ("El banco que se ve, entero: «") + now.name + txt ("»..."));
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (saveButton), [safe = juce::Component::SafePointer<Dx7Editor> (this), now] (int r)
@@ -663,8 +694,7 @@ void Dx7Editor::saveMine()
 
 void Dx7Editor::removeCurrent()
 {
-    const auto& banks = dx7bank::all();
-    const auto bank = banks[(size_t) juce::jlimit (0, (int) banks.size() - 1, bankIndex)];
+    const auto bank = shownBank();
     if (bank.factory && factory::mine()) // (los de fábrica van los primeros)
     {
         factory::hooks().removeFm6 (bankIndex, list.getSelectedRow());

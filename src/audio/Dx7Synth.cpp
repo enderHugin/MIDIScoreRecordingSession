@@ -228,6 +228,84 @@ void setFactory (std::vector<Bank> list)
 
 juce::File folder()     { return BasicSynth::soundsFolder().getSiblingFile ("fm6"); }
 juce::File mineFolder() { return folder().getChildFile ("mios"); }
+
+namespace
+{
+/** Los que se han cambiado de sitio a mano: la huella del sonido (sin el nombre) y si es percusión. */
+std::map<juce::String, bool>& percussionChoices()
+{
+    static std::map<juce::String, bool> choices;
+    static bool read = false;
+    if (! read)
+    {
+        read = true;
+        if (auto* o = juce::JSON::parse (folder().getChildFile ("percusion.json")).getDynamicObject())
+            for (auto& [key, value] : o->getProperties())
+                choices[key.toString()] = (bool) value;
+    }
+    return choices;
+}
+
+juce::String soundKey (const Dx7Voice& v)
+{
+    juce::uint64 h = 1469598103934665603ull;
+    for (int i = 0; i < Dx7Voice::Name; ++i) h = (h ^ v.data[(size_t) i]) * 1099511628211ull;
+    return "s" + juce::String::toHexString ((juce::int64) h);
+}
+} // namespace
+
+bool percussionByName (const juce::String& name)
+{
+    // Diez letras y muchas abreviaturas. «Contiene», o una palabra entera; y lo que lo parece y no lo es
+    static const char* const inside[] = { "DRUM", "DRM", "SNAR", "KICK", "COWBEL", "COW BEL", "HIHAT", "HI HAT", "CYMB", "CLAVES", "CLAVE DR",
+        "WOOD BL", "WOODBL", "TEMPLE BL", "BLOCKS", "CONGA", "BONGO", "TIMBAL", "TIMPAN", "TYMPAN", "TRIANG", "SHAKER", "MARACA", "TAMBOURIN",
+        "TAMBORIN", "TAMBOR", "TABLA", "CASTAN", "AGOGO", "CABASA", "GUIRO", "TAIKO", "DJEMB", "CLAPS", "HANDCLAP", "HAND CLAP", "SLEIGH",
+        "VIBRASLAP", "CRASH", "PERC", "GONG", "TAMTAM", "TAM TAM", "TOMTOM", "RIMSHOT", "SIDESTICK", "SURDO", "CAJON", "PANDER", "CUICA",
+        "BASSDR", "BASS DR", "B DR", "BATER", "BOMBO", "TAMBUR", "PLATILLO" };
+    static const char* const words[] = { "TOM", "TOMS", "HAT", "HATS", "RIDE", "RIM", "CLAP", "BD", "SD", "HH", "CLAVE", "BLOCK", "SPLASH",
+        "DR", "DRS", "KIT", "808", "909" };
+    static const char* const never[] = { "STEEL", "ORGAN", "PIANO", "PERC CLAV", "PERCUSSIV", "PERCESTRA", "PERC BASS", "PERC PAD", "PERC BR",
+        "PERC STR", "PERC ORG", "MUSICBL", "MUSIC BL", "MARIMBA", "PLUCK", "TAMBURA" };
+    juce::String plain;
+    for (auto c : name.toUpperCase())
+        plain << (juce::CharacterFunctions::isLetterOrDigit (c) ? juce::String::charToString (c) : juce::String (" "));
+    const auto tokens = juce::StringArray::fromTokens (plain, " ", {});
+    juce::StringArray clean;
+    for (auto& t : tokens)
+        if (t.isNotEmpty())
+        {
+            const auto letters = t.trimCharactersAtEnd ("0123456789"); // («TOM2» es «TOM»)
+            clean.add (letters.isEmpty() ? t : letters);
+        }
+    plain = " " + juce::StringArray::fromTokens (plain, " ", {}).joinIntoString (" ").replace ("  ", " ").trim() + " ";
+    while (plain.contains ("  ")) plain = plain.replace ("  ", " ");
+    for (auto* n : never)
+        if (plain.contains (n)) return false;
+    for (auto* n : inside)
+        if (plain.contains (n)) return true;
+    for (auto* n : words)
+        if (clean.contains (n)) return true;
+    return false;
+}
+
+bool isPercussion (const Dx7Voice& v)
+{
+    if (auto& c = percussionChoices(); ! c.empty())
+        if (auto it = c.find (soundKey (v)); it != c.end())
+            return it->second;
+    return percussionByName (juce::String (v.name()));
+}
+
+void setPercussion (const Dx7Voice& v, bool is)
+{
+    auto& c = percussionChoices();
+    if (is == percussionByName (juce::String (v.name()))) c.erase (soundKey (v)); // como lo diría el nombre
+    else                                                  c[soundKey (v)] = is;
+    auto* o = new juce::DynamicObject();
+    for (auto& [key, value] : c) o->setProperty (juce::Identifier (key), value);
+    folder().createDirectory();
+    folder().getChildFile ("percusion.json").replaceWithText (juce::JSON::toString (juce::var (o)));
+}
 void forget()           { known = false; }
 
 bool readFile (const juce::File& f, std::vector<Dx7Voice>& out, juce::String& error)

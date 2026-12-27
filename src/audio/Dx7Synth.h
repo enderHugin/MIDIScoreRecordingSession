@@ -84,5 +84,10 @@ bool readFile (const juce::File&, std::vector<Dx7Voice>&, juce::String& error);
 /** Guarda un sonido suelto en «Los tuyos» (uno con el mismo nombre se cambia). */
 bool saveMine (const Dx7Voice&);
 juce::File mineFolder();
+/** Si es un sonido de percusión: lo que se haya dicho de él o, si no, por el nombre (el DX7 no lo apunta). */
+bool isPercussion (const Dx7Voice&);
+bool percussionByName (const juce::String& name);
+/** Decirlo a mano: vale para ese sonido esté en el banco que esté (se guarda con los FM6 de este equipo). */
+void setPercussion (const Dx7Voice&, bool);
 } // namespace dx7bank
 } // namespace ss

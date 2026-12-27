@@ -1822,7 +1822,7 @@ void ThemeEditor::listBoxItemClicked (int row, const juce::MouseEvent& e)
                             if (to >= 0 && to < (int) all.size()) std::swap (all[(size_t) i], all[(size_t) to]);
                             return;
                         }
-                }, "Temas de fábrica: otro orden", name);
+                }, txt ("Temas de fábrica: otro orden"), name);
             else if (r == 7) safe->deleteSelected();
         });
         return;
@@ -2208,6 +2208,7 @@ void ThemeEditor::updateListButtons()
     const bool mine = savedIndexOf (row) >= 0 || (isBuiltIn (row) && ownsFactory());
     remove.setEnabled (mine);
     updateButton.setEnabled (mine && modified); // solo con cambios que guardar
+    saveAsButton.setButtonText (ownsFactory() ? txt ("Guardar como ▾") : txt ("Guardar como..."));
 }
 
 void ThemeEditor::factoryChanged()
@@ -2271,7 +2272,7 @@ void ThemeEditor::updateFactory()
             for (auto& t : all)
                 if (t.name == name) { t = now; return; }
             all.push_back (now);
-        }, "Tema de fábrica cambiado: " + name, name);
+        }, txt ("Tema de fábrica cambiado: ") + name, name);
     }));
 }
 
@@ -2291,7 +2292,7 @@ void ThemeEditor::renameFactory (const juce::String& name)
         {
             for (auto& t : all)
                 if (t.name == name) t.name = next;
-        }, "Tema de fábrica renombrado: " + name + " -> " + next, next);
+        }, txt ("Tema de fábrica renombrado: ") + name + " -> " + next, next);
     }), true);
 }
 
@@ -2314,7 +2315,7 @@ void ThemeEditor::addToFactory (int row)
             for (auto& b : all)
                 if (b.name == t.name) { b = t; return; }
             all.push_back (t);
-        }, "Tema de fábrica: " + t.name, t.name);
+        }, txt ("Tema de fábrica: ") + t.name, t.name);
     }));
 }
 
@@ -2353,7 +2354,49 @@ void ThemeEditor::updateSelected()
 
 void ThemeEditor::saveAs()
 {
-    saveDialog (theme.name, {});
+    if (! ownsFactory())
+    {
+        saveDialog (theme.name, {});
+        return;
+    }
+    // El dueño de los de fábrica elige dónde (como en los sonidos FM)
+    juce::PopupMenu m;
+    m.addItem (1, txt ("En tus temas..."));
+    m.addItem (2, txt ("De fábrica, para todos..."));
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (saveAsButton), [safe = juce::Component::SafePointer<ThemeEditor> (this)] (int r)
+    {
+        if (safe == nullptr) return;
+        if (r == 1)      safe->saveDialog (safe->theme.name, {});
+        else if (r == 2) safe->saveAsFactory();
+    });
+}
+
+void ThemeEditor::saveAsFactory()
+{
+    auto* w = new juce::AlertWindow (txt ("Guardar entre los de fábrica"),
+                                     txt ("Lo verán todos los que usan el programa, la próxima vez que lo abran.\nCon el nombre de uno que ya hay, lo cambia.\n\nNombre del tema:"),
+                                     juce::MessageBoxIconType::QuestionIcon);
+    w->addTextEditor ("name", theme.name);
+    w->addButton (txt ("Guardar para todos"), 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton ("Cancelar", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<ThemeEditor> (this), w] (int r)
+    {
+        const auto name = w->getTextEditorContents ("name").trim();
+        if (safe == nullptr || r != 1 || name.isEmpty()) return;
+        auto& self = *safe;
+        self.theme.name = name;
+        if (self.captureLayout) self.theme.layout = self.captureLayout();
+        const Theme now = self.theme;
+        self.entryTheme = now;
+        self.changed (false);
+        self.changeFactory ([now] (std::vector<Theme>& all)
+        {
+            for (auto& t : all)
+                if (t.name == now.name) { t = now; return; }
+            all.push_back (now);
+        }, txt ("Tema de fábrica: ") + name, name);
+    }), true);
+    if (auto* ed = w->getTextEditor ("name")) { ed->grabKeyboardFocus(); ed->selectAll(); }
 }
 
 juce::String ThemeEditor::autoName() const
@@ -2463,7 +2506,7 @@ void ThemeEditor::deleteSelected()
             safe->changeFactory ([name] (std::vector<Theme>& all)
             {
                 all.erase (std::remove_if (all.begin(), all.end(), [&] (const Theme& t) { return t.name == name; }), all.end());
-            }, "Tema de fábrica quitado: " + name, {});
+            }, txt ("Tema de fábrica quitado: ") + name, {});
         }));
         return;
     }

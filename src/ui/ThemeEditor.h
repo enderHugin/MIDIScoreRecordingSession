@@ -109,6 +109,7 @@ private:
     void fillList();
     void useSelected();
     void saveAs();
+    void saveAsFactory();
     /** Diálogo «Guardar tema» con un nombre propuesto; done (true) si se guardó. */
     bool ownsFactory() const { return canEditFactory && canEditFactory(); }
     void changeFactory (std::function<void (std::vector<Theme>&)> change, const juce::String& message, const juce::String& selectAfter);

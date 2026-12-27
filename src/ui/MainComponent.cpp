@@ -316,7 +316,7 @@ void MainComponent::ClassicLook::drawTabButton (juce::TabBarButton& button, juce
     // integran con su fondo.
     auto area = button.getActiveArea().toFloat();
     if (! front)
-        area = area.withTrimmedBottom (1.0f).withTrimmedTop (2.0f);
+        area = area.withTrimmedBottom (1.0f).withTrimmedTop (3.0f);
     // El color sin teñir (como los botones): quien pinta le pone el tinte. Teñido dos veces salía mucho más oscuro.
     auto base = button.findColour (juce::TextButton::buttonColourId);
     if (isMouseOver && ! front)
@@ -343,8 +343,12 @@ void MainComponent::ClassicLook::drawTabButton (juce::TabBarButton& button, juce
     {
         juce::Graphics::ScopedSaveState save (g);
         g.reduceClipRegion (body.getSmallestIntegerContainer());
+        // La pieza llena su silueta (como botón suelto dejaba sitio alrededor para su sombra, y su borde y
+        // el de la pestaña se veían como dos). Por abajo sigue, recortada: ahí no tiene borde
         const float extra = style::rounded (5.0f) + 8.0f;
-        style::rubberBody (g, body.withHeight (body.getHeight() + extra), base, 5.0f, isMouseDown, isMouseOver && ! front);
+        juce::Path piece;
+        piece.addRoundedRectangle (body.getX() + 0.5f, body.getY() + 0.5f, body.getWidth() - 1.0f, body.getHeight() + extra, c);
+        style::rubberPiece (g, piece, base, 5.0f, body.withHeight (body.getHeight() + extra), {});
     }
     else
     {
@@ -6800,6 +6804,19 @@ InstrumentChooser::Source MainComponent::instrumentSource (uint32_t trackId)
         const int i = project.song.indexOfTrack (trackId);
         return txt ("Suena con: ") + TrackActions::kindTag (actions.instrumentKind (i)) + "  " + instrumentLabel (i);
     };
+    // Los FM6, con la percusión aparte (los demás tipos no se reparten)
+    auto fm6Voice = [] (int row) -> const Dx7Voice*
+    {
+        for (auto& b : dx7bank::all())
+        {
+            if (row >= 0 && row < (int) b.voices.size()) return &b.voices[(size_t) row];
+            row -= (int) b.voices.size();
+        }
+        return nullptr;
+    };
+    src.groups = [] (Kind k) { return k == Kind::Fm6 ? juce::StringArray { txt ("Percusión"), txt ("Lo demás") } : juce::StringArray(); };
+    src.groupOf = [fm6Voice] (Kind, int row) { const auto* v = fm6Voice (row); return v != nullptr && dx7bank::isPercussion (*v) ? 0 : 1; };
+    src.moveToGroup = [fm6Voice] (Kind, int row, int group) { if (const auto* v = fm6Voice (row)) dx7bank::setPercussion (*v, group == 0); };
     src.previewOn = [this] { return instrumentPreview(); };
     src.setPreview = [this] (bool on) { setInstrumentPreview (on); };
     // En el canal 10, General MIDI son los juegos de batería

@@ -412,6 +412,9 @@ void MixerStrip::paint (juce::Graphics& g)
     }
 }
 
+/** Lo que queda libre al pie de las pistas y del Master: 3 puntos de sombra y 6 dentro de la pieza, como a los lados. */
+static constexpr int footRoom = 9;
+
 void MixerStrip::resized()
 {
     for (auto* k : { &chorus, &reverb, &pan })
@@ -439,7 +442,8 @@ void MixerStrip::resized()
     }
     volume.setSliderStyle (juce::Slider::LinearVertical);
     instrumentVertical = false;
-    auto r = getLocalBounds().reduced (3, 4);
+    // (por abajo, el mismo aire que la fila de FX del Master: el volumen en números no pisa el borde de la pieza)
+    auto r = getLocalBounds().reduced (3, 4).withTrimmedBottom (footRoom - 4);
     // Arriba, el instrumento (con la marca de su tipo) y, justo debajo, los efectos (FX: lo primero por lo
     // que pasa el sonido del instrumento)
     instrumentArea = r.removeFromTop (16);
@@ -634,7 +638,7 @@ juce::Rectangle<int> MasterStrip::content() const
 {
     auto r = getLocalBounds().reduced (6);
     if (! MixerStrip::compact)
-        r.removeFromBottom (19); // la fila de FX
+        r.removeFromBottom (footRoom - 6 + 19); // la fila de FX
     return r;
 }
 
@@ -746,7 +750,7 @@ void MasterStrip::resized()
         return;
     }
     volume.setSliderStyle (juce::Slider::LinearVertical);
-    fxArea = getLocalBounds().reduced (6).removeFromBottom (16);
+    fxArea = getLocalBounds().reduced (6, footRoom).removeFromBottom (16);
     auto r = content();
     r.removeFromRight (26);
     reverb.setBounds (r.getX(), r.getY() + 2, 90, 22);

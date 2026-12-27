@@ -28,6 +28,10 @@ public:
         std::function<void()> close;
         std::function<juce::String (Kind)> status;              // lo que haya que saber ahora (vacío: la explicación de siempre)
         std::function<void (Kind)> shown;                       // se está mirando la lista de ese tipo
+        /** Los de ese tipo, repartidos en grupos (los FM6: percusión y lo demás); vacío, sin repartir. */
+        std::function<juce::StringArray (Kind)> groups;
+        std::function<int (Kind, int row)> groupOf;
+        std::function<void (Kind, int row, int group)> moveToGroup; // a mano, con clic derecho
         std::function<bool()> previewOn;                        // «Preescucha»: tres notas al elegir
         std::function<void (bool)> setPreview;
     };
@@ -62,6 +66,7 @@ private:
     void changeListenerCallback (juce::ChangeBroadcaster*) override { refresh(); }
     void filter();
     void choose (int visibleRow);
+    void groupMenu (int visibleRow);
     void fillActions();
 
     Source source;
@@ -77,6 +82,8 @@ private:
     int playingRow = -1;
     // Con las flechas se recorre y suena cada uno (un poco después, si se pasa rápido); lo que se teclea,
     // esté donde esté el cursor, va a la casilla de buscar
+    juce::ComboBox groupBox;   // «Todos», y cada grupo
+    int group = -1;            // el que se ve (-1: todos)
     bool quietSelection = false;
     int pendingRow = -1;
     struct SearchBox : juce::TextEditor

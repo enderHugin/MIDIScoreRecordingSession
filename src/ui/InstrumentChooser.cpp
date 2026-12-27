@@ -83,6 +83,13 @@ InstrumentChooser::InstrumentChooser (Source s) : source (std::move (s))
         list.grabKeyboardFocus();
     };
     addAndMakeVisible (searchBox);
+    groupBox.setTooltip (txt ("Clic derecho en un sonido: pasarlo de un grupo a otro"));
+    groupBox.onChange = [this]
+    {
+        group = groupBox.getSelectedId() - 2;
+        filter();
+    };
+    addChildComponent (groupBox);
     previewButton.isOn = source.previewOn;
     previewButton.setTooltip (txt ("Al elegir un instrumento suenan tres notas. Mientras suena la obra, apagada, si no la enciendes"));
     previewButton.setWantsKeyboardFocus (false);
@@ -129,8 +136,10 @@ void InstrumentChooser::showKind (Kind k)
     for (int i = 0; i < kindButtons.size(); ++i)
         kindButtons[i]->setToggleState (order[i] == k, juce::dontSendNotification);
     fillActions();
+    group = -1;
     if (source.shown) source.shown (k);
     refresh();
+    if (playingRow < 0) list.scrollToEnsureRowIsOnscreen (0); // (no donde se quedó la de otro tipo)
     resized();
 }
 
@@ -163,18 +172,39 @@ void InstrumentChooser::refresh()
     // Escribiendo algo, solo los que lo contienen (sin mirar mayúsculas ni acentos)
     auto plain = [] (const juce::String& s) { return s.toLowerCase().replaceCharacters (txt ("áàéèíìóòúùüñç"), "aaeeiioouuunc"); };
     const auto wanted = plain (searchBox.getText().trim());
+    const auto groups = source.groups ? source.groups (shown) : juce::StringArray();
+    if (groups.isEmpty()) group = -1;
+    std::vector<int> inGroup ((size_t) groups.size(), 0);
     rows.clear();
     sourceRows.clear();
     playingRow = -1;
     for (int i = 0; i < all.size(); ++i)
         if (wanted.isEmpty() || plain (all[i]).contains (wanted))
         {
+            if (! groups.isEmpty() && source.groupOf)
+            {
+                const int own = source.groupOf (shown, i);
+                if (own >= 0 && own < groups.size()) ++inGroup[(size_t) own];
+                if (group >= 0 && own != group) continue;
+            }
             if (i == playing) playingRow = rows.size();
             rows.add (all[i]);
             sourceRows.push_back (i);
         }
     heading.setText (source.heading ? source.heading() : juce::String(), juce::dontSendNotification);
     refreshStatus();
+    // «Todos» y los grupos, cada uno con cuántos hay
+    groupBox.setVisible (! groups.isEmpty());
+    if (! groups.isEmpty())
+    {
+        int total = 0;
+        for (int n : inGroup) total += n;
+        groupBox.clear (juce::dontSendNotification);
+        groupBox.addItem (txt ("Todos (") + juce::String (total) + ")", 1);
+        for (int i = 0; i < groups.size(); ++i)
+            groupBox.addItem (groups[i] + " (" + juce::String (inGroup[(size_t) i]) + ")", i + 2);
+        groupBox.setSelectedId (group + 2, juce::dontSendNotification);
+    }
     list.updateContent();
     if (playingRow >= 0)
     {
@@ -183,7 +213,8 @@ void InstrumentChooser::refresh()
     }
     else
         list.deselectAllRows();
-    emptyNote.setText (! all.isEmpty() ? txt ("Ninguno contiene «") + searchBox.getText().trim() + txt ("»")
+    emptyNote.setText (! all.isEmpty() && wanted.isEmpty() ? txt ("Ninguno en este grupo")
+                     : ! all.isEmpty() ? txt ("Ninguno contiene «") + searchBox.getText().trim() + txt ("»")
                      : shown == Kind::Samples ? txt ("Aquí salen los sonidos que vayas abriendo.\nPara empezar: «Abrir archivo...»")
                      : shown == Kind::Plugin ? txt ("No hay plugins de instrumento: «Buscar plugins VST3...»")
                      : shown == Kind::MidiPort ? txt ("No hay ninguna salida MIDI. Al enchufar un aparato, sale aquí.")
@@ -226,6 +257,11 @@ void InstrumentChooser::paintListBoxItem (int row, juce::Graphics& g, int width,
 
 void InstrumentChooser::listBoxItemClicked (int row, const juce::MouseEvent& e)
 {
+    if (e.mods.isPopupMenu())
+    {
+        groupMenu (row);
+        return;
+    }
     pendingRow = -1; // el clic ya lo pone: que no lo repita la espera de selectedRowsChanged (sonaba dos veces)
     if (e.getNumberOfClicks() > 1)
         return; // el segundo de un doble clic: ya está puesto
@@ -239,11 +275,34 @@ void InstrumentChooser::choose (int row)
     refresh();
 }
 
+void InstrumentChooser::groupMenu (int row)
+{
+    pendingRow = -1; // (el clic derecho no lo pone)
+    const auto groups = source.groups ? source.groups (shown) : juce::StringArray();
+    if (groups.isEmpty() || ! source.groupOf || ! source.moveToGroup || row < 0 || row >= rows.size())
+    {
+        refresh();
+        return;
+    }
+    const int real = sourceRows[(size_t) row], own = source.groupOf (shown, real);
+    juce::PopupMenu m;
+    m.addSectionHeader (rows[row]);
+    for (int i = 0; i < groups.size(); ++i)
+        m.addItem (i + 1, txt ("Está en «") + groups[i] + txt ("»"), true, i == own);
+    m.showMenuAsync (juce::PopupMenu::Options().withMousePosition(), [safe = juce::Component::SafePointer<InstrumentChooser> (this), real, k = shown] (int r)
+    {
+        if (safe == nullptr) return;
+        if (r > 0) safe->source.moveToGroup (k, real, r - 1);
+        safe->refresh();
+    });
+}
+
 void InstrumentChooser::filter()
 {
     pendingRow = -1; // (escribir no elige: solo enseña)
     stopTimer();
     refresh();
+    if (playingRow < 0) list.scrollToEnsureRowIsOnscreen (0);
 }
 
 bool InstrumentChooser::SearchBox::keyPressed (const juce::KeyPress& key)
@@ -302,7 +361,7 @@ void InstrumentChooser::takeFocus()
 
 void InstrumentChooser::selectedRowsChanged (int row)
 {
-    if (quietSelection || row < 0 || row >= rows.size() || row == playingRow)
+    if (quietSelection || row < 0 || row >= rows.size() || row == playingRow || juce::ModifierKeys::currentModifiers.isPopupMenu())
         return;
     // Con las flechas (o al buscar): se pone ese, un poco después (si se pasa por varios rápido, solo el último)
     pendingRow = row;
@@ -415,6 +474,11 @@ void InstrumentChooser::resized()
         if (source.previewOn)
         {
             previewButton.setBounds (line.removeFromRight (116));
+            line.removeFromRight (8);
+        }
+        if (groupBox.isVisible())
+        {
+            groupBox.setBounds (line.removeFromRight (juce::jmin (150, line.getWidth() / 2)));
             line.removeFromRight (8);
         }
         searchBox.setBounds (line);
