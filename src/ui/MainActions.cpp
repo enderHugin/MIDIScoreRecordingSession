@@ -4,6 +4,7 @@
 #include "MainComponent.h"
 #include "ThemeEditor.h"
 #include "../model/GeneralMidi.h"
+#include "../audio/GmMap.h"
 
 namespace ss
 {
@@ -347,9 +348,19 @@ void MainComponent::registerValueActions()
     {
         if (const auto* t = project.track())
         {
-            const int program = juce::jlimit (0, 127, juce::jmax (0, t->program) + d);
-            applyInstrumentChoice (t->id, 1000 + program);
-            notice (juce::String (program + 1) + "  " + gmInstrumentName (program));
+            const int now = juce::jmax (0, t->program);
+            int program = juce::jlimit (0, 127, now + d);
+            // Con un SF2, al siguiente que traiga
+            if (const auto presets = usesSoundFont (*t) ? gmmap::soundFontPresets (t->channel == 10) : std::vector<gmmap::SoundFontPreset>(); ! presets.empty())
+            {
+                program = now;
+                if (d > 0) { for (auto& p : presets) if (p.program > now) { program = p.program; break; } }
+                else       { for (auto& p : presets) if (p.program < now) program = p.program; }
+            }
+            const auto id = t->id;
+            applyInstrumentChoice (id, 1000 + program);
+            if (const auto* after = project.song.findTrack (id))
+                notice (juce::String (program + 1) + "  " + programLabel (*after, program));
         }
     });
     pair ("pista.tono_color", "Tono del color de la pista", "+10º", "-10º", true, [this] (int d) { actions.shiftHue (project.currentTrack, d); });
@@ -421,7 +432,7 @@ void MainComponent::registerValueActions()
     view ("midi.aparatos", "Aparatos MIDI conectados y su actividad (menú de la barra de estado)", [this] { showMidiDevicesMenu(); });
 
     category = "Archivos y nube";
-    view ("nube.compartir_trabajo", "Compartir este trabajo entre mis dispositivos, sí / no", [this] { toggleWorkSharing(); });
+    view ("nube.compartir_trabajo", "Compartir este trabajo entre mis equipos, sí / no", [this] { toggleWorkSharing(); });
     command ("archivo.copias", cmdBackups, "Copias de seguridad...");
     command ("archivo.partitura_imagen", cmdImportScoreImage, "Leer una partitura de una imagen o un PDF...");
     command ("nube.mias", cmdLibraryMine, "Nube: mis obras...");

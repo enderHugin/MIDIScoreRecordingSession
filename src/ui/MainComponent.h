@@ -225,6 +225,10 @@ private:
     TrackWindow::Host trackWindowHost();
     juce::Component::SafePointer<TrackWindow> trackWindow;
     juce::String instrumentLabel (int trackIndex) const;
+    /** ¿Suena con el SF2? */
+    bool usesSoundFont (const Track&) const;
+    /** El nombre de un instrumento de esa pista: el que le pone el SF2 si suena con él; si no, el del estándar. */
+    juce::String programLabel (const Track&, int program) const;
     void openEditor (int trackIndex);
     /** Un aviso con un botón que lleva a donde se arregla. */
     void offerPlace (const juce::String& title, const juce::String& text, const juce::String& where, std::function<void()> go);
@@ -357,7 +361,7 @@ private:
     void loadOptionsFromSettings();
     void applySyncedSettings();
     std::unique_ptr<SettingsSync> settingsSync;
-    // El trabajo abierto y las copias de seguridad, entre tus dispositivos: DeviceShareUI.cpp
+    // El trabajo abierto y las copias de seguridad, entre tus equipos: DeviceShareUI.cpp
     std::unique_ptr<DeviceShare> deviceShare;
     ShareBadge shareBadge;
     // Los aparatos MIDI: su icono en la barra de estado, el globo al conectarse o irse uno, y los de esta sesión
@@ -369,12 +373,12 @@ private:
     void updateSeenMidi (bool notify);
     void showMidiDevicesMenu();
     std::vector<MidiDeviceRow> midiDeviceRows();
-    bool applyingShared = false, shownIsShared = false; // (lo abierto ha llegado de otro dispositivo)
+    bool applyingShared = false, shownIsShared = false; // (lo abierto ha llegado de otro equipo)
     void missingPlugins (const juce::String& title, const juce::String& text);
     void createDeviceShare (std::function<void (library::Client&)> configure);
     void refreshShareBadge();
     void toggleWorkSharing();
-    /** Se acaba de conectar la cuenta en este dispositivo: se trae lo que comparten los demás. */
+    /** Se acaba de conectar la cuenta en este equipo: se trae lo que comparten los demás. */
     void accountConnected();
     void offerSharedWork (bool justConnected);
     void showShareNotice (DeviceShare::Step, const DeviceShare::Work*);
@@ -804,7 +808,7 @@ private:
     juce::String autoChosenOutput;
     struct { juce::int64 mouse = -1; int change = 0; int midi = 0; bool playing = false; } activitySeen; // para «hizo algo aquí» (En directo) // la salida de audio elegida sola (la tuya no estaba): no se guarda como tuya
     /** El tema que se ve es el que trae la obra abierta (tal cual: su huella), y su disposición: lo que
-        llega de tus otros dispositivos (sincronizar) no los cambia mientras siga abierta. */
+        llega de tus otros equipos (sincronizar) no los cambia mientras siga abierta. */
     juce::String songThemeShown;
     bool songLayoutShown = false;
     juce::String themeSignature() const;

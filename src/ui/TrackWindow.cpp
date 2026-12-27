@@ -1278,7 +1278,10 @@ void TrackWindow::updateMarkers()
 void TrackWindow::soundsChanged()
 {
     if (auto* page = static_cast<InstrumentPage*> (pages[TrackSettings::Instrument].get()))
+    {
+        page->chooser->refresh(); // (con otro SF2, otra lista)
         page->chooser->refreshStatus();
+    }
 }
 
 void TrackWindow::refreshChannel()

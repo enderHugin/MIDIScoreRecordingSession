@@ -5,7 +5,7 @@
 
 namespace ss
 {
-/** El botón de la barra de estado para compartir este trabajo entre tus dispositivos: una pantalla y un móvil. Gris,
+/** El botón de la barra de estado para compartir este trabajo entre tus equipos: una pantalla y un móvil. Gris,
     sin compartir; azul, compartiendo; naranja, si algo no va (el texto lo dice al pasar el ratón). */
 class ShareBadge : public juce::Component, public juce::SettableTooltipClient
 {

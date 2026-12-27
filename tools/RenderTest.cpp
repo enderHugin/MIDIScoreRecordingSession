@@ -1123,7 +1123,7 @@ int main (int argc, char** argv)
     {
         // Sonido del directo: 440 Hz a 48 kHz → 24 kHz (lo que viaja) → 44,1 kHz (quien mira)
         auto check = [] (bool ok, const char* what) { std::cout << what << ": " << (ok ? "ok" : "FALLO") << std::endl; };
-        // Lo que se cifra para tus otros dispositivos: vectores de las normas, y que no se abra tocado ni con otra clave
+        // Lo que se cifra para tus otros equipos: vectores de las normas, y que no se abra tocado ni con otra clave
         {
             namespace seal = ss::seal;
             seal::Key k;

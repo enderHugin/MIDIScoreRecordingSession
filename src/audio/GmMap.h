@@ -53,6 +53,13 @@ juce::File stockSoundFontFile();
 bool isStockSoundFont (const juce::File&);   // el de serie, de ahora o de antes: no lo ha elegido quien usa el programa
 juce::File soundFontWantedFile();            // el que se está preparando (o el que hay)
 
+/** Lo que trae el SoundFont que hay: sus instrumentos (banco 0) o sus baterías (banco 128), con su número (0-127) y el
+    nombre que llevan dentro (el formato solo guarda 20 letras). Vacío si no hay ninguno listo. */
+struct SoundFontPreset { int program = 0; juce::String name; };
+std::vector<SoundFontPreset> soundFontPresets (bool drums);
+/** El nombre de uno; vacío si el SoundFont no lo trae (o no hay ninguno listo). */
+juce::String soundFontPresetName (int program, bool drums);
+
 /** Una copia propia del SoundFont para un sintetizador (comparte las muestras); nullptr si no hay. */
 tsf* newSoundFontInstance();
 void closeSoundFontInstance (tsf*);

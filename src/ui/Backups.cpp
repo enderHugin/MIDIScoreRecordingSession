@@ -166,7 +166,7 @@ public:
                                   "cuando el programa o el equipo se apagan de golpe.")
                            : txt ("Se guarda una cada 5 minutos mientras cambias la obra, al salir sin guardar, y cuando el programa o el equipo "
                                   "se apagan de golpe. Ninguna pisa a otra. Al abrir una, entra como obra sin guardar: tus archivos no cambian.")
-                                 + (elsewhere != nullptr ? txt (" Las de otro dispositivo están en él: se le piden, y tiene que estar encendido.") : juce::String()),
+                                 + (elsewhere != nullptr ? txt (" Las de otro equipo están en él: se le piden, y tiene que estar encendido.") : juce::String()),
                        juce::dontSendNotification);
         about.setFont (juce::FontOptions (13.0f));
         about.setMinimumHorizontalScale (1.0f);
@@ -270,7 +270,7 @@ private:
                 list.selectRow (i, true);
         list.repaint();
     }
-    /** Una de otro dispositivo: pedírsela, y abrirla cuando llegue. */
+    /** Una de otro equipo: pedírsela, y abrirla cuando llegue. */
     void bring (const Store::Entry& e)
     {
         bringing = true;

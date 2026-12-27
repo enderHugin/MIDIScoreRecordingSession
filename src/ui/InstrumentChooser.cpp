@@ -26,7 +26,7 @@ juce::String InstrumentChooser::kindHelp (Kind k)
     switch (k)
     {
         case Kind::Opl:       return txt ("Los 128 instrumentos de siempre, con el sintetizador interno (FM): el sabor de las tarjetas de sonido OPL.");
-        case Kind::SoundFont: return txt ("Los 128 instrumentos de siempre, con sonidos grabados (SoundFont).");
+        case Kind::SoundFont: return txt ("Los instrumentos de un archivo SF2: sonidos grabados (SoundFont).");
         case Kind::Fm:        return txt ("Sonidos del sintetizador interno (de fábrica y los que guardes). Se retocan en su ventana.");
         case Kind::Fm6:       return txt ("Seis operadores, como el Yamaha DX7: abre sus sonidos (.syx). El timbre cambia con la fuerza. En su ventana se retoca cada operador.");
         case Kind::Samples:   return txt ("Sonidos grabados: WAV, AIFF, FLAC, OGG, MP3, IFF/8SVX, S3I, XI, ITS, ITI. En su ventana se ponen el bucle, las teclas, la envolvente...");

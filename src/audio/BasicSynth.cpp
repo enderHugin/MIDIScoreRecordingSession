@@ -386,6 +386,17 @@ void BasicSynth::refreshGeneralMidi()
     setPatch (getPatch());
 }
 
+namespace
+{
+/** El sonido de un canal del SF2 (el 10, su batería; si no trae esa, la primera). El que no viene en el SF2 suena con el
+    primero que haya: antes se quedaba el que estuviera puesto, uno distinto cada vez. */
+void choosePreset (tsf* f, int channel, int program)
+{
+    if (tsf_channel_set_presetnumber (f, channel, program, channel == 9 ? 1 : 0) == 0)
+        tsf_channel_set_presetindex (f, channel, 0);
+}
+}
+
 void BasicSynth::refreshSoundFont()
 {
     // Una copia nueva del SoundFont, si la pista lo lleva y ya está listo
@@ -395,8 +406,7 @@ void BasicSynth::refreshSoundFont()
         tsf_set_output (fresh, TSF_STEREO_INTERLEAVED, (int) currentRate, -4.0f);
         // Los 16 canales ya preparados aquí (así el hilo de audio no tiene que reservar memoria)
         for (int ch = 0; ch < 16; ++ch)
-            if (ch == 9) tsf_channel_set_presetnumber (fresh, 9, drumKit.load(), 1);
-            else         tsf_channel_set_presetnumber (fresh, ch, gmProgram.load(), 0);
+            choosePreset (fresh, ch, ch == 9 ? soundFontKit.load() : gmProgram.load());
     }
     tsf* old = nullptr;
     {
@@ -569,7 +579,10 @@ void BasicSynth::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffe
         if (m.isProgramChange() && m.getChannel() != 10)
             gmProgram.store (m.getProgramChangeNumber());
         else if (m.isProgramChange())
+        {
             drumKit.store (validDrumKit (m.getProgramChangeNumber()));
+            soundFontKit.store (m.getProgramChangeNumber());
+        }
     }
     if (isGeneralMidi())
     {
@@ -589,8 +602,7 @@ void BasicSynth::renderSoundFont (tsf* f, juce::AudioBuffer<float>& buffer, juce
     {
         // El instrumento de la pista en todos los canales; en el 10, su juego de batería
         for (int ch = 0; ch < 16; ++ch)
-            if (ch == 9) tsf_channel_set_presetnumber (f, 9, drumKit.load(), 1);
-            else         tsf_channel_set_presetnumber (f, ch, gmProgram.load(), 0);
+            choosePreset (f, ch, ch == 9 ? soundFontKit.load() : gmProgram.load());
     }
     const int total = buffer.getNumSamples();
     auto renderUpTo = [&, done = 0] (int upTo) mutable
@@ -621,7 +633,7 @@ void BasicSynth::renderSoundFont (tsf* f, juce::AudioBuffer<float>& buffer, juce
         else if (m.isAllNotesOff() || m.isAllSoundOff())
             tsf_channel_sounds_off_all (f, ch);
         else if (m.isProgramChange())
-            tsf_channel_set_presetnumber (f, ch, ch == 9 ? validDrumKit (m.getProgramChangeNumber()) : m.getProgramChangeNumber(), ch == 9 ? 1 : 0);
+            choosePreset (f, ch, m.getProgramChangeNumber());
         else if (m.isPitchWheel())
             tsf_channel_set_pitchwheel (f, ch, m.getPitchWheelValue());
         else if (m.isController())
@@ -634,6 +646,7 @@ void BasicSynth::setGmProgram (int program)
 {
     gmProgram.store (juce::jlimit (0, 127, program));
     drumKit.store (validDrumKit (program));
+    soundFontKit.store (juce::jlimit (0, 127, program));
     programPending = true;
 }
 

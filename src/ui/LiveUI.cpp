@@ -63,10 +63,10 @@ LiveDialog::LiveDialog (net::Live& l, Host h) : live (l), host (std::move (h))
     notify.onClick = [this] { if (host.setNotify) host.setNotify (notify.getToggleState()); };
     addAndMakeVisible (notify);
 
-    autoPick.setButtonText (txt ("Elegir automáticamente el dispositivo (el que esté usando)"));
-    autoPick.setTooltip (txt ("Si alguien emite desde varios dispositivos a la vez (el PC y el iPad, p. ej.): "
+    autoPick.setButtonText (txt ("Elegir automáticamente el equipo (el que esté usando)"));
+    autoPick.setTooltip (txt ("Si alguien emite desde varios equipos a la vez (el PC y el iPad, p. ej.): "
                               "ver siempre aquel en el que ha hecho algo lo último, saltando solo de uno a otro. "
-                              "Si eliges un dispositivo de la lista, se quita."));
+                              "Si eliges un equipo de la lista, se quita."));
     autoPick.setToggleState (host.autoPick && host.autoPick(), juce::dontSendNotification);
     autoPick.onClick = [this] { if (host.setAutoPick) host.setAutoPick (autoPick.getToggleState()); list.repaint(); };
     addAndMakeVisible (autoPick);
@@ -92,7 +92,7 @@ LiveDialog::~LiveDialog()
 void LiveDialog::peopleChanged()
 {
     // Una entrada por persona: la misma cuenta (o, sin cuenta, el mismo nombre) desde varios
-    // dispositivos va junta, y debajo cada dispositivo con su nombre
+    // equipos va junta, y debajo cada equipo con su nombre
     std::map<juce::String, std::vector<net::Live::Person>> groups;
     for (auto& [id, p] : live.people())
         groups[p.account.isNotEmpty() ? "a:" + p.account : "n:" + p.name + (p.name.isEmpty() ? id : juce::String())].push_back (p);
@@ -118,7 +118,7 @@ void LiveDialog::peopleChanged()
             rows.push_back ({ Row::single, g[0], 1 });
             continue;
         }
-        // La persona: con el dispositivo que no es este (si eres tú en varios) y que ha usado lo último
+        // La persona: con el equipo que no es este (si eres tú en varios) y que ha usado lo último
         auto head = g[0];
         for (auto& p : g)
             if (p.id != live.myId()) { head = p; break; }
@@ -188,11 +188,11 @@ void LiveDialog::paintListBoxItem (int row, juce::Graphics& g, int w, int h, boo
     const auto ink = selected ? juce::Colours::white : style::fieldInk();
     const auto soft = selected ? juce::Colours::white.withAlpha (0.8f) : style::fieldInk (juce::Colour (0xff505050));
     const auto who = p.name.isNotEmpty() ? p.name : txt ("(sin nombre)");
-    const auto device = p.device.isNotEmpty() ? p.device : txt ("(dispositivo sin nombre)");
+    const auto device = p.device.isNotEmpty() ? p.device : txt ("(equipo sin nombre)");
     const auto title = p.title.isNotEmpty() ? txt ("«") + p.title + txt ("»") : txt ("(obra sin título)");
     if (r.kind == Row::device)
     {
-        // Uno de sus dispositivos, debajo de su nombre: el punto, más pequeño y más adentro
+        // Uno de sus equipos, debajo de su nombre: el punto, más pequeño y más adentro
         int head = row;
         while (head > 0 && rows[(size_t) head].kind != Row::person) --head;
         const bool latest = ! me && rows[(size_t) head].p.id == p.id;   // en el que ha hecho algo lo último
@@ -214,7 +214,7 @@ void LiveDialog::paintListBoxItem (int row, juce::Graphics& g, int w, int h, boo
     g.setFont (juce::FontOptions (15.0f, juce::Font::bold));
     if (r.kind == Row::person)
     {
-        g.drawText (who + (mine ? txt (" (tú)") : juce::String()) + txt (" · desde ") + juce::String (r.count) + txt (" dispositivos"),
+        g.drawText (who + (mine ? txt (" (tú)") : juce::String()) + txt (" · desde ") + juce::String (r.count) + txt (" equipos"),
                     30, 2, w - 140, h / 2, juce::Justification::bottomLeft, true);
         g.setFont (juce::FontOptions (13.0f));
         g.setColour (soft);
@@ -248,7 +248,7 @@ void LiveDialog::watchSelected()
     if (row < 0 || row >= (int) rows.size() || ! host.watch) return;
     const auto& r = rows[(size_t) row];
     if (r.p.id == live.myId()) return;
-    // Un dispositivo elegido: ese (y ya no salta solo a otro); su nombre: el que esté usando
+    // Un equipo elegido: ese (y ya no salta solo a otro); su nombre: el que esté usando
     if (r.kind == Row::device && host.setAutoPick)
     {
         host.setAutoPick (false);

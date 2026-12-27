@@ -1,5 +1,5 @@
 // DeviceShareUI.cpp
-// Lo de la ventana principal para compartir el trabajo y las copias entre tus dispositivos (ver DeviceShare.h)
+// Lo de la ventana principal para compartir el trabajo y las copias entre tus equipos (ver DeviceShare.h)
 #include "MainComponent.h"
 #include "ThemeEditor.h"
 #include "../model/SongIO.h"
@@ -77,7 +77,7 @@ void MainComponent::createDeviceShare (std::function<void (library::Client&)> co
         const auto f = stateFile ("trabajo-mandar.tmp");
         const bool ok = io::saveProject (copy, f, error);
         if (ok) f.loadFileAsData (w.song);
-        else    applog::write ("Entre dispositivos: no se pudo preparar la obra: " + error);
+        else    applog::write ("Entre equipos: no se pudo preparar la obra: " + error);
         f.deleteFile();
         w.name = backupName();
         w.soundRef = copy.soundRef;
@@ -163,8 +163,8 @@ void MainComponent::refreshShareBadge()
     if (deviceShare == nullptr) return;
     const bool on = deviceShare->sharing();
     shareBadge.setState (! on ? ShareBadge::State::Off : deviceShare->failing() ? ShareBadge::State::Trouble : ShareBadge::State::On);
-    shareBadge.setTooltip (on ? (deviceShare->status().isNotEmpty() ? deviceShare->status() : txt ("Compartiendo este trabajo entre tus dispositivos")) + txt ("\n(Clic: dejar de compartir)")
-                              : txt ("Compartir este trabajo entre mis dispositivos (con su tema)"));
+    shareBadge.setTooltip (on ? (deviceShare->status().isNotEmpty() ? deviceShare->status() : txt ("Compartiendo este trabajo entre tus equipos")) + txt ("\n(Clic: dejar de compartir)")
+                              : txt ("Compartir este trabajo entre mis equipos (con su tema)"));
 }
 
 bool MainComponent::applySharedWork (const DeviceShare::Work& w, bool sameWork)
@@ -175,7 +175,7 @@ bool MainComponent::applySharedWork (const DeviceShare::Work& w, bool sameWork)
         juce::String error;
         if (! file.replaceWithData (w.song.getData(), w.song.getSize()) || ! io::loadProject (file, test, error))
         {
-            applog::write ("Entre dispositivos: la obra que llega no se puede abrir: " + error);
+            applog::write ("Entre equipos: la obra que llega no se puede abrir: " + error);
             file.deleteFile();
             return false;
         }
@@ -219,7 +219,7 @@ bool MainComponent::applySharedWork (const DeviceShare::Work& w, bool sameWork)
     return true;
 }
 
-/** El aviso de que se está siguiendo el trabajo de otros dispositivos, con el botón para dejarlo: antes de que llegue nada
+/** El aviso de que se está siguiendo el trabajo de otros equipos, con el botón para dejarlo: antes de que llegue nada
     y cuando ya ha llegado (sigue ahí hasta que se cierra, se cambia algo o se toca). */
 void MainComponent::showShareNotice (DeviceShare::Step step, const DeviceShare::Work* w)
 {
@@ -227,7 +227,7 @@ void MainComponent::showShareNotice (DeviceShare::Step step, const DeviceShare::
     if (step == Step::Nothing) { shareNotice.hide(); return; }
     const auto what = w == nullptr ? juce::String()
                     : txt ("«") + (w->name.isNotEmpty() ? w->name : txt ("Sin título")) + txt ("»") + (w->deviceName.isNotEmpty() ? txt (", de ") + w->deviceName : juce::String());
-    const auto text = step == Step::Look  ? txt ("Un momento: sincronizando con tus otros dispositivos. Este equipo está en modo trabajo compartido.")
+    const auto text = step == Step::Look  ? txt ("Un momento: sincronizando con tus otros equipos. Este equipo está en modo trabajo compartido.")
                     : step == Step::Bring ? txt ("Un momento: trayendo ") + what + txt (". Este equipo está en modo trabajo compartido.")
                     : step == Step::Wait  ? txt ("Trabajo compartido: en cuanto pares, aquí se pondrá ") + what + "."
                                           : txt ("Puesto ") + what + txt (", con su tema. Este equipo está en modo trabajo compartido.");
@@ -253,15 +253,15 @@ void MainComponent::leaveSharedWork()
     deviceShare->stopSharing();
     if (blankAgain)
     {
-        project.dirty = false; // (está, tal cual, en el otro dispositivo)
+        project.dirty = false; // (está, tal cual, en el otro equipo)
         newProject();
     }
-    toast.show (txt ("Este equipo ya no sigue el trabajo de tus otros dispositivos."), txt ("Volver a seguirlo"), [this] { toggleWorkSharing(); });
+    toast.show (txt ("Este equipo ya no sigue el trabajo de tus otros equipos."), txt ("Volver a seguirlo"), [this] { toggleWorkSharing(); });
 }
 
 void MainComponent::accountConnected()
 {
-    // La cuenta, recién conectada en este dispositivo: lo que en los demás está puesto, aquí también, sin esperar
+    // La cuenta, recién conectada en este equipo: lo que en los demás está puesto, aquí también, sin esperar
     if (settingsSync != nullptr) settingsSync->accountConnected();
     if (deviceShare == nullptr || deviceShare->sharing() || ephemeralSession
         || settings.getUserSettings()->containsKey ("compartirTrabajo")) // (aquí ya se dijo que no)
@@ -275,13 +275,13 @@ void MainComponent::toggleWorkSharing()
     if (deviceShare->sharing()) { deviceShare->stopSharing(); return; }
     auto inform = [this] (const juce::String& text)
     {
-        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Compartir entre mis dispositivos"), text, {}, this);
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Compartir entre mis equipos"), text, {}, this);
     };
     if (ephemeralSession) { inform (txt ("Esta ventana es la de un enlace. Compártelo desde el programa abierto como siempre.")); return; }
     if (! deviceShare->connected())
     {
-        offerPlace (txt ("Compartir entre mis dispositivos"),
-                    txt ("Hace falta tu cuenta, en cada dispositivo. Al segundo y los demás, pásala con el QR: así tienen todos la misma clave, "
+        offerPlace (txt ("Compartir entre mis equipos"),
+                    txt ("Hace falta tu cuenta, en cada equipo. Al segundo y los demás, pásala con el QR: así tienen todos la misma clave, "
                          "que es la que descifra el trabajo."),
                     txt ("Mi cuenta..."), [safe = juce::Component::SafePointer<MainComponent> (this)] { if (safe != nullptr) safe->invoke (cmdCloudAccount); });
         return;
@@ -293,7 +293,7 @@ void MainComponent::offerSharedWork (bool justConnected)
 {
     auto inform = [this] (const juce::String& text)
     {
-        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Compartir entre mis dispositivos"), text, {}, this);
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Compartir entre mis equipos"), text, {}, this);
     };
     deviceShare->look ([safe = juce::Component::SafePointer<MainComponent> (this), inform, justConnected] (DeviceShare::Found f)
     {
@@ -308,15 +308,15 @@ void MainComponent::offerSharedWork (bool justConnected)
         if (blank && ! f.unreadable) { me.deviceShare->startSharing (false); return; }
         // Aquí hay algo abierto, y allí también: cuál de los dos
         const auto text = f.unreadable && justConnected
-            ? txt ("Otro de tus dispositivos comparte su trabajo, pero está cifrado con otra clave: la clave sale del token, y aquí has puesto uno "
+            ? txt ("Otro de tus equipos comparte su trabajo, pero está cifrado con otra clave: la clave sale del token, y aquí has puesto uno "
                    "distinto. Para verlo, conecta este con el QR del otro (Mi cuenta).\n\nSi compartes el de aquí, ocupa su sitio.")
             : f.unreadable
-            ? txt ("Ya hay un trabajo compartido, pero cifrado con otra clave: este dispositivo no lo puede abrir. Para verlo, conéctalo con el QR del otro "
+            ? txt ("Ya hay un trabajo compartido, pero cifrado con otra clave: este equipo no lo puede abrir. Para verlo, conéctalo con el QR del otro "
                    "(Social › Cuenta...).\n\nSi compartes el de aquí, ocupa su sitio.")
             : txt ("Ya hay un trabajo compartido: «") + f.name + txt ("», de ") + f.deviceName + ", " + juce::Time (f.edited).formatted ("%d/%m %H:%M")
                   + txt (".\n\n¿Seguir con ese, o compartir el que tienes abierto aquí?\n\n(Lo que tienes abierto queda en las copias de seguridad de este equipo; "
                          "lo del otro, en las del otro.)");
-        auto* box = new juce::AlertWindow (txt ("Compartir entre mis dispositivos"), text, juce::MessageBoxIconType::QuestionIcon, safe);
+        auto* box = new juce::AlertWindow (txt ("Compartir entre mis equipos"), text, juce::MessageBoxIconType::QuestionIcon, safe);
         if (! f.unreadable) box->addButton (txt ("Seguir con ese"), 1);
         box->addButton (txt ("Compartir el de aquí"), 2);
         box->addButton (txt ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));

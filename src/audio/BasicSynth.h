@@ -85,6 +85,7 @@ private:
     std::vector<std::shared_ptr<const Shared>> gmSounds;   // los 128 (se preparan al activar el modo GM)
     std::atomic<int> gmProgram { 0 };
     std::atomic<int> drumKit { 0 };
+    std::atomic<int> soundFontKit { 0 }; // la batería del SF2: la que diga la pista, aunque no sea de las del estándar
     std::atomic<int> bendRange { 2 };
     // SoundFont (TinySoundFont): una copia propia que comparte las muestras
     tsf* soundFont = nullptr;

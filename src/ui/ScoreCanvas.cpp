@@ -1183,7 +1183,7 @@ juce::Rectangle<float> ScoreCanvas::programBounds (int trackIndex, const MidiEve
 {
     const auto pos = staffPos (trackIndex, 0);
     const juce::Font f (juce::FontOptions (juce::jmax (9.0f, sp * 1.2f), juce::Font::italic));
-    const auto text = programName ? programName (e.data1) : juce::String (e.data1);
+    const auto text = programName ? programName (trackIndex, e.data1) : juce::String (e.data1);
     const float w = juce::GlyphArrangement::getStringWidth (f, text) + sp * 1.6f;
     return { xForTick (e.tick), pos.lineY (4) - sp * 1.3f - f.getHeight(), w, f.getHeight() + 2.0f };
 }
@@ -1424,7 +1424,7 @@ void ScoreCanvas::paintProgramChanges (juce::Graphics& g, int trackIndex, int fi
         g.setColour (hot ? colours.accent : (colours.text == juce::Colours::black ? juce::Colour (0xff3a5a80) : colours.text));
         // Banderita de "cambio de instrumento" y el nombre
         g.fillRect (juce::Rectangle<float> (r.getX(), r.getY(), 1.5f, r.getHeight() + sp * 1.2f));
-        g.drawText (programName ? programName (e.data1) : juce::String (e.data1), r.withTrimmedLeft (sp * 0.8f),
+        g.drawText (programName ? programName (trackIndex, e.data1) : juce::String (e.data1), r.withTrimmedLeft (sp * 0.8f),
                     juce::Justification::centredLeft, false);
     }
 }

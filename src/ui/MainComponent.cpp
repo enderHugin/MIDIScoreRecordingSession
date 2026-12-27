@@ -681,7 +681,7 @@ MainComponent::MainComponent()
             accountNotice = txt ("Tu cuenta de GitHub no estaba guardada y se ha recuperado: ") + copy.why + ".";
         }
     }
-    // La web abierta desde el QR de otro dispositivo: trae la cuenta del Escaparate
+    // La web abierta desde el QR de otro equipo: trae la cuenta del Escaparate
     if (const auto token = takeAccountFromAddress(); token.isNotEmpty())
     {
         accountFromQr = token != settings.getUserSettings()->getValue ("bibliotecaToken");
@@ -692,14 +692,14 @@ MainComponent::MainComponent()
         juce::MessageManager::callAsync ([]
         {
             juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Social"),
-                                                    txt ("Conectado a tu cuenta (desde el código QR de tu otro dispositivo)."));
+                                                    txt ("Conectado a tu cuenta (desde el código QR de tu otro equipo)."));
         });
     }
 
     auto& o = project.options;
     loadOptionsFromSettings();
 
-    // Ajustes iguales en todos tus dispositivos (por el Escaparate)
+    // Ajustes iguales en todos tus equipos (por el Escaparate)
     {
         SettingsSync::Host sh;
         sh.props = props;
@@ -994,6 +994,7 @@ MainComponent::MainComponent()
                     if (safe != nullptr && ! safe->soundFontFailed) safe->prepareSoundFont();
                 });
             if (trackWindow != nullptr) trackWindow->soundsChanged();
+            repaint(); // los nombres de los instrumentos (mezclador, partitura) son los del SF2
         };
     }
     BasicSynth::onGmMapMenu() = [this] (BasicSynth& synth, juce::Component* button, const SynthPatch& shown)
@@ -1073,7 +1074,11 @@ MainComponent::MainComponent()
     canvas.onMarkMenu = [this] (int ti, uint32_t id) { showMarkMenu (ti, id); };
     canvas.onBarlineMenu = [this] (int m) { showBarlineMenu (m, nullptr); };
     canvas.onProgramMenu = [this] (int ti, uint32_t id) { showProgramMenu (ti, id, nullptr); };
-    canvas.programName = [] (int p) { return juce::String (p + 1) + " " + gmInstrumentName (p); };
+    canvas.programName = [this] (int ti, int p)
+    {
+        return juce::String (p + 1) + " " + (ti >= 0 && ti < (int) project.song.tracks.size() ? programLabel (project.song.tracks[(size_t) ti], p)
+                                                                                                : juce::String (gmInstrumentName (p)));
+    };
     palette.onMarksButton = [this] (int which, juce::Component* button)
     {
         const int ti = project.currentTrack;
@@ -1243,7 +1248,7 @@ void MainComponent::missingPlugins (const juce::String& title, const juce::Strin
         showError (title, text);
         return;
     }
-    // Lo que llega de otro dispositivo trae sus plugins, y aquí no tienen por qué estar: se dice en la barra de
+    // Lo que llega de otro equipo trae sus plugins, y aquí no tienen por qué estar: se dice en la barra de
     // estado, sin parar a nadie a cada cambio (no se pierden: al volver allí, siguen puestos)
     applog::write (title + ": " + text);
     statusNotice = text.replace ("\n", " ");
@@ -2066,14 +2071,17 @@ void MainComponent::showProgramMenu (int ti, uint32_t eventId, juce::Component* 
                                         "Efectos de sonido" };
     juce::PopupMenu m;
     m.addSectionHeader ((eventId != 0 ? txt ("Cambio de instrumento en ") : txt ("Insertar cambio de instrumento en "))
-                        + project.song.formatPosition (tick) + txt (" (ahora: ") + gmInstrumentName (current) + ")");
+                        + project.song.formatPosition (tick) + txt (" (ahora: ") + programLabel (t, current) + ")");
+    const bool own = usesSoundFont (t) && t.channel != 10 && ! gmmap::soundFontPresets (false).empty();
     for (int f = 0; f < 16; ++f)
     {
         juce::PopupMenu sub;
         for (int i = 0; i < 8; ++i)
         {
             const int p = f * 8 + i;
-            sub.addItem (1 + p, juce::String (p + 1) + "  " + gmInstrumentName (p), true, p == current);
+            // (con un SF2, los suyos y con su nombre; los que no trae, apagados)
+            const auto name = own ? gmmap::soundFontPresetName (p, false) : juce::String (gmInstrumentName (p));
+            sub.addItem (1 + p, juce::String (p + 1) + "  " + (name.isNotEmpty() ? name : juce::String (gmInstrumentName (p))), name.isNotEmpty(), p == current);
         }
         m.addSubMenu (txt (families[f]), sub, true, nullptr, current / 8 == f);
     }
@@ -2297,7 +2305,7 @@ void MainComponent::loadOptionsFromSettings()
 
 void MainComponent::applySyncedSettings()
 {
-    // Traído de otro dispositivo: tema, opciones, tamaños y atajos, como al arrancar
+    // Traído de otro equipo: tema, opciones, tamaños y atajos, como al arrancar
     auto* props = settings.getUserSettings();
     loadOptionsFromSettings();
     // La disposición de la obra abierta (barra, mezclador, tamaño de la partitura), igual: se queda
@@ -3005,19 +3013,19 @@ std::vector<ConfigPanel::Section> MainComponent::configSections()
     if (isFactoryOwner())
         all.push_back ({ "fabrica", txt ("De fábrica"), [this] { return createFactoryPage(); } });
     if (settingsSync != nullptr)
-        all.push_back ({ "sincronizar", txt ("Mis dispositivos"), [this]
+        all.push_back ({ "sincronizar", txt ("Mis equipos"), [this]
         {
             auto p = std::make_unique<SettingsPage>();
             p->heading (txt ("Este trabajo"));
-            p->toggle (txt ("Compartir este trabajo entre mis dispositivos (con su tema)"), [this] { return deviceShare->sharing(); }, [this] { toggleWorkSharing(); },
+            p->toggle (txt ("Compartir este trabajo entre mis equipos (con su tema)"), [this] { return deviceShare->sharing(); }, [this] { toggleWorkSharing(); },
                        [this] (bool on)
                        {
                            return on && deviceShare->status().isNotEmpty() ? deviceShare->status()
-                                : txt ("Lo que tengas abierto, en los dispositivos donde también esté activado. Se pone siempre lo último que se cambió, y lo que "
+                                : txt ("Lo que tengas abierto, en los equipos donde también esté activado. Se pone siempre lo último que se cambió, y lo que "
                                        "había queda en las copias de seguridad de ese equipo. También con el botón de la barra de estado.");
                        });
             p->heading (txt ("Copias de seguridad"));
-            p->toggle (txt ("Ver y recuperar las copias de todos mis dispositivos"), [this] { return deviceShare->registry(); }, [this] { deviceShare->setRegistry (! deviceShare->registry()); },
+            p->toggle (txt ("Ver y recuperar las copias de todos mis equipos"), [this] { return deviceShare->registry(); }, [this] { deviceShare->setRegistry (! deviceShare->registry()); },
                        [] (bool)
                        {
                            return txt ("Cada copia se queda en el equipo donde se hizo; lo que se comparte es la lista. Para recuperar una de otro, ese otro tiene "
@@ -3025,7 +3033,7 @@ std::vector<ConfigPanel::Section> MainComponent::configSections()
                        });
             p->button (txt ("Ver las copias..."), [this] { invoke (cmdBackups); });
             p->note (txt ("Las dos cosas van cifradas: en tu espacio de Social, que es público, solo se ve un archivo ilegible. Las abre quien tenga la clave de "
-                          "tu cuenta: conecta cada dispositivo con el QR."));
+                          "tu cuenta: conecta cada equipo con el QR."));
             p->button (txt ("Mi cuenta y su QR..."), [this] { invoke (cmdCloudAccount); });
             p->heading (txt ("Ajustes"));
             auto sync = SettingsSync::createPanel (*settingsSync);
@@ -3856,10 +3864,10 @@ void MainComponent::setupLive()
             return; // eres tú en otro aparato: sin aviso
         if (! settings.getUserSettings()->getBoolValue ("directoAvisos", false)) return;
         const auto id = p.id;
-        // Ya emitía desde otro dispositivo: no es que haya empezado, es que también está en este
+        // Ya emitía desde otro equipo: no es que haya empezado, es que también está en este
         if (live.sessionsOf (p.account, p.name).size() > 1)
         {
-            toast.show (p.name + txt (": también desde ") + (p.device.isNotEmpty() ? p.device : txt ("otro dispositivo")),
+            toast.show (p.name + txt (": también desde ") + (p.device.isNotEmpty() ? p.device : txt ("otro equipo")),
                         txt ("Mirar"), [this, id] { watchUser (id); });
             return;
         }
@@ -4013,7 +4021,7 @@ void MainComponent::showWatchersMenu()
                 m.addItem (juce::PopupMenu::Item ("    " + p.name).setEnabled (false));
         }
         // Tus otros aparatos (la misma cuenta) y los demás que emiten: pulsar = mirar. Quien emite
-        // desde varios dispositivos sale una vez, con «elegir automáticamente» y cada dispositivo
+        // desde varios equipos sale una vez, con «elegir automáticamente» y cada equipo
         std::vector<juce::String> ids;
         std::vector<std::pair<int, juce::String>> mine;
         std::map<juce::String, std::vector<net::Live::Person>> groups;
@@ -4038,7 +4046,7 @@ void MainComponent::showWatchersMenu()
             heading (txt ("Ya estás emitiendo desde (pulsa para mirar):"));
             for (auto& [id, label] : mine) m.addItem (id, label);
         }
-        // (los ids del 10000 en adelante: un dispositivo elegido a mano, que quita lo automático)
+        // (los ids del 10000 en adelante: un equipo elegido a mano, que quita lo automático)
         std::vector<juce::String> picked;
         if (! groups.empty())
         {
@@ -4055,7 +4063,7 @@ void MainComponent::showWatchersMenu()
             std::sort (sorted.begin(), sorted.end(), [] (const auto& a, const auto& b) { return a[0].name.compareNatural (b[0].name) < 0; });
             const bool autoPick = safe->followSessions();
             // Primero quien emite desde un solo sitio; después, cada uno de los que emiten desde
-            // varios con su apartado: elegir automáticamente, o uno de sus dispositivos
+            // varios con su apartado: elegir automáticamente, o uno de sus equipos
             for (auto& g : sorted)
             {
                 if (g.size() != 1) continue;
@@ -4069,7 +4077,7 @@ void MainComponent::showWatchersMenu()
             {
                 if (g.size() == 1) continue;
                 const auto& p = g[0];
-                heading ((p.name.isNotEmpty() ? p.name : txt ("(sin nombre)")) + txt (", desde ") + juce::String ((int) g.size()) + txt (" dispositivos:"));
+                heading ((p.name.isNotEmpty() ? p.name : txt ("(sin nombre)")) + txt (", desde ") + juce::String ((int) g.size()) + txt (" equipos:"));
                 // (pulsarlo pone lo automático: el que ha usado lo último, y salta solo de uno a otro)
                 ids.push_back (p.id);
                 m.addItem (juce::PopupMenu::Item (txt ("Elegir automáticamente (el que esté usando)"))
@@ -4077,7 +4085,7 @@ void MainComponent::showWatchersMenu()
                 for (auto& d : g)
                 {
                     picked.push_back (d.id);
-                    m.addItem (10000 + (int) picked.size() - 1, (d.device.isNotEmpty() ? d.device : txt ("(dispositivo sin nombre)"))
+                    m.addItem (10000 + (int) picked.size() - 1, (d.device.isNotEmpty() ? d.device : txt ("(equipo sin nombre)"))
                                                                   + (d.title.isNotEmpty() ? juce::String (" - ") + d.title : juce::String()));
                 }
             }
@@ -4390,7 +4398,7 @@ void MainComponent::refreshWatchSessions()
     {
         auto* o = new juce::DynamicObject();
         o->setProperty ("id", p.id);
-        o->setProperty ("etiqueta", p.device.isNotEmpty() ? p.device : txt ("(dispositivo sin nombre)"));
+        o->setProperty ("etiqueta", p.device.isNotEmpty() ? p.device : txt ("(equipo sin nombre)"));
         list.add (juce::var (o));
     }
     auto* o = new juce::DynamicObject();
@@ -4629,7 +4637,7 @@ void MainComponent::applyLayout (const juce::var& v)
         setPaletteFloating ((bool) v["paletaFlotante"]);
     fitPaletteWindow();
     paletteHolder.resized();
-    if (! ephemeralSession) // la de un enlace se ve así, pero lo tuyo (y lo de tus otros dispositivos) no cambia
+    if (! ephemeralSession) // la de un enlace se ve así, pero lo tuyo (y lo de tus otros equipos) no cambia
         saveOptions();
     resized();
     menuItemsChanged();
@@ -5876,7 +5884,7 @@ void MainComponent::timerCallback()
         wasInFront = front;
         if (front) retryRefusedMidi();
     }
-    // Lo que ha llegado de otro dispositivo ya se está usando: el aviso sobra
+    // Lo que ha llegado de otro equipo ya se está usando: el aviso sobra
     if (shareNotice.isVisible() && shareNoticeIsPut && (engine.isPlaying() || deviceShare == nullptr || deviceShare->changedAfterTaking()))
         shareNotice.hide();
     if (heldToggleKey != 0 && ! juce::KeyPress::isKeyCurrentlyDown (heldToggleKey))
@@ -6464,6 +6472,25 @@ void MainComponent::finishRecording()
 }
 
 //==============================================================================
+bool MainComponent::usesSoundFont (const Track& t) const
+{
+    if (t.usesMidiOutput()) return false;
+    auto* synth = dynamic_cast<BasicSynth*> (const_cast<AudioEngine&> (engine).getProcessor (t.id));
+    return synth != nullptr && synth->isRecorded();
+}
+
+juce::String MainComponent::programLabel (const Track& t, int program) const
+{
+    program = juce::jlimit (0, 127, program);
+    const bool drums = t.channel == 10;
+    const auto* kit = gmDrumKitName (validDrumKit (program));
+    const auto standard = drums ? txt ("Batería ") + (kit != nullptr ? kit : "") : juce::String (gmInstrumentName (program));
+    if (! usesSoundFont (t) || gmmap::soundFontPresets (drums).empty()) return standard;
+    auto name = gmmap::soundFontPresetName (program, drums);
+    if (name.isEmpty() && drums) name = gmmap::soundFontPresets (true).front().name; // (suena la primera)
+    return name.isNotEmpty() ? name : standard + txt (" (no está en el SF2)");
+}
+
 juce::String MainComponent::instrumentLabel (int trackIndex) const
 {
     if (trackIndex < 0 || trackIndex >= (int) project.song.tracks.size())
@@ -6474,8 +6501,7 @@ juce::String MainComponent::instrumentLabel (int trackIndex) const
     if (auto* synth = dynamic_cast<BasicSynth*> (const_cast<AudioEngine&> (engine).getProcessor (t.id)))
     {
         if (synth->isGeneralMidi()) // General MIDI interno: el instrumento de la pista
-            return t.channel == 10 ? txt ("Batería ") + (gmDrumKitName (validDrumKit (t.program)) ? gmDrumKitName (validDrumKit (t.program)) : "")
-                                   : juce::String (gmInstrumentName (juce::jmax (0, t.program)));
+            return programLabel (t, juce::jmax (0, t.program));
         return synth->getPatch().name; // el sonido del sintetizador interno
     }
     if (auto* sampler = dynamic_cast<Sampler*> (const_cast<AudioEngine&> (engine).getProcessor (t.id)))
@@ -6892,8 +6918,15 @@ InstrumentChooser::Source MainComponent::instrumentSource (uint32_t trackId)
         juce::StringArray rows;
         switch (k)
         {
-            case Kind::Opl:
             case Kind::SoundFont:
+                // Lo que trae el SF2 que hay, con los nombres que lleva dentro (mientras no esté listo, los del estándar)
+                if (const auto presets = gmmap::soundFontPresets (drums()); ! presets.empty())
+                {
+                    for (auto& p : presets) rows.add (juce::String (p.program + 1) + "   " + p.name);
+                    break;
+                }
+                [[fallthrough]];
+            case Kind::Opl:
                 if (drums())
                     for (auto& kit : gmDrumKits()) rows.add (juce::String (kit.program + 1) + "   " + txt (kit.name));
                 else
@@ -6916,8 +6949,15 @@ InstrumentChooser::Source MainComponent::instrumentSource (uint32_t trackId)
         if (t == nullptr) return -1;
         switch (k)
         {
-            case Kind::Opl:
             case Kind::SoundFont:
+                if (const auto presets = gmmap::soundFontPresets (drums()); ! presets.empty())
+                {
+                    for (size_t i = 0; i < presets.size(); ++i)
+                        if (presets[i].program == juce::jmax (0, t->program)) return (int) i;
+                    return drums() ? 0 : -1;
+                }
+                [[fallthrough]];
+            case Kind::Opl:
                 if (drums())
                 {
                     const auto& kits = gmDrumKits();
@@ -6967,8 +7007,15 @@ InstrumentChooser::Source MainComponent::instrumentSource (uint32_t trackId)
         if (index < 0) return;
         switch (k)
         {
-            case Kind::Opl:
             case Kind::SoundFont:
+                if (const auto presets = gmmap::soundFontPresets (drums()); ! presets.empty())
+                {
+                    if (row >= 0 && row < (int) presets.size())
+                        chooseGeneralMidi (trackId, presets[(size_t) row].program, true);
+                    break;
+                }
+                [[fallthrough]];
+            case Kind::Opl:
                 if (drums())
                 {
                     if (row < 0 || row >= (int) gmDrumKits().size()) return;
@@ -7004,11 +7051,20 @@ InstrumentChooser::Source MainComponent::instrumentSource (uint32_t trackId)
     {
         if (const auto now = k == Kind::SoundFont ? soundFontStatus() : juce::String(); now.isNotEmpty())
             return now;
+        // Cuál es el SF2 y cuánto trae
+        juce::String which;
+        if (const auto presets = gmmap::soundFontPresets (drums()); k == Kind::SoundFont && ! presets.empty())
+        {
+            const int n = (int) presets.size();
+            which = txt ("De ") + gmmap::soundFontFile().getFileName() + ": " + juce::String (n)
+                  + (drums() ? (n == 1 ? txt (" batería, con sonidos grabados.") : txt (" baterías, con sonidos grabados."))
+                             : (n == 1 ? txt (" instrumento, con sonidos grabados.") : txt (" instrumentos, con sonidos grabados.")));
+        }
         if (! drums() || (k != Kind::Opl && k != Kind::SoundFont))
-            return juce::String();
+            return which;
         // En una pista de percusión, qué juegos son estos, y que hay que elegir uno
         return (k == Kind::Opl ? txt ("Juegos de batería FM, del sintetizador interno (el sabor de las tarjetas OPL).")
-                               : txt ("Juegos de batería con sonidos grabados (SoundFont)."))
+                               : which.isNotEmpty() ? which : txt ("Juegos de batería con sonidos grabados (SoundFont)."))
                + (kindOf() == k ? juce::String() : txt (" Elige uno para que esta pista suene con él, sea cual sea el de Configuración."));
     };
     src.shown = [this] (Kind k) { if (k == Kind::SoundFont) prepareSoundFont(); };
@@ -8243,18 +8299,18 @@ void MainComponent::newProject()
         insertWindows.clear();
         project.newSong();
         if (deviceShare != nullptr) deviceShare->workReplaced();
-        // De cero es de cero: si no, a los pocos segundos volvía a ponerse el trabajo de los otros dispositivos
+        // De cero es de cero: si no, a los pocos segundos volvía a ponerse el trabajo de los otros equipos
         if (deviceShare != nullptr && deviceShare->sharing())
         {
             deviceShare->stopSharing();
-            toast.show (txt ("Empiezas de cero: este equipo deja de seguir el trabajo de tus otros dispositivos."),
+            toast.show (txt ("Empiezas de cero: este equipo deja de seguir el trabajo de tus otros equipos."),
                         txt ("Volver a seguirlo"), [this] { toggleWorkSharing(); });
         }
         workName.clear();
         resetRenderedSoundState();
-        songThemeShown = {}; // de cero: lo de tus otros dispositivos ya se puede ver
+        songThemeShown = {}; // de cero: lo de tus otros equipos ya se puede ver
         songLayoutShown = false;
-        restoreOwnTheme();   // si el que se ve vino con el trabajo de otro dispositivo
+        restoreOwnTheme();   // si el que se ve vino con el trabajo de otro equipo
         applyDefaultTheme(); // de cero: con el tema por defecto (si hay uno elegido)
         engine.syncTracks (project.song);
         engine.clearMasterInserts();
@@ -8371,7 +8427,7 @@ void MainComponent::openFile (const juce::File& file)
             applyTheme();
             if (! ephemeralSession) // la de un enlace se ve con su tema, pero el tuyo no cambia
                 theme.saveTo (stateFile ("tema.json"), false, themeImagesFolder());
-            songThemeShown = themeSignature(); // (lo que llegue luego de tus otros dispositivos no lo tapa)
+            songThemeShown = themeSignature(); // (lo que llegue luego de tus otros equipos no lo tapa)
         }
     }
     // Y la disposición con la que se guardó (con la misma opción que el tema)
@@ -10906,7 +10962,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addSeparator();
             item (cmdShortcuts, "Atajos de teclado y rueda del ratón...");
             item (cmdConfigLook, "Aspecto (tema por defecto, tamaños, iconos)...");
-            item (cmdSettingsSync, "Mis dispositivos: ajustes iguales en todos...");
+            item (cmdSettingsSync, "Mis equipos: ajustes iguales en todos...");
             item (cmdConfigComputer, "Este equipo (tipos de archivo...)...");
             break;
         case 7: // Ayuda

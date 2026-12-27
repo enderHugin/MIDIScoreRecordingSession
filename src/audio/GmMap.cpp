@@ -45,6 +45,7 @@ std::map<int, DrumRecipe> customDrums;
 std::map<int, SynthPatch> factoryPatches;  // el mapa de fábrica de su dueño, sobre el del programa
 std::map<int, DrumRecipe> factoryDrums;
 tsf* soundFont = nullptr;          // el original (las copias de cada sintetizador comparten sus muestras)
+std::vector<SoundFontPreset> melodicPresets, drumPresets; // lo que trae
 juce::File soundFontPath;
 juce::File soundFontWanted;         // el pedido (mientras se prepara, el que se guarda como elegido)
 std::atomic<int> mapVersion { 1 };
@@ -270,13 +271,34 @@ tsf* openSoundFont (const juce::File& file, juce::String& error)
     return parseSoundFont (data.getData(), data.getSize(), file, error);
 }
 
+std::vector<SoundFontPreset> presetsOf (const tsf* f, int bank)
+{
+    std::vector<SoundFontPreset> out;
+    for (int i = 0; f != nullptr && i < f->presetNum; ++i) // (ya van por banco y número)
+    {
+        const auto& p = f->presets[i];
+        if (p.bank != bank || p.preset > 127) continue;
+        int length = 0;
+        while (length < 20 && p.presetName[length] != 0) ++length;
+        // Casi siempre ASCII; si no, UTF-8, y si tampoco, Latin-1
+        juce::String name;
+        if (juce::CharPointer_UTF8::isValidString (p.presetName, length)) name = juce::String::fromUTF8 (p.presetName, length);
+        else for (int k = 0; k < length; ++k) name += juce::String::charToString ((juce::juce_wchar) (juce::uint8) p.presetName[k]);
+        out.push_back ({ p.preset, name.trim() });
+    }
+    return out;
+}
+
 void useSoundFont (tsf* f, const juce::File& file)
 {
+    auto melodic = presetsOf (f, 0), drums = presetsOf (f, 128);
     {
         const std::lock_guard<std::mutex> g (lock);
         if (soundFont != nullptr)
             tsf_close (soundFont); // las copias que queden siguen funcionando hasta que se cierren
         soundFont = f;
+        melodicPresets = std::move (melodic);
+        drumPresets = std::move (drums);
         soundFontPath = soundFontWanted = file;
     }
     soundFontBusy = false;
@@ -355,6 +377,8 @@ void clearSoundFont()
         if (soundFont != nullptr)
             tsf_close (soundFont);
         soundFont = nullptr;
+        melodicPresets.clear();
+        drumPresets.clear();
         soundFontPath = soundFontWanted = juce::File();
     }
     soundFontBusy = false;
@@ -415,6 +439,20 @@ juce::File soundFontFile()
 {
     const std::lock_guard<std::mutex> g (lock);
     return soundFontPath;
+}
+
+std::vector<SoundFontPreset> soundFontPresets (bool drums)
+{
+    const std::lock_guard<std::mutex> g (lock);
+    return drums ? drumPresets : melodicPresets;
+}
+
+juce::String soundFontPresetName (int program, bool drums)
+{
+    const std::lock_guard<std::mutex> g (lock);
+    for (auto& p : drums ? drumPresets : melodicPresets)
+        if (p.program == program) return p.name.isNotEmpty() ? p.name : juce::String (program + 1);
+    return {};
 }
 
 tsf* newSoundFontInstance()

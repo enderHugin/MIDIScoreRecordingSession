@@ -1,6 +1,12 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.99.0 — 2026-12-27
+
+- **Los sonidos de un SF2, con sus nombres de verdad.** En Pista › Instrumento › GM SF2 sale lo que trae el archivo que tengas puesto, y no los 128 nombres del estándar. También en el mezclador, en los cambios de instrumento de la partitura y al pasar de un instrumento al siguiente con un atajo. Encima de la lista dice qué archivo es y cuánto trae. (Dentro de un SF2 los nombres solo pueden tener 20 letras: por eso alguno sale cortado.)
+- **Una pista que pide un instrumento que el SF2 no trae, lo dice,** y suena con el primero que haya.
+- **«Equipo» en vez de «dispositivo»** al hablar de tus ordenadores, tabletas y móviles. «Dispositivo» queda solo para los de MIDI y de audio.
+
 ## 0.98.0 — 2026-12-27
 
 - **Trabajo compartido entre tus dispositivos: ahora se anuncia, y se puede parar ahí mismo.** Al abrir el programa con ese modo encendido sale un aviso, «Un momento: sincronizando con tus otros dispositivos», con el botón «Dejar de sincronizar». Si llega un trabajo, el aviso dice cuál y de qué equipo, y se queda hasta que lo cierras o cambias algo. Si pulsas el botón antes de que llegue, no se pone; si ya había llegado sobre una partitura en blanco y no lo has tocado, vuelves a la partitura en blanco y a tu tema.

@@ -40,7 +40,7 @@ void ScreenView::setSessions (const std::vector<net::Live::Person>& sessions, co
     for (auto& p : sessions)
     {
         ids.add (p.id);
-        labels.add (p.device.isNotEmpty() ? p.device : juce::String::fromUTF8 ("(dispositivo sin nombre)"));
+        labels.add (p.device.isNotEmpty() ? p.device : juce::String::fromUTF8 ("(equipo sin nombre)"));
     }
     if (ids != sessionIds || sessionBox.getNumItems() != labels.size())
     {

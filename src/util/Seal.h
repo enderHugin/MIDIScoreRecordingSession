@@ -5,9 +5,9 @@
 #include <cstring>
 #include <random>
 
-/** Cifrar para tus otros dispositivos lo que se guarda en un sitio público: ChaCha20 (RFC 8439) y, encima, un sello
+/** Cifrar para tus otros equipos lo que se guarda en un sitio público: ChaCha20 (RFC 8439) y, encima, un sello
     HMAC-SHA256 (nadie puede cambiarlo sin que se note). La clave sale de la clave de la cuenta, que es la misma en
-    todos los dispositivos conectados con el QR. */
+    todos los equipos conectados con el QR. */
 namespace ss::seal
 {
 using Key = std::array<juce::uint8, 32>;

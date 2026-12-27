@@ -838,7 +838,7 @@ void LibraryDialog::connectDialog()
              "1. Pulsa «Crear token en GitHub» (se abre la página, ya con el permiso public_repo marcado).\n"
              "2. Abajo del todo, «Generate token», y copia el código (empieza por ghp_).\n"
              "3. Pégalo aquí y pulsa «Conectar».\n\n"
-             "Se guarda en este equipo (en la web, en este navegador); para llevarla al móvil u otro equipo, «A otro dispositivo (QR)». Tu espacio en Social será el repositorio público "
+             "Se guarda en este equipo (en la web, en este navegador); para llevarla al móvil u otro equipo, «A otro equipo (QR)». Tu espacio en Social será el repositorio público "
              "«msrs-biblioteca» de tu cuenta; se crea la primera vez que guardes."),
         juce::MessageBoxIconType::NoIcon);
     // El que hay guardado, aunque GitHub no lo haya aceptado ahora: volver a conectar es pulsar «Conectar», sin pegarlo otra vez
@@ -850,7 +850,7 @@ void LibraryDialog::connectDialog()
         juce::ToggleButton show { txt ("Ver el token") };
         juce::TextButton copy { txt ("Copiar") };
         juce::TextButton paste { txt ("Pegar") };
-        juce::TextButton qr { txt ("A otro dispositivo (QR)...") };
+        juce::TextButton qr { txt ("A otro equipo (QR)...") };
         juce::TextEditor* editor = nullptr;
         explicit TokenTools (juce::TextEditor* e) : editor (e)
         {
@@ -880,9 +880,9 @@ void LibraryDialog::connectDialog()
                 if (editor != nullptr && editor->getText().trim().isNotEmpty())
                     showAccountQr (editor->getText().trim(), getTopLevelComponent());
                 else
-                    juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("A otro dispositivo (QR)"),
+                    juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("A otro equipo (QR)"),
                         txt ("Aquí todavía no hay cuenta. El QR se abre en el aparato donde ya estás conectado "
-                             "(Social › Cuenta... › «A otro dispositivo (QR)»), y con la cámara de este se lee: "
+                             "(Social › Cuenta... › «A otro equipo (QR)»), y con la cámara de este se lee: "
                              "la web se abre ya conectada.\n\nO pega aquí el token con «Pegar»."));
             };
             show.onClick = [this]

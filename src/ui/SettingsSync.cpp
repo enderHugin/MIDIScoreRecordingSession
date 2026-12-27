@@ -128,7 +128,7 @@ void inBackground (std::weak_ptr<bool> alive, std::function<Result()> work, std:
 juce::String quoted (const juce::String& text) { return juce::JSON::toString (juce::var (text), true); }
 
 /** Los archivos (de una carpeta, todos), a out (si no es nulo; en JSON: "nombre": "contenido", ...) y a la huella. La huella va por
-    el contenido (no por la fecha: al traerlos de otro dispositivo cambia la fecha y no el contenido),
+    el contenido (no por la fecha: al traerlos de otro equipo cambia la fecha y no el contenido),
     pero solo se vuelve a leer un archivo si cambió su tamaño o su fecha. */
 void addFiles (const juce::File& base, const juce::File& f, juce::MemoryOutputStream* out, juce::String& hash)
 {
@@ -262,7 +262,7 @@ void SettingsSync::applyDeletions (const Plan& p, const juce::var& deleted)
         for (auto& d : obj->getProperties())
         {
             const auto rel = d.name.toString();
-            // (y solo de lo que este dispositivo sincroniza; el tema puesto nunca se borra, solo se cambia)
+            // (y solo de lo que este equipo sincroniza; el tema puesto nunca se borra, solo se cambia)
             if (rel.contains ("..") || rel == "tema.json" || ! inPlan (p, rel)) continue;
             const auto f = p.stateDir.getChildFile (rel);
             if (f.existsAsFile() && f.getLastModificationTime().toMilliseconds() < (juce::int64) (double) d.value)
@@ -273,7 +273,7 @@ void SettingsSync::applyDeletions (const Plan& p, const juce::var& deleted)
 void SettingsSync::applyFiles (const Plan& p, const juce::var& v)
 {
     applyDeletions (p, v.getProperty ("borrados", {}));
-    // Solo lo de los grupos que este dispositivo también sincroniza
+    // Solo lo de los grupos que este equipo también sincroniza
     const auto remoteGroups = juce::StringArray::fromTokens (v.getProperty ("grupos", {}).toString(), ",", {});
     const auto files = v.getProperty ("archivos", {});
     auto* obj = files.getDynamicObject();
@@ -408,7 +408,7 @@ void SettingsSync::push (const juce::String& sha, const juce::var& remote, std::
             if (rel.isNotEmpty() && ! r.files.contains (rel) && inPlan (p, rel) && rel != "tema.json")
                 deleted->setProperty (rel, (double) now);
         r.deleted = juce::JSON::toString (juce::var (deleted.get()), true);
-        // Lo que otros dispositivos sincronizan y este no: se deja como estaba (si no, al subir aquí se perdería para ellos)
+        // Lo que otros equipos sincronizan y este no: se deja como estaba (si no, al subir aquí se perdería para ellos)
         auto groupIds = juce::StringArray::fromTokens (p.groupIds, ",", {});
         auto options = juce::JSON::parse (p.options);
         const auto theirs = juce::StringArray::fromTokens (remote.getProperty ("grupos", {}).toString(), ",", {});
@@ -536,7 +536,7 @@ void SettingsSync::compare (const juce::var& remote, const juce::String& sha, st
         const bool localChanged = hash != lastPushedHash; // desde la última vez que se subió o se trajo
         if (fromOther && theirs > mine && (! localChanged || mine <= 0.0))
         {
-            // Lo de otro dispositivo es más nuevo (y aquí no se ha cambiado nada desde entonces): se trae
+            // Lo de otro equipo es más nuevo (y aquí no se ha cambiado nada desde entonces): se trae
             applyOptions (remote);
             struct Now { juce::String hash; juce::StringArray files; };
             inBackground<Now> (alive, [p = plan(), remote]
@@ -622,7 +622,7 @@ struct SyncPanel : juce::Component, private juce::Timer
     explicit SyncPanel (SettingsSync& s) : sync (s)
     {
         intro.setJustificationType (juce::Justification::topLeft);
-        intro.setText (txt ("Lo que elijas queda igual en los dispositivos (este programa, la web, el móvil) donde también esté elegido, con la misma cuenta "
+        intro.setText (txt ("Lo que elijas queda igual en los equipos (este programa, la web, el móvil) donde también esté elegido, con la misma cuenta "
                             "de Social. Se guarda en tu espacio en Social (el repositorio público msrs-biblioteca), en "
                             "«ajustes-sincronizados.json»: cualquiera podría verlo. Gana lo último que se cambió."),
                        juce::dontSendNotification);
@@ -637,7 +637,7 @@ struct SyncPanel : juce::Component, private juce::Timer
                 sync.setGroupOn (g, b->getToggleState());
                 if (b->getToggleState()) now.onClick(); // (ya: lo de los demás se ve en cuanto llega)
             };
-            b->setTooltip (txt ("Solo para este dispositivo: en cada uno se elige lo suyo"));
+            b->setTooltip (txt ("Solo para este equipo: en cada uno se elige lo suyo"));
             addAndMakeVisible (b);
         }
         status.setText (sync.status(), juce::dontSendNotification);

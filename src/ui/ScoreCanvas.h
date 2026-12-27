@@ -102,7 +102,7 @@ public:
     std::function<void (int measure)> onMeterMenu;     // -1 = el compás del principio
     std::function<void (int trackIndex, int tick)> onFullLyrics; // "Poner letra completa" desde esa nota
     std::function<void()> onKeySignature;
-    std::function<juce::String (int program)> programName;
+    std::function<juce::String (int trackIndex, int program)> programName;
 
     /** Al reproducir: vuelve a pintar solo la franja que cambia (el cursor y las notas que suenan). */
     void repaintPlayhead (double tick);

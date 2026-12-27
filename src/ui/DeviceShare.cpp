@@ -25,7 +25,7 @@ void inBackground (std::weak_ptr<bool> alive, std::function<Result()> work, std:
 juce::uint32 ticks() { return juce::Time::getMillisecondCounter(); }
 bool passed (juce::uint32 when) { return (int) (ticks() - when) >= 0; }
 juce::String at (juce::int64 ms) { return juce::Time (ms).formatted ("%H:%M"); }
-/** El nombre de una copia que viene de otro dispositivo: con el suyo, una sola vez. */
+/** El nombre de una copia que viene de otro equipo: con el suyo, una sola vez. */
 juce::String from (const juce::String& work, const juce::String& device)
 {
     const auto tail = " (" + device + ")";
@@ -62,7 +62,7 @@ juce::String DeviceShare::deviceId() const
 void DeviceShare::say (const juce::String& s, bool bad)
 {
     if (s == lastStatus && bad == trouble) return;
-    if (bad) applog::write ("Entre dispositivos: " + s);
+    if (bad) applog::write ("Entre equipos: " + s);
     lastStatus = s;
     trouble = bad;
     if (host.changed) host.changed();
@@ -163,7 +163,7 @@ void DeviceShare::timerCallback()
 {
     if (! connected())
     {
-        if (sharing()) say (txt ("Compartir entre dispositivos: falta conectar tu cuenta (Social › Cuenta...)"), true);
+        if (sharing()) say (txt ("Compartir entre equipos: falta conectar tu cuenta (Social › Cuenta...)"), true);
         return;
     }
     if (host.settled()) noticeChanges();
@@ -301,7 +301,7 @@ void DeviceShare::workStep (const Refs& all, std::function<void()> then)
             if (result < 0)
             {
                 refusedSha = sha;
-                say (txt ("El trabajo compartido está cifrado con otra clave. Conecta este dispositivo con el QR del otro (Social › Cuenta...)."), true);
+                say (txt ("El trabajo compartido está cifrado con otra clave. Conecta este equipo con el QR del otro (Social › Cuenta...)."), true);
             }
             if (result <= 0) { then(); return; }
             const auto v = juce::JSON::parse (data.toString());
@@ -466,7 +466,7 @@ void DeviceShare::push (std::function<void()> then)
                 if (w.soundRef.isNotEmpty()) soundBlobs[w.soundRef] = blobs["sonido"];
                 if (edited == stamp) setPending (false);
                 changedHere = false;
-                say (txt ("Compartiendo «") + w.name + txt ("»: al día en tus dispositivos (") + at (juce::Time::currentTimeMillis()) + ")");
+                say (txt ("Compartiendo «") + w.name + txt ("»: al día en tus equipos (") + at (juce::Time::currentTimeMillis()) + ")");
             }
             else
             {
@@ -565,7 +565,7 @@ void DeviceShare::answerRequests (std::function<void()> then)
         if (! file.existsAsFile())
             d.error = txt ("Esa copia ya no está en «") + host.deviceName + txt ("»: se borró para hacer sitio.");
         deliveries[r.id] = d;
-        applog::write ("Entre dispositivos: piden la copia " + r.file + (d.error.isEmpty() ? juce::String() : " (ya no está)"));
+        applog::write ("Entre equipos: piden la copia " + r.file + (d.error.isEmpty() ? juce::String() : " (ya no está)"));
     }
     then();
 }
@@ -861,7 +861,7 @@ void DeviceShare::write (const juce::String& branch, std::vector<Part> parts, st
         {
             if (status != 201) { fail(); return; }
             auto* c = new juce::DynamicObject();
-            c->setProperty ("message", "MIDI Score Recording Session: entre mis dispositivos (cifrado)");
+            c->setProperty ("message", "MIDI Score Recording Session: entre mis equipos (cifrado)");
             c->setProperty ("tree", tree["sha"]);
             c->setProperty ("parents", juce::Array<juce::var>());
             api ("POST", "/git/commits", juce::var (c), [this, j, branch, stillFine, done, fail] (int status2, juce::var commit)

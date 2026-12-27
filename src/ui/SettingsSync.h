@@ -6,9 +6,9 @@
 
 namespace ss
 {
-/** Ajustes iguales en todos tus dispositivos (escritorio, web, móvil), guardados en tu Escaparate
+/** Ajustes iguales en todos tus equipos (escritorio, web, móvil), guardados en tu Escaparate
     (el repositorio msrs-biblioteca de tu cuenta de GitHub), en un archivo: ajustes-sincronizados.json.
-    Siempre: tus sonidos del sintetizador FM. Y lo que elijas en cada dispositivo de los grupos (tu lista de temas, el
+    Siempre: tus sonidos del sintetizador FM. Y lo que elijas en cada equipo de los grupos (tu lista de temas, el
     tema por defecto, el último usado, tamaños, aspecto, reproducción y edición). Gana lo último que se cambió, en
     cualquiera. Lo que aquí no se sincroniza y otros sí, se respeta al subir. */
 class SettingsSync : private juce::Timer
@@ -31,13 +31,13 @@ public:
         juce::PropertiesFile* props = nullptr;
         juce::File stateDir;                       // tema.json, temas/, sonidos/
         std::function<juce::String()> token;
-        std::function<void()> applied;             // después de traer ajustes de otro dispositivo
+        std::function<void()> applied;             // después de traer ajustes de otro equipo
         std::function<void (library::Client&)> configure; // servidor de prueba
     };
     explicit SettingsSync (Host);
     ~SettingsSync() override;
 
-    void start();                                  // al arrancar: trae lo de otro dispositivo, si es más nuevo
+    void start();                                  // al arrancar: trae lo de otro equipo, si es más nuevo
     void syncNow (std::function<void (juce::String status)> done = {});
     juce::String status() const { return lastStatus; }
     juce::String account() const { return client.me; }   // la cuenta (cuando se ha comprobado)

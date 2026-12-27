@@ -62,7 +62,7 @@ struct QrPanel : juce::Component
         text.setJustificationType (juce::Justification::centredTop);
         text.setText (txt ("Ábrelo con la cámara del móvil (o de la tableta): la web de MIDI Score Recording Session se abre ya "
                            "conectada a tu cuenta, para abrir y guardar en Social.\n"
-                           "Quien vea este código puede usar tu cuenta: enséñalo solo a tu dispositivo."),
+                           "Quien vea este código puede usar tu cuenta: enséñalo solo a tu equipo."),
                       juce::dontSendNotification);
         addAndMakeVisible (text);
         copy.setButtonText (txt ("Copiar el enlace"));
@@ -99,7 +99,7 @@ void showAccountQr (const juce::String& token, juce::Component* centreAround)
     auto* panel = new QrPanel (webAppAddress() + "#cuenta=" + juce::URL::addEscapeChars (token, true));
     juce::DialogWindow::LaunchOptions o;
     o.content.setOwned (panel);
-    o.dialogTitle = txt ("Llevar la cuenta a otro dispositivo");
+    o.dialogTitle = txt ("Llevar la cuenta a otro equipo");
     o.dialogBackgroundColour = style::windowBackground();
     o.escapeKeyTriggersCloseButton = true;
     o.useNativeTitleBar = false;

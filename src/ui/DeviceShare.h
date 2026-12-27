@@ -8,13 +8,13 @@
 
 namespace ss
 {
-/** Lo tuyo entre tus dispositivos, cifrado (ver Seal.h) en tu espacio de Social:
+/** Lo tuyo entre tus equipos, cifrado (ver Seal.h) en tu espacio de Social:
      - El trabajo compartido: lo que tienes abierto, con su tema. Lo último que se cambió, en el que sea, se pone en los
        demás; lo que había, a las copias de seguridad de ese equipo.
-     - El registro de copias de seguridad: cada dispositivo apunta las que tiene. Las copias no salen de él: si otro
+     - El registro de copias de seguridad: cada equipo apunta las que tiene. Las copias no salen de él: si otro
        pide una, se la manda (si está encendido, con el programa abierto).
     Cada cosa va en una rama suelta del repositorio, con un solo commit que se sustituye (así no crece):
-    «msrs/trabajo», y «msrs/d-<dispositivo>» para lo que escribe cada uno. */
+    «msrs/trabajo», y «msrs/d-<equipo>» para lo que escribe cada uno. */
 class DeviceShare : private juce::Timer
 {
 public:
@@ -52,7 +52,7 @@ public:
 
     //======================================================= el trabajo compartido
     bool sharing() const;
-    /** Lo que hay compartido ahora desde otro dispositivo (al activarlo, para poder elegir). error: no se pudo mirar;
+    /** Lo que hay compartido ahora desde otro equipo (al activarlo, para poder elegir). error: no se pudo mirar;
         unreadable: hay algo, pero cifrado con otra clave. */
     struct Found { bool any = false, unreadable = false, fromHere = false; juce::String name, deviceName, error; juce::int64 edited = 0; };
     void look (std::function<void (Found)> done);
@@ -61,7 +61,7 @@ public:
     void stopSharing();
     juce::String status() const { return lastStatus; }
     bool failing() const { return trouble; }
-    /** Lo abierto es, tal cual, lo que llegó de otro dispositivo: aquí no se ha cambiado nada. */
+    /** Lo abierto es, tal cual, lo que llegó de otro equipo: aquí no se ha cambiado nada. */
     bool untouched() { noticeChanges(); return ! changedHere; }
     bool changedAfterTaking() const { return changedHere; } // (lo mismo, sin mirar otra vez)
     bool connected() const { return host.token && host.token().isNotEmpty(); }
@@ -75,7 +75,7 @@ public:
     void setRegistry (bool on);
     struct RemoteBackup { juce::String device, deviceName, file, work; juce::Time when; juce::int64 size = 0; };
     std::vector<RemoteBackup> remoteBackups() const;
-    /** La pide al dispositivo que la tiene; llega como un archivo en la carpeta de copias de aquí. */
+    /** La pide al equipo que la tiene; llega como un archivo en la carpeta de copias de aquí. */
     void request (const RemoteBackup&, std::function<void (juce::File, juce::String error)> done);
     void cancelRequest();
     void pollSoon() { nextPoll = 0; }

@@ -20,7 +20,7 @@ public:
         std::function<void (bool)> setNotify;
         std::function<void (bool)> setSharing;
         std::function<void (const juce::String& id)> watch;
-        // Si alguien emite desde varios dispositivos: mirar el que esté usando (salta solo) o uno elegido
+        // Si alguien emite desde varios equipos: mirar el que esté usando (salta solo) o uno elegido
         std::function<bool()> autoPick;
         std::function<void (bool)> setAutoPick;
         // Social: tu cuenta, tus obras y tus ajustes (todo lo que es con los demás, en un sitio)
@@ -37,12 +37,12 @@ private:
     net::Live& live;
     Host host;
     /** Una fila: alguien que emite desde un sitio; o alguien que emite desde varios (y debajo, una
-        fila por dispositivo). */
+        fila por equipo). */
     struct Row
     {
         enum Kind { single, person, device } kind = single;
         net::Live::Person p;              // (person: el que ha hecho algo más recientemente)
-        int count = 1;                    // (person: cuántos dispositivos)
+        int count = 1;                    // (person: cuántos equipos)
     };
     std::vector<Row> rows;
     int peopleCount = 0;

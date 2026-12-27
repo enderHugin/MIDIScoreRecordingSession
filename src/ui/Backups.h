@@ -33,7 +33,7 @@ public:
     void restoreSound (Song&) const;
 
     struct Entry { juce::File file; juce::String work; juce::Time when; juce::int64 size = 0;
-                   juce::String device, deviceName, remoteFile; }; // (estos, si está en otro dispositivo; file, entonces, vacío)
+                   juce::String device, deviceName, remoteFile; }; // (estos, si está en otro equipo; file, entonces, vacío)
     /** Las que hay, la más reciente primero. */
     std::vector<Entry> list() const;
 
@@ -41,7 +41,7 @@ private:
     juce::File dir;
 };
 
-/** Las copias que están en tus otros dispositivos (ver DeviceShare). */
+/** Las copias que están en tus otros equipos (ver DeviceShare). */
 struct Elsewhere
 {
     juce::String thisDevice;
