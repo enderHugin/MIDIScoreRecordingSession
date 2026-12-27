@@ -242,8 +242,9 @@ private:
     void tellMissingSoundFonts();
     std::vector<CarriedSoundFont> packSounds (Song&) const;                         // antes de escribir una obra en un archivo
     void setCarrySounds (int);
-    void suggestCarryingSounds();                                                   // al guardar, si suena con un SF2 que no va dentro
-    bool carrySuggested = false;
+    std::pair<juce::StringArray, juce::int64> outsideSoundFonts() const;            // los que no son el de serie: nombres y lo que ocupan
+    static juce::String soundFontsSize (juce::int64 bytes);
+    bool askCarryingSounds (std::function<void (bool go)> then);                    // al guardar, si no se ha decidido (falso: no hay nada que preguntar)
     std::shared_ptr<const std::vector<CarriedSoundFont>> guestCarried;              // los de la obra ajena que se escucha, ya guardados
     /** El nombre de un instrumento de esa pista: el que le pone el SF2 si suena con él; si no, el del estándar. */
     juce::String programLabel (const Track&, int program) const;

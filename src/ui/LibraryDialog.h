@@ -63,8 +63,10 @@ public:
         /** Justo antes de open: de qué archivo del Escaparate viene, y quién es uno (vacío sin cuenta). */
         std::function<void (const library::Entry&, const juce::String& me)> openedEntry;
         /** Antes de guardar una sesión: con su sonido grabado (lo graba si hace falta); después, go. */
-        std::function<void (bool withSound, std::function<void()> go)> prepareSession;
+        std::function<void (bool withSound, int carrySounds, std::function<void()> go)> prepareSession; // carrySounds: Song::carrySounds; -1, no se ha preguntado
         bool withSoundDefault = true;
+        juce::String soundFonts, soundFontsSize; // los SF2 de la obra que en otro equipo pueden no estar, y lo que ocupan (vacío: ninguno)
+        int carryDefault = 1;
         /** Lo de fábrica (temas y sonidos de todos): su dueño, y dónde lo cambia. */
         std::vector<library::Entry> examples;   // las obras de ejemplo (de fábrica): dueño y ruta
         juce::String factoryOwner;
@@ -129,6 +131,7 @@ private:
     juce::TextEditor nameEditor;
     juce::ComboBox format;
     juce::ToggleButton withSound;
+    juce::ComboBox carrySounds;
     std::unique_ptr<UsersModel> usersModel;
     std::unique_ptr<FoldersModel> foldersModel;
     std::unique_ptr<FilesModel> filesModel;

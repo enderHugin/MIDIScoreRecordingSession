@@ -338,6 +338,12 @@ LibraryDialog::LibraryDialog (Mode m, Host h) : mode (m), host (std::move (h))
                                "como en tu equipo, nota a nota con la partitura, aunque no tenga tus plugins"));
     withSound.setToggleState (host.withSoundDefault, juce::dontSendNotification);
     addChildComponent (withSound);
+    carrySounds.addItem (txt ("SF2 dentro: lo que usa"), 2);
+    carrySounds.addItem (txt ("SF2 dentro: entero (") + host.soundFontsSize + ")", 3);
+    carrySounds.addItem (txt ("SF2 dentro: no"), 1);
+    carrySounds.setSelectedId (juce::jlimit (0, 2, host.carryDefault) + 1, juce::dontSendNotification);
+    carrySounds.setTooltip (txt ("La obra suena con ") + host.soundFonts + txt (". Si va dentro, quien la abra podrá cambiar notas e instrumentos y seguirá sonando con él"));
+    addChildComponent (carrySounds);
     format.onChange = [this] { updateButtons(); };
     nameEditor.setVisible (mode == Mode::Save);
     format.setVisible (mode == Mode::Save);
@@ -450,6 +456,12 @@ void LibraryDialog::resized()
         r.removeFromBottom (4);
         auto row = r.removeFromBottom (22);
         withSound.setBounds (row.removeFromRight (300));
+        if (host.soundFonts.isNotEmpty())
+        {
+            row.removeFromRight (8);
+            carrySounds.setBounds (row.removeFromRight (230));
+            row.removeFromRight (8);
+        }
         status.setBounds (row);
         previewBar->setBounds (row); // al subir: cuánto va, en el sitio del texto
     }
@@ -510,6 +522,7 @@ void LibraryDialog::updateButtons()
     playButton.setEnabled (playing || (e != nullptr && busy == 0 && listenReady));
     linkButton.setVisible (mode == Mode::Open && category == library::Category::Music);
     withSound.setVisible (mode == Mode::Save && ! formatKinds.isEmpty() && formatKinds[juce::jmax (0, format.getSelectedItemIndex())] == 1);
+    carrySounds.setVisible (withSound.isVisible() && host.soundFonts.isNotEmpty());
     linkButton.setEnabled (e != nullptr && library::categoryOfFile (e->name()) == library::Category::Music);
     const auto what = category == library::Category::Music ? txt ("Música") : category == library::Category::Themes ? txt ("Temas") : txt ("Instrumentos");
     filesHead.setText (user == library::examplesUser ? txt ("Obras de ejemplo")
@@ -1062,7 +1075,7 @@ void LibraryDialog::doSave()
     {
         // Una sesión: antes, su sonido grabado (si se quiere y no está al día)
         juce::Component::SafePointer<LibraryDialog> safe (this);
-        host.prepareSession (withSound.getToggleState(), [safe] { if (safe != nullptr) safe->doSaveNow(); });
+        host.prepareSession (withSound.getToggleState(), host.soundFonts.isNotEmpty() ? carrySounds.getSelectedId() - 1 : -1, [safe] { if (safe != nullptr) safe->doSaveNow(); });
         return;
     }
     doSaveNow();

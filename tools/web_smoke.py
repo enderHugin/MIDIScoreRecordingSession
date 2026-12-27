@@ -51,9 +51,17 @@ async def main():
         await page.keyboard.press ('Escape')
         await page.wait_for_timeout (500)
         # Abrir un MIDI (Ctrl+O), luego una nota con el lápiz
-        async with page.expect_file_chooser() as fc:
-            await page.keyboard.press ('Control+o')
-        chooser = await fc.value
+        # (en una máquina cargada, la página puede no atender aún al teclado: se insiste, y se dice)
+        for attempt in range (4):
+            try:
+                async with page.expect_file_chooser (timeout=10000) as fc:
+                    await page.keyboard.press ('Control+o')
+                chooser = await fc.value
+                break
+            except Exception:
+                await page.screenshot (path='web-smoke.png')
+                print ('Ctrl+O sin respuesta, intento', attempt + 1)
+                if attempt == 3: raise
         await chooser.set_files (midi)
         await page.wait_for_timeout (3000)
         await page.wait_for_timeout (800)

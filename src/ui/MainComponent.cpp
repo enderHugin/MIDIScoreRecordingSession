@@ -3614,8 +3614,20 @@ void MainComponent::showLibrary (bool save, int start)
         openStreaming (e, me, url, h);
     };
     host.withSoundDefault = settings.getUserSettings()->getBoolValue ("publicarConSonido", true);
-    host.prepareSession = [this] (bool withSound, std::function<void()> go)
+    // Los SF2 que en otro equipo pueden no estar: si van dentro (lo mismo que Archivo > Sonidos dentro del archivo)
+    if (const auto [names, bytes] = outsideSoundFonts(); ! names.isEmpty())
     {
+        host.soundFonts = names.joinIntoString (", ");
+        host.soundFontsSize = soundFontsSize (bytes);
+        host.carryDefault = project.song.carrySounds < 0 ? 1 : project.song.carrySounds;
+    }
+    host.prepareSession = [this] (bool withSound, int carry, std::function<void()> go)
+    {
+        if (carry >= 0 && project.song.carrySounds != carry)
+        {
+            project.song.carrySounds = carry;
+            project.dirty = true;
+        }
         settings.getUserSettings()->setValue ("publicarConSonido", withSound);
         if (project.song.keepRendered != withSound)
         {
@@ -7657,7 +7669,6 @@ void MainComponent::loadInstrumentsFromSong()
         soundfonts::keepFrom (*project.song.carried);
         project.song.carried.reset();
     }
-    carrySuggested = false;
     juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainComponent> (this)] { if (safe != nullptr) safe->tellMissingSoundFonts(); });
     engine.syncTracks (project.song);
     // Los efectos del master: los de esta obra (fuera los de la anterior)
@@ -9331,6 +9342,10 @@ void MainComponent::save (std::function<void (bool)> done)
         return;
     }
 
+    // Los SF2 que en otro equipo pueden no estar: si van dentro, y cómo
+    if (askCarryingSounds ([this, done] (bool go) { if (go) save (done); else if (done) done (false); }))
+        return;
+
     // El audio que llegó ya no corresponde (se cambió o añadió algo): al guardar se pierde. Se avisa una vez
     if (! skipSoundCheck && ! saveLosesSoundConfirmed && project.song.rendered != nullptr && ! renderMatchesNow())
     {
@@ -9399,7 +9414,6 @@ void MainComponent::save (std::function<void (bool)> done)
         if (cloudWork.path.isNotEmpty())
             uploadCloudWork(); // tuya, de la nube: también allí
         updateTitle();
-        suggestCarryingSounds();
     }
     else
         showError ("No se pudo guardar", error);

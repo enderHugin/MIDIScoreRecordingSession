@@ -351,21 +351,51 @@ void MainComponent::setCarrySounds (int what)
     updateStatus();
 }
 
-void MainComponent::suggestCarryingSounds()
+std::pair<juce::StringArray, juce::int64> MainComponent::outsideSoundFonts() const
 {
-    // Una vez por obra, si no se ha decidido y suena con un SF2 que otros equipos no tienen por qué tener
-    if (carrySuggested || project.song.carrySounds >= 0 || project.song.renderedValid()) return;
-    juce::StringArray names;
+    juce::StringArray names, paths;
+    juce::int64 bytes = 0;
     for (auto& t : project.song.tracks)
         if (usesSoundFont (t))
         {
             const auto ref = trackSoundFont (t.id);
-            if (ref.empty() ? gmmap::soundFontFile() != juce::File() && ! gmmap::isStockSoundFont (gmmap::soundFontFile()) : soundfonts::fileOf (ref) != juce::File())
-                names.addIfNotAlreadyThere (txt ("«") + soundFontFileNameOf (t.id) + txt ("»"));
+            const auto file = ref.empty() ? gmmap::soundFontFile() : soundfonts::fileOf (ref);
+            if (file == juce::File() || (ref.empty() && gmmap::isStockSoundFont (file)) || paths.contains (file.getFullPathName())) continue;
+            paths.add (file.getFullPathName());
+            names.addIfNotAlreadyThere (txt ("«") + (ref.empty() ? file.getFileName() : ref.name) + txt ("»"));
+            bytes += file.getSize();
         }
-    if (names.isEmpty()) return;
-    carrySuggested = true;
-    toast.show (txt ("Guardada. Suena con ") + listed (names) + txt (", que no va dentro del archivo: en otro equipo sonará distinta. (Archivo › Sonidos dentro del archivo)"),
-                txt ("Meter lo que usa"), [this] { setCarrySounds (1); save(); }, true);
+    return { names, bytes };
+}
+
+juce::String MainComponent::soundFontsSize (juce::int64 bytes) { return juce::File::descriptionOfSizeInBytes (bytes).replaceCharacter ('.', ','); }
+
+bool MainComponent::askCarryingSounds (std::function<void (bool go)> then)
+{
+    // Una vez por obra: suena con un SF2 que otros equipos no tienen por qué tener, y no se ha dicho qué hacer con él
+    if (project.song.carrySounds >= 0) return false;
+    const auto [names, bytes] = outsideSoundFonts();
+    if (names.isEmpty()) return false;
+    const bool one = names.size() == 1;
+    auto* w = new juce::AlertWindow (one ? txt ("El SF2 de esta obra") : txt ("Los SF2 de esta obra"),
+                                     txt ("La obra suena con ") + listed (names) + (one ? txt (", que en otro equipo puede no estar. ¿Va dentro del archivo?")
+                                                                                      : txt (", que en otro equipo pueden no estar. ¿Van dentro del archivo?"))
+                                         + txt ("\n\nSe cambia cuando quieras en Archivo › Sonidos dentro del archivo."),
+                                     juce::MessageBoxIconType::QuestionIcon, this);
+    w->addButton (txt ("Solo lo que usa"), 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton ((one ? txt ("Entero (") : txt ("Enteros (")) + soundFontsSize (bytes) + ")", 2);
+    w->addButton (txt ("No"), 3);
+    w->addButton (txt ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<MainComponent> (this), then] (int answer)
+    {
+        if (safe == nullptr) return;
+        if (answer > 0)
+        {
+            safe->project.song.carrySounds = answer == 3 ? 0 : answer;
+            safe->project.dirty = true;
+        }
+        then (answer > 0);
+    }), true);
+    return true;
 }
 } // namespace ss

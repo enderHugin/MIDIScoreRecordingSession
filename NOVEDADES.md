@@ -6,7 +6,7 @@
 - **Un SF2 para cada pista.** En Pista › Instrumento › GM SF2, «Elegir o importar el SF2» pone un archivo .sf2 solo en esa pista; las demás siguen con el de Configuración. Los que importas quedan guardados en el programa, para usarlos en otras pistas y en otras obras.
 - **«Aplicar a las otras pistas».** Pone ese SF2 en las demás pistas General MIDI (OPL o SF2), cada una con su número de instrumento. Si alguna pide un número que ese SF2 no trae, se avisa antes; y se puede deshacer.
 - **Los sonidos, dentro del archivo de la obra, si quieres.** En Archivo › Sonidos dentro del archivo: ninguno, solo los instrumentos que usa (el SF2 recortado, y los sonidos OPL que tengas cambiados) o los SF2 enteros. Así suena igual en otro equipo. Las muestras y los sonidos FM van dentro siempre, como hasta ahora.
-- **Si al guardar suena con un SF2 que no va dentro,** se avisa una vez, con un botón para meterlo.
+- **Y se pregunta al guardar.** La primera vez que guardas una obra que suena con un SF2 que otro equipo puede no tener, eliges: solo lo que usa, entero (dice cuánto ocupa) o no. Se recuerda en la obra. Al publicar, la misma elección está junto a «Con su sonido grabado».
 - **Si abres una obra que usa un SF2 que en ese equipo no está,** se avisa de qué pistas son, con un botón para importarlo; mientras, suenan con el de Configuración.
 
 ## 0.99.1 — 2026-12-27
