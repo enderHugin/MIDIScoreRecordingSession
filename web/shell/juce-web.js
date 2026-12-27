@@ -1512,6 +1512,24 @@ window.Module = Module;
   // a mano va a tu equipo (descarga o el archivo que elijas), igual que siempre.
   const linkSession = /[?&](obra|file)=/.test (location.search);
   let storageRead = false;   // al arrancar se leyó lo guardado
+  // La cuenta, además, aparte (localStorage) y en el acto: el almacén se escribe por paquetes, y si la pestaña se
+  // cierra a medias, si la sesión es de un enlace (no guarda) o si el almacén falla, la cuenta no se pierde.
+  // «-»: se desconectó a propósito. Y cómo acabó la sesión anterior, para decir por qué faltaba
+  const kept = (key) => { try { return localStorage.getItem (key); } catch (e) { return null; } };
+  const keep = (key, value) => { try { localStorage.setItem (key, value); } catch (e) {} };
+  let lastSession = {}, emptyStore = false;
+  try { lastSession = JSON.parse (kept ('msrs-ultima')) || {}; } catch (e) {}
+  keep ('msrs-ultima', JSON.stringify ({ enlace: linkSession, abierta: true }));
+  Module.msrsCuentaLee = () => kept ('msrs-cuenta') || '';
+  Module.msrsCuentaGuarda = (token) => keep ('msrs-cuenta', token || '-');
+  Module.msrsCuentaMotivo = () =>
+      emptyStore ? 'el navegador devolvió vacío lo guardado'
+    : lastSession.enlace ? 'se conectó en una página abierta con un enlace a una obra, que no guarda nada más'
+    : lastSession.otra ? 'esa pestaña no guardaba: había otra abierta'
+    : lastSession.fallo ? 'el navegador no dejaba guardar'
+    : lastSession.medias ? 'la pestaña se cerró mientras se guardaba'
+    : lastSession.abierta ? 'el navegador cerró la pestaña de golpe'
+    : 'sin causa conocida';
   // Qué pestaña guarda: la que tiene el «candado» del almacén (se suelta solo al cerrarla). Sin candados
   // en el navegador, guarda siempre (como antes)
   const canLock = !! (navigator.locks && navigator.locks.request);
@@ -1602,6 +1620,31 @@ window.Module = Module;
     const dbs = Module.FS.filesystems.IDBFS.dbs;
     if (dbs[HOME]) { try { dbs[HOME].close(); } catch (e) {} delete dbs[HOME]; }
   }
+  // Lo pequeño (ajustes, temas, la obra) primero y en su propio paquete: si la pestaña se cierra mientras se
+  // guarda algo grande (los sonidos, 30 MB), solo se pierde lo grande, que se vuelve a bajar
+  function smallFirst () {
+    const store = Module.FS.filesystems.IDBFS, all = store.reconcile;
+    if (store.msrsSmallFirst) return;
+    store.msrsSmallFirst = true;
+    store.reconcile = (src, dst, done) => {
+      if (src.type !== 'local') { all (src, dst, done); return; }
+      const first = { type: src.type, entries: {} }, there = { type: dst.type, db: dst.db, entries: {} };
+      let big = false;
+      for (const path of Object.keys (src.entries)) {
+        let size = 0;
+        try { const st = Module.FS.stat (path); size = Module.FS.isDir (st.mode) ? 0 : st.size; } catch (e) { continue; }
+        if (size > 1000000) { big = true; continue; }
+        first.entries[path] = src.entries[path];
+        if (dst.entries[path]) there.entries[path] = dst.entries[path];
+      }
+      if (! big) { all (src, dst, done); return; }
+      all (first, there, (err) => {
+        if (err) { done (err); return; }
+        Object.assign (dst.entries, first.entries); // (esto ya está)
+        all (src, dst, done);
+      });
+    };
+  }
   // De la memoria al almacén; si falla, otra vez con una conexión nueva
   function writeStore (done) {
     Module.FS.syncfs (false, (err) => {
@@ -1630,6 +1673,7 @@ window.Module = Module;
     Module.ENV.JUCE_FONT_PATH = '/usr/share/fonts';
     try { FS.mkdirTree (HOME); } catch (e) {}
     FS.mount (FS.filesystems.IDBFS, {}, HOME);
+    smallFirst();
     Module.addRunDependency ('idbfs');
     const read = (secondTry) => FS.syncfs (true, (err) => {
       // «Bien», pero vacío, cuando ayer había: iOS a veces abre el almacén como si fuera nuevo. No se cree:
@@ -1637,7 +1681,7 @@ window.Module = Module;
       if (! err && ! linkSession && ! hasSettings()) {
         let had = false;
         try { had = localStorage.getItem ('msrs-datos') === '1'; } catch (e) {}
-        if (had) err = 'vacío, y tenía datos';
+        if (had) { err = 'vacío, y tenía datos'; emptyStore = true; }
       }
       if (! err) {
         storageRead = true;
@@ -1702,7 +1746,10 @@ window.Module = Module;
   // Lo importante (tu cuenta, al conectarte), al momento
   Module.msrsPersistNow = persist;
   setInterval (persist, 4000);
+  const note = () => keep ('msrs-ultima', JSON.stringify ({ enlace: linkSession, otra: ! linkSession && ! saving, fallo: cannotSave, medias: syncing }));
   document.addEventListener ('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') note();
+    else keep ('msrs-ultima', JSON.stringify ({ enlace: linkSession, abierta: true }));
     if (document.visibilityState === 'visible' && syncing) {
       // Al irse quedó una copia a medias que puede no acabar nunca: se da por perdida y se hace otra
       ++turn;
@@ -1711,7 +1758,7 @@ window.Module = Module;
     }
     persist();
   });
-  window.addEventListener ('pagehide', persist);
+  window.addEventListener ('pagehide', () => { note(); persist(); });
 
   Module.onRuntimeInitialized = function () {
     Module.juceMidiStart();

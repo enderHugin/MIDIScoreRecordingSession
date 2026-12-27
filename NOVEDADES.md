@@ -1,6 +1,12 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.96.0 — 2026-12-27
+
+- **En la web, la cuenta de GitHub no se pierde al cerrar la pestaña.** Se perdía siempre si la conectabas en una página abierta con un enlace a una obra (esa página no guarda nada), y a veces si cerrabas mientras se guardaba algo grande, como los sonidos. Ahora se apunta aparte y en el acto. Si al abrir falta en lo guardado, se recupera sola y abajo se dice por qué faltaba.
+- **En la web, lo pequeño se guarda antes que lo grande**: tus opciones, tus temas y la obra ya no esperan a que acaben de guardarse los sonidos.
+- **Barra de arriba, con la ventana estrecha** (un iPad en vertical): los textos del tempo ya no quedan montados sobre los pilotos In y Out.
+
 ## 0.95.0 — 2026-12-27
 
 - **La cuenta de GitHub ya no se pierde por un corte.** Al abrir Nube / Social, si GitHub no contestaba (un momento sin wifi al despertar el iPad, por ejemplo), el programa te daba por desconectado y pedía el token otra vez, aunque seguía guardado. Ahora lo intenta de nuevo y, si sigue sin poder preguntar, sigues conectado. Si GitHub rechaza el token, «Conectar...» dice por qué y trae el que tenías ya puesto.

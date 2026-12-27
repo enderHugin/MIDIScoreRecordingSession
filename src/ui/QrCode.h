@@ -15,4 +15,9 @@ void showAccountQr (const juce::String& token, juce::Component* centreAround);
 /** En la web, al arrancar: si la dirección trae «#cuenta=...», devuelve el token y lo quita de la
     dirección (y del historial). En el escritorio, vacío. */
 juce::String takeAccountFromAddress();
+/** En la web, la cuenta se guarda además aparte, en el acto (los ajustes van con todo lo demás y pueden no llegar a
+    guardarse). known: si hay algo apuntado; token vacío entonces es «desconectada a propósito». En el escritorio, nada. */
+struct AccountCopy { bool known = false; juce::String token, why; };
+AccountCopy readAccountCopy();
+void writeAccountCopy (const juce::String& token);
 } // namespace ss

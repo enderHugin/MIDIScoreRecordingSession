@@ -786,7 +786,11 @@ void TransportBar::resized()
         tempoScale.setBounds (x, 15, tw, 20);
         tempoValue.setBounds (x, 33, tw, 14);
     }
-    tempoScale.setVisible (right - x > 50);
+    // Si no cabe (un iPad en vertical), fuera entero: sus dos textos se quedaban montados sobre los pilotos MIDI
+    const bool room = right - x > 64;
+    tempoScale.setVisible (room);
+    tempoPercent.setVisible (room && ! compact);
+    tempoValue.setVisible (room && ! compact);
     if (saveButton != nullptr)
     {
         const auto b = saveButton->getBounds();

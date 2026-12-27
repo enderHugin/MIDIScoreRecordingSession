@@ -125,4 +125,26 @@ juce::String takeAccountFromAddress()
     return {};
    #endif
 }
+
+AccountCopy readAccountCopy()
+{
+    AccountCopy out;
+   #if JUCE_WASM
+    auto take = [] (char* s) { const auto t = juce::String::fromUTF8 (s); free (s); return t; };
+    const auto kept = take ((char*) EM_ASM_PTR ({ return stringToNewUTF8 (Module.msrsCuentaLee ? Module.msrsCuentaLee() : ''); }));
+    out.known = kept.isNotEmpty();
+    out.token = kept == "-" ? juce::String() : kept;
+    out.why = take ((char*) EM_ASM_PTR ({ return stringToNewUTF8 (Module.msrsCuentaMotivo ? Module.msrsCuentaMotivo() : ''); }));
+   #endif
+    return out;
+}
+
+void writeAccountCopy (const juce::String& token)
+{
+   #if JUCE_WASM
+    EM_ASM ({ if (Module.msrsCuentaGuarda) Module.msrsCuentaGuarda (UTF8ToString ($0)); }, token.toRawUTF8());
+   #else
+    juce::ignoreUnused (token);
+   #endif
+}
 } // namespace ss

@@ -661,12 +661,31 @@ MainComponent::MainComponent()
         p->setValue ("bibliotecaUsuarioDe", of);
         settings.saveIfNeeded();
     };
-    // La web abierta desde el QR de otro dispositivo: trae la cuenta del Escaparate
+    // En la web: si la cuenta no llegó a los ajustes (o era otra), la que se apuntó aparte
     bool accountFromQr = false;
+    juce::String accountNotice;
+    if (const auto copy = readAccountCopy(); ! copy.known)
+    {
+        if (const auto saved = settings.getUserSettings()->getValue ("bibliotecaToken"); saved.isNotEmpty()) writeAccountCopy (saved);
+    }
+    else if (const auto saved = settings.getUserSettings()->getValue ("bibliotecaToken"); saved != copy.token)
+    {
+        settings.getUserSettings()->setValue ("bibliotecaToken", copy.token);
+        settings.saveIfNeeded();
+        saveBrowserStorageNow();
+        if (saved.isEmpty())
+        {
+            accountFromQr = true;
+            applog::write ("La cuenta no estaba en los ajustes: recuperada (" + copy.why + ")");
+            accountNotice = txt ("Tu cuenta de GitHub no estaba guardada y se ha recuperado: ") + copy.why + ".";
+        }
+    }
+    // La web abierta desde el QR de otro dispositivo: trae la cuenta del Escaparate
     if (const auto token = takeAccountFromAddress(); token.isNotEmpty())
     {
         accountFromQr = token != settings.getUserSettings()->getValue ("bibliotecaToken");
         settings.getUserSettings()->setValue ("bibliotecaToken", token);
+        writeAccountCopy (token);
         settings.saveIfNeeded();
         saveBrowserStorageNow();
         juce::MessageManager::callAsync ([]
@@ -702,7 +721,17 @@ MainComponent::MainComponent()
             if (safe != nullptr && safe->settingsSync != nullptr) safe->settingsSync->start();
         });
         if (accountFromQr)
-            juce::Timer::callAfterDelay (4000, [safe = juce::Component::SafePointer<MainComponent> (this)] { if (safe != nullptr) safe->accountConnected(); });
+            juce::Timer::callAfterDelay (4000, [safe = juce::Component::SafePointer<MainComponent> (this), accountNotice]
+            {
+                if (safe == nullptr) return;
+                if (accountNotice.isNotEmpty()) // (ahora: al arrancar lo taparía el aviso del tamaño de la partitura)
+                {
+                    safe->statusNotice = accountNotice;
+                    safe->statusNoticeUntil = juce::Time::getMillisecondCounter() + 20000;
+                    safe->updateStatus();
+                }
+                safe->accountConnected();
+            });
         // (cuando ya se sabe si hay algo que recuperar)
         struct Starter
         {
@@ -3548,6 +3577,7 @@ void MainComponent::showLibrary (bool save, int start)
     {
         const bool fresh = t.isNotEmpty() && t != settings.getUserSettings()->getValue ("bibliotecaToken");
         settings.getUserSettings()->setValue ("bibliotecaToken", t);
+        writeAccountCopy (t);
         settings.saveIfNeeded();
         saveBrowserStorageNow();
         checkFactoryOwner();
