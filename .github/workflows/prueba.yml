@@ -1,0 +1,47 @@
+# prueba.yml
+# Prueba en Windows: aparatos MIDI que aparecen con el programa en marcha. No publica nada.
+name: Prueba en Windows
+on:
+  push:
+    branches: [prueba-windows]
+permissions:
+  contents: read
+jobs:
+  probar:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -q pyautogui pillow pywinauto
+      - name: Programa publicado
+        shell: bash
+        run: |
+          curl -fsSL -o p.zip https://enderhugin.github.io/MIDIScoreRecordingSession/dl/MIDIScoreRecordingSession-windows-x64.zip
+          python -m zipfile -e p.zip exe
+      - name: Puertos MIDI virtuales
+        shell: pwsh
+        run: |
+          choco install loopmidi -y --no-progress | Select-Object -Last 15
+          Get-ChildItem C:\Windows\System32\teVirtualMIDI* | Format-Table Name,Length
+          Get-Service Audiosrv,AudioEndpointBuilder | Format-Table
+          Start-Service AudioEndpointBuilder; Start-Service Audiosrv; exit 0
+      - name: Compilar
+        shell: bash
+        run: cmake -S exp -B eb -A x64 > /dev/null && cmake --build eb --config Release | tail -5
+      - name: Probar
+        shell: bash
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python midi.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: capturas
+          path: capturas
