@@ -117,9 +117,12 @@ RATÓN
   Clic en el pentagrama (nota) .... nota nueva con la figura elegida
   Clic en una nota ................ seleccionarla y oírla
   Arrastrar una nota .............. moverla (arriba/abajo = altura, lados = tiempo)
-      Al arrastrar notas o símbolos, la posición va a lo más fino que marca la regla (con zoom,
-      más fino). Pulsando DESPUÉS del clic: Mayús = mitad, Ctrl+Mayús = cuarto,
-      Mayús+Alt = tresillo, Mayús+Alt+Ctrl = tresillo / 2 (se ve en la regla, en azul).
+      Las muescas de la regla son los sitios donde se puede poner la figura elegida: ninguna es
+      más pequeña que lo que dura (una blanca, en los tiempos 1 y 3; una negra, en cada tiempo).
+      Al arrastrar una nota, la regla enseña las muescas de esa nota, y va a ellas. Para dejarla
+      entre medias, pulsando DESPUÉS del clic: Mayús = mitad, Ctrl+Mayús = cuarto,
+      Mayús+Alt = tresillo, Mayús+Alt+Ctrl = tresillo / 2 (la regla enseña las que valen).
+      Los símbolos van a medio tiempo (con zoom, más fino).
       Mayús (antes o después del clic) arrastrando en vertical: transponer por semitonos (# subiendo, b bajando).
       Una línea fina marca dónde va a quedar (más marcada si cae en un tiempo; cerca de un
       tiempo, el imán lo lleva al tiempo).

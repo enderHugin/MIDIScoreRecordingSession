@@ -1364,9 +1364,10 @@ void TrackWindow::resized()
         }
         n.removeFromTop (6);
         stripFrame = n;
-        // La tira entera, a escala hasta el ancho de su marco (lo alto, el que quede)
-        const auto inner = stripFrame.reduced (3);
-        const float scale = juce::jmax (1.0f, (float) inner.getWidth() / (float) MixerStrip::width);
+        // La tira entera, todo lo grande que quepa en su marco, a lo ancho y a lo alto (si no llega a lo ancho, centrada)
+        auto inner = stripFrame.reduced (3);
+        const float scale = juce::jmin ((float) inner.getWidth() / (float) MixerStrip::width, (float) inner.getHeight() / (float) MixerStrip::fullHeight);
+        inner = inner.withSizeKeepingCentre (juce::roundToInt (scale * (float) MixerStrip::width), inner.getHeight());
         const int h = juce::roundToInt ((float) inner.getHeight() / scale);
         strip->setTransform ({});
         strip->setBounds (0, 0, MixerStrip::width, h);

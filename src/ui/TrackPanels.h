@@ -86,6 +86,9 @@ public:
     /** Mezclador encogido: nombre, Mute / Solo / Rec y el volumen en horizontal (pantallas pequeñas). */
     static inline bool compact = false;
     static constexpr int compactHeight = 62;
+    /** Lo más baja que puede ser entera sin que el volumen en números pise los botones (resized: 4 de borde, 40 del
+        instrumento y los efectos, tres ruedas, medio hueco y tres botones de 18, 4 de aire, 13 del número y 9 del pie). */
+    static constexpr int fullHeight = 4 + 40 + 18 * 6 + 9 + 4 + 13 + 9;
     /** Dentro de la ventana de la pista: siempre entera (aunque el mezclador esté encogido) y sin elegir varias pistas. */
     bool embedded = false;
 

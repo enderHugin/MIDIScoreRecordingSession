@@ -249,14 +249,21 @@ private:
     juce::Rectangle<float> labelHitArea (int trackIndex) const;
     Hit noteAt (juce::Point<float> p) const;
     int snapTick (double tick) const noexcept;
-    /** Dónde va la figura elegida al ponerla con el lápiz: en su rejilla y sin pasarse de la barra de compás. */
-    int noteTickFor (double rawTick) const;
+    /** La muesca más cercana para una figura (también: un sitio que vale siempre, p. ej. donde ya estaba). */
+    int slotNear (double rawTick, int figure, int also = -1) const;
 public:
-    /** Lo más fino que marca la regla en ese punto (medio pulso, o más fino con zoom). */
-    std::pair<int, int> noteSlots (int measure) const;
-    int rulerStep (int tick) const;
-    /** Resolución del arrastre que está en curso (0 si no se arrastra): la de la regla, más fina con
-        Mayús (1/2), Ctrl+Mayús (1/4), Mayús+Alt (tresillo), Mayús+Alt+Ctrl (tresillo / 2); Alt sola
+    /** Las muescas de un compás para una figura, desde su principio: los sitios donde se puede poner. Ninguna es más
+        pequeña que lo que dura la figura (como en Recording Session y Studio 4), y siempre cabe entera. Con puntillo
+        van de dos en dos (puntillo más la mitad que lo completa); en 6/8, 9/8..., se cuentan en cada grupo de tres. */
+    std::vector<int> slotsFor (int measure, int figure) const;
+    /** La figura que manda en la regla: la elegida o, arrastrando notas, la de la nota agarrada (o su parte, con Mayús). */
+    int rulerFigure() const;
+    /** La figura escrita (con puntillo o de tresillo) más parecida a una duración. */
+    static int figureOf (int ticks);
+    /** Lo más fino que se distingue con este zoom (medio pulso, o hasta fusas): por ahí se arrastran los símbolos. */
+    int fineStep (int tick) const;
+    /** Resolución del arrastre que está en curso (0 si no se arrastra): las notas, por las muescas de su figura;
+        más fina con Mayús (1/2), Ctrl+Mayús (1/4), Mayús+Alt (tresillo), Mayús+Alt+Ctrl (tresillo / 2); Alt sola
         = copiar. Solo cuentan las teclas pulsadas después del clic: las de antes eligen qué hace el arrastre. */
     int activeDragGrid = 0;
     bool activeDragCopy = false;   // Alt después del clic: copiar lo arrastrado
@@ -287,12 +294,19 @@ private:
     std::map<uint32_t, uint32_t> dragCopyIds;   // nota original -> su copia, mientras se arrastra una copia
     uint32_t dragMarkOriginalId = 0;
     int snapToGrid (int tick, int grid) const;
+    /** Dónde empieza una línea vertical de un punto en ese tick, encajada en los puntos de la pantalla, y su grosor. */
+    float crispX (juce::Graphics& g, double tick) const;
+public:
+    static float crispX (const juce::Component& c, juce::Graphics& g, float x);
+private:
+    static float crispWidth (juce::Graphics& g);
     /** Imán hacia los tiempos del compás (a pocos píxeles de uno, va a él). */
     int magnet (double rawTick, int snapped) const;
     void updateDragGrid (const juce::ModifierKeys& now);
     uint32_t pendingDeselectId = 0;
     juce::ModifierKeys downMods;
     int dragAnchorStart = 0;
+    int dragFigure = 0; // la de la nota agarrada
     int pitchForStaffStep (int trackIndex, int step, int staff = 0, int tick = 0) const noexcept;
     int displayStep (const Track& t, const Note& n) const;
     /** El pentagrama de percusión de una pista (dónde va cada sonido): se calcula al pintar y se guarda. */

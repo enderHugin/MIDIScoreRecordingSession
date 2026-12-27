@@ -2122,6 +2122,35 @@ int main (int argc, char** argv)
     ScoreCanvas canvas (project, font);
     canvas.setSize (1400, canvas.totalHeight());
     canvas.pxPerTick = 0.16;
+    {
+        // Las muescas de la regla: ninguna más pequeña que la figura, y siempre cabe entera (en corcheas = 240)
+        const auto num0 = project.song.timeSigNum, den0 = project.song.timeSigDen;
+        const auto changes = std::exchange (project.song.meterChanges, {});
+        auto slots = [&] (int num, int den, int figure, std::vector<int> want, const char* what)
+        {
+            project.song.timeSigNum = num; project.song.timeSigDen = den;
+            const auto got = canvas.slotsFor (0, figure);
+            juce::StringArray s; for (int t : got) s.add (juce::String (t / 480.0));
+            std::cout << "muescas, " << what << ": " << (got == want ? "ok" : "FALLO") << " (" << s.joinIntoString (" ") << ")" << std::endl;
+        };
+        slots (4, 4, 1920, { 0 }, "redonda en 4/4");
+        slots (4, 4, 960, { 0, 960 }, "blanca en 4/4, en 1 y 3");
+        slots (4, 4, 480, { 0, 480, 960, 1440 }, "negra en 4/4");
+        slots (4, 4, 720, { 0, 960 }, "negra con puntillo en 4/4");
+        slots (4, 4, 360, { 0, 480, 960, 1440 }, "corchea con puntillo en 4/4");
+        slots (4, 4, 320, { 0, 320, 640, 960, 1280, 1600 }, "tresillo de negras en 4/4");
+        slots (3, 4, 960, { 0 }, "blanca en 3/4");
+        slots (3, 4, 1440, { 0 }, "blanca con puntillo en 3/4");
+        slots (6, 8, 720, { 0, 720 }, "negra con puntillo en 6/8");
+        slots (6, 8, 480, { 0, 720 }, "negra en 6/8");
+        slots (6, 8, 240, { 0, 240, 480, 720, 960, 1200 }, "corchea en 6/8");
+        slots (7, 8, 480, { 0, 480, 960 }, "negra en 7/8");
+        slots (2, 4, 1920, { 0 }, "redonda en 2/4 (no cabe: al principio)");
+        project.song.timeSigNum = num0; project.song.timeSigDen = den0; project.song.meterChanges = changes;
+        const bool f = ScoreCanvas::figureOf (480) == 480 && ScoreCanvas::figureOf (430) == 480 && ScoreCanvas::figureOf (720) == 720
+                       && ScoreCanvas::figureOf (320) == 320 && ScoreCanvas::figureOf (300) == 240 && ScoreCanvas::figureOf (12) == 60;
+        std::cout << "figura de una duración: " << (f ? "ok" : "FALLO") << std::endl;
+    }
     if (bench.isNotEmpty())
     {
         canvas.setSize (1366, juce::jmin (900, canvas.totalHeight()));
