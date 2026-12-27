@@ -327,6 +327,13 @@ struct PlaySegment
     bool jumpsAfter = false;          // después se salta a otro sitio (repetición)
 };
 
+/** Un SF2 dentro del archivo de la obra: la huella del original, su nombre y, si es un recorte con lo que se usa, la suya. */
+struct CarriedSoundFont
+{
+    juce::String id, name, part;
+    juce::MemoryBlock data;
+};
+
 /** El sonido de la obra tal como sonaba en el equipo de quien la hizo (con sus instrumentos y
     efectos), grabado en MP3 y guardado con la sesión: así suena igual en cualquier equipo, cada nota
     en su momento (va de la mano de la partitura por las marcas de tiempo). */
@@ -408,6 +415,11 @@ struct Song
     /** Solo en los guardados automáticos y las copias de seguridad: su sonido grabado está aparte, en ese archivo
         (pesa varios MB: no se escribe en cada uno). Vacío en una obra guardada por el usuario. */
     juce::String soundRef;
+    /** Los sonidos dentro del archivo: -1 sin decidir (no van), 0 no, 1 solo los instrumentos que usa, 2 los SF2 enteros.
+        (Las muestras y los sonidos FM van siempre: son de la pista.) */
+    int carrySounds = -1;
+    /** Los SF2 que trae el archivo, recién abierto (la ventana principal los guarda aparte y lo vacía). */
+    std::shared_ptr<const std::vector<CarriedSoundFont>> carried;
     bool keepRendered = false;       // guardarla siempre con su sonido grabado (se graba al guardar si hace falta)
     /** Cuánto matiza la fuerza de cada nota a la dinámica escrita, en %: 0 todas justo a la dinámica;
         50 el doble de fuerte que la de referencia suena un 41 % más; 100 el doble. Se guarda en la sesión. */

@@ -1,5 +1,6 @@
 // MainComponent.h
 #pragma once
+#include "../audio/SoundFontStore.h"
 #include "Backups.h"
 #include "ConfigPanel.h"
 #include "SettingsSync.h"
@@ -116,7 +117,7 @@ private:
         cmdScaleVelocity, cmdTranspose, cmdQuantize, cmdLyrics, cmdFullLyrics, cmdLyricFont, cmdArticulation, cmdSlur, cmdGliss,
         // Ayuda
         cmdHelp, cmdReference, cmdUpdates, cmdKofi, cmdAbout, cmdShowLog,
-        cmdLoopPlay, cmdLoopClear, cmdTranscribePiano, cmdAutoOctaveClefs, cmdLibraryOpen, cmdLibrarySave, cmdLibraryMine, cmdCloudAccount, cmdCopyWorkLink, cmdKeepRendered, cmdExportRendered, cmdListenLock, cmdSoundFromRecording, cmdLiveUsers, cmdLiveShare, cmdTouchAid, cmdImportScoreImage, cmdSoundOnAim, cmdGpuDrawing, cmdInstrumentChooser, cmdShowAgogics, cmdDefaultSizes, cmdCastToTv, cmdPaletteFigures, cmdMetronomeSettings, cmdAgogicTempoAlways, cmdAgogicTempoHover, cmdAgogicTempoNever, cmdMetricAccents, cmdDynamicsBlend, cmdPlayingRead, cmdWorksCache,
+        cmdLoopPlay, cmdLoopClear, cmdTranscribePiano, cmdAutoOctaveClefs, cmdLibraryOpen, cmdLibrarySave, cmdLibraryMine, cmdCloudAccount, cmdCopyWorkLink, cmdKeepRendered, cmdCarryNone, cmdCarryUsed, cmdCarryWhole, cmdExportRendered, cmdListenLock, cmdSoundFromRecording, cmdLiveUsers, cmdLiveShare, cmdTouchAid, cmdImportScoreImage, cmdSoundOnAim, cmdGpuDrawing, cmdInstrumentChooser, cmdShowAgogics, cmdDefaultSizes, cmdCastToTv, cmdPaletteFigures, cmdMetronomeSettings, cmdAgogicTempoAlways, cmdAgogicTempoHover, cmdAgogicTempoNever, cmdMetricAccents, cmdDynamicsBlend, cmdPlayingRead, cmdWorksCache,
         cmdTrackCloseAsk, cmdTrackCloseApply, cmdTrackCloseDiscard, cmdOptions, cmdBackups, cmdConfigPlay, cmdConfigEdit, cmdConfigMidi, cmdConfigLook, cmdConfigComputer
     };
 
@@ -227,6 +228,23 @@ private:
     juce::String instrumentLabel (int trackIndex) const;
     /** ¿Suena con el SF2? */
     bool usesSoundFont (const Track&) const;
+    // Un SF2 por pista, y los sonidos que van dentro del archivo de la obra (SoundFontUI.cpp)
+    soundfonts::Ref trackSoundFont (uint32_t trackId) const;                       // vacío: el de Configuración
+    std::vector<gmmap::SoundFontPreset> soundFontPresetsOf (uint32_t trackId, bool drums) const; // lo que trae el suyo
+    juce::String soundFontPresetNameOf (uint32_t trackId, int program, bool drums) const;
+    juce::String soundFontFileNameOf (uint32_t trackId) const;
+    juce::String soundFontStatusOf (uint32_t trackId) const;                       // abriéndose, o que aquí no está
+    void chooseTrackSoundFont (uint32_t trackId);                                   // el menú
+    void importTrackSoundFont (std::vector<uint32_t> trackIds);
+    void setTrackSoundFont (const std::vector<uint32_t>& trackIds, const soundfonts::Ref&, bool again = false);
+    std::vector<uint32_t> otherGeneralMidiTracks (uint32_t trackId) const;
+    void spreadSoundFont (uint32_t trackId, bool sure = false);                                        // «Aplicar a las otras pistas»
+    void tellMissingSoundFonts();
+    std::vector<CarriedSoundFont> packSounds (Song&) const;                         // antes de escribir una obra en un archivo
+    void setCarrySounds (int);
+    void suggestCarryingSounds();                                                   // al guardar, si suena con un SF2 que no va dentro
+    bool carrySuggested = false;
+    std::shared_ptr<const std::vector<CarriedSoundFont>> guestCarried;              // los de la obra ajena que se escucha, ya guardados
     /** El nombre de un instrumento de esa pista: el que le pone el SF2 si suena con él; si no, el del estándar. */
     juce::String programLabel (const Track&, int program) const;
     void openEditor (int trackIndex);

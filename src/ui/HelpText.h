@@ -146,6 +146,10 @@ RATÓN
   Instrumento del mezclador: clic = elegir otro, por tipos (SF2, FM, FM6, SMP, VST, MIDI)
                              doble clic = su ventana (con General MIDI, la lista de los 128)
                              clic derecho = su menú
+  Pista > Instrumento > GM SF2: de qué archivo .sf2 salen los sonidos de esa pista. «Elegir o importar
+                             el SF2» pone uno solo en ella; «Aplicar a las otras pistas», también en las demás
+  Archivo > Sonidos dentro del archivo: que la obra lleve dentro los instrumentos del SF2 que usa, o el
+                             SF2 entero, para que suene igual en otro equipo
   FX del mezclador (hasta 4 efectos por pista): clic = opciones; doble clic = abrir sus ventanas;
                              clic derecho = añadir un efecto
                              Van en cadena: el sonido pasa por cada uno, en orden («FX 2: ...» = hay dos)

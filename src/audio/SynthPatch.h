@@ -2,10 +2,12 @@
 #pragma once
 #include <atomic>
 #include <juce_core/juce_core.h>
+#include <memory>
 #include <vector>
 
 namespace ss
 {
+namespace gmmap { struct OwnMap; }
 /** Un sonido del sintetizador interno: onda aditiva (armónicos) + FM de dos operadores + envolvente ADSR. */
 struct SynthPatch
 {
@@ -40,6 +42,11 @@ struct SynthPatch
     bool generalMidi = false;
     /** Con qué set suena el General MIDI de esta pista: el SF2 (sonidos grabados) o el OPL (este sintetizador). */
     bool recorded = false;
+    /** El SF2 de esta pista: la huella del archivo (24 cifras; vacía: el de Configuración), su nombre, y la huella del
+        recorte que trae la obra, si solo trae lo que usa (soundfonts::Ref). */
+    juce::String soundFont, soundFontName, soundFontPart;
+    /** Los sonidos OPL que trae la obra (vacío: los del mapa de este equipo). */
+    std::shared_ptr<const gmmap::OwnMap> own;
 
     juce::var toVar() const;
     static SynthPatch fromVar (const juce::var&);

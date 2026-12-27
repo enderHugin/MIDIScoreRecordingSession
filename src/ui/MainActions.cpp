@@ -351,7 +351,7 @@ void MainComponent::registerValueActions()
             const int now = juce::jmax (0, t->program);
             int program = juce::jlimit (0, 127, now + d);
             // Con un SF2, al siguiente que traiga
-            if (const auto presets = usesSoundFont (*t) ? gmmap::soundFontPresets (t->channel == 10) : std::vector<gmmap::SoundFontPreset>(); ! presets.empty())
+            if (const auto presets = usesSoundFont (*t) ? soundFontPresetsOf (t->id, t->channel == 10) : std::vector<gmmap::SoundFontPreset>(); ! presets.empty())
             {
                 program = now;
                 if (d > 0) { for (auto& p : presets) if (p.program > now) { program = p.program; break; } }
@@ -419,6 +419,9 @@ void MainComponent::registerValueActions()
     category = "Escuchar y sonido";
     command ("sonido.modo_escucha", cmdListenLock, "Modo escucha (candado), sí / no");
     command ("sonido.guardar_grabado", cmdKeepRendered, "Al guardar, grabar también cómo suena, sí / no");
+    command ("sonido.dentro_ninguno", cmdCarryNone, "Sonidos dentro del archivo: ninguno");
+    command ("sonido.dentro_usados", cmdCarryUsed, "Sonidos dentro del archivo: los que usa");
+    command ("sonido.dentro_enteros", cmdCarryWhole, "Sonidos dentro del archivo: los SF2 enteros");
     command ("sonido.exportar_grabado", cmdExportRendered, "Guardar en MP3 el sonido grabado de la obra...");
     command ("sonido.de_grabacion", cmdSoundFromRecording, "Poner de sonido una grabación...");
     command ("sonido.tele", cmdCastToTv, "Sonido en la tele o en otro aparato...");

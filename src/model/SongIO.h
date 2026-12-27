@@ -7,11 +7,12 @@
 /** Guardar/abrir proyectos (.session, XML; también los .sesion de antes) e importar/exportar archivos MIDI estándar. */
 namespace ss::io
 {
-bool saveProject (const Song& song, const juce::File& file, juce::String& error);
+/** carried: los SF2 que van dentro (los prepara MainComponent::packSounds). */
+bool saveProject (const Song& song, const juce::File& file, juce::String& error, const std::vector<CarriedSoundFont>* carried = nullptr);
 bool loadProject (const juce::File& file, Song& song, juce::String& error);
 /** Lo mismo, de un XML ya leído (p. ej., el principio de un .session que aún se está bajando). */
 /** audio: el sonido grabado en base64, si se apartó del XML antes de leerlo. */
-bool loadProjectXml (const juce::XmlElement* root, Song& song, juce::String& error, std::string_view audio = {});
+bool loadProjectXml (const juce::XmlElement* root, Song& song, juce::String& error, std::string_view audio = {}, const std::vector<std::string_view>* fonts = nullptr);
 /** El elemento <Render> (sonido grabado): sus datos y marcas de tiempo, y su MP3 si withAudio. */
 std::shared_ptr<RenderedSound> readRender (const juce::XmlElement& render, bool withAudio);
 bool exportMidi (const Song& song, const juce::File& file, juce::String& error);

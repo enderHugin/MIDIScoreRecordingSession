@@ -86,9 +86,8 @@ DrumRecipe defaultRecipe (int note)
 }
 
 /** Los juegos de batería GM: el mismo mapa de notas con otro carácter. */
-DrumRecipe kitRecipe (int note, int kit)
+DrumRecipe kitRecipe (int note, int kit, DrumRecipe r)
 {
-    auto r = standardRecipe (note);
     const bool kick = note == 35 || note == 36, snare = note == 38 || note == 40 || note == 37 || note == 39;
     const bool tom = note == 41 || note == 43 || note == 45 || note == 47 || note == 48 || note == 50;
     const bool hat = note == 42 || note == 44 || note == 46;
@@ -171,7 +170,13 @@ DrumRecipe standardRecipe (int note)
     return defaultRecipe (note);
 }
 
-DrumRecipe drumRecipe (int note, int kit) { return kitRecipe (note, kit); }
+DrumRecipe drumRecipe (int note, int kit, const OwnMap* own)
+{
+    if (own != nullptr)
+        if (auto it = own->drums.find (note); it != own->drums.end())
+            return kitRecipe (note, kit, it->second);
+    return kitRecipe (note, kit, standardRecipe (note));
+}
 
 SynthPatch patchFor (int program)
 {
@@ -455,19 +460,63 @@ juce::String soundFontPresetName (int program, bool drums)
     return {};
 }
 
-tsf* newSoundFontInstance()
+namespace
 {
-    const std::lock_guard<std::mutex> g (lock);
-    if (soundFont == nullptr)
-        return nullptr;
-    auto* copy = tsf_copy (soundFont);
+tsf* copyOf (tsf* original)
+{
+    auto* copy = original != nullptr ? tsf_copy (original) : nullptr;
     if (copy != nullptr)
         tsf_set_max_voices (copy, 96); // sin reservar memoria al tocar
     return copy;
 }
+}
+
+Font::~Font()
+{
+    if (original != nullptr)
+        tsf_close (original);
+}
+
+tsf* Font::newInstance() const
+{
+    const std::lock_guard<std::mutex> g (lock); // (las copias llevan la cuenta de las muestras compartidas)
+    return copyOf (original);
+}
+
+std::pair<int, int> Font::resolve (int program, bool ofDrums) const
+{
+    if (original == nullptr || original->presetNum <= 0) return { -1, -1 };
+    auto* f = newInstance();
+    if (f == nullptr) return { -1, -1 };
+    const int channel = ofDrums ? 9 : 0;
+    if (tsf_channel_set_presetnumber (f, channel, program, ofDrums ? 1 : 0) == 0)
+        tsf_channel_set_presetindex (f, channel, 0);
+    const int index = juce::jlimit (0, original->presetNum - 1, tsf_channel_get_preset_index (f, channel));
+    const std::pair<int, int> out { original->presets[index].bank, original->presets[index].preset };
+    closeSoundFontInstance (f);
+    return out;
+}
+
+std::shared_ptr<const Font> readFont (const void* data, size_t size)
+{
+    auto* f = size < 12 || size > 0x7fffffff ? nullptr : tsf_load_memory (data, (int) size);
+    if (f == nullptr) return nullptr;
+    auto font = std::make_shared<Font>();
+    font->original = f;
+    font->melodic = presetsOf (f, 0);
+    font->drums = presetsOf (f, 128);
+    return font;
+}
+
+tsf* newSoundFontInstance()
+{
+    const std::lock_guard<std::mutex> g (lock);
+    return copyOf (soundFont);
+}
 
 void closeSoundFontInstance (tsf* f)
 {
+    const std::lock_guard<std::mutex> g (lock);
     if (f != nullptr)
         tsf_close (f);
 }

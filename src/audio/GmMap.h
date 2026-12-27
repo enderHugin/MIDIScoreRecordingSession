@@ -32,7 +32,7 @@ void setFactory (std::map<int, SynthPatch>, std::map<int, DrumRecipe>);
 juce::var drumToVar (const DrumRecipe&);
 DrumRecipe drumFromVar (const juce::var&, int note);
 /** Un golpe de batería (nota 35-81 del canal 10) en un juego (0 Standard, 8 Room, 16 Power...). */
-DrumRecipe drumRecipe (int note, int kit);
+DrumRecipe drumRecipe (int note, int kit, const struct OwnMap* own = nullptr); // own: los que trae la obra, que mandan
 
 /** SoundFont (.sf2) del set SF2: con él suenan las pistas General MIDI que lo llevan (SynthPatch::recorded). */
 bool loadSoundFont (const juce::File& file, juce::String& error); // (parando hasta tenerlo: solo para las pruebas)
@@ -59,6 +59,31 @@ struct SoundFontPreset { int program = 0; juce::String name; };
 std::vector<SoundFontPreset> soundFontPresets (bool drums);
 /** El nombre de uno; vacío si el SoundFont no lo trae (o no hay ninguno listo). */
 juce::String soundFontPresetName (int program, bool drums);
+
+/** Un SoundFont ya leído, aparte del de Configuración (el de una pista): sus muestras y lo que trae. */
+struct Font
+{
+    Font() = default;
+    ~Font();
+    std::vector<SoundFontPreset> melodic, drums;
+    const std::vector<SoundFontPreset>& presets (bool ofDrums) const { return ofDrums ? drums : melodic; }
+    /** Una copia para un sintetizador (comparte las muestras); se cierra con closeSoundFontInstance. */
+    tsf* newInstance() const;
+    /** Con qué suena de verdad un número (banco y número): si no lo trae, el que suena en su lugar. {-1, -1}: nada. */
+    std::pair<int, int> resolve (int program, bool ofDrums) const;
+    tsf* original = nullptr;
+    JUCE_DECLARE_NON_COPYABLE (Font)
+};
+/** nullptr si no es un SoundFont que se pueda abrir. */
+std::shared_ptr<const Font> readFont (const void* data, size_t size);
+
+/** Sonidos OPL que trae la propia obra, para que suenen igual donde el mapa no está cambiado (SynthPatch::own). */
+struct OwnMap
+{
+    std::map<int, SynthPatch> sounds;   // por programa
+    std::map<int, DrumRecipe> drums;    // por nota
+    bool empty() const { return sounds.empty() && drums.empty(); }
+};
 
 /** Una copia propia del SoundFont para un sintetizador (comparte las muestras); nullptr si no hay. */
 tsf* newSoundFontInstance();

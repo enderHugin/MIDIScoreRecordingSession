@@ -18,6 +18,7 @@
 namespace ss::io
 {
 static const char* kRootTag = "MIDIScoreRecordingSession";
+static const char* kSoundFontHere = "@@msrs-sf2-"; // (dentro de cada <SoundFontData>, igual)
 static const char* kAudioHere = "@@msrs-sonido-grabado@@"; // (dentro de <Audio>, mientras se escribe el archivo)
 
 juce::MidiMessage toMidiMessage (const MidiEvent& e, int channel)
@@ -33,7 +34,7 @@ juce::MidiMessage toMidiMessage (const MidiEvent& e, int channel)
     return juce::MidiMessage::controllerEvent (channel, 0, 0);
 }
 
-bool saveProject (const Song& song, const juce::File& file, juce::String& error)
+bool saveProject (const Song& song, const juce::File& file, juce::String& error, const std::vector<CarriedSoundFont>* carried)
 {
     juce::XmlElement root (kRootTag);
     root.setAttribute ("version", 1);
@@ -254,6 +255,8 @@ bool saveProject (const Song& song, const juce::File& file, juce::String& error)
 
     if (song.keepRendered)
         root.setAttribute ("keepRendered", true);
+    if (song.carrySounds >= 0)
+        root.setAttribute ("carrySounds", song.carrySounds);
     if (song.dynamicsNuance != 50)
         root.setAttribute ("dynamicsNuance", song.dynamicsNuance);
     root.setAttribute ("readLevel", song.reading.level);
@@ -284,23 +287,51 @@ bool saveProject (const Song& song, const juce::File& file, juce::String& error)
         xr->createNewChildElement ("Audio")->addTextElement (kAudioHere); // (el sonido, al escribir el archivo: pasarlo por el XML es lentísimo)
     }
 
+    // Los SF2 que lleva dentro, detrás de todo (lo grabado puede ir sonando sin esperarlos)
+    std::vector<std::pair<juce::String, const juce::MemoryBlock*>> blocks; // lo que se pone al escribir: la marca y los datos
+    if (withSound) blocks.push_back ({ kAudioHere, &song.rendered->mp3 });
+    if (carried != nullptr)
+        for (auto& c : *carried)
+        {
+            auto* xf = root.createNewChildElement ("SoundFont");
+            xf->setAttribute ("id", c.id);
+            xf->setAttribute ("name", c.name);
+            if (c.part.isNotEmpty()) xf->setAttribute ("part", c.part);
+            const auto mark = kSoundFontHere + juce::String (blocks.size()) + "@@";
+            xf->createNewChildElement ("SoundFontData")->addTextElement (mark);
+            blocks.push_back ({ mark, &c.data });
+        }
+
     const auto write = [&]
     {
-        if (! withSound)
+        if (blocks.empty())
             return root.writeTo (file);
         juce::MemoryOutputStream xml;
         root.writeTo (xml, {});
         const std::string_view all (static_cast<const char*> (xml.getData()), xml.getDataSize());
-        const auto at = all.rfind (kAudioHere);
-        if (at == std::string_view::npos)
-            return false;
-        const auto audio = base64::encode (song.rendered->mp3);
-        const auto after = at + std::strlen (kAudioHere);
         juce::TemporaryFile temp (file);
         {
             juce::FileOutputStream out (temp.getFile());
-            if (! out.openedOk() || ! out.write (all.data(), at) || ! out.write (audio.toRawUTF8(), audio.getNumBytesAsUTF8())
-                || ! out.write (all.data() + after, all.size() - after))
+            if (! out.openedOk())
+                return false;
+            // Las marcas están en el mismo orden que los datos, al final del archivo: se buscan desde atrás
+            std::vector<size_t> places (blocks.size());
+            auto before = std::string_view::npos;
+            for (size_t i = blocks.size(); i-- > 0;)
+            {
+                places[i] = before = all.rfind (blocks[i].first.toStdString(), before);
+                if (before == std::string_view::npos)
+                    return false;
+            }
+            size_t at = 0;
+            for (size_t i = 0; i < blocks.size(); ++i)
+            {
+                const auto text = base64::encode (*blocks[i].second);
+                if (! out.write (all.data() + at, places[i] - at) || ! out.write (text.toRawUTF8(), text.getNumBytesAsUTF8()))
+                    return false;
+                at = places[i] + blocks[i].first.getNumBytesAsUTF8();
+            }
+            if (! out.write (all.data() + at, all.size() - at))
                 return false;
             out.flush();
             if (out.getStatus().failed())
@@ -318,29 +349,56 @@ bool saveProject (const Song& song, const juce::File& file, juce::String& error)
 
 bool loadProject (const juce::File& file, Song& song, juce::String& error)
 {
-    // El sonido grabado (varios MB en base64) se aparta antes de leer el XML, que con él dentro tarda muchísimo más
+    // El sonido grabado y los SF2 (varios MB en base64) se apartan antes de leer el XML, que con ellos dentro tarda muchísimo más
     juce::MemoryBlock data;
     if (readWholeFile (file, data) && data.getSize() > 0)
     {
         const std::string_view all (static_cast<const char*> (data.getData()), data.getSize());
-        const auto open = all.rfind ("<Audio>");
-        const auto close = open == std::string_view::npos ? open : all.find ("</Audio>", open);
-        if (close != std::string_view::npos && close - open > 1000 && all.substr (0, 5) == "<?xml")
+        struct Cut { size_t from, to; };
+        std::vector<Cut> cuts;
+        std::string_view audio;
+        std::vector<std::string_view> fonts;
+        bool plain = all.substr (0, 5) == "<?xml";
+        const auto between = [&all, &plain] (size_t open, const char* start, const char* end) -> std::string_view
         {
-            const auto from = open + 7;
+            const auto from = open + std::strlen (start), close = all.find (end, from);
+            if (close == std::string_view::npos) { plain = false; return {}; }
             const auto text = all.substr (from, close - from);
-            if (text.find_first_of ("&<") == std::string_view::npos)
+            if (text.find_first_of ("&<") != std::string_view::npos) plain = false;
+            return text;
+        };
+        if (const auto open = all.rfind ("<Audio>"); open != std::string_view::npos)
+            if (const auto text = between (open, "<Audio>", "</Audio>"); text.size() > 1000)
             {
-                std::string rest;
-                rest.reserve (all.size() - text.size());
-                rest.append (all.substr (0, from)).append (all.substr (close));
-                auto root = juce::parseXML (juce::String::fromUTF8 (rest.data(), (int) rest.size()));
-                Song s;
-                if (root != nullptr && loadProjectXml (root.get(), s, error, text))
-                {
-                    song = std::move (s);
-                    return true;
-                }
+                audio = text;
+                cuts.push_back ({ (size_t) (text.data() - all.data()), (size_t) (text.data() - all.data()) + text.size() });
+            }
+        static constexpr const char* fontTag = "<SoundFontData>";
+        for (auto open = all.find (fontTag); plain && open != std::string_view::npos; open = all.find (fontTag, open + 1))
+        {
+            const auto text = between (open, fontTag, "</SoundFontData>");
+            if (! plain) break;
+            fonts.push_back (text);
+            cuts.push_back ({ (size_t) (text.data() - all.data()), (size_t) (text.data() - all.data()) + text.size() });
+            open = cuts.back().to;
+        }
+        if (plain && ! cuts.empty())
+        {
+            std::sort (cuts.begin(), cuts.end(), [] (const Cut& a, const Cut& b) { return a.from < b.from; });
+            std::string rest;
+            size_t at = 0;
+            for (auto& c : cuts)
+            {
+                rest.append (all.substr (at, c.from - at));
+                at = c.to;
+            }
+            rest.append (all.substr (at));
+            auto root = juce::parseXML (juce::String::fromUTF8 (rest.data(), (int) rest.size()));
+            Song s;
+            if (root != nullptr && loadProjectXml (root.get(), s, error, audio, &fonts))
+            {
+                song = std::move (s);
+                return true;
             }
         }
     }
@@ -371,7 +429,7 @@ std::shared_ptr<RenderedSound> readRender (const juce::XmlElement& xr, bool with
     return r;
 }
 
-bool loadProjectXml (const juce::XmlElement* root, Song& song, juce::String& error, std::string_view audio)
+bool loadProjectXml (const juce::XmlElement* root, Song& song, juce::String& error, std::string_view audio, const std::vector<std::string_view>* fonts)
 {
     // Nombres anteriores del programa (ScoreSession, ScoreRecordingSession): sus proyectos se siguen abriendo.
     if (root == nullptr || ! (root->hasTagName (kRootTag) || root->hasTagName ("ScoreSession")
@@ -582,6 +640,22 @@ bool loadProjectXml (const juce::XmlElement* root, Song& song, juce::String& err
         }
 
     s.keepRendered = root->getBoolAttribute ("keepRendered", false);
+    s.carrySounds = juce::jlimit (-1, 2, root->getIntAttribute ("carrySounds", -1));
+    {
+        std::vector<CarriedSoundFont> carried;
+        size_t i = 0;
+        for (auto* xf : root->getChildWithTagNameIterator ("SoundFont"))
+        {
+            CarriedSoundFont c { xf->getStringAttribute ("id"), xf->getStringAttribute ("name"), xf->getStringAttribute ("part"), {} };
+            const auto* xd = xf->getChildByName ("SoundFontData");
+            if (xd == nullptr) continue;
+            const bool ok = fonts != nullptr && i < fonts->size() ? base64::decode ((*fonts)[i].data(), (*fonts)[i].size(), c.data)
+                                                                  : base64::decode (xd->getAllSubText().trim(), c.data);
+            ++i;
+            if (ok && c.data.getSize() > 0) carried.push_back (std::move (c));
+        }
+        if (! carried.empty()) s.carried = std::make_shared<const std::vector<CarriedSoundFont>> (std::move (carried));
+    }
     s.dynamicsNuance = juce::jlimit (0, 100, root->getIntAttribute ("dynamicsNuance", 50));
     // (0.79: activada o no, y «sonar literal»)
     const int oldLevel = ! root->getBoolAttribute ("readOn", true) ? 0 : root->getBoolAttribute ("readShowOnly", false) ? 1 : 3;

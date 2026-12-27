@@ -8,6 +8,7 @@ struct tsf;
 
 namespace ss
 {
+namespace gmmap { struct Font; }
 /** Sintetizador interno: onda aditiva (armónicos) con FM de dos operadores y envolvente ADSR.
     Suena sin ningún plugin instalado; sus sonidos se guardan con la obra y como archivos. */
 class BasicSynth : public juce::AudioProcessor
@@ -23,6 +24,8 @@ public:
     bool isRecorded() const;
     /** ...y que además suena ya con él (mientras el SF2 se prepara en segundo plano, suena con el OPL). */
     bool usesSoundFont() const;
+    /** El SF2 propio de la pista está aquí, pero aún no se ha terminado de abrir (suena mientras con el de Configuración). */
+    bool waitsForSoundFont() const;
 
     const juce::String getName() const override { return ss::txt ("Sintetizador interno"); }
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
@@ -89,6 +92,8 @@ private:
     std::atomic<int> bendRange { 2 };
     // SoundFont (TinySoundFont): una copia propia que comparte las muestras
     tsf* soundFont = nullptr;
+    std::shared_ptr<const gmmap::Font> ownFont; // el de la pista, si no es el de Configuración (mientras lo use alguien, sigue abierto)
+    juce::String ownFontKey;                    // cuál se ha pedido
     mutable juce::SpinLock soundFontLock;
     double currentRate = 44100.0;
     std::vector<float> interleaved;

@@ -1,5 +1,6 @@
 // SynthPatch.cpp
 #include "SynthPatch.h"
+#include "GmMap.h"
 #include <cmath>
 #include <functional>
 #include <map>
@@ -41,6 +42,24 @@ juce::var SynthPatch::toVar() const
     {
         o->setProperty ("generalMidi", true);
         o->setProperty ("set", recorded ? "sf2" : "opl");
+        if (soundFont.isNotEmpty())
+        {
+            o->setProperty ("sf2", soundFont);
+            o->setProperty ("sf2Nombre", soundFontName);
+            if (soundFontPart.isNotEmpty()) o->setProperty ("sf2Parte", soundFontPart);
+        }
+        if (own != nullptr && ! own->sounds.empty())
+        {
+            auto* sounds = new juce::DynamicObject();
+            for (auto& [program, p] : own->sounds) sounds->setProperty (juce::String (program), p.toVar());
+            o->setProperty ("sonidosOpl", juce::var (sounds));
+        }
+        if (own != nullptr && ! own->drums.empty())
+        {
+            auto* drums = new juce::DynamicObject();
+            for (auto& [note, r] : own->drums) drums->setProperty (juce::String (note), gmmap::drumToVar (r));
+            o->setProperty ("bateriaOpl", juce::var (drums));
+        }
     }
     for (auto& f : fields)
         o->setProperty (f.key, std::round (this->*f.member * 1000.0f) / 1000.0f);
@@ -55,7 +74,26 @@ SynthPatch SynthPatch::fromVar (const juce::var& v)
     p.name = v.getProperty ("nombre", {}).toString();
     p.generalMidi = (bool) v.getProperty ("generalMidi", false);
     if (p.generalMidi)
+    {
         p.recorded = v.hasProperty ("set") ? v.getProperty ("set", {}).toString() == "sf2" : oldWorksRecorded.load();
+        p.soundFont = v.getProperty ("sf2", {}).toString();
+        p.soundFontName = v.getProperty ("sf2Nombre", {}).toString();
+        p.soundFontPart = v.getProperty ("sf2Parte", {}).toString();
+        auto map = std::make_shared<gmmap::OwnMap>();
+        if (auto* o = v.getProperty ("sonidosOpl", {}).getDynamicObject())
+            for (auto& item : o->getProperties())
+                if (const int program = item.name.toString().getIntValue(); program >= 0 && program < 128 && item.value.isObject())
+                {
+                    auto one = fromVar (item.value);
+                    one.generalMidi = false;
+                    map->sounds[program] = std::move (one);
+                }
+        if (auto* o = v.getProperty ("bateriaOpl", {}).getDynamicObject())
+            for (auto& item : o->getProperties())
+                if (const int note = item.name.toString().getIntValue(); note >= 0 && note < 128 && item.value.isObject())
+                    map->drums[note] = gmmap::drumFromVar (item.value, note);
+        if (! map->empty()) p.own = std::move (map);
+    }
     for (auto& f : fields)
         if (v.hasProperty (f.key))
             p.*f.member = juce::jlimit (f.lo, f.hi, (float) (double) v.getProperty (f.key, 0.0));

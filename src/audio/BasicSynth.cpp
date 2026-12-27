@@ -3,6 +3,7 @@
 #include "../ui/SynthEditor.h"
 #include "../model/GeneralMidi.h"
 #include "GmMap.h"
+#include "SoundFontStore.h"
 #if defined (__GNUC__)
  #pragma GCC diagnostic push
  #pragma GCC diagnostic ignored "-Wall"
@@ -41,7 +42,7 @@ struct Voice : public juce::SynthesiserVoice
         if (drum)
         {
             // Batería: un golpe que se apaga solo
-            recipe = gmmap::drumRecipe (note, owner.getDrumKit());
+            recipe = gmmap::drumRecipe (note, owner.getDrumKit(), owner.current()->patch.own.get());
             const double sr = getSampleRate();
             level = 0.55f * (0.25f + 0.75f * vel);
             drumTime = 0.0;
@@ -367,6 +368,12 @@ bool BasicSynth::usesSoundFont() const
     return soundFont != nullptr;
 }
 
+bool BasicSynth::waitsForSoundFont() const
+{
+    const auto patch = getPatch();
+    return patch.generalMidi && patch.recorded && soundfonts::loading (soundfonts::refOf (patch));
+}
+
 bool BasicSynth::isRecorded() const
 {
     const auto now = current();
@@ -399,8 +406,15 @@ void choosePreset (tsf* f, int channel, int program)
 
 void BasicSynth::refreshSoundFont()
 {
-    // Una copia nueva del SoundFont, si la pista lo lleva y ya está listo
-    auto* fresh = isRecorded() ? gmmap::newSoundFontInstance() : nullptr;
+    // Una copia nueva del SoundFont, si la pista lo lleva y ya está listo: el suyo o, si no tiene (o aquí no está, o aún
+    // se está abriendo), el de Configuración
+    const auto patch = getPatch();
+    const bool recorded = patch.generalMidi && patch.recorded;
+    const auto ref = recorded ? soundfonts::refOf (patch) : soundfonts::Ref();
+    ownFontKey = ref.key();
+    ownFont = soundfonts::loaded (ref);
+    if (ownFont == nullptr) soundfonts::need (ref);
+    auto* fresh = ownFont != nullptr ? ownFont->newInstance() : recorded ? gmmap::newSoundFontInstance() : nullptr;
     if (fresh != nullptr)
     {
         tsf_set_output (fresh, TSF_STEREO_INTERLEAVED, (int) currentRate, -4.0f);
@@ -468,14 +482,16 @@ std::shared_ptr<const BasicSynth::Shared> BasicSynth::forNote() const
 
 void BasicSynth::setPatch (const SynthPatch& p)
 {
-    if (p.generalMidi && gmSounds.empty())
+    const auto before = current();
+    if (p.generalMidi && (gmSounds.empty() || (before != nullptr && before->patch.own != p.own)))
     {
         // Los 128 instrumentos, preparados una vez (fuera del hilo de audio)
         std::vector<std::shared_ptr<const Shared>> list;
         for (int prog = 0; prog < 128; ++prog)
         {
             auto gm = std::make_shared<Shared>();
-            gm->patch = gmmap::patchFor (prog);
+            if (p.own != nullptr && p.own->sounds.count (prog) > 0) gm->patch = p.own->sounds.at (prog);
+            else                                                    gm->patch = gmmap::patchFor (prog);
             gm->table = gm->patch.buildTable (kTableSize);
             list.push_back (std::move (gm));
         }
@@ -490,7 +506,7 @@ void BasicSynth::setPatch (const SynthPatch& p)
         shared = std::move (s);
     }
     // El SoundFont, solo mientras la pista lo lleva
-    if ((p.generalMidi && p.recorded) != usesSoundFont())
+    if ((p.generalMidi && p.recorded) != usesSoundFont() || (p.generalMidi && p.recorded ? soundfonts::refOf (p).key() : juce::String()) != ownFontKey)
         refreshSoundFont();
 }
 

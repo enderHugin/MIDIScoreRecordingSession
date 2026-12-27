@@ -13,6 +13,8 @@
 #include "audio/Dx7Synth.h"
 #include "audio/SampleInstrument.h"
 #include "audio/SynthPatch.h"
+#include "audio/SoundFontStore.h"
+#include "model/SongIO.h"
 #include "ui/WebRequest.h"
 #include <iostream>
 
@@ -59,6 +61,150 @@ struct FakeEffect : juce::AudioProcessor
     void setStateInformation (const void*, int) override {}
     Can can;
 };
+
+/** Un SF2 por pista: importado, recortado a lo que se usa, dentro de una obra, y de vuelta en «otro equipo». */
+bool testSoundFonts (const juce::File& sf2)
+{
+    bool all = true;
+    auto check = [&all] (bool good, const juce::String& what) { std::cout << "SF2 de la pista: " << what << ": " << (good ? "ok" : "FALLO") << std::endl; all = all && good; };
+    const auto temp = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("EngineTest-sf2");
+    temp.deleteRecursively();
+    auto wait = [] (const std::function<bool()>& ready) { for (int i = 0; i < 1500 && ! ready(); ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil (10); return ready(); };
+    auto play = [&wait] (const soundfonts::Ref& ref, int program, bool drums)
+    {
+        BasicSynth synth;
+        synth.prepareToPlay (48000.0, 512);
+        auto patch = SynthPatch::generalMidiPatch (true);
+        soundfonts::putRef (patch, ref);
+        gmmap::onSoundFontChanged() = [&synth] { synth.refreshSoundFont(); }; // (lo que hace la ventana principal)
+        synth.setPatch (patch);
+        wait ([&] { return ! synth.waitsForSoundFont(); });
+        gmmap::onSoundFontChanged() = nullptr;
+        synth.setGmProgram (program);
+        std::vector<float> out;
+        juce::AudioBuffer<float> b (2, 512);
+        for (int i = 0; i < 120; ++i)
+        {
+            juce::MidiBuffer m;
+            if (i == 1) for (int note : { 36, 42, 60, 67 }) m.addEvent (juce::MidiMessage::noteOn (drums ? 10 : 1, note, (juce::uint8) (40 + note)), 0);
+            if (i == 80) for (int note : { 36, 42, 60, 67 }) m.addEvent (juce::MidiMessage::noteOff (drums ? 10 : 1, note), 0);
+            b.clear();
+            synth.processBlock (b, m);
+            for (int ch = 0; ch < 2; ++ch) out.insert (out.end(), b.getReadPointer (ch), b.getReadPointer (ch) + 512);
+        }
+        return out;
+    };
+    auto differ = [] (const std::vector<float>& a, const std::vector<float>& b)
+    {
+        float most = 0.0f, peak = 0.0f;
+        for (size_t i = 0; i < juce::jmin (a.size(), b.size()); ++i) { most = juce::jmax (most, std::abs (a[i] - b[i])); peak = juce::jmax (peak, std::abs (a[i])); }
+        return peak > 0.01f ? most / peak : 1.0f;
+    };
+
+    soundfonts::setFolder (temp.getChildFile ("uno"));
+    soundfonts::Ref ref;
+    juce::String error;
+    bool done = false;
+    // (se queda abierto: lo guarda esta pista)
+    BasicSynth holder;
+    soundfonts::import (sf2, [&] (juce::String e, soundfonts::Ref r)
+    {
+        error = e; ref = r; done = true;
+        auto patch = SynthPatch::generalMidiPatch (true);
+        soundfonts::putRef (patch, r);
+        holder.setPatch (patch);
+    });
+    wait ([&] { return done; });
+    check (done && error.isEmpty() && ref.id.length() == 24 && soundfonts::isWhole (ref) && soundfonts::loaded (ref) != nullptr, "importado");
+    check (soundfonts::list().size() == 1, "en la lista");
+
+    juce::MemoryBlock whole, part;
+    sf2.loadFileAsData (whole);
+    const auto font = gmmap::readFont (whole.getData(), whole.getSize());
+    const std::set<std::pair<int, int>> wanted { font->resolve (48, false), font->resolve (0, true) };
+    const bool less = soundfonts::cut (whole, wanted, part);
+    check (less && part.getSize() < whole.getSize() / 4, "recortado: de " + juce::String (whole.getSize() / 1024) + " a " + juce::String (part.getSize() / 1024) + " KB");
+    const auto strings = play (ref, 48, false), drums = play (ref, 0, true);
+
+    // Dentro de una obra, con su sonido grabado también, y de vuelta
+    Song song;
+    Track t;
+    t.id = 1;
+    song.tracks.push_back (t);
+    song.carrySounds = 1;
+    const CarriedSoundFont one { ref.id, ref.name, soundfonts::idOf (part), part };
+    const std::vector<CarriedSoundFont> carried { one, { ref.id, "otro.sf2", {}, juce::MemoryBlock ("RIFF--no es ese--", 17) } };
+    const auto file = temp.getChildFile ("obra.session");
+    for (bool withAudio : { false, true })
+    {
+        if (withAudio)
+        {
+            auto r = std::make_shared<RenderedSound>();
+            r->ticks = { 0.0, 1.0 };
+            r->tracks = { 1 };
+            for (int i = 0; i < 5000; ++i) { const char c = (char) (i * 7); r->mp3.append (&c, 1); }
+            r->external = true;
+            song.rendered = r;
+            auto copy = std::make_shared<RenderedSound> (*r);
+            copy->signature = soundSignature (song, r->tracks, true);
+            song.rendered = copy;
+        }
+        Song back;
+        const bool saved = io::saveProject (song, file, error, &carried), opened = saved && io::loadProject (file, back, error);
+        check (opened && back.carrySounds == 1 && back.carried != nullptr && back.carried->size() == 2 && (*back.carried)[0].data == part && (*back.carried)[0].part == one.part
+                   && (*back.carried)[1].data == carried[1].data && (! withAudio || (back.rendered != nullptr && back.rendered->mp3 == song.rendered->mp3)),
+               withAudio ? "dentro de la obra, con su sonido grabado" : "dentro de la obra");
+        if (withAudio || back.carried == nullptr) continue;
+        soundfonts::setFolder (temp.getChildFile ("dos")); // otro equipo
+        const soundfonts::Ref inWork { ref.id, ref.name, one.part };
+        check (soundfonts::fileOf (inWork) == juce::File(), "en otro equipo no está");
+        soundfonts::keepFrom (*back.carried);
+        check (soundfonts::fileOf (inWork) != juce::File() && ! soundfonts::isWhole (inWork) && soundfonts::list().empty(), "lo trae la obra (y el que no es el que dice ser, no)");
+        const float a = differ (strings, play (inWork, 48, false)), b = differ (drums, play (inWork, 0, true));
+        check (a < 1.0e-5f && b < 1.0e-5f, "suena igual que con el entero (" + juce::String (a, 7) + ", " + juce::String (b, 7) + ")");
+        soundfonts::keepFrom ({ { "../../fuera", "x", soundfonts::idOf (part), part } });
+        check (! temp.getChildFile ("fuera").exists() && soundfonts::fileOf ({ "../uno", "x", "../obra" }) == juce::File(), "una huella que no es una huella no se usa");
+    }
+    soundfonts::setFolder ({});
+    temp.deleteRecursively();
+
+    // Los sonidos OPL que trae la obra: mandan sobre los de este equipo, y vuelven igual del archivo
+    {
+        auto patch = SynthPatch::generalMidiPatch (false);
+        auto own = std::make_shared<gmmap::OwnMap>();
+        own->sounds[5] = SynthPatch::forGmProgram (5);
+        own->sounds[5].volume = 0.0f;
+        own->sounds[5].name = "Mudo";
+        own->drums[36].noise = 0.0f;
+        own->drums[36].tone = 0.0f;
+        patch.own = own;
+        const auto back = SynthPatch::fromJson (patch.toJson());
+        BasicSynth synth;
+        synth.prepareToPlay (48000.0, 512);
+        synth.setPatch (back);
+        auto loud = [&synth] (int program, int channel, int note)
+        {
+            synth.setGmProgram (program);
+            float peak = 0.0f;
+            juce::AudioBuffer<float> b (2, 512);
+            for (int i = 0; i < 60; ++i)
+            {
+                juce::MidiBuffer m;
+                if (i == 0) m.addEvent (juce::MidiMessage::noteOn (channel, note, (juce::uint8) 100), 0);
+                if (i == 20) m.addEvent (juce::MidiMessage::allSoundOff (channel), 0);
+                b.clear();
+                synth.processBlock (b, m);
+                peak = juce::jmax (peak, b.getMagnitude (0, 0, 512));
+            }
+            return peak;
+        };
+        check (back.own != nullptr && back.own->sounds.at (5).name == "Mudo" && loud (5, 1, 60) < 0.001f && loud (6, 1, 60) > 0.01f, "OPL de la obra: su instrumento, y los demás como aquí");
+        check (loud (0, 10, 36) < 0.001f && loud (0, 10, 38) > 0.01f, "OPL de la obra: su bombo, y lo demás como aquí");
+        synth.setPatch (SynthPatch::generalMidiPatch (false));
+        check (loud (5, 1, 60) > 0.01f, "OPL: sin lo de la obra, el de siempre");
+    }
+    return all;
+}
 
 /** Los canales de los efectos: izquierda 1,0 y derecha 0,2, y qué sale por cada lado. */
 bool testInserts()
@@ -376,6 +522,7 @@ int main (int argc, char** argv)
 
     gmmap::clearSoundFont();
     ok = testInserts() && ok;
+    if (argc > 1) ok = testSoundFonts (juce::File (juce::String (argv[1]))) && ok;
     // Solo y mute, también en la pista elegida (la que se toca con el teclado): callada, suena lo que se toca y no lo escrito
     {
         auto& audio = static_cast<juce::AudioIODeviceCallback&> (engine);
