@@ -379,7 +379,7 @@ void LibraryDialog::start()
         if (error.isNotEmpty())
         {
             safe->lib.token = {};
-            safe->setStatus (error + txt (" Sigues pudiendo abrir (solo lectura)."), true);
+            safe->accountProblem = error;
         }
         safe->loadUsers();
     });
@@ -491,7 +491,9 @@ void LibraryDialog::updateButtons()
         resized();
     }
     account.setText (lib.canWrite() ? txt ("Conectado como ") + lib.me
+                   : accountProblem.isNotEmpty() ? txt ("Tu cuenta no se ha podido comprobar")
                                     : txt ("Sin cuenta: puedes abrir y ver (solo lectura)"), juce::dontSendNotification);
+    account.setTooltip (accountProblem);
     connect.setButtonText (lib.canWrite() ? txt ("Cuenta...") : txt ("Conectar..."));
     const auto* e = selectedFile();
     // Crear carpeta, renombrar y borrar: solo en lo tuyo (en lo de otros ni aparecen: se ve de quién es)
@@ -829,7 +831,9 @@ juce::String LibraryDialog::currentFolderForSave() const { return folder; }
 void LibraryDialog::connectDialog()
 {
     auto* w = new juce::AlertWindow (txt ("Cuenta de GitHub"),
-        txt ("Para guardar en tu espacio en Social y valorar las de otros, hace falta un token de GitHub "
+        (accountProblem.isEmpty() ? juce::String()
+                                  : accountProblem + txt (" El token que tenías sigue guardado, abajo: «Conectar» lo prueba otra vez.\n\n"))
+        + txt ("Para guardar en tu espacio en Social y valorar las de otros, hace falta un token de GitHub "
              "(una clave que tú creas y puedes borrar cuando quieras).\n\n"
              "1. Pulsa «Crear token en GitHub» (se abre la página, ya con el permiso public_repo marcado).\n"
              "2. Abajo del todo, «Generate token», y copia el código (empieza por ghp_).\n"
@@ -837,7 +841,9 @@ void LibraryDialog::connectDialog()
              "Se guarda en este equipo (en la web, en este navegador); para llevarla al móvil u otro equipo, «A otro dispositivo (QR)». Tu espacio en Social será el repositorio público "
              "«msrs-biblioteca» de tu cuenta; se crea la primera vez que guardes."),
         juce::MessageBoxIconType::NoIcon);
-    w->addTextEditor ("token", lib.token, "Token:", true);
+    // El que hay guardado, aunque GitHub no lo haya aceptado ahora: volver a conectar es pulsar «Conectar», sin pegarlo otra vez
+    const auto saved = lib.token.isNotEmpty() ? lib.token : host.loadToken ? host.loadToken() : juce::String();
+    w->addTextEditor ("token", saved, "Token:", true);
     // Ver el token (está tapado con puntos) y copiarlo, por si se quiere usar en otro equipo
     struct TokenTools : juce::Component
     {
@@ -911,7 +917,7 @@ void LibraryDialog::connectDialog()
     w->addCustomComponent (tools); // la ventana no lo borra: se borra al cerrarla (abajo)
     w->addButton (txt ("Conectar"), 1, juce::KeyPress (juce::KeyPress::returnKey));
     w->addButton (txt ("Crear token en GitHub"), 2);
-    if (lib.token.isNotEmpty())
+    if (saved.isNotEmpty())
         w->addButton (txt ("Desconectar"), 3);
     w->addButton (txt ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
     juce::Component::SafePointer<LibraryDialog> safe (this);
@@ -929,6 +935,7 @@ void LibraryDialog::connectDialog()
         {
             safe->lib.token = {};
             safe->lib.me = {};
+            safe->accountProblem = {};
             safe->myRatings.clear();
             if (safe->host.saveToken) safe->host.saveToken ({});
             safe->loadUsers();
@@ -948,6 +955,7 @@ void LibraryDialog::connectDialog()
                 return;
             }
             if (safe->host.saveToken) safe->host.saveToken (safe->lib.token);
+            safe->accountProblem = {};
             safe->user = login;
             safe->setStatus (txt ("Conectado como ") + login + ".");
             safe->loadUsers();

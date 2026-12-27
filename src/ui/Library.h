@@ -56,6 +56,11 @@ public:
     juce::String me;      // usuario de GitHub del token (cuando se ha comprobado)
 
     bool canWrite() const { return token.isNotEmpty() && me.isNotEmpty(); }
+    /** De quién era cada token la última vez que GitHub lo dijo (lo guarda la ventana principal). Si ahora no se
+        puede preguntar (sin wifi un momento, GitHub caído), la cuenta sigue siendo la misma: solo la quita un «no»
+        de GitHub, y repetido. */
+    static std::function<juce::String (const juce::String& token)>& knownLogin();
+    static std::function<void (const juce::String& token, const juce::String& login)>& rememberLogin();
 
     /** Comprueba el token y averigua el usuario. */
     void verify (std::function<void (juce::String login, juce::String error)> done);
@@ -88,6 +93,7 @@ public:
     static juce::String encodePath (const juce::String& path);
 
 private:
+    void verify (std::function<void (juce::String login, juce::String error)> done, int attempt);
     /** Lo que se pide a la red puede llegar con la ventana ya cerrada (y esto, borrado): cada respuesta lo mira antes.
         De cada copia, el suyo. */
     struct Alive

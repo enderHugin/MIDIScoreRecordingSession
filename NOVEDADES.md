@@ -1,6 +1,12 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.95.0 — 2026-12-27
+
+- **La cuenta de GitHub ya no se pierde por un corte.** Al abrir Nube / Social, si GitHub no contestaba (un momento sin wifi al despertar el iPad, por ejemplo), el programa te daba por desconectado y pedía el token otra vez, aunque seguía guardado. Ahora lo intenta de nuevo y, si sigue sin poder preguntar, sigues conectado. Si GitHub rechaza el token, «Conectar...» dice por qué y trae el que tenías ya puesto.
+- **En la web, lo que guardas se guarda también después de cambiar de app.** El iPad puede cerrar el almacén del navegador mientras estás en otra; el programa no se enteraba y no guardaba nada más hasta recargar. Ahora lo vuelve a abrir, y si no puede guardar, lo dice.
+- **En la web, si el navegador devuelve el almacén vacío cuando antes tenía datos**, el programa pregunta en vez de empezar de cero y guardar encima.
+
 ## 0.94.0 — 2026-12-27
 - **La percusión de los FM6 (DX7), aparte.** En la lista de instrumentos, junto a la búsqueda: «Todos», «Percusión» y «Lo demás», cada uno con cuántos hay. Se combina con lo que escribas.
   - Se reparten por el nombre (COWBELL, K SNARE, Claves...). Si alguno está donde no es, clic derecho en él lo cambia de grupo, y se queda así esté en el banco que esté.

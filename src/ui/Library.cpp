@@ -87,14 +87,49 @@ juce::String Client::errorText (const web::Response& r)
     return "GitHub: " + juce::String (r.status) + (msg.isNotEmpty() ? " - " + msg : juce::String());
 }
 
-void Client::verify (std::function<void (juce::String, juce::String)> done)
+std::function<juce::String (const juce::String&)>& Client::knownLogin()
 {
-    web::request ("GET", api + "/user", headers(), {}, [this, here = alive.watch(), done] (web::Response r)
+    static std::function<juce::String (const juce::String&)> f;
+    return f;
+}
+
+std::function<void (const juce::String&, const juce::String&)>& Client::rememberLogin()
+{
+    static std::function<void (const juce::String&, const juce::String&)> f;
+    return f;
+}
+
+void Client::verify (std::function<void (juce::String, juce::String)> done) { verify (std::move (done), 0); }
+
+void Client::verify (std::function<void (juce::String, juce::String)> done, int attempt)
+{
+    web::request ("GET", api + "/user", headers(), {}, [this, here = alive.watch(), done, attempt, asked = token] (web::Response r)
     {
         if (here.expired()) return; // (la ventana que lo pidió ya se ha cerrado)
-        if (! r.ok()) { done ({}, errorText (r)); return; }
-        me = r.json().getProperty ("login", {}).toString();
-        done (me, me.isEmpty() ? juce::String ("GitHub no ha dicho el usuario.") : juce::String());
+        const auto login = r.ok() ? r.json().getProperty ("login", {}).toString() : juce::String();
+        if (login.isNotEmpty())
+        {
+            me = login;
+            if (rememberLogin()) rememberLogin() (asked, login);
+            done (me, {});
+            return;
+        }
+        // Un fallo pasajero (un instante sin wifi al despertar, GitHub ocupado) no es un «no»: se pregunta otra
+        // vez, y si sigue sin poderse, la cuenta es la que era. Un 401 tampoco se cree a la primera
+        const bool rejected = r.status == 401;
+        const auto known = ! rejected && knownLogin() ? knownLogin() (asked) : juce::String();
+        if (known.isNotEmpty())
+        {
+            me = known;
+            done (me, {});
+            return;
+        }
+        if (attempt < (rejected ? 1 : 2))
+        {
+            juce::Timer::callAfterDelay (1500 * (attempt + 1), [this, here, done, attempt] { if (! here.expired()) verify (done, attempt + 1); });
+            return;
+        }
+        done ({}, r.ok() ? juce::String ("GitHub no ha dicho el usuario.") : errorText (r));
     });
 }
 

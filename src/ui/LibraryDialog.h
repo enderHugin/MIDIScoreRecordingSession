@@ -110,6 +110,7 @@ private:
     juce::uint32 myRatingsSavedAt = 0;   // GitHub tarda un poco en dar lo recién guardado: mientras, manda lo nuestro
     int busy = 0;
 
+    juce::String accountProblem; // hay token, pero ahora no se ha podido comprobar de quién es: por qué
     juce::Label title, account, usersHead, foldersHead, filesHead, status, nameLabel, starsLabel;
     juce::TextButton playButton, linkButton;
     bool playing = false;

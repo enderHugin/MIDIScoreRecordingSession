@@ -644,6 +644,23 @@ MainComponent::MainComponent()
     audioinput::enable() = [this] (double& rate) { return engine.enableAudioInput (rate); }; // grabar muestras
     audioinput::disable() = [this] { engine.disableAudioInput(); };
     engine.recordInputName = settings.getUserSettings()->getValue ("entradaGrabar");
+    // De quién es la cuenta: se apunta cuando GitHub lo dice (con la huella del token, no el token), para seguir
+    // conectado cuando no se le puede preguntar
+    library::Client::knownLogin() = [this] (const juce::String& token)
+    {
+        auto* p = settings.getUserSettings();
+        return token.isNotEmpty() && p->getValue ("bibliotecaUsuarioDe") == juce::String::toHexString (token.hashCode64())
+                   ? p->getValue ("bibliotecaUsuario") : juce::String();
+    };
+    library::Client::rememberLogin() = [this] (const juce::String& token, const juce::String& login)
+    {
+        auto* p = settings.getUserSettings();
+        const auto of = juce::String::toHexString (token.hashCode64());
+        if (p->getValue ("bibliotecaUsuario") == login && p->getValue ("bibliotecaUsuarioDe") == of) return;
+        p->setValue ("bibliotecaUsuario", login);
+        p->setValue ("bibliotecaUsuarioDe", of);
+        settings.saveIfNeeded();
+    };
     // La web abierta desde el QR de otro dispositivo: trae la cuenta del Escaparate
     bool accountFromQr = false;
     if (const auto token = takeAccountFromAddress(); token.isNotEmpty())
@@ -2139,6 +2156,8 @@ void MainComponent::openRecovered (const juce::File& recovered, const juce::File
 MainComponent::~MainComponent()
 {
     instrumentpreview::allowed() = nullptr;
+    library::Client::knownLogin() = nullptr;
+    library::Client::rememberLogin() = nullptr;
     if (deviceShare != nullptr) deviceShare->keepForNextTime(); // lo que no dio tiempo a mandar
     deviceShare.reset();
     mouseShortcut = nullptr;

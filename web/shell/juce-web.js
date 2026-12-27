@@ -1591,9 +1591,36 @@ window.Module = Module;
           if (releaseLock) { releaseLock(); releaseLock = null; }
           notSavingBanner ('Esta pestaña ya no guarda tus cambios: la aplicación se está usando en otra.', true);
         };
-        if (storageRead && Module.FS) Module.FS.syncfs (false, done);
+        if (storageRead && Module.FS) writeStore (done);
         else done();
       };
+  }
+
+  // iOS cierra a veces la conexión con el almacén (al pasar a otra app). El programa seguía usando la
+  // cerrada, y desde entonces no se guardaba nada más en toda la sesión: se tira y se abre otra
+  function dropConnection () {
+    const dbs = Module.FS.filesystems.IDBFS.dbs;
+    if (dbs[HOME]) { try { dbs[HOME].close(); } catch (e) {} delete dbs[HOME]; }
+  }
+  // De la memoria al almacén; si falla, otra vez con una conexión nueva
+  function writeStore (done) {
+    Module.FS.syncfs (false, (err) => {
+      if (! err) { done (null); return; }
+      console.warn ('No se pudo guardar en el navegador (se abre otra conexión):', err);
+      dropConnection();
+      Module.FS.syncfs (false, done);
+    });
+  }
+
+  // ¿Están los ajustes del programa (con la cuenta) en el disco en memoria?
+  function hasSettings () {
+    const look = (dir, depth) => Module.FS.readdir (dir).some ((name) => {
+      if (name === '.' || name === '..') return false;
+      if (/\.settings$/.test (name)) return true;
+      const path = dir + '/' + name;
+      try { return depth > 0 && Module.FS.isDir (Module.FS.stat (path).mode) && look (path, depth - 1); } catch (e) { return false; }
+    });
+    try { return look (HOME, 3); } catch (e) { return false; }
   }
 
   Module.preRun = Module.preRun || [];
@@ -1605,13 +1632,20 @@ window.Module = Module;
     FS.mount (FS.filesystems.IDBFS, {}, HOME);
     Module.addRunDependency ('idbfs');
     const read = (secondTry) => FS.syncfs (true, (err) => {
+      // «Bien», pero vacío, cuando ayer había: iOS a veces abre el almacén como si fuera nuevo. No se cree:
+      // arrancar así y guardar encima borraría la cuenta y todo lo demás
+      if (! err && ! linkSession && ! hasSettings()) {
+        let had = false;
+        try { had = localStorage.getItem ('msrs-datos') === '1'; } catch (e) {}
+        if (had) err = 'vacío, y tenía datos';
+      }
       if (! err) {
         storageRead = true;
         Module.removeRunDependency ('idbfs');
         return;
       }
       console.warn ('No se pudo leer lo guardado en el navegador:', err);
-      if (! secondTry) { read (true); return; } // otra vez, enseguida
+      if (! secondTry) { dropConnection(); read (true); return; } // otra vez, enseguida, con una conexión nueva
       if (linkSession) { Module.removeRunDependency ('idbfs'); return; } // (esta no guarda nada de todos modos)
       storageQuestion ('No se han podido cargar tus datos de este navegador (tu cuenta de GitHub, tus temas, tus opciones, '
                        + 'tus archivos...). Suele arreglarse recargando la página. Si sigues sin ellos, en esta sesión no se '
@@ -1625,26 +1659,58 @@ window.Module = Module;
             again.onclick = () => location.reload();
             document.getElementById ('aviso-guardado').appendChild (again);
             Module.removeRunDependency ('idbfs');
+          }],
+          ['Ya no están: empezar de cero', (ov) => {
+            // (el navegador los ha borrado de verdad: desde aquí se vuelve a guardar)
+            ov.remove();
+            try { localStorage.removeItem ('msrs-datos'); } catch (e) {}
+            storageRead = true;
+            Module.removeRunDependency ('idbfs');
           }] ]);
     });
     read (false);
   });
 
-  let syncing = false, pending = false;
+  // Que el navegador no lo borre por su cuenta si le falta sitio (cada uno decide si lo concede)
+  try {
+    if (! linkSession && navigator.storage && navigator.storage.persist)
+      navigator.storage.persist().then ((ok) => console.log ('Almacén permanente:', ok)).catch (() => {});
+  } catch (e) {}
+
+  let syncing = false, pending = false, turn = 0, cannotSave = false;
   function persist () {
     if (linkSession || ! storageRead || ! saving || ! Module.FS) return;
     if (syncing) { pending = true; return; } // (en cuanto acabe la que va, otra con lo último)
     syncing = true;
-    Module.FS.syncfs (false, (err) => {
+    const mine = ++turn;
+    writeStore ((err) => {
+      if (mine !== turn) return; // (una que se quedó colgada y se dio por perdida)
       syncing = false;
-      if (err) console.warn ('No se pudo guardar en el navegador:', err);
+      if (err) {
+        console.warn ('No se pudo guardar en el navegador:', err);
+        dropConnection();
+        if (! cannotSave) notSavingBanner ('Este navegador no deja guardar tus cambios ahora mismo; se sigue intentando.', false);
+        cannotSave = true;
+      } else {
+        try { if (hasSettings()) localStorage.setItem ('msrs-datos', '1'); } catch (e) {} // (aquí hay algo que leer)
+        if (cannotSave) document.getElementById ('aviso-guardado')?.remove();
+        cannotSave = false;
+      }
       if (pending) { pending = false; persist(); }
     });
   }
   // Lo importante (tu cuenta, al conectarte), al momento
   Module.msrsPersistNow = persist;
   setInterval (persist, 4000);
-  document.addEventListener ('visibilitychange', () => { if (document.visibilityState === 'hidden') persist(); });
+  document.addEventListener ('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && syncing) {
+      // Al irse quedó una copia a medias que puede no acabar nunca: se da por perdida y se hace otra
+      ++turn;
+      syncing = pending = false;
+      dropConnection();
+    }
+    persist();
+  });
   window.addEventListener ('pagehide', persist);
 
   Module.onRuntimeInitialized = function () {
