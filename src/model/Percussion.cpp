@@ -168,6 +168,75 @@ juce::String noteLabel (const Track& t, int pitch, int fifths, int spelling)
     return noteName (pitch, fifths, spelling);
 }
 
+namespace
+{
+/** Los que son de un instrumento con más de un sonido: de cuál, y a cuál acompañan en su sitio (él mismo: tiene el suyo). */
+struct Family { int pitch, piece, place; };
+const Family families[] = {
+    { 29, 29, 29 }, { 30, 29, 29 },                                                       // scratch
+    { 33, 33, 33 }, { 34, 33, 33 },                                                       // metrónomo
+    { 35, 36, 36 }, { 36, 36, 36 },                                                       // bombo
+    { 37, 38, 38 }, { 38, 38, 38 }, { 40, 38, 38 },                                       // caja, y su golpe de aro
+    { 41, 45, 41 }, { 43, 45, 43 }, { 45, 45, 45 }, { 47, 45, 47 }, { 48, 45, 48 }, { 50, 45, 50 }, // timbales
+    { 42, 42, 42 }, { 46, 42, 42 }, { 44, 42, 44 },                                       // charles; con el pie, debajo
+    { 49, 49, 49 }, { 57, 49, 57 },                                                       // crash
+    { 51, 51, 51 }, { 53, 51, 51 }, { 59, 51, 59 },                                       // ride, y su campana
+    { 60, 60, 60 }, { 61, 60, 61 },                                                       // bongós
+    { 62, 63, 63 }, { 63, 63, 63 }, { 64, 63, 64 },                                       // congas
+    { 65, 65, 65 }, { 66, 65, 66 }, { 67, 67, 67 }, { 68, 67, 68 },                       // timbales latinos, agogós
+    { 71, 71, 71 }, { 72, 71, 71 }, { 73, 73, 73 }, { 74, 73, 73 },                       // silbato, güiro
+    { 76, 76, 76 }, { 77, 76, 77 }, { 78, 79, 79 }, { 79, 79, 79 },                       // cajas chinas, cuica
+    { 80, 81, 81 }, { 81, 81, 81 }, { 86, 87, 87 }, { 87, 87, 87 } };                     // triángulo, surdo
+const Family orchestraFamilies[] = {
+    { 27, 27, 27 }, { 28, 27, 28 }, { 29, 27, 27 }, { 30, 30, 30 }, { 39, 85, 85 }, { 57, 59, 57 }, { 59, 59, 59 } };
+
+Family familyOf (int pitch, int kit)
+{
+    if (kit == orchestraKit)
+    {
+        for (auto& f : orchestraFamilies) if (f.pitch == pitch) return f;
+        if (pitch >= 41 && pitch <= 53) return { pitch, 45, pitch }; // los timbales, cada uno con su nota
+    }
+    for (auto& f : families) if (f.pitch == pitch) return f;
+    return { pitch, pitch, pitch };
+}
+} // namespace
+
+int pieceOf (int pitch, int kit) { return familyOf (pitch, kit).piece; }
+int placeOf (int pitch, int kit) { return familyOf (pitch, kit).place; }
+
+juce::String pieceName (int piece, int kit)
+{
+    static const std::map<int, const char*> names {
+        { 29, "Scratch" }, { 33, "Metrónomo" }, { 36, "Bombo" }, { 38, "Caja" }, { 42, "Charles" }, { 45, "Timbales" }, { 49, "Crash" },
+        { 51, "Ride" }, { 60, "Bongós" }, { 63, "Congas" }, { 65, "Timbales latinos" }, { 67, "Agogós" }, { 71, "Silbato" }, { 73, "Güiro" },
+        { 76, "Cajas chinas" }, { 79, "Cuica" }, { 81, "Triángulo" }, { 87, "Surdo" } };
+    static const std::map<int, const char*> orchestra {
+        { 27, "Charles" }, { 30, "Ride" }, { 36, "Bombo de concierto" }, { 38, "Caja de concierto" }, { 59, "Platos de concierto" } };
+    if (kit == orchestraKit)
+        if (auto it = orchestra.find (piece); it != orchestra.end()) return txt (it->second);
+    if (auto it = names.find (piece); it != names.end()) return txt (it->second);
+    const auto name = soundName (piece, kit);
+    return name.isNotEmpty() ? name : txt ("Percusión ") + noteName (piece, 0, 0);
+}
+
+std::vector<int> piecesIn (const Track& t)
+{
+    const int kit = validDrumKit (t.program);
+    std::map<int, int> highest; // instrumento -> el sitio más alto de los que toca
+    for (auto& n : t.notes)
+    {
+        const auto own = t.drumLooks.find (n.pitch);
+        const int step = own != t.drumLooks.end() ? own->second.step : factoryLook (n.pitch, kit).step;
+        auto [it, added] = highest.try_emplace (pieceOf (n.pitch, kit), step);
+        if (! added) it->second = juce::jmax (it->second, step);
+    }
+    std::vector<int> out;
+    for (auto& [piece, step] : highest) out.push_back (piece);
+    std::stable_sort (out.begin(), out.end(), [&] (int a, int b) { return highest[a] > highest[b]; });
+    return out;
+}
+
 DrumLook factoryLook (int pitch, int kit)
 {
     if (const auto* s = soundOf (pitch, kit))
@@ -190,10 +259,13 @@ Staff::Staff (const Track& t)
         used.set ((size_t) juce::jlimit (0, 127, n.pitch));
     if (lines == 1)
     {
-        // Un sonido, sobre la línea; con varios, repartidos encima y debajo, en el orden del pentagrama entero
+        // Un sonido, sobre la línea; con varios, repartidos encima y debajo, en el orden del pentagrama entero. Las variantes
+        // de un mismo golpe (el charles cerrado y el abierto, la caja y su aro) van en el mismo sitio
         std::vector<int> mine;
         for (int p = 0; p < 128; ++p)
-            if (used[(size_t) p]) mine.push_back (p);
+            if (used[(size_t) p])
+                if (const int place = placeOf (p, kit); std::find (mine.begin(), mine.end(), place) == mine.end())
+                    mine.push_back (place);
         std::stable_sort (mine.begin(), mine.end(), [this] (int a, int b) { return looks[(size_t) a].step < looks[(size_t) b].step; });
         for (int i = 0; i < (int) mine.size(); ++i)
         {
@@ -202,6 +274,9 @@ Staff::Staff (const Track& t)
             // Si son muchos no caben todos: los graves debajo, los de en medio en la línea y los platos encima
             steps[p] = mine.size() <= 5 ? 4 + 2 * i - ((int) mine.size() - 1) : full < 3 ? 2 : full < 7 ? 4 : full < 10 ? 6 : 8;
         }
+        for (int p = 0; p < 128; ++p)
+            if (const int place = placeOf (p, kit); place != p && std::find (mine.begin(), mine.end(), place) != mine.end())
+                steps[(size_t) p] = steps[(size_t) place];
     }
 }
 
@@ -361,10 +436,185 @@ void markHits (Track& t, bool all)
 
 void adopt (Track& t, bool played)
 {
-    std::set<int> pitches;
-    for (auto& n : t.notes)
-        pitches.insert (n.pitch);
-    t.percussion = pitches.size() == 1 ? 1 : 5;
+    t.percussion = linesFor (t);
     markHits (t, played);
+}
+
+//============================================================================== una pista por instrumento, y al revés
+namespace
+{
+/** La velocidad guardada con la que esa nota, en esa pista, suena a 'target' (o lo más cerca que se pueda). */
+void soundAt (const Song& song, const Track& t, const Song::PlayContext& c, Note& n, int target)
+{
+    if (song.playedVelocity (t, n, c) == target) return;
+    const auto sounds = [&] (int v) { auto k = n; k.velocity = v; return song.playedVelocity (t, k, c); };
+    const int top = (c.dynamics != nullptr ? c.dynamics : &t)->dynamicLevelAt (n.start) >= 0.0 ? 60000 : 127;
+    int lo = 1, hi = top;
+    while (lo < hi)
+    {
+        const int mid = lo + (hi - lo) / 2;
+        if (sounds (mid) >= target) hi = mid; else lo = mid + 1;
+    }
+    n.velocity = lo;
+}
+
+std::vector<int> played (const Song& song, const Track& t)
+{
+    const auto c = song.playContext (t);
+    std::vector<int> out;
+    for (auto& n : t.notes) out.push_back (song.playedVelocity (t, n, c));
+    return out;
+}
+
+/** De las dinámicas de la pista entera, las que lleva un instrumento: donde él toca, y sin repetir la que ya tenía. */
+std::vector<Mark> marksFor (const std::vector<Mark>& all, const std::vector<Note>& mine)
+{
+    std::vector<Mark> out;
+    const Mark* now = nullptr;    // la dinámica que rige en la pista entera
+    const Mark* mineNow = nullptr; // y la última que se le ha puesto a este
+    bool afterSpan = false;        // desde ella ha habido un regulador: la siguiente es adonde llega
+    const auto firstIn = [&mine] (int from, int to)
+    {
+        for (auto& n : mine) if (n.start >= from && n.start < to) return n.start;
+        return -1;
+    };
+    const auto same = [] (const Mark* a, const Mark& b) { return a != nullptr && a->value == b.value && a->showOnly == b.showOnly && a->extra == b.extra; };
+    for (size_t i = 0; i < all.size(); ++i)
+    {
+        const auto& m = all[i];
+        if (m.type == Mark::Type::Dynamic)
+        {
+            now = &m;
+            int end = INT_MAX;
+            for (size_t k = i + 1; k < all.size() && end == INT_MAX; ++k)
+                if (all[k].type == Mark::Type::Dynamic) end = juce::jmax (all[k].tick, m.tick + 1);
+            const int first = firstIn (m.tick, end);
+            if (afterSpan) out.push_back (m); // (adonde llega el regulador)
+            else if (first < 0 || same (mineNow, m)) continue;
+            else { out.push_back (m); if (! m.showOnly) out.back().tick = first; }
+            mineNow = &m;
+            afterSpan = false;
+        }
+        else if (m.spans())
+        {
+            if (firstIn (m.tick, m.tick + juce::jmax (1, m.value) + 1) < 0) continue;
+            if (m.type != Mark::Type::Slur)
+            {
+                if (now != nullptr && ! same (mineNow, *now)) { out.push_back (*now); mineNow = now; } // (de dónde sale)
+                afterSpan = true;
+            }
+            out.push_back (m);
+        }
+        else if (firstIn (m.tick, INT_MAX) >= 0)
+            out.push_back (m);
+    }
+    return out;
+}
+} // namespace
+
+int linesFor (const Track& t)
+{
+    const int kit = validDrumKit (t.program);
+    std::set<int> pieces, places;
+    for (auto& n : t.notes)
+    {
+        pieces.insert (pieceOf (n.pitch, kit));
+        places.insert (placeOf (n.pitch, kit));
+    }
+    return pieces.size() == 1 && places.size() <= 2 ? 1 : 5;
+}
+
+std::vector<Track> split (const Song& song, const Track& whole, const std::function<uint32_t()>& newId)
+{
+    const int kit = validDrumKit (whole.program);
+    const auto before = played (song, whole);
+    const bool followed = std::any_of (song.tracks.begin(), song.tracks.end(), [&whole] (const Track& t) { return t.dynamicsOf == whole.id && t.id != whole.id; });
+    std::vector<Track> out;
+    for (int piece : piecesIn (whole))
+    {
+        Track t = whole;
+        const bool first = out.empty();
+        t.name = pieceName (piece, kit);
+        t.referenceVelocity = whole.typicalVelocity(); // (la de la batería entera, no la mediana de cada uno)
+        t.notes.clear();
+        std::vector<int> target;
+        for (size_t i = 0; i < whole.notes.size(); ++i)
+            if (pieceOf (whole.notes[i].pitch, kit) == piece)
+            {
+                t.notes.push_back (whole.notes[i]);
+                target.push_back (before[i]);
+            }
+        if (! first)
+        {
+            t.id = newId();
+            t.lyrics.clear();
+            t.midiInputs.clear(); // (un teclado propio sigue tocando en la primera, que tiene todos los sonidos)
+            t.record = false;
+            for (auto& e : t.events) e.id = newId();
+        }
+        if (! first || ! followed) t.marks = marksFor (whole.marks, t.notes); // (si otra pista sigue sus dinámicas, la primera las conserva todas)
+        if (! first) for (auto& m : t.marks) m.id = newId();
+        t.sortMarks();
+        t.percussion = linesFor (t);
+        const auto c = song.playContext (t);
+        for (size_t i = 0; i < t.notes.size(); ++i) soundAt (song, t, c, t.notes[i], target[i]);
+        out.push_back (std::move (t));
+    }
+    return out;
+}
+
+void join (const Song& song, Track& into, const std::vector<const Track*>& others, const std::function<uint32_t()>& newId)
+{
+    std::map<uint32_t, int> target; // con qué fuerza suena ahora cada nota
+    const auto remember = [&] (const Track& t)
+    {
+        const auto v = played (song, t);
+        for (size_t i = 0; i < t.notes.size(); ++i) target[t.notes[i].id] = v[i];
+    };
+    remember (into);
+    std::set<uint32_t> own;
+    for (auto& m : into.marks) own.insert (m.id);
+    if (into.referenceVelocity <= 0 && ! into.notes.empty()) into.referenceVelocity = into.typicalVelocity();
+
+    const auto rules = [] (const Mark& m) { return m.type == Mark::Type::Dynamic || m.type == Mark::Type::Crescendo || m.type == Mark::Type::Decrescendo; };
+    for (auto* from : others)
+    {
+        remember (*from);
+        // Las dinámicas de la otra; en un mismo sitio, las de aquí
+        if (into.dynamicsOf == 0 && from->dynamicsOf == 0)
+        {
+            if (into.notes.empty() && into.marks.empty()) into.referenceVelocity = from->typicalVelocity();
+            for (auto& m : from->marks)
+            {
+                if (std::any_of (into.marks.begin(), into.marks.end(), [&] (const Mark& o) { return o.tick == m.tick && o.type == m.type; })) continue;
+                into.marks.push_back (m);
+                into.marks.back().id = newId();
+            }
+            into.sortMarks();
+        }
+        into.notes.insert (into.notes.end(), from->notes.begin(), from->notes.end());
+        for (auto& e : from->events)
+            if (std::none_of (into.events.begin(), into.events.end(), [&e] (const MidiEvent& o) { return o.tick == e.tick && o.type == e.type && o.data1 == e.data1 && o.data2 == e.data2; }))
+                into.events.push_back (e);
+        for (auto& [pitch, look] : from->drumLooks) into.drumLooks.try_emplace (pitch, look);
+        if (into.lyrics.empty()) into.lyrics = from->lyrics;
+    }
+    // Las que han venido y repiten la que ya rige sobran
+    const auto all = into.marks;
+    into.marks.clear();
+    const Mark* last = nullptr;
+    for (auto& m : all)
+    {
+        if (m.type == Mark::Type::Dynamic && own.count (m.id) == 0 && last != nullptr && last->type == Mark::Type::Dynamic
+            && last->value == m.value && last->showOnly == m.showOnly && last->extra == m.extra) continue;
+        into.marks.push_back (m);
+        if (rules (m)) last = &m;
+    }
+    into.sortNotes();
+    into.sortEvents();
+    if (into.percussion != 0) into.percussion = linesFor (into);
+    const auto c = song.playContext (into);
+    for (auto& n : into.notes)
+        if (auto it = target.find (n.id); it != target.end()) soundAt (song, into, c, n, it->second);
 }
 } // namespace ss::percussion

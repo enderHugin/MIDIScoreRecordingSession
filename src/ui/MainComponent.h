@@ -110,7 +110,7 @@ private:
         // Ver
         cmdViewScore, cmdViewMixer, cmdViewMidiList,
         // Pista
-        cmdTrackInsert, cmdTrackDelete, cmdTrackMove, cmdTrackCopy, cmdTrackCombine, cmdTrackRechannel, cmdTrackSplit,
+        cmdTrackInsert, cmdTrackDelete, cmdTrackMove, cmdTrackCopy, cmdTrackCombine, cmdTrackRechannel, cmdTrackSplit, cmdPercussionSplit,
         cmdTrackSettings, cmdOpenEditor,
         // Música
         cmdInsertMeasure, cmdDeleteMeasure, cmdClef, cmdTimeSignature, cmdKeySignature, cmdTempo, cmdTempoFromRecording,
@@ -228,6 +228,14 @@ private:
     juce::String instrumentLabel (int trackIndex) const;
     /** ¿Suena con el SF2? */
     bool usesSoundFont (const Track&) const;
+    // Separar la percusión en pistas, y unir pistas (TracksUI.cpp)
+    bool canSplitPercussion (int track) const;
+    void splitPercussion (int track, bool sure = false);
+    void copyInstrument (uint32_t fromTrack, const std::vector<uint32_t>& toTracks); // su sonido y sus efectos (cada una, los suyos)
+    static constexpr int joinMenuBase = 700000; // + el número de la pista que se une; joinMenuBase: toda la percusión
+    juce::PopupMenu joinMenu (int track) const;
+    void joinInto (int track, int menuId);
+    std::vector<int> joinable (int track) const; // si es de percusión, las de percusión; si no, las demás
     // Un SF2 por pista, y los sonidos que van dentro del archivo de la obra (SoundFontUI.cpp)
     soundfonts::Ref trackSoundFont (uint32_t trackId) const;                       // vacío: el de Configuración
     std::vector<gmmap::SoundFontPreset> soundFontPresetsOf (uint32_t trackId, bool drums) const; // lo que trae el suyo
@@ -239,7 +247,11 @@ private:
     void setTrackSoundFont (const std::vector<uint32_t>& trackIds, const soundfonts::Ref&, bool again = false);
     std::vector<uint32_t> otherGeneralMidiTracks (uint32_t trackId) const;
     void spreadSoundFont (uint32_t trackId, bool sure = false);                                        // «Aplicar a las otras pistas»
-    void tellMissingSoundFonts();
+    void tellMissingSoundFonts (bool evenShared = false);                           // (con el trabajo compartido, primero se ve si viene de otro equipo)
+    std::vector<DeviceShare::Sound> sharedSounds() const;                           // los SF2 de lo que hay abierto: los que otros equipos pueden no tener
+    void pinConfiguredSoundFont (Song&) const;                                      // que el otro equipo sepa cuál es el de Configuración de aquí
+    void showSoundStep (DeviceShare::SoundStep, const DeviceShare::Sound&, double part);
+    juce::String soundStepShown;
     std::vector<CarriedSoundFont> packSounds (Song&) const;                         // antes de escribir una obra en un archivo
     void setCarrySounds (int);
     std::pair<juce::StringArray, juce::int64> outsideSoundFonts() const;            // los que no son el de serie: nombres y lo que ocupan
@@ -509,7 +521,7 @@ private:
     const Theme& themeToKeep() const { return previewSavedTheme != nullptr ? *previewSavedTheme : theme; }
     // En directo: quién comparte lo que compone (servidor público de mensajes)
     net::Live live;
-    Toast toast, shareNotice;
+    Toast toast, shareNotice, soundNotice;
     std::unique_ptr<juce::DocumentWindow> liveWindow;
     LiveDialog* liveDialog = nullptr;
     std::map<juce::String, std::unique_ptr<juce::DocumentWindow>> watchWindows;

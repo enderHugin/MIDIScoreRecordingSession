@@ -155,9 +155,10 @@ void MainComponent::registerShortcuts()
     cmd (track, "pista.borrar", cmdTrackDelete, "Borrar...", { key ('D', ctrl) });
     cmd (track, "pista.mover", cmdTrackMove, "Mover...");
     cmd (track, "pista.copiar", cmdTrackCopy, "Copiar...");
-    cmd (track, "pista.combinar", cmdTrackCombine, "Combinar...");
+    cmd (track, "pista.combinar", cmdTrackCombine, "Unir dos pistas...");
     cmd (track, "pista.canal", cmdTrackRechannel, "Cambiar canal...");
     cmd (track, "pista.dividir", cmdTrackSplit, "Dividir por altura...");
+    cmd (track, "pista.separar_percusion", cmdPercussionSplit, "Separar la percusión: una pista por instrumento");
     cmd (track, "pista.ajustes", cmdTrackSettings, "Ajustes de la pista...");
     cmd (track, "pista.instrumento", cmdOpenEditor, "Ventana del instrumento");
 

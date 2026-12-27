@@ -2,6 +2,7 @@
 #pragma once
 #include <array>
 #include <bitset>
+#include <functional>
 #include "Notation.h"
 
 /** La percusión escrita como en una partitura: clave neutra, cada sonido en su sitio del pentagrama con su
@@ -23,6 +24,22 @@ juce::String soundName (int pitch, int kit);
 juce::String noteLabel (const Track&, int pitch, int fifths, int spelling);
 /** Cómo se escribe de fábrica un sonido en un juego de batería (el de orquesta tiene otros sonidos). */
 DrumLook factoryLook (int pitch, int kit);
+
+/** Los sonidos de un mismo instrumento: el charles cerrado, abierto y con el pie; la caja y su golpe de aro; los dos
+    bombos... pieceOf da el que lo representa. */
+int pieceOf (int pitch, int kit);
+juce::String pieceName (int piece, int kit);
+/** Los que, en una línea, van en el mismo sitio, porque son el mismo golpe de otra manera (el charles cerrado y el abierto,
+    que se distinguen con «+» y «o»); el charles con el pie o el bongó grave son del mismo instrumento, pero van en otro. */
+int placeOf (int pitch, int kit);
+/** Los instrumentos que toca una pista, del más alto en el pentagrama al más bajo. */
+std::vector<int> piecesIn (const Track&);
+
+/** Una pista de percusión, en una por instrumento, como en una partitura de orquesta: en una línea (o en cinco, si toca en
+    más de dos sitios). La primera es la de antes, con su id. Suenan igual: cada una lleva las dinámicas que le tocan. */
+std::vector<Track> split (const Song&, const Track&, const std::function<uint32_t()>& newId);
+/** Lo de otras pistas (de percusión o no), a una: sus notas suenan con la misma fuerza que antes. */
+void join (const Song&, Track& into, const std::vector<const Track*>& others, const std::function<uint32_t()>& newId);
 
 /** El pentagrama de percusión de una pista: dónde y cómo va cada sonido (los de fábrica y los suyos). */
 struct Staff
@@ -59,9 +76,11 @@ std::vector<Note> forRests (const Song&, const std::vector<Written>&);
 /** La duración con la que se ve una nota (en una pista que no es de percusión, la suya). */
 int writtenLength (const Song&, const Track&, const Note&);
 
-/** Pone la pista en su pentagrama de percusión: de una línea si toca un solo sonido, si no de cinco.
+/** Pone la pista en su pentagrama de percusión: de una línea si toca un solo instrumento (y en dos sitios como mucho), si
+    no de cinco.
     played: sus notas son golpes de un MIDI (o las que lo son, si no se dice). */
 void adopt (Track&, bool played = false);
+int linesFor (const Track&);
 /** Las notas tocadas pasan a escribirse con la figura que les toca. */
 void markHits (Track&, bool all = false);
 } // namespace ss::percussion

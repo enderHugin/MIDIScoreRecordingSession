@@ -4,7 +4,9 @@
 #include "Backups.h"
 #include "Library.h"
 #include "../util/Seal.h"
+#include "WebRequest.h"
 #include <map>
+#include <set>
 
 namespace ss
 {
@@ -27,6 +29,16 @@ public:
         juce::String soundRef;            // el sonido está en la carpeta de copias (Store::soundFile)
     };
     enum class Step { Nothing, Look, Bring, Wait, Put };
+    /** Un SF2 que usa lo que hay abierto. No va con el trabajo (ocupa mucho y casi nunca cambia): se manda aparte, una vez,
+        si hay otro equipo; y donde falta, se trae en segundo plano, mientras se sigue trabajando. */
+    struct Sound
+    {
+        juce::String name;
+        juce::StringArray keys;           // con qué huella puede estar allí: el entero o el recorte de la obra
+        juce::File file;                  // aquí (sin él: aquí no está)
+        juce::int64 size = 0;             // si falta, lo que ha dicho quien lo manda (0: no se sabe)
+    };
+    enum class SoundStep { Sending, Sent, TooBig, Waiting, NotThere, Bringing, Brought, Failed };
     struct Host
     {
         juce::PropertiesFile* props = nullptr;
@@ -45,6 +57,9 @@ public:
         /** Para el aviso: se está mirando si hay algo más nuevo (al abrir el programa), se trae otro trabajo, espera a
             que se pare, ya está puesto, o ya no hay nada que decir. work: de cuál se habla (en Bring, Wait y Put). */
         std::function<void (Step, const Work* work)> step;
+        std::function<std::vector<Sound>()> sounds;
+        std::function<bool (const Sound&, const juce::String& key, juce::MemoryBlock&)> keepSound;
+        std::function<void (SoundStep, const Sound&, double part)> soundStep; // part: cuánto va, de 0 a 1
     };
     DeviceShare (Host, backups::Store);
     ~DeviceShare() override;
@@ -64,6 +79,8 @@ public:
     /** Lo abierto es, tal cual, lo que llegó de otro equipo: aquí no se ha cambiado nada. */
     bool untouched() { noticeChanges(); return ! changedHere; }
     bool changedAfterTaking() const { return changedHere; } // (lo mismo, sin mirar otra vez)
+    /** «Ahora no»: ese SF2 no se trae en esta sesión. */
+    void dontBring (const Sound&);
     bool connected() const { return host.token && host.token().isNotEmpty(); }
     /** Se ha abierto otra obra (o una nueva): ya no es la de antes. recovered: es la que se recupera tras un cierre. */
     void workReplaced (bool recovered = false);
@@ -100,6 +117,13 @@ private:
     bool changedHere = true;                      // desde que se puso lo de otro, ¿se ha cambiado algo aquí?
     std::map<juce::String, juce::String> soundBlobs; // sonido ya subido: su referencia -> su blob
 
+    // Los SF2, aparte
+    std::map<juce::String, juce::int64> announced;   // los que manda quien compartió el trabajo: huella -> bytes
+    std::set<juce::String> notBringing, told;        // notBringing: «Ahora no»; told: ya se ha avisado de que falta
+    std::map<juce::String, int> soundFailures;
+    bool movingSound = false;
+    std::shared_ptr<web::Download> soundDownload;
+
     // El registro
     struct Request { juce::String id, to, file; };
     struct Index { juce::String sha, name; juce::int64 when = 0; std::vector<RemoteBackup> backups; std::vector<Request> requests; juce::StringArray delivered; std::map<juce::String, juce::String> failed; };
@@ -126,6 +150,10 @@ private:
     void take (const juce::String& commit, std::map<juce::String, juce::String> blobs, Work head, std::function<void()> then);
     void push (std::function<void()> then);
     void indexStep (const Refs&, std::function<void()> then);
+    void soundsStep (const Refs&);
+    void sendSound (const Sound&);
+    void bringSound (const Sound&, const juce::String& key, const juce::String& commit);
+    void forgetOldSounds (const Refs&);
     void answerRequests (std::function<void()> then);
     void pushIndexIfNeeded (std::function<void()> then);
     void receive (const juce::String& device, const juce::String& commit);
@@ -134,11 +162,14 @@ private:
     void withClient (std::function<void (bool)> then);
     seal::Key key() const { return seal::keyFrom (client.token); }
     void api (const juce::String& method, const juce::String& path, const juce::var& body, std::function<void (int status, juce::var)> done);
+    void send (const juce::String& method, const juce::String& path, const juce::MemoryBlock& body, std::function<void (int status, juce::var)> done,
+               std::function<void (juce::int64 sent, juce::int64 total)> progress = {});
     void refs (std::function<void (bool ok, Refs)> done);
     void readTree (const juce::String& commit, std::function<void (bool ok, std::map<juce::String, juce::String> blobs)> done);
     void readBlob (const juce::String& blob, const juce::String& label, std::function<void (int result, juce::MemoryBlock)> done); // 1 bien, 0 sin conexión, -1 otra clave
     void write (const juce::String& branch, std::vector<Part>, std::function<bool (const Refs&)> stillFine,
-                std::function<void (bool ok, juce::String commit, std::map<juce::String, juce::String> blobs)> done);
+                std::function<void (bool ok, juce::String commit, std::map<juce::String, juce::String> blobs)> done,
+                std::function<void (juce::int64 sent, juce::int64 total)> progress = {});
     static juce::MemoryBlock text (const juce::var&);
     std::shared_ptr<bool> alive = std::make_shared<bool> (true);
 };

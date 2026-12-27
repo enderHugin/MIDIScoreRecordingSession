@@ -77,6 +77,13 @@ void Sampler::setInstrument (SampleInstrument inst)
     instrument = std::move (p);
 }
 
+void Sampler::shareInstrument (std::shared_ptr<const SampleInstrument> inst)
+{
+    if (inst == nullptr) return;
+    const juce::SpinLock::ScopedLockType sl (lock);
+    instrument = std::move (inst);
+}
+
 void Sampler::getStateInformation (juce::MemoryBlock& out)
 {
     out = getInstrument()->toMemory();

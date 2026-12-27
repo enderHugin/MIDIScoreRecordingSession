@@ -180,6 +180,8 @@ MARCAS (tercera columna de la paleta; se ponen donde está el cursor)
                   Doble clic en un cambio de clave: cambiarlo o quitarlo.
   Percusión ..... el canal 10 va en su pentagrama (clave neutra). Alt + rueda sobre un golpe: otro sonido del
                   mismo sitio. Doble clic en un golpe: su cabeza y su sitio, en toda la pista.
+                  Pista > Separar la percusión: una pista por instrumento (charles abierto y cerrado, juntos).
+                  Pista > Unir a esta pista: una de las otras, o toda la percusión.
   Dinámica ...... ppp pp p mp mf f ff fff: cambian de verdad lo fuerte que suena
   Reguladores ... < crescendo y > diminuendo: cambian poco a poco hasta la dinámica siguiente
                   (sobre las notas seleccionadas, o un compás desde el cursor)

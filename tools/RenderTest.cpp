@@ -45,6 +45,59 @@
 
 using namespace ss;
 
+namespace
+{
+/** Separa la pista en una por instrumento, las junta, lo deshace todo, y lo deja separado: cada nota suena siempre con la misma fuerza. */
+bool splitAndJoin (ss::Project& p, int index, const char* what)
+{
+    using namespace ss;
+    if (p.song.tracks[(size_t) index].percussion == 0) return true;
+    const auto forces = [&p]
+    {
+        std::map<uint32_t, int> out;
+        for (auto& t : p.song.tracks)
+        {
+            const auto c = p.song.playContext (t);
+            for (auto& n : t.notes) out[n.id] = p.song.playedVelocity (t, n, c);
+        }
+        return out;
+    };
+    int worst = 0;
+    const auto same = [&worst] (const std::map<uint32_t, int>& a, const std::map<uint32_t, int>& b)
+    {
+        int off = a.size() == b.size() ? 0 : 1000;
+        for (auto& [id, v] : a) if (auto it = b.find (id); it != b.end()) { if (const int e = std::abs (it->second - v); e > 0) { worst = juce::jmax (worst, e); if (e > 1) ++off; } } else ++off;
+        return off;
+    };
+    const auto before = forces();
+    const auto tracks = p.song.tracks.size();
+    const auto id = p.song.tracks[(size_t) index].id;
+    const int marks = (int) p.song.tracks[(size_t) index].marks.size();
+    const auto ids = p.splitPercussion (index);
+    if (ids.empty()) { std::cout << "  " << what << ": un solo instrumento" << std::endl; return true; }
+    std::cout << "  " << what << " (" << marks << " marcas):";
+    for (auto i : ids)
+        if (auto* t = p.song.findTrack (i)) std::cout << " " << t->name << " " << t->notes.size() << (t->percussion == 1 ? "/1" : "/5") << " m" << t->marks.size() << ";";
+    const int splitOff = same (before, forces());
+    const auto apart = forces();
+    std::vector<int> others;
+    for (size_t i = 1; i < ids.size(); ++i) others.push_back (p.song.indexOfTrack (ids[i]));
+    p.joinTracks (others, index);
+    const int joinOff = same (before, forces());
+    const bool one = p.song.tracks.size() == tracks && p.song.tracks[(size_t) index].id == id;
+    const int marksAfter = (int) p.song.tracks[(size_t) index].marks.size();
+    p.undo();
+    const bool back = forces() == apart && p.song.tracks.size() == tracks + ids.size() - 1;
+    p.undo();
+    const bool start = forces() == before && p.song.tracks.size() == tracks;
+    p.redo();
+    const bool again = p.song.tracks.size() == tracks + ids.size() - 1 && p.song.tracks[(size_t) index + 1].id == ids[1];
+    std::cout << " separadas distintas " << splitOff << ", unidas " << joinOff << " (lo mas, " << worst << "), marcas al unir " << marksAfter
+              << (one ? "" : " NO UNA") << (back ? "" : " NO DESHACE") << (start ? "" : " NO VUELVE") << (again ? "" : " NO REHACE") << std::endl;
+    return splitOff == 0 && joinOff == 0 && one && back && start && again;
+}
+} // namespace
+
 int main (int argc, char** argv)
 {
     // Diagnóstico: RENDERTEST_PARTITURA=obra.mid|.session|.musicxml dibuja sus pentagramas en el PNG y sale
@@ -61,6 +114,9 @@ int main (int argc, char** argv)
         if (std::getenv ("RENDERTEST_SOLO_PERCUSION") != nullptr)
             project.song.tracks.erase (std::remove_if (project.song.tracks.begin(), project.song.tracks.end(),
                                                        [] (const Track& t) { return t.percussion == 0; }), project.song.tracks.end());
+        if (std::getenv ("RENDERTEST_SEPARAR") != nullptr)
+            for (int i = (int) project.song.tracks.size(); --i >= 0;)
+                splitAndJoin (project, i, juce::String (project.song.tracks[(size_t) i].name).toRawUTF8());
         MusicFont font;
         ScoreCanvas canvas (project, font);
         if (auto* z = std::getenv ("RENDERTEST_ZOOM")) canvas.setScoreZoom (juce::String (z).getDoubleValue());
@@ -1118,6 +1174,39 @@ int main (int argc, char** argv)
         Project::setTrackChannel (piano, 4);
         check (in && piano.percussion == 0 && piano.clefFor (0, 0) == Clef::Bass, "entrar y salir del canal 10");
         dir.deleteRecursively();
+
+        // Una pista por instrumento, y otra vez juntas: suena todo igual, con sus dinámicas (también con reguladores y con la
+        // fuerza sin fijar)
+        for (int reference : { 0, 1024 })
+        {
+            Project p;
+            p.song = song;
+            p.song.tracks.erase (p.song.tracks.begin() + 2);
+            auto& t = p.song.tracks[0];
+            t.notes.clear();
+            t.referenceVelocity = reference;
+            juce::Random r (5);
+            for (int m = 0; m < 16; ++m)
+                for (int i = 0; i < 8; ++i)
+                {
+                    const auto hit = [&] (int pitch, int v) { t.notes.push_back ({ p.song.newId(), m * 1920 + i * 240, 60, pitch, reference > 0 ? v * 9 : v }); };
+                    hit (i == 7 ? 46 : i == 3 ? 44 : 42, 40 + r.nextInt (60));
+                    if (i % 4 == 0) hit (m % 2 ? 35 : 36, 70 + r.nextInt (40));
+                    if (i % 4 == 2) hit (m == 5 ? 37 : 38, 60 + r.nextInt (60));
+                    if (m % 4 == 3 && i > 3) hit (std::array<int, 4> { 50, 47, 45, 41 }[(size_t) (i - 4)], 80 + r.nextInt (30));
+                }
+            t.notes.push_back ({ p.song.newId(), 8 * 1920, 60, 49, reference > 0 ? 1200 : 110 });
+            t.sortNotes();
+            auto mark = [&] (int tick, Mark::Type type, int value) { Mark k; k.id = p.song.newId(); k.tick = tick; k.type = type; k.value = value; t.marks.push_back (k); };
+            mark (0, Mark::Type::Dynamic, 3);
+            mark (4 * 1920, Mark::Type::Crescendo, 2 * 1920);
+            mark (6 * 1920, Mark::Type::Dynamic, 6);
+            mark (10 * 1920, Mark::Type::Decrescendo, 1920);
+            mark (13 * 1920 + 480, Mark::Type::Dynamic, 2);
+            t.sortMarks();
+            percussion::adopt (t);
+            check (splitAndJoin (p, 0, reference > 0 ? "con la fuerza de referencia" : "sin fijar"), "separar y unir suena igual");
+        }
     }
 
     {

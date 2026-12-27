@@ -38,6 +38,8 @@ public:
 
     std::shared_ptr<const SampleInstrument> getInstrument() const;
     void setInstrument (SampleInstrument);
+    /** El de otra pista, sin copiar sus muestras en memoria (quien lo edite se queda con el suyo). */
+    void shareInstrument (std::shared_ptr<const SampleInstrument>);
     /** Nota de prueba (del editor). length en segundos; 0 = hasta stopAudition. */
     void auditionNote (int pitch, double seconds = 1.2);
     /** Probar una muestra concreta (aunque no tenga teclas, o las tenga otra): la nota pitch con ella. */

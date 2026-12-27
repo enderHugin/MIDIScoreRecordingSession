@@ -56,7 +56,9 @@ public:
     void shutdown();
 
     // --- Pistas e instrumentos (llamar desde el hilo de mensajes) ---
-    void syncTracks (const Song& song);
+    /** keepRemoved: las que ya no están se guardan con su instrumento y sus efectos, por si vuelven (deshacer). */
+    void syncTracks (const Song& song, bool keepRemoved = false);
+    void forgetRemoved() { attic.clear(); } // (se abre otra obra: los números de sus pistas son de otras)
     void updateSequence (const Song& song);
     void useBasicSynth (uint32_t trackId);
     void loadPlugin (uint32_t trackId, const juce::PluginDescription& desc, const juce::MemoryBlock& state,
@@ -317,6 +319,7 @@ private:
     PluginManager& plugins;
     juce::CriticalSection lock;
     std::vector<std::unique_ptr<Slot>> slots;
+    std::map<uint32_t, std::unique_ptr<Slot>> attic; // pistas quitadas, por si vuelven
     std::unique_ptr<Slot> masterSlot; // solo sus efectos de inserción (sobre toda la mezcla)
     void processMasterInserts (float* const* outputs, int numOutputs, int numSamples);
     std::map<juce::String, std::unique_ptr<juce::MidiOutput>> openOutputs;

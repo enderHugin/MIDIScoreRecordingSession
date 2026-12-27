@@ -1,11 +1,13 @@
 // Project.cpp
 #include "Project.h"
+#include <set>
 #include "DynamicsFromPlaying.h"
 #include "TempoFromPlaying.h"
 #include "SongIO.h"
 #include <limits>
 #include "Notation.h"
 #include "Percussion.h"
+#include "GeneralMidi.h"
 #include <algorithm>
 #include <cmath>
 #include <climits>
@@ -117,7 +119,9 @@ void Project::restore (const Snapshot& s)
     for (auto& t : song.tracks) before.emplace_back (t.id, (int) t.shownClef());
     for (auto& t : s.tracks) after.emplace_back (t.id, (int) t.shownClef());
 
+    const auto nextId = song.nextId;
     song = s;
+    song.nextId = juce::jmax (song.nextId, nextId); // (un número ya usado no se repite: al rehacer, cada pista vuelve con su instrumento)
     selection.clear();
     measures = {};
     currentTrack = juce::jlimit (0, juce::jmax (0, (int) song.tracks.size() - 1), currentTrack);
@@ -1553,29 +1557,60 @@ void Project::copyTrack (int index)
     structureChanged();
 }
 
-void Project::combineTracks (int source, int destination)
+void Project::combineTracks (int source, int destination) { joinTracks ({ source }, destination); }
+
+void Project::joinTracks (std::vector<int> sources, int destination)
 {
     const int n = (int) song.tracks.size();
-    if (source < 0 || source >= n || destination < 0 || destination >= n || source == destination)
+    sources.erase (std::remove_if (sources.begin(), sources.end(), [&] (int s) { return s < 0 || s >= n || s == destination; }), sources.end());
+    if (sources.empty() || destination < 0 || destination >= n)
         return;
     checkpoint();
-    auto& dst = song.tracks[(size_t) destination];
-    auto& src = song.tracks[(size_t) source];
-    for (auto& note : src.notes) dst.notes.push_back (note);
-    for (auto& e : src.events) dst.events.push_back (e);
-    dst.sortNotes();
-    dst.sortEvents();
+    auto dst = song.tracks[(size_t) destination];
+    std::set<uint32_t> gone;
+    std::vector<const Track*> others;
+    for (int s : sources)
+    {
+        others.push_back (&song.tracks[(size_t) s]);
+        gone.insert (others.back()->id);
+    }
+    const auto alone = dst.percussion != 0 ? percussion::piecesIn (dst) : std::vector<int>();
+    percussion::join (song, dst, others, [this] { return song.newId(); });
+    if (alone.size() == 1 && dst.name == percussion::pieceName (alone[0], validDrumKit (dst.program)) && percussion::piecesIn (dst).size() > 1)
+        dst.name = txt ("Percusión"); // (se llamaba como su único instrumento, y ya no lo es)
     if (dst.clef != Clef::Grand && dst.percussion == 0)
     {
         int lo = 127, hi = 0;
         for (auto& note : dst.notes) { lo = std::min (lo, note.pitch); hi = std::max (hi, note.pitch); }
         if (lo < 55 && hi > 67) dst.clef = Clef::Grand;
     }
-    song.tracks.erase (song.tracks.begin() + source);
-    currentTrack = destination > source ? destination - 1 : destination;
+    const auto id = dst.id;
+    song.tracks[(size_t) destination] = std::move (dst);
+    song.tracks.erase (std::remove_if (song.tracks.begin(), song.tracks.end(), [&gone] (const Track& t) { return gone.count (t.id) > 0; }), song.tracks.end());
+    for (auto& t : song.tracks)
+        if (gone.count (t.dynamicsOf) > 0) t.dynamicsOf = t.id == id ? 0 : id;
+    currentTrack = song.indexOfTrack (id);
     clearSelection();
     dirty = true;
     structureChanged();
+}
+
+std::vector<uint32_t> Project::splitPercussion (int index)
+{
+    if (index < 0 || index >= (int) song.tracks.size() || song.tracks[(size_t) index].percussion == 0
+        || percussion::piecesIn (song.tracks[(size_t) index]).size() < 2)
+        return {};
+    checkpoint();
+    auto parts = percussion::split (song, song.tracks[(size_t) index], [this] { return song.newId(); });
+    std::vector<uint32_t> ids;
+    for (auto& p : parts) ids.push_back (p.id);
+    song.tracks.erase (song.tracks.begin() + index);
+    song.tracks.insert (song.tracks.begin() + index, std::make_move_iterator (parts.begin()), std::make_move_iterator (parts.end()));
+    currentTrack = index;
+    clearSelection();
+    dirty = true;
+    structureChanged();
+    return ids;
 }
 
 void Project::setTrackChannel (Track& t, int channel)

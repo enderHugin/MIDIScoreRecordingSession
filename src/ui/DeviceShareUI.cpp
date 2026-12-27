@@ -70,6 +70,7 @@ void MainComponent::createDeviceShare (std::function<void (library::Client&)> co
     {
         Song copy = project.song;
         songForAutosave (copy, ! engine.isPlaying());
+        pinConfiguredSoundFont (copy);
         keepSoundForBackups (true);
         copy.themeJson = juce::JSON::toString (theme.toVar (true, themeImagesFolder()), true);
         copy.layoutJson.clear(); // (el tamaño de los paneles es de cada pantalla)
@@ -87,6 +88,21 @@ void MainComponent::createDeviceShare (std::function<void (library::Client&)> co
     h.keepOpen = [this] { backupNow (true); }; // (también si está guardada: la de aquí, tal como estaba)
     h.changed = [this] { refreshShareBadge(); };
     h.step = [this] (DeviceShare::Step s, const DeviceShare::Work* w) { showShareNotice (s, w); };
+    h.sounds = [this] { return sharedSounds(); };
+    h.keepSound = [] (const DeviceShare::Sound& s, const juce::String& key, juce::MemoryBlock& data)
+    {
+        // keys: la del entero y, si la obra traía un recorte, la suya
+        std::vector<CarriedSoundFont> one (1);
+        one[0].id = s.keys[0];
+        one[0].name = s.name;
+        if (key != s.keys[0]) one[0].part = key;
+        one[0].data = std::move (data);
+        soundfonts::keepFrom (one);
+        if (soundfonts::fileOf ({ one[0].id, one[0].name, one[0].part }) == juce::File()) return false;
+        if (gmmap::onSoundFontChanged()) gmmap::onSoundFontChanged()(); // (las pistas que lo esperaban lo abren)
+        return true;
+    };
+    h.soundStep = [this] (DeviceShare::SoundStep s, const DeviceShare::Sound& f, double part) { showSoundStep (s, f, part); };
     deviceShare = std::make_unique<DeviceShare> (std::move (h), backupStore());
     shareBadge.onClick = [this] { toggleWorkSharing(); };
     addAndMakeVisible (shareBadge);

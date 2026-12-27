@@ -22,7 +22,7 @@ def trozo(s, desde, hasta):
 
 def ordenes(s):
     menu = trozo(s, "juce::PopupMenu MainComponent::getMenuForIndex", "\nvoid MainComponent::menuItemSelected")
-    return {c: t for c, t in re.findall(r'item \((cmd\w+),\s*(?:mine \? )?"([^"]*)"', menu)}
+    return {c: t for c, t in re.findall(r'[iI]tem \((cmd\w+),\s*(?:txt \()?(?:mine \? )?"([^"]*)"', menu)}
 
 antes = subprocess.run(["git", "show", f"{sys.argv[1]}:{RUTA}"], capture_output=True, text=True, check=True).stdout
 ahora = open(RUTA, encoding="utf-8").read()

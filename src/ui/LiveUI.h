@@ -141,6 +141,7 @@ public:
     Toast();
     void show (const juce::String& text, const juce::String& buttonText, std::function<void()> action, bool stay = false);
     void hide() { stopTimer(); setVisible (false); }
+    void change (const juce::String& t) { if (isVisible() && t != text) { text = t; repaint(); } } // (cómo va: si se ha cerrado, no vuelve)
     void hideIf (const juce::String& shown) { if (isVisible() && text == shown) hide(); } // (si sigue siendo ese aviso)
     void paint (juce::Graphics&) override;
     void resized() override;

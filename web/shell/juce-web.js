@@ -1044,6 +1044,18 @@ window.Module = Module;
   const HOME = '/home/web_user';
   const exported = new Map();     // ruta -> { handle?, mtime }
 
+  // Las obras abiertas de tu equipo, o guardadas otro día: al darle a Guardar se escriben en su sitio de aquí dentro, que
+  // no se ve desde fuera; así que también se entregan. (Lo que hay ahora ya lo tienes: solo lo que se escriba después)
+  function watchWork (p) {
+    if (! /\.(session|sesion)$/i.test (p)) return;
+    const own = p.replace (/\.sesion$/i, '.session'); // (las de antes se guardan con la extensión nueva)
+    exported.set (own, { mtime: mtimeOf (own), since: Date.now(), strict: true });
+  }
+  function watchWorks() {
+    for (const dir of ['/Abiertos', '/Guardados'])
+      try { for (const n of Module.FS.readdir (HOME + dir)) if (! exported.has (HOME + dir + '/' + n)) watchWork (HOME + dir + '/' + n); } catch (e) {}
+  }
+
   function filterToAccept (filters) {
     const exts = (filters || '').split (/[;, ]+/).map ((f) => f.trim()).filter ((f) => f.startsWith ('*.')).map ((f) => f.slice (1));
     return exts.includes ('.*') ? '' : exts.join (',');
@@ -1055,9 +1067,31 @@ window.Module = Module;
     return dir + '/' + name.replace (/[\/\\]/g, '_');
   }
 
+  // En iPad, iPhone y Android
+  const mobilePicker = () => /iPad|iPhone|iPod|Android/i.test (navigator.userAgent || '')
+                             || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+  /** Abre el selector de archivos, o dice que no puede (false). En Safari, click() solo lo abre dentro del propio toque:
+      desde un menú, o después de contestar una pregunta, no hace nada y no avisa, aunque userActivation diga que sí.
+      showPicker() sirve mientras dure el gesto (unos segundos) y, si ha pasado, falla de forma que se ve. */
+  function openPicker (input) {
+    if (input.showPicker) {
+      try { input.showPicker(); return true; } catch (e) { return false; }
+    }
+    const now = window.event && /^(pointerup|mouseup|touchend|click|keydown)$/.test (window.event.type);
+    if (! now) return false;
+    input.click();
+    return true;
+  }
+
   function withActivation (label, action) {
     // Los selectores de archivos necesitan un gesto reciente del usuario; si no lo hay, un botón.
     if (! navigator.userActivation || navigator.userActivation.isActive) { action(); return; }
+    askTouch (label, action);
+  }
+
+  /** Un botón: el toque que hace falta. action (true): cancelado. */
+  function askTouch (label, action) {
     const ov = document.createElement ('div');
     ov.className = 'aviso sin-juce';
     const box = document.createElement ('div');
@@ -1076,31 +1110,35 @@ window.Module = Module;
     console.log ('juceChooseFile', handle, isSave, filters, navigator.userActivation && navigator.userActivation.isActive);
     const done = (paths) => Module.ccall ('juce_wasmFileChosen', null, ['number', 'string'], [handle, paths.join ('\n')]);
     if (! isSave) {
-      withActivation ('Elegir archivo…', (cancel) => {
-        if (cancel) { done ([]); return; }
-        const input = document.createElement ('input');
-        input.type = 'file';
-        input.multiple = !! multiple;
-        // En iPad, iPhone y Android el selector deja en gris (sin poder elegirse) los archivos de extensiones
-        // que el sistema no conoce (.session, .lectura, .sf2...): ahí no se filtra, y se puede elegir cualquiera
-        const ua = navigator.userAgent || '';
-        const mobilePicker = /iPad|iPhone|iPod|Android/i.test (ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-        const accept = mobilePicker ? '' : filterToAccept (filters);
-        if (accept) input.accept = accept;
-        let finished = false;
-        input.addEventListener ('change', async () => {
-          finished = true;
-          const paths = [];
-          for (const f of input.files) {
-            const p = uniquePath (HOME + '/Abiertos', f.name);
-            Module.FS.writeFile (p, new Uint8Array (await f.arrayBuffer()));
-            paths.push (p);
-          }
-          done (paths);
-        });
-        input.addEventListener ('cancel', () => { if (! finished) { finished = true; done ([]); } });
-        input.click();
+      const input = document.createElement ('input');
+      input.type = 'file';
+      input.multiple = !! multiple;
+      // En iPad, iPhone y Android el selector deja en gris (sin poder elegirse) los archivos de extensiones
+      // que el sistema no conoce (.session, .lectura, .sf2...): ahí no se filtra, y se puede elegir cualquiera
+      const accept = mobilePicker() ? '' : filterToAccept (filters);
+      if (accept) input.accept = accept;
+      input.className = 'selector sin-juce'; // (en la página, sin verse: suelto, Safari puede olvidarlo antes de que se elija)
+      document.body.appendChild (input);
+      let finished = false;
+      const finish = (paths) => { if (finished) return; finished = true; input.remove(); done (paths); };
+      input.addEventListener ('change', async () => {
+        const paths = [];
+        for (const f of input.files) {
+          const p = uniquePath (HOME + '/Abiertos', f.name);
+          Module.FS.writeFile (p, new Uint8Array (await f.arrayBuffer()));
+          watchWork (p);
+          paths.push (p);
+        }
+        finish (paths);
       });
+      input.addEventListener ('cancel', () => finish ([]));
+      const ask = () => askTouch ('Elegir archivo…', (cancel) => { if (cancel) finish ([]); else if (! openPicker (input)) ask(); });
+      // Lo recién guardado («Guardar», antes de abrir otra) se entrega primero. En el iPad la descarga pregunta con su
+      // propia ventana, que no puede salir a la vez que el selector: ahí, un botón para seguir
+      if (owesDelivery())
+        deliverNow().then ((downloaded) => { if ((downloaded && mobilePicker()) || ! openPicker (input)) ask(); });
+      else if (! openPicker (input))
+        ask();
       return;
     }
 
@@ -1132,7 +1170,9 @@ window.Module = Module;
     try { return Module.FS.stat (p).mtime.getTime(); } catch (e) { return -1; }
   }
 
+  let downloads = 0;
   function download (p) {
+    ++downloads;
     const data = Module.FS.readFile (p);
     const a = document.createElement ('a');
     a.href = URL.createObjectURL (new Blob ([data]));
@@ -1420,6 +1460,16 @@ window.Module = Module;
       answer (0, 0);
     }
   };
+  // Un enlace, en otra pestaña. Safari no la deja abrir fuera del propio toque (desde un menú, por ejemplo): ahí, un botón
+  Module.juceOpenLink = function (url) {
+    if (/^mailto:/i.test (url)) { location.href = url; return; }
+    const open = () => {
+      const w = window.open (url, '_blank');
+      if (w) try { w.opener = null; } catch (e) {}
+      return !! w;
+    };
+    if (! open()) askTouch ('Abrir ' + url.replace (/^https?:\/\//i, '').split ('/')[0], (cancel) => { if (! cancel) open(); });
+  };
   Module.juceOpenFile = function (p) {
     if (/\.pdf$/i.test (p)) {
       const url = URL.createObjectURL (new Blob ([Module.FS.readFile (p)], { type: 'application/pdf' }));
@@ -1435,6 +1485,7 @@ window.Module = Module;
   function writtenPath (p, info) {
     if (info.alias) return info.alias;
     if (mtimeOf (p) >= 0) return p;
+    if (info.strict) return null; // (su nombre se sabe: no hay que adivinar otro)
     const slash = p.lastIndexOf ('/'), dir = p.slice (0, slash), name = p.slice (slash + 1);
     const stem = (n) => n.replace (/\.[^.]*$/, '').toLowerCase();
     let best = null, bestTime = info.since;
@@ -1453,12 +1504,27 @@ window.Module = Module;
 
   // Una entrega cada vez: si la página va cargada (p. ej. haciendo un PDF grande), dos pasadas podían
   // escribir a la vez en el mismo archivo y quedar uno a medias (un PDF que no se abre).
-  let delivering = false;
-  setInterval (async () => {
-    if (delivering) return;
-    delivering = true;
-    try { await deliverSaved(); } finally { delivering = false; }
-  }, 700);
+  let delivering = null;
+  function deliverOnce() {
+    if (! delivering) delivering = deliverSaved().finally (() => { delivering = null; });
+    return delivering;
+  }
+  setInterval (() => { deliverOnce().catch ((e) => console.warn ('entrega', e)); }, 700);
+  /** ¿Hay algo guardado que aún no se ha entregado? */
+  function owesDelivery() {
+    if (delivering) return true;
+    for (const [p, info] of exported) {
+      const src = writtenPath (p, info);
+      if (src && mtimeOf (src) >= 0 && mtimeOf (src) !== info.mtime) return true;
+    }
+    return false;
+  }
+  /** Lo entrega ya; true si ha hecho falta una descarga. */
+  async function deliverNow() {
+    const before = downloads;
+    try { if (delivering) await delivering; await deliverOnce(); } catch (e) { console.warn ('entrega', e); }
+    return downloads !== before;
+  }
   async function deliverSaved() {
     for (const [p, info] of exported) {
       const src = writtenPath (p, info);
@@ -1490,6 +1556,7 @@ window.Module = Module;
     for (const f of files) {
       const p = uniquePath (HOME + '/Abiertos', f.name);
       Module.FS.writeFile (p, new Uint8Array (await f.arrayBuffer()));
+      watchWork (p);
       paths.push (p);
     }
     const [x, y] = local (w, e);
@@ -1761,6 +1828,7 @@ window.Module = Module;
   window.addEventListener ('pagehide', () => { note(); persist(); });
 
   Module.onRuntimeInitialized = function () {
+    watchWorks();
     Module.juceMidiStart();
     const loading = document.getElementById ('cargando');
     if (loading) loading.remove();

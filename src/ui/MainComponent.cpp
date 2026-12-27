@@ -985,6 +985,8 @@ MainComponent::MainComponent()
         // El SF2, cuando ya está (o es otro): solo lo notan las pistas que lo llevan
         gmmap::onSoundFontChanged() = [this]
         {
+            if (! gmmap::soundFontLoading()) // (las obras que lo piden por su huella, venga de donde venga, también lo encuentran)
+                soundfonts::alsoFind (gmmap::isStockSoundFont (gmmap::soundFontFile()) ? juce::File() : gmmap::soundFontFile());
             if (! gmmap::soundFontLoading())
                 for (auto& t : project.song.tracks)
                     if (auto* synth = dynamic_cast<BasicSynth*> (engine.getProcessor (t.id)))
@@ -1708,6 +1710,10 @@ void MainComponent::addTrackMenuItems (juce::PopupMenu& m, int ti)
         return;
     const auto& t = project.song.tracks[(size_t) ti];
     m.addItem (1001, txt ("Duplicar pista (clonar)"));
+    if (auto others = joinMenu (ti); others.getNumItems() > 0)
+        m.addSubMenu (txt ("Unir a esta pista"), others);
+    if (canSplitPercussion (ti))
+        m.addItem (1005, txt ("Separar la percusión: una pista por instrumento"));
 
     juce::PopupMenu colours;
     const auto& trackColours = trackColourChoices();
@@ -1769,6 +1775,8 @@ void MainComponent::trackMenuChosen (int r, int ti)
     }
     else if (r == 1003) change ([] (Track& t) { t.colour = 0; });
     else if (r == 1004) showTrackSettings (ti);
+    else if (r == 1005) splitPercussion (ti);
+    else if (r >= joinMenuBase) joinInto (ti, r);
     else if (r >= 1100 && r < 1100 + (int) style::Blend::Count) change ([r] (Track& t) { t.colourBlend = r - 1100; });
     else if (r >= 1300 && r < 1300 + (int) trackColours.size())
         change ([r, &trackColours] (Track& t) { t.colour = trackColours[(size_t) (r - 1300)].argb; });
@@ -3931,6 +3939,7 @@ void MainComponent::setupLive()
     liveBadge.onClick = [this] { showWatchersMenu(); };
     addChildComponent (toast);
     addChildComponent (shareNotice);
+    addChildComponent (soundNotice);
     setupMidiTray();
     juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainComponent> (this)] { if (safe != nullptr) safe->tellRefusedMidi(); });
     // Con los avisos activados, se escucha desde el principio (no publica nada)
@@ -5625,6 +5634,7 @@ void MainComponent::resized()
     {
         const int w = juce::jmin (520, getWidth() - 20);
         shareNotice.setBounds (getWidth() - w - 20 + (w < 520 ? 10 : 0), 134, w, 66);
+        soundNotice.setBounds (shareNotice.getBounds().translated (0, 72));
     }
 
     // Cada zona con su tamaño (Ctrl+rueda sobre ella): se dibuja a escala
@@ -5762,7 +5772,7 @@ void MainComponent::projectChanged()
             else ++it;
         }
         if (! guestPlaying) // mientras suena lo de quien miro, sus pistas siguen en el motor
-            engine.syncTracks (project.song);
+            engine.syncTracks (project.song, true);
         rebuildTrackPanels();
     }
 
@@ -7670,6 +7680,7 @@ void MainComponent::loadInstrumentsFromSong()
         project.song.carried.reset();
     }
     juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainComponent> (this)] { if (safe != nullptr) safe->tellMissingSoundFonts(); });
+    engine.forgetRemoved();
     engine.syncTracks (project.song);
     // Los efectos del master: los de esta obra (fuera los de la anterior)
     engine.clearMasterInserts();
@@ -8312,7 +8323,7 @@ void MainComponent::dialogTrackCombine()
     f->addCombo ("source", "Juntar la pista:", trackNames(), project.currentTrack);
     f->addCombo ("destination", "Con la pista:", trackNames(), project.currentTrack == 0 ? 1 : 0);
     f->addNote (txt ("Las notas de la primera pasan a la segunda y la primera se elimina."));
-    Form::show (std::move (f), "Combinar pistas", [this] (Form& form)
+    Form::show (std::move (f), "Unir dos pistas", [this] (Form& form)
     {
         project.combineTracks (form.getInt ("source"), form.getInt ("destination"));
     });
@@ -8393,10 +8404,10 @@ void MainComponent::applyPlaybackScale()
 
 void MainComponent::newProject()
 {
-    cloudWork = {};
-    cloudPending = false;
     maybeSave ([this]
     {
+        cloudWork = {}; // (después de guardar: la que se deja puede ser de la nube, y es allí donde se guarda)
+        cloudPending = false;
         stopPlayback();
         editorWindows.clear();
         insertWindows.clear();
@@ -8415,6 +8426,7 @@ void MainComponent::newProject()
         songLayoutShown = false;
         restoreOwnTheme();   // si el que se ve vino con el trabajo de otro equipo
         applyDefaultTheme(); // de cero: con el tema por defecto (si hay uno elegido)
+        engine.forgetRemoved();
         engine.syncTracks (project.song);
         engine.clearMasterInserts();
         skippedInserts.erase (AudioEngine::masterId);
@@ -11040,8 +11052,14 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdTrackDelete, "Borrar...", "Ctrl+D", project.song.tracks.size() > 1);
             item (cmdTrackMove, "Mover...", "", project.song.tracks.size() > 1);
             item (cmdTrackCopy, "Copiar...");
-            item (cmdTrackCombine, "Combinar...", "", project.song.tracks.size() > 1);
+            {
+                auto others = joinMenu (project.currentTrack);
+                if (others.getNumItems() > 0) others.addSeparator();
+                others.addItem (cmdTrackCombine, txt ("Elegir las dos..."));
+                m.addSubMenu (txt ("Unir a esta pista"), others, project.song.tracks.size() > 1);
+            }
             item (cmdTrackSplit, "Dividir por altura...");
+            item (cmdPercussionSplit, "Separar la percusión: una pista por instrumento", "", canSplitPercussion (project.currentTrack));
             m.addSeparator();
             item (cmdOpenEditor, "Ventana de su instrumento");
             item (cmdTrackSettings, "Ajustes de la pista (nombre, instrumento, teclados, interpretación...)...");
@@ -11357,6 +11375,7 @@ void MainComponent::invoke (int command)
         case cmdTrackCombine:   dialogTrackCombine(); break;
         case cmdTrackRechannel: dialogTrackRechannel(); break;
         case cmdTrackSplit:     dialogTrackSplit(); break;
+        case cmdPercussionSplit: splitPercussion (project.currentTrack); break;
         case cmdTrackSettings:  showTrackSettings (project.currentTrack); break;
         case cmdInstrumentChooser: showInstrumentChooser (project.currentTrack); break;
         case cmdOpenEditor:     openEditor (project.currentTrack); break;
@@ -11394,7 +11413,9 @@ void MainComponent::invoke (int command)
             applog::file().revealToUser();
             break;
         case cmdAbout: showAbout(); break;
-        default: break;
+        default:
+            if (command >= joinMenuBase) joinInto (project.currentTrack, command);
+            break;
     }
     focusScore();
 }

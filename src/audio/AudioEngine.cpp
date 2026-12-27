@@ -322,6 +322,7 @@ void AudioEngine::shutdown()
         masterSlot->trackId = masterId;
     }
     old.clear();
+    attic.clear();
 
     for (auto& [id, out] : openOutputs)
         if (out != nullptr)
@@ -375,7 +376,7 @@ juce::MidiOutput* AudioEngine::openOutput (const juce::String& identifier)
     return raw;
 }
 
-void AudioEngine::syncTracks (const Song& song)
+void AudioEngine::syncTracks (const Song& song, bool keepRemoved)
 {
     std::vector<std::unique_ptr<Slot>> toAdd;
     for (auto& t : song.tracks)
@@ -387,6 +388,16 @@ void AudioEngine::syncTracks (const Song& song)
         }
         if (! exists)
         {
+            if (auto it = attic.find (t.id); it != attic.end()) // vuelve (se ha deshecho lo que la quitó): con lo suyo
+            {
+                auto back = std::move (it->second);
+                attic.erase (it);
+                if (back->processor != nullptr) prepare (*back->processor);
+                for (auto& fx : back->inserts) if (fx.processor != nullptr) prepare (*fx.processor);
+                back->needsAllNotesOff = true;
+                toAdd.push_back (std::move (back));
+                continue;
+            }
             auto slot = std::make_unique<Slot>();
             slot->trackId = t.id;
             slot->processor = std::make_unique<BasicSynth>();
@@ -411,6 +422,8 @@ void AudioEngine::syncTracks (const Song& song)
             it = slots.erase (it);
         }
     }
+    if (keepRemoved)
+        for (auto& s : removed) if (s != nullptr) attic[s->trackId] = std::move (s);
     removed.clear();
 }
 

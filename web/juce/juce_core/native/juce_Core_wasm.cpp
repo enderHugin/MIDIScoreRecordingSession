@@ -156,7 +156,7 @@ bool Process::openDocument (const String& fileName, const String&)
 {
     if (fileName.startsWithIgnoreCase ("http:") || fileName.startsWithIgnoreCase ("https:") || fileName.startsWithIgnoreCase ("mailto:"))
     {
-        MAIN_THREAD_EM_ASM ({ window.open (UTF8ToString ($0), '_blank', 'noopener'); }, fileName.toRawUTF8());
+        MAIN_THREAD_EM_ASM ({ if (Module.juceOpenLink) Module.juceOpenLink (UTF8ToString ($0)); else window.open (UTF8ToString ($0), '_blank', 'noopener'); }, fileName.toRawUTF8());
         return true;
     }
     // Un archivo: el PDF se abre en otra pestaña (para verlo o imprimirlo); lo demás se descarga

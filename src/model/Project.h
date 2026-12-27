@@ -256,6 +256,10 @@ public:
     void moveTrack (int from, int to);
     void copyTrack (int index);
     void combineTracks (int source, int destination);
+    /** Varias, en una (las otras desaparecen). */
+    void joinTracks (std::vector<int> sources, int destination);
+    /** Una pista de percusión, en una por instrumento. Devuelve las que han salido (la primera, la de antes); vacío: no había nada que separar. */
+    std::vector<uint32_t> splitPercussion (int index);
     /** El canal de una pista; en el 10 (percusión) se escribe en su pentagrama, y al salir de él vuelve a su clave. */
     static void setTrackChannel (Track&, int channel);
     void rechannelTrack (int index, int channel);

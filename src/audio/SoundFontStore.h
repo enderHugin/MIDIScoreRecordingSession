@@ -21,6 +21,10 @@ void putRef (SynthPatch&, const Ref&);
 void setFolder (const juce::File&);
 /** El archivo con el que suena: el entero, si está en este equipo; si no, el recorte de la obra. Si no hay, File(). */
 juce::File fileOf (const Ref&);
+/** El de Configuración, si no es el de serie, también vale para las obras que lo piden por su huella (se calcula aparte;
+    al acabar, avisa por gmmap::onSoundFontChanged). File(): ninguno. */
+void alsoFind (const juce::File& configured);
+juce::String idOfConfigured(); // vacía: ninguno, o aún no se sabe
 /** Está aquí el entero (y no solo lo que trae la obra). */
 bool isWhole (const Ref&);
 struct Item { Ref ref; juce::int64 size = 0; };
@@ -38,6 +42,7 @@ void whenReady (const Ref&, std::function<void()>);
     dura la llamada (y después, si alguna pista se lo ha quedado). */
 void import (const juce::File& file, std::function<void (juce::String error, Ref)> done);
 /** Guarda los que trae una obra (los que no estén ya), comprobando que son los que dicen ser. */
+bool isPrint (const juce::String&); // ¿tiene forma de huella?
 void keepFrom (const std::vector<CarriedSoundFont>&);
 
 /** La huella de un archivo (se recuerda mientras no cambie). */

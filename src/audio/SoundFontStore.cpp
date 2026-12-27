@@ -12,7 +12,8 @@ namespace ss::soundfonts
 namespace
 {
 std::mutex lock;
-juce::File folder;
+juce::File folder, configured; // configured: el de Configuración, si no es el de serie, y su huella
+juce::String configuredId;
 std::map<juce::String, std::weak_ptr<const gmmap::Font>> fonts; // por archivo
 std::set<juce::String> busy, bad;
 std::map<juce::String, std::vector<std::function<void()>>> waiting; // (hilo de mensajes)
@@ -78,6 +79,7 @@ juce::File fileOf (const Ref& r)
     const std::lock_guard<std::mutex> g (lock);
     if (auto it = found.find (r.key()); it != found.end()) return it->second;
     auto f = wholeFile (r.id);
+    if (f == juce::File() && r.id == configuredId && configured.existsAsFile()) f = configured;
     if (f == juce::File())
         if (const auto p = partFile (r.part); p.existsAsFile()) f = p;
     return found[r.key()] = f;
@@ -86,8 +88,44 @@ juce::File fileOf (const Ref& r)
 bool isWhole (const Ref& r)
 {
     const auto f = fileOf (r);
-    return f != juce::File() && f.getParentDirectory().getFileName() == r.id;
+    if (f == juce::File()) return false;
+    const std::lock_guard<std::mutex> g (lock);
+    return f.getParentDirectory().getFileName() == r.id || f == configured;
 }
+
+void alsoFind (const juce::File& file)
+{
+    {
+        const std::lock_guard<std::mutex> g (lock);
+        if (file == configured) return;
+        configured = file;
+        configuredId.clear();
+        found.clear();
+    }
+    if (file == juce::File()) return;
+    juce::Thread::launch ([file]
+    {
+        const auto id = idOf (file);
+        juce::MessageManager::callAsync ([file, id]
+        {
+            {
+                const std::lock_guard<std::mutex> g (lock);
+                if (file != configured) return;
+                configuredId = id;
+            }
+            forgetFiles();
+            tell();
+        });
+    });
+}
+
+juce::String idOfConfigured()
+{
+    const std::lock_guard<std::mutex> g (lock);
+    return configuredId;
+}
+
+bool isPrint (const juce::String& s) { return validId (s); }
 
 std::vector<Item> list()
 {

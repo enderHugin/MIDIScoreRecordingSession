@@ -1,6 +1,17 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.99.3 — 2026-12-28
+
+- **Arreglado en Safari (iPad, iPhone y Mac): Abrir no hacía nada desde el menú, ni después de contestar «Guardar» o «No guardar».** Safari solo dejaba sacar el selector de archivos dentro del propio toque, y se quedaba callado: por eso con el botón funcionaba y con el menú no. Vale para todo lo que elige un archivo (importar, SF2, temas, imágenes). Si aun así no deja, sale un botón «Elegir archivo…», y también después de guardar en el iPad, para que la descarga y el selector no se pisen. Los enlaces a otras páginas tenían lo mismo.
+- **Arreglado: «Nuevo» con una obra de la nube sin guardar.** Al contestar «Guardar» se guardaba solo en ese equipo; ahora también sube a tu nube, como con Abrir.
+- **Separar la percusión en pistas.** Pista › «Separar la percusión: una pista por instrumento» (también con clic derecho en su nombre). Cada instrumento va en la suya, con su línea, como la percusión en una partitura de orquesta: bombo, caja, charles, timbales, crash, ride... Lo que son maneras de tocar el mismo se queda junto: el charles abierto y cerrado, en la misma línea con «o» y «+», y el del pie debajo; la caja con su golpe de aro. Cada pista lleva el instrumento, los efectos y el volumen de la de antes, y las dinámicas que le tocan: suena igual que sin separar. Si la pista lleva un plugin, se avisa antes de cuántas copias suyas se van a abrir.
+- **Unir pistas, más fácil.** Pista › «Unir a esta pista» (o clic derecho en su nombre) enseña las que se le pueden unir; en la percusión, también «Toda la percusión». Las notas conservan la fuerza con la que sonaban y las dinámicas se juntan (antes, las de la pista que desaparecía se perdían).
+- **Deshacer devuelve también el instrumento.** Al deshacer el borrado de una pista, volvía con el sintetizador básico; ahora vuelve con su plugin, sus sonidos y sus efectos.
+- **El trabajo compartido trae también los SF2.** Si la obra suena con un SF2 que en ese equipo no está, el otro lo manda y aquí llega aparte, sin parar nada: un aviso dice cuánto lleva, con un botón «Ahora no», y al terminar la obra suena con él. Va cifrado, como lo demás. Hasta 70 MB por archivo.
+- **Arreglado en la web: «Guardar» no entregaba nada si la obra la habías abierto desde un archivo de tu equipo.** Se guardaba solo dentro del navegador. Ahora descarga el archivo, igual que con una obra nueva.
+- En una línea, los golpes que son del mismo instrumento ya no se reparten en sitios distintos.
+
 ## 0.99.2 — 2026-12-27
 
 - **Un SF2 para cada pista.** En Pista › Instrumento › GM SF2, «Elegir o importar el SF2» pone un archivo .sf2 solo en esa pista; las demás siguen con el de Configuración. Los que importas quedan guardados en el programa, para usarlos en otras pistas y en otras obras.

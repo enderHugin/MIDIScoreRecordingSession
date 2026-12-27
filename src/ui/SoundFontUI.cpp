@@ -168,7 +168,7 @@ void MainComponent::setTrackSoundFont (const std::vector<uint32_t>& trackIds, co
         if (const auto before = synth->getPatch(); before.generalMidi) patch.own = before.own;
         soundfonts::putRef (patch, ref);
         // Si no trae el número que tenía la pista, el primero que haya: el nombre que se lea es lo que suena
-        if (font != nullptr)
+        if (font != nullptr && trackIds.size() == 1) // (en varias a la vez, cada una sigue con su número)
         {
             const auto& presets = font->presets (t.channel == 10);
             if (! presets.empty() && std::none_of (presets.begin(), presets.end(), [&] (const auto& p) { return p.program == juce::jmax (0, t.program); }))
@@ -252,8 +252,93 @@ void MainComponent::spreadSoundFont (uint32_t trackId, bool sure)
     });
 }
 
-void MainComponent::tellMissingSoundFonts()
+std::vector<DeviceShare::Sound> MainComponent::sharedSounds() const
 {
+    std::vector<DeviceShare::Sound> out;
+    const auto add = [&out] (DeviceShare::Sound s)
+    {
+        for (auto& o : out) if (o.keys == s.keys) return;
+        s.size = s.file.getSize();
+        out.push_back (std::move (s));
+    };
+    for (auto& t : project.song.tracks)
+    {
+        if (! usesSoundFont (t)) continue;
+        const auto ref = trackSoundFont (t.id);
+        if (ref.empty())
+        {
+            // El de Configuración, si no es el de serie (y ya se sabe su huella)
+            if (const auto id = soundfonts::idOfConfigured(); id.isNotEmpty())
+                add ({ gmmap::soundFontFile().getFileName(), { id }, gmmap::soundFontFile(), 0 });
+            continue;
+        }
+        const auto file = soundfonts::fileOf (ref);
+        if (file == juce::File())
+        {
+            if (soundfonts::isPrint (ref.id)) add ({ ref.name, ref.part.isEmpty() ? juce::StringArray { ref.id } : juce::StringArray { ref.id, ref.part }, {}, 0 });
+        }
+        else if (soundfonts::isWhole (ref)) add ({ ref.name, { ref.id }, file, 0 });
+        else                                add ({ ref.name, { ref.part }, file, 0 });
+    }
+    return out;
+}
+
+void MainComponent::pinConfiguredSoundFont (Song& song) const
+{
+    const auto id = soundfonts::idOfConfigured();
+    if (id.isEmpty()) return;
+    for (auto& t : song.tracks)
+    {
+        if (t.usesMidiOutput() || t.pluginXml.isNotEmpty() || t.synthPatch.isEmpty()) continue;
+        auto patch = SynthPatch::fromJson (t.synthPatch);
+        if (! patch.generalMidi || ! patch.recorded || patch.soundFont.isNotEmpty()) continue;
+        soundfonts::putRef (patch, { id, gmmap::soundFontFile().getFileName(), {} });
+        t.synthPatch = patch.toJson();
+    }
+}
+
+void MainComponent::showSoundStep (DeviceShare::SoundStep step, const DeviceShare::Sound& s, double part)
+{
+    using Step = DeviceShare::SoundStep;
+    const auto name = txt ("«") + s.name + txt ("»");
+    const auto size = s.size > 0 ? " (" + soundFontsSize (s.size) + ")" : juce::String();
+    const auto percent = juce::String (juce::roundToInt (part * 100.0)) + " %";
+    const auto status = [this] (const juce::String& text, juce::uint32 ms)
+    {
+        statusNotice = text;
+        statusNoticeUntil = juce::Time::getMillisecondCounter() + ms;
+        updateStatus();
+    };
+    // Quien lo manda: en la barra de estado, sin molestar
+    if (step == Step::Sending) { status (txt ("Mandando ") + name + size + txt (" para tus otros equipos: ") + percent, 60000); return; }
+    if (step == Step::Sent)    { status (name + txt (": ya lo pueden traer tus otros equipos"), 6000); return; }
+    if (step == Step::TooBig)
+    {
+        toast.show (name + size + txt (" es demasiado grande para mandarlo a tus otros equipos. En ellos, impórtalo, o ábreles una sesión que lo lleve dentro."), {}, {}, true);
+        return;
+    }
+    // Quien lo trae: su aviso, con cómo va. Mientras tanto se puede seguir trabajando
+    const auto meanwhile = txt (" Mientras tanto, suena con el de Configuración.");
+    if (step == Step::Bringing || step == Step::Waiting)
+    {
+        const auto text = step == Step::Waiting ? name + txt (" no está aquí: tu otro equipo lo está mandando, y se pondrá solo.") + meanwhile
+                                                : txt ("Trayendo ") + name + size + txt (" de tus otros equipos: ") + percent + "." + meanwhile;
+        const auto kind = s.name + (step == Step::Waiting ? "?" : "");
+        if (soundStepShown == kind) { soundNotice.change (text); return; }
+        soundStepShown = kind;
+        soundNotice.show (text, txt ("Ahora no"), [this, s] { if (deviceShare != nullptr) deviceShare->dontBring (s); soundNotice.hide(); }, true);
+        return;
+    }
+    soundStepShown.clear();
+    soundNotice.hide();
+    if (step == Step::Brought) { toast.show (name + txt (" ya está en este equipo, y la obra suena con él."), {}, {}); return; }
+    if (step == Step::Failed)  { status (txt ("No se ha podido pasar ") + name + txt (" entre tus equipos; se volverá a intentar"), 10000); return; }
+    tellMissingSoundFonts (true); // no viene de ningún equipo: se puede importar
+}
+
+void MainComponent::tellMissingSoundFonts (bool evenShared)
+{
+    if (! evenShared && deviceShare != nullptr && deviceShare->sharing()) return; // (enseguida se ve si lo tiene otro equipo)
     std::vector<uint32_t> ids;
     juce::StringArray names, numbers;
     for (size_t i = 0; i < project.song.tracks.size(); ++i)
