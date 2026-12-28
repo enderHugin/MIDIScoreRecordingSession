@@ -1,6 +1,11 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.99.6 — 2026-12-28
+
+- **Escuchar una obra desde Nube / Social ya no oculta el mezclador ni la paleta.** Su partitura ocupa solo el sitio de la tuya; el mezclador (que sigue siendo el de tu obra) y la paleta, acoplada o suelta, se quedan donde están, también mientras la obra se baja y se abre.
+- **Abrir una obra ya no te quita nada de lo que tienes a la vista.** Cada obra guarda la disposición de la ventana, y una guardada con el mezclador oculto lo ocultaba al abrirla, y así se quedaba para las siguientes: parecía que no se había cargado. Lo mismo con el mezclador o la barra encogidos y con la paleta suelta. Ahora una obra puede sacar lo que tenías oculto, pero no ocultar lo que ves. Al elegir un tema con «Usar» no cambia nada: aplica su disposición entera, como antes.
+
 ## 0.99.5 — 2026-12-28
 
 - **Buscar plugins ya no deja parado el programa.** La búsqueda corría en el mismo hilo que dibuja la ventana: con cada plugin que tardaba, todo se quedaba quieto. Ahora va aparte y, debajo de la lista, se ve cómo va: el plugin que se prueba, cuántos van y cuántos son, los encontrados, los que fallan y, si uno tarda, cuánto lleva. La lista se llena según aparecen. Se puede cancelar en cualquier momento y se puede cerrar la ventana y seguir trabajando: al acabar, un aviso dice el resultado.

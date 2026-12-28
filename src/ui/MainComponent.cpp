@@ -4686,12 +4686,15 @@ juce::var MainComponent::captureLayout() const
     return juce::var (o);
 }
 
-void MainComponent::applyLayout (const juce::var& v)
+void MainComponent::applyLayout (const juce::var& v, bool ofWork)
 {
     if (! v.isObject()) return;
-    if (v.hasProperty ("mezcladorVisible")) showMixer = (bool) v["mezcladorVisible"];
-    if (v.hasProperty ("barraEncogida")) setToolbarCompact ((bool) v["barraEncogida"]);
-    if (v.hasProperty ("mezcladorEncogido")) setMixerCompact ((bool) v["mezcladorEncogido"]);
+    // Abrir una obra no te quita nada de lo que tienes a la vista: la guardada con el mezclador oculto (o
+    // encogido, o la paleta suelta) lo quitaba, se quedaba así para las siguientes y parecía que no cargaba
+    auto wants = [&v, ofWork] (const char* what, bool less, bool now) { return v.hasProperty (what) && (bool) v[what] != now && ! (ofWork && (bool) v[what] == less); };
+    if (wants ("mezcladorVisible", false, showMixer)) showMixer = ! showMixer;
+    if (wants ("barraEncogida", true, toolbarCompact)) setToolbarCompact (! toolbarCompact);
+    if (wants ("mezcladorEncogido", true, mixerCompact)) setMixerCompact (! mixerCompact);
     // Los tamaños, solo si se guardó en el mismo tipo de aparato (los de un móvil no valen en un ordenador)
     if (v["aparato"].toString() == deviceType())
         if (const auto z = v["tamanos"]; z.isObject())
@@ -4702,8 +4705,8 @@ void MainComponent::applyLayout (const juce::var& v)
             if (z.hasProperty ("partitura"))
                 canvas.setScoreZoom ((double) z["partitura"]);
         }
-    if (v.hasProperty ("paletaFlotante") && (bool) v["paletaFlotante"] != (paletteWindow != nullptr))
-        setPaletteFloating ((bool) v["paletaFlotante"]);
+    if (wants ("paletaFlotante", true, paletteWindow != nullptr))
+        setPaletteFloating (paletteWindow == nullptr);
     fitPaletteWindow();
     paletteHolder.resized();
     if (! ephemeralSession) // la de un enlace se ve así, pero lo tuyo (y lo de tus otros equipos) no cambia
@@ -5694,11 +5697,6 @@ void MainComponent::resized()
         midiNotice.place();
     }
 
-    // Lo que se escucha sin abrir tapa la partitura y el mezclador de la tuya (que vuelven al parar)
-    previewArea = r;
-    if (previewView != nullptr)
-        previewView->setBounds (previewArea);
-
     mixerTitle = {};
     if (showMixer)
     {
@@ -5729,14 +5727,20 @@ void MainComponent::resized()
             const int w = juce::roundToInt (palette.dockedWidthForHeight (juce::roundToInt (r.getHeight() / paletteScale())) * paletteScale());
             paletteHolder.setBounds (r.removeFromLeft (w));
         }
+        previewArea = r;
         hScroll.setBounds (r.removeFromBottom (14));
         ruler.setBounds (r.removeFromTop (22));
         viewport.setBounds (r);
     }
-    else if (paletteWindow == nullptr)
+    else
     {
-        paletteHolder.setVisible (false);
+        previewArea = r;
+        if (paletteWindow == nullptr)
+            paletteHolder.setVisible (false);
     }
+    // Lo que se escucha sin abrir ocupa el sitio de la partitura y nada más: el mezclador y la paleta se quedan
+    if (previewView != nullptr)
+        previewView->setBounds (previewArea);
     layoutTracks();
     repaint();
 }
@@ -6094,21 +6098,25 @@ void MainComponent::timerCallback()
     master.updateMeter();
 
     // Las ventanas flotantes se ocultan cuando se usa otro programa o hay un diálogo abierto. Con el
-    // editor de temas (también bloquea lo de detrás) la paleta se queda, para ver cómo cambia.
+    // editor de temas (también bloquea lo de detrás) la paleta se queda, para ver cómo cambia; y con Nube /
+    // Social (o abriendo una obra de ahí), también: al escuchar una obra no desaparece nada de lo tuyo.
     auto* modal = juce::ModalComponentManager::getInstance();
-    bool dialog = false, onlyThemes = modal->getNumModalComponents() > 0;
+    const bool dialog = modal->getNumModalComponents() > 0;
+    bool keepPalette = dialog;
     for (int i = 0; i < modal->getNumModalComponents(); ++i)
-    {
-        dialog = true;
-        onlyThemes = onlyThemes && modal->getModalComponent (i) == themeWindow.get();
-        dialog = dialog || libraryWindow != nullptr;
-    }
+        keepPalette = keepPalette && modal->getModalComponent (i) == themeWindow.get();
+    keepPalette = keepPalette || libraryWindow != nullptr || openingWindow != nullptr;
     const bool app = juce::Process::isForegroundProcess();
     for (auto* w : { paletteWindow.get(), stepWindow.get(), midiListWindow.get() })
     {
-        const bool show = app && (! dialog || (onlyThemes && w == paletteWindow.get()));
+        const bool show = app && (! dialog || (keepPalette && w == paletteWindow.get()));
         if (w != nullptr && w->isVisible() != show)
+        {
             w->setVisible (show);
+            if (show && dialog) // (al mostrarse se pone delante: la ventana con la que se está, encima)
+                if (auto* top = modal->getModalComponent (0))
+                    top->toFront (false);
+        }
     }
 }
 
@@ -8595,7 +8603,7 @@ void MainComponent::openFile (const juce::File& file)
     // Y la disposición con la que se guardó (con la misma opción que el tema)
     if (songLayout.isNotEmpty() && settings.getUserSettings()->getBoolValue ("useSongTheme", true))
     {
-        applyLayout (juce::JSON::parse (songLayout));
+        applyLayout (juce::JSON::parse (songLayout), true);
         songLayoutShown = true;
     }
     settings.getUserSettings()->setValue ("lastFolder", file.getParentDirectory().getFullPathName());
