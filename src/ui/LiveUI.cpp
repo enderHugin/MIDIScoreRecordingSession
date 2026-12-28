@@ -574,7 +574,16 @@ void Toast::paint (juce::Graphics& g)
     g.fillEllipse (14.0f, r.getCentreY() - 5.0f, 10.0f, 10.0f);
     g.setColour (juce::Colours::white);
     g.setFont (juce::FontOptions (14.0f));
-    g.drawFittedText (text, 32, 4, getWidth() - 46 - buttonWidth(), getHeight() - 8, juce::Justification::centredLeft, juce::jmax (2, getHeight() / 19));
+    const bool bar = progress >= 0.0;
+    g.drawFittedText (text, 32, 4, getWidth() - 46 - buttonWidth(), getHeight() - (bar ? 20 : 8), juce::Justification::centredLeft, juce::jmax (2, getHeight() / 19));
+    if (bar)
+    {
+        const juce::Rectangle<float> track (32.0f, (float) getHeight() - 16.0f, (float) (getWidth() - 46 - buttonWidth()), 6.0f);
+        g.setColour (juce::Colours::white.withAlpha (0.22f));
+        g.fillRoundedRectangle (track, 3.0f);
+        g.setColour (juce::Colour (0xff2fb34a));
+        g.fillRoundedRectangle (track.withWidth (juce::jmax (6.0f, track.getWidth() * (float) juce::jlimit (0.0, 1.0, progress))), 3.0f);
+    }
 }
 
 void Toast::resized()

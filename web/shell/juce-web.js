@@ -888,6 +888,8 @@ window.Module = Module;
   // MIDI
   let midiAccess = null;
   const midiListeners = new Map();   // id -> Set(handle)
+  const midiRefused = new Set();     // las que no se han dejado abrir (en Windows, las tiene otro programa)
+  let midiResting = false;           // la pestaña no se ve: se sueltan, para que las pueda usar otro programa
   Module.juceMidiDevices = function (inputs) {
     const list = [];
     if (inputs) list.push ({ id: 'pantalla', name: 'Teclado en pantalla' });
@@ -905,11 +907,26 @@ window.Module = Module;
     if (! midiAccess) return;
     for (const input of midiAccess.inputs.values()) {
       const set = midiListeners.get (input.id);
-      input.onmidimessage = set && set.size ? (m) => {
+      input.onmidimessage = ! midiResting && set && set.size ? (m) => {
         for (const h of set) Module.ccall ('juce_wasmMidiIn', null, ['number', 'array', 'number', 'number'], [h, m.data, m.data.length, m.timeStamp]);
       } : null;
+      // Se abre a propósito: con solo escuchar también se abre, pero si no se puede no lo dice nadie
+      if (midiResting || ! set || ! set.size) midiRefused.delete (input.id);
+      else if (input.connection !== 'open')
+        input.open().then (() => midiRefused.delete (input.id), () => midiRefused.add (input.id));
     }
   }
+  Module.juceMidiIsRefused = (id) => midiRefused.has (id);
+  Module.juceMidiAnyRefused = () => ! midiResting && midiRefused.size > 0;
+  Module.juceMidiRetry = hookInputs;
+  Module.juceMidiRest = function (rest) {
+    rest = rest && /Windows/.test (navigator.userAgent); // (en los demás sistemas se comparten)
+    if (rest === midiResting || ! midiAccess) return;
+    midiResting = rest;
+    if (! rest) { hookInputs(); return; }
+    for (const input of midiAccess.inputs.values()) { input.onmidimessage = null; input.close().catch (() => {}); }
+    for (const out of midiAccess.outputs.values()) if (out.connection === 'open') out.close().catch (() => {});
+  };
   Module.juceMidiSend = function (id, bytes) {
     if (! midiAccess) return;
     const out = midiAccess.outputs.get (id);

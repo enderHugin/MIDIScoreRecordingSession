@@ -23,8 +23,8 @@ std::vector<Chromecast> findChromecasts (int timeoutMs);
 /** Empieza a sonar en ese Chromecast (lo de antes, si había otro, se para). Vuelve enseguida: la
     conexión sigue en otro hilo; castStatus() dice cómo va. */
 void castTo (const Chromecast& device, const juce::String& url, const juce::String& title);
-/** Para la tele y suelta la conexión. */
-void stopCasting();
+/** Para la tele y suelta la conexión. wait: hasta que haya terminado (al cerrar el programa). */
+void stopCasting (bool wait = false);
 /** El Chromecast al que se está mandando (vacío: a ninguno). */
 juce::String castingTo();
 /** Cómo va, para enseñarlo («Conectando con Salón...», «Sonando en Salón.», el error...). */

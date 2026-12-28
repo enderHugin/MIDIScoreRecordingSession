@@ -65,35 +65,75 @@ void MainComponent::updateSeenMidi (bool notify)
                           + juce::String (outs) + (outs == 1 ? txt (" salida") : txt (" salidas")) + txt (". Clic para verlos y ver si les llega algo."));
 }
 
+/** Un teclado que no se dejó abrir puede estar aún arrancando, o tenerlo otro programa un momento (este mismo, cerrándose para
+    actualizarse): se insiste solo. Y tras suspender el equipo, las conexiones de antes pueden estar muertas: se abren de nuevo. */
+void MainComponent::keepMidiOpen()
+{
+    const auto now = juce::Time::currentTimeMillis();
+    if (midiLastLook != 0 && now - midiLastLook > 8000) midiWakeAt = now + 2000; // (nadie ha mirado en un rato: el equipo ha estado parado)
+    midiLastLook = now;
+    if (midiWakeAt != 0 && now >= midiWakeAt)
+    {
+        midiWakeAt = 0;
+        applog::write ("MIDI: el equipo ha estado parado; se abren de nuevo los teclados");
+        engine.reopenMidiInputs();
+        tellRefusedMidi();
+    }
+   #if JUCE_WASM
+    // En Windows, un aparato MIDI solo lo puede tener un programa: la pestaña que no se ve lo suelta
+    MAIN_THREAD_EM_ASM ({ if (Module.juceMidiRest) Module.juceMidiRest (document.hidden && ! $0); }, engine.isPlaying() || recording || stepMode ? 1 : 0);
+   #endif
+    if (! engine.anyMidiRefused() && midiWasRefused.isEmpty()) { midiRefusedSince = 0; return; }
+    if (midiRefusedSince == 0) { midiRefusedSince = now; midiNextTry = now + 700; }
+    if (now < midiNextTry) return;
+    retryRefusedMidi();
+    // Al principio, seguido; luego, menos. Y si preguntar cuesta (algunos controladores tardan), mucho menos
+    const auto took = juce::Time::currentTimeMillis() - now;
+    midiNextTry = now + (took > 80 ? 30000 : now - midiRefusedSince < 60000 ? 2000 : 5000);
+}
+
 void MainComponent::tellRefusedMidi()
 {
     const auto refused = engine.refusedMidiInputs();
-    toast.hideIf (refusedMidiNotice);
-    if (refused.isEmpty()) return;
+    if (refused.isEmpty())
+    {
+        toast.hideIf (refusedMidiNotice);
+        refusedMidiNotice.clear();
+        return;
+    }
+    // Los primeros segundos no se dice nada: lo normal es que se abra enseguida
+    if (midiRefusedSince == 0 || juce::Time::currentTimeMillis() - midiRefusedSince < 5000) return;
     juce::StringArray names;
     for (auto& n : refused) { const auto a = midiAlias (n); names.add (txt ("«") + (a.isNotEmpty() ? a : n) + txt ("»")); }
-    applog::write ("MIDI: no se dejan abrir " + refused.joinIntoString (", "));
    #if JUCE_WASM
-    const auto who = txt (" (¿el de escritorio?). Ciérralo y vuelve aquí.");
+    const auto who = txt (" (¿el de escritorio?). En cuanto lo suelte, se abre solo.");
    #else
-    const auto who = txt (" (¿la web, en el navegador?). Ciérralo y vuelve aquí.");
+    const auto who = txt (" (¿la web, en el navegador?). En cuanto lo suelte, se abre solo.");
    #endif
-    refusedMidiNotice = names.joinIntoString (", ") + (refused.size() == 1 ? txt (" no suena: lo tiene otro programa") : txt (" no suenan: los tiene otro programa")) + who;
-    toast.show (refusedMidiNotice, txt ("Reintentar"), [this] { retryRefusedMidi(); tellRefusedMidi(); }, true);
+    const auto text = names.joinIntoString (", ") + (refused.size() == 1 ? txt (" no suena: lo tiene otro programa") : txt (" no suenan: los tiene otro programa")) + who;
+    if (text == refusedMidiNotice) return; // (ya está dicho; si se ha cerrado el aviso, no se repite)
+    toast.hideIf (refusedMidiNotice);
+    applog::write ("MIDI: no se dejan abrir " + refused.joinIntoString (", "));
+    refusedMidiNotice = text;
+    toast.show (refusedMidiNotice, {}, nullptr, true);
 }
 
 void MainComponent::retryRefusedMidi()
 {
-    const auto refused = engine.refusedMidiInputs();
-    if (refused.isEmpty() || ! engine.openMidiInputs()) return;
+    if (! engine.anyMidiRefused() && midiWasRefused.isEmpty()) return;
+    engine.openMidiInputs();
     const auto left = engine.refusedMidiInputs();
-    for (auto& n : refused)
+    for (auto& n : midiWasRefused)
         if (! left.contains (n))
         {
-            const auto a = midiAlias (n);
-            midiNotice.add (a.isNotEmpty() ? a : n, true);
+            if (refusedMidiNotice.isNotEmpty()) // (si no se llegó a decir que no sonaba, tampoco que ya suena)
+            {
+                const auto a = midiAlias (n);
+                midiNotice.add (a.isNotEmpty() ? a : n, true);
+            }
             applog::write ("MIDI: ya se ha podido abrir " + n);
         }
+    midiWasRefused = left;
     tellRefusedMidi(); // (quita el aviso, o dice los que quedan)
 }
 
@@ -112,7 +152,7 @@ std::vector<MidiDeviceRow> MainComponent::midiDeviceRows()
             if (! s.connected)
                 r.aside = txt ("desconectado, ") + s.since;
             else if (input && ! engine.deviceManager.isMidiInputDeviceEnabled (s.id))
-                r.aside = engine.midiInputIsOff (s.id) ? txt ("apagado") : txt ("lo tiene otro programa");
+                r.aside = engine.midiInputIsOff (s.id, s.name) ? txt ("apagado") : txt ("lo tiene otro programa");
             else if (s.since.isNotEmpty())
                 r.aside = txt ("conectado, ") + s.since;
             if (input)

@@ -1,6 +1,7 @@
 // AudioEngine.h
 #pragma once
 #include <bitset>
+#include <deque>
 #include "AudioInput.h"
 #include <set>
 #include "../model/Song.h"
@@ -69,6 +70,13 @@ public:
     // --- Efectos de inserción (plugins de efecto después del instrumento, hasta 4 por pista) ---
     /** Aviso al empezar (true) y al terminar (false) la carga de un plugin, para saber cuál fue si el programa se cierra. */
     std::function<void (const juce::String& pluginName, bool starting)> onPluginLoad;
+    /** Cómo va la carga: cuál toca, cuántos van y cuántos son. Al acabar todos, con el nombre vacío. */
+    std::function<void (const juce::String& pluginName, int done, int total)> onPluginProgress;
+    /** Se abre otra obra: los plugins de la anterior que aún esperaban ya no se cargan. */
+    void forgetPendingPlugins();
+    bool isLoadingPlugins() const noexcept { return creatingPlugin; }
+    /** ¿Lleva algún plugin (de fuera del programa), de instrumento o de efecto? */
+    bool hasPlugins (uint32_t trackId) const;
 
     /** El «id de pista» del master, para sus efectos de inserción (loadInsert, removeInsert...). */
     static constexpr uint32_t masterId = 0xfffffff0u;
@@ -98,6 +106,11 @@ public:
     bool openMidiInputs();
     /** Los que no se han dejado abrir (en Windows, cada uno solo lo puede tener un programa): sus nombres. */
     juce::StringArray refusedMidiInputs() const;
+    /** ¿Alguna no se dejó abrir la última vez? (sin preguntar por los aparatos: se mira a menudo) */
+    bool anyMidiRefused() const;
+    /** Cierra todas y las vuelve a abrir, también las que parecen abiertas (tras suspender el equipo pueden estar muertas).
+        alsoOff: y las apagadas a propósito. */
+    void reopenMidiInputs (bool alsoOff = false);
     /** Pide a un plugin que trabaje en estéreo (algunos se abren en mono aunque puedan). Con lo que no pueda, se queda. */
     static void askForStereo (juce::AudioProcessor&);
     /** Pasa un sonido por un efecto. monoIn: el efecto solo oye un canal, y se le da la mezcla de los dos (antes, solo el
@@ -106,7 +119,12 @@ public:
     static void runInsert (juce::AudioProcessor&, bool monoIn, bool monoOut, juce::AudioBuffer<float>& scratch, int& channels, int numSamples, juce::MidiBuffer&);
     /** Cómo entra y sale un efecto puesto (1 = mono); 0, 0 si no hay. */
     std::pair<int, int> insertChannels (uint32_t trackId, int slotIndex) const;
-    bool midiInputIsOff (const juce::String& identifier) const { return midiInputsOff.count (identifier) > 0; }
+    bool midiInputIsOff (const juce::String& identifier, const juce::String& name) const
+    {
+        // (en Linux el identificador es un número que puede acabar siendo de otro aparato)
+        const auto it = midiInputsOff.find (identifier);
+        return it != midiInputsOff.end() && (it->second.isEmpty() || it->second == name);
+    }
     static juce::Array<juce::MidiDeviceInfo> midiOutputs() { return juce::MidiOutput::getAvailableDevices(); }
 
     // --- Transporte ---
@@ -254,7 +272,11 @@ public:
 private:
     // Teclados MIDI que aparecen con el programa abierto (o, en el navegador, cuando se da permiso)
     std::set<juce::String> connectedMidiInputs, connectedMidiOutputs;
-    std::set<juce::String> midiInputsOpen, midiInputsOff; // abiertos ahora; apagados a propósito
+    std::set<juce::String> midiInputsOpen;                // abiertos ahora
+    std::map<juce::String, juce::String> midiInputsOff;   // apagados a propósito: identificador y nombre
+    bool midiRefused = false;
+    void tellMidiInputsOff();
+    bool midiInputWorks (const juce::String& identifier) const;
     juce::MidiDeviceListConnection midiListConnection;
     void changeListenerCallback (juce::ChangeBroadcaster*) override; // en Configuración se ha tocado algo
     void midiDevicesChanged();
@@ -317,6 +339,16 @@ private:
     void renderMetronome (float* const* outputs, int numOutputs, int numSamples, double startTick);
 
     PluginManager& plugins;
+    // Un plugin se crea en el hilo de la ventana (así lo piden), y puede tardar segundos: de uno en uno, dejando que la
+    // ventana se dibuje entre uno y otro
+    using PluginReady = std::function<void (std::unique_ptr<juce::AudioPluginInstance>, const juce::String& error)>;
+    struct PendingPlugin { juce::PluginDescription desc; PluginReady ready; };
+    std::deque<PendingPlugin> pluginQueue;
+    int pluginsDone = 0, pluginsTotal = 0;
+    bool creatingPlugin = false;
+    std::shared_ptr<int> pluginBatch = std::make_shared<int> (0); // cambia al olvidar los pendientes
+    void createPlugin (const juce::PluginDescription&, PluginReady);
+    void nextPlugin();
     juce::CriticalSection lock;
     std::vector<std::unique_ptr<Slot>> slots;
     std::map<uint32_t, std::unique_ptr<Slot>> attic; // pistas quitadas, por si vuelven

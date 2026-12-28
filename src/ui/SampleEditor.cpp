@@ -1,5 +1,6 @@
 // SampleEditor.cpp
 #include "SampleEditor.h"
+#include "Working.h"
 #include "Style.h"
 #include "../model/Song.h"
 #include "../audio/AudioInput.h"
@@ -1046,6 +1047,7 @@ void SampleEditor::filesDropped (const juce::StringArray& files, int, int)
 
 void SampleEditor::loadFile (const juce::File& file, bool add)
 {
+    const Working working (txt ("Abriendo «") + file.getFileName() + txt ("»..."), file.getSize() > 2 * 1024 * 1024);
     juce::String error;
     if (add && ! inst.samples.empty())
     {

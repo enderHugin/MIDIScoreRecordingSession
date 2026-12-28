@@ -57,6 +57,7 @@ public:
         std::function<std::unique_ptr<juce::Component>()> create;
         int minWidth = 420, minHeight = 0;    // (0: lo que pida la página, o lo que haya)
         bool keepsEscape = false;             // Esc es suyo: no cierra la ventana
+        juce::String wait;                    // la que tarda en hacerse: lo que se lee mientras
     };
     ConfigPanel (std::vector<Section>, const juce::String& first);
     ~ConfigPanel() override;
@@ -75,5 +76,6 @@ private:
     juce::Viewport viewport;
     juce::Rectangle<int> navArea;
     int current = -1;
+    bool waited = false; // la página que tardaba ya se ha anunciado
 };
 } // namespace ss

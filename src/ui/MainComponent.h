@@ -423,6 +423,10 @@ private:
     void retryRefusedMidi();
     bool wasInFront = true;
     juce::String refusedMidiNotice; // lo que dice el aviso, para quitarlo cuando ya no toque
+    void placeNotices();
+    void keepMidiOpen();            // (a cada momento) insiste con los teclados que no se dejaron, y los reabre si el equipo ha estado suspendido
+    juce::StringArray midiWasRefused;
+    juce::int64 midiLastLook = 0, midiRefusedSince = 0, midiNextTry = 0, midiWakeAt = 0;
     bool applySharedWork (const DeviceShare::Work&, bool sameWork);
     int accountTicks = 0;
     library::Client themeShareClient; // la casilla «Compartir» de la ventana de temas
@@ -521,7 +525,7 @@ private:
     const Theme& themeToKeep() const { return previewSavedTheme != nullptr ? *previewSavedTheme : theme; }
     // En directo: quién comparte lo que compone (servidor público de mensajes)
     net::Live live;
-    Toast toast, shareNotice, soundNotice;
+    Toast toast, shareNotice, soundNotice, workNotice; // workNotice: lo que el programa está haciendo ahora (cargar plugins...)
     std::unique_ptr<juce::DocumentWindow> liveWindow;
     LiveDialog* liveDialog = nullptr;
     std::map<juce::String, std::unique_ptr<juce::DocumentWindow>> watchWindows;

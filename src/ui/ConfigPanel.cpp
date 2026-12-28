@@ -249,6 +249,33 @@ void ConfigPanel::show (const juce::String& id)
         return;
     current = to;
     auto& page = pages[(size_t) to];
+    if (page == nullptr && sections[(size_t) to].wait.isNotEmpty() && ! waited)
+    {
+        // Tarda en hacerse (pregunta al sistema): primero se ve la página, diciéndolo
+        auto text = std::make_unique<SettingsPage>();
+        text->heading (sections[(size_t) to].title);
+        text->note (sections[(size_t) to].wait);
+        page = std::move (text);
+        for (int i = 0; i < nav.size(); ++i)
+            nav[i]->setToggleState (i == to, juce::dontSendNotification);
+        narrowNav.setSelectedId (to + 1, juce::dontSendNotification);
+        for (auto& p : pages)
+            if (p != nullptr) p->setVisible (p == page);
+        viewport.setViewedComponent (page.get(), false);
+        placePage();
+        juce::Timer::callAfterDelay (60, [safe = juce::Component::SafePointer<ConfigPanel> (this), to, id]
+        {
+            if (safe == nullptr) return;
+            const bool here = safe->current == to;
+            if (here) safe->viewport.setViewedComponent (nullptr, false);
+            safe->pages[(size_t) to].reset();
+            if (! here) return;
+            safe->current = -1;
+            const juce::ScopedValueSetter<bool> made (safe->waited, true);
+            safe->show (id);
+        });
+        return;
+    }
     if (page == nullptr)
         page = sections[(size_t) to].create();
     for (int i = 0; i < nav.size(); ++i)

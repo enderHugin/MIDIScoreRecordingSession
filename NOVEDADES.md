@@ -1,6 +1,20 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.99.5 — 2026-12-28
+
+- **Buscar plugins ya no deja parado el programa.** La búsqueda corría en el mismo hilo que dibuja la ventana: con cada plugin que tardaba, todo se quedaba quieto. Ahora va aparte y, debajo de la lista, se ve cómo va: el plugin que se prueba, cuántos van y cuántos son, los encontrados, los que fallan y, si uno tarda, cuánto lleva. La lista se llena según aparecen. Se puede cancelar en cualquier momento y se puede cerrar la ventana y seguir trabajando: al acabar, un aviso dice el resultado.
+  - Solo cuenta los nuevos y los que han cambiado. Cancelar a medias ya no deja desactivado el plugin que se estaba probando.
+  - «Reintentar los que fallaron» y soltar un plugin encima de la lista van igual.
+- **Al abrir una obra con plugins, se ve cuál se está cargando** («Cargando Pro-Q 3 · plugin 3 de 8») y con su barra. Se cargan de uno en uno y la ventana se dibuja entre uno y otro. Mientras un plugin se crea, el programa no responde: eso lo decide el plugin.
+- **Los teclados MIDI se abren solos.** Si uno no se dejaba abrir (aún estaba arrancando, o lo tenía otro programa), había que ir a Configuración y pulsar «Abrir otra vez». Ahora se insiste hasta que se abre, y solo se avisa si pasan 5 segundos.
+  - Tras suspender el equipo, se abren todos de nuevo.
+  - En Windows, donde cada teclado solo lo puede tener un programa, la versión web lo suelta cuando su pestaña no se ve.
+  - La web dice ahora si un teclado no se ha podido abrir (antes parecía abierto y no sonaba).
+  - «Abrir otra vez» se queda para un apuro: cierra todas las entradas y las vuelve a abrir, también las que parecen abiertas.
+- **Lo demás que podía tardar sin decirlo:** abrir y guardar obras grandes o con plugins, importar un SF2, abrir sonidos grandes, buscar otra salida de audio y Configuración › Audio y dispositivos avisan de lo que hacen. Mandar el sonido a una tele DLNA o parar un Chromecast ya no espera a que conteste la tele.
+- El registro (Ayuda) apunta cualquier parada de más de un segundo, con lo que se estaba haciendo.
+
 ## 0.99.4 — 2026-12-28
 
 - **Al abrir un MIDI, la batería (canal 10) entra ya separada:** una pista por instrumento, cada una con sus dinámicas. Suena igual. Si la prefieres en una sola pista, en Configuración › MIDI; o de una vez, con Pista › Unir a esta pista › Toda la percusión. Las obras guardadas (.session) se abren como estaban, y un MusicXML, como esté escrito.

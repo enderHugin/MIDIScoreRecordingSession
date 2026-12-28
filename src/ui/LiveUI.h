@@ -141,6 +141,8 @@ public:
     Toast();
     void show (const juce::String& text, const juce::String& buttonText, std::function<void()> action, bool stay = false);
     void hide() { stopTimer(); setVisible (false); }
+    /** Una barra debajo del texto: de 0 a 1; negativo, ninguna. */
+    void setProgress (double p) { if (std::abs (p - progress) > 0.001) { progress = p; repaint(); } }
     void change (const juce::String& t) { if (isVisible() && t != text) { text = t; repaint(); } } // (cómo va: si se ha cerrado, no vuelve)
     void hideIf (const juce::String& shown) { if (isVisible() && text == shown) hide(); } // (si sigue siendo ese aviso)
     void paint (juce::Graphics&) override;
@@ -150,6 +152,7 @@ public:
 private:
     int buttonWidth() const;
     juce::String text;
+    double progress = -1.0;
     juce::TextButton button;
     std::function<void()> action;
     void timerCallback() override;

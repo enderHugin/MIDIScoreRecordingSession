@@ -7,7 +7,7 @@ namespace ss::cast
 {
 std::vector<Chromecast> findChromecasts (int) { return {}; }
 void castTo (const Chromecast&, const juce::String&, const juce::String&) {}
-void stopCasting() {}
+void stopCasting (bool) {}
 juce::String castingTo() { return {}; }
 juce::String castStatus() { return {}; }
 bool castPlaying() { return false; }
@@ -555,15 +555,18 @@ std::vector<Chromecast> findChromecasts (int timeoutMs)
 void castTo (const Chromecast& device, const juce::String& url, const juce::String& title)
 {
     const std::lock_guard<std::mutex> g (sessionLock);
-    session.reset(); // el de antes, si había, se para (y su tele cierra el receptor)
+    // el de antes, si había, se para (y su tele cierra el receptor)
+    if (session != nullptr) juce::Thread::launch ([old = std::shared_ptr<Session> (std::move (session))]() mutable { old.reset(); });
     session = std::make_unique<Session> (device, url, title);
     session->startThread();
 }
 
-void stopCasting()
+void stopCasting (bool wait)
 {
     const std::lock_guard<std::mutex> g (sessionLock);
-    if (session != nullptr) session->stopThread (5000);
+    if (session == nullptr) return;
+    if (wait) session->stopThread (5000);
+    else      session->signalThreadShouldExit(); // (cierra el receptor y acaba, a su ritmo)
 }
 
 juce::String castingTo()

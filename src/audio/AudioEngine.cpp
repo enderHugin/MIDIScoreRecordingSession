@@ -127,7 +127,8 @@ void AudioEngine::disableAudioInput()
 
 void AudioEngine::initialise (const juce::XmlElement* savedState, const juce::StringArray& midiOff)
 {
-    midiInputsOff.insert (midiOff.begin(), midiOff.end());
+    for (auto& o : midiOff)
+        midiInputsOff[o.upToFirstOccurrenceOf ("\t", false, false)] = o.fromFirstOccurrenceOf ("\t", false, false);
     deviceManager.initialise (0, 2, savedState, true);
    #if ! JUCE_WASM
     // La 0.53 abría la entrada junto con la salida (y en Windows, con frecuencias distintas, salía un
@@ -257,30 +258,75 @@ void AudioEngine::midiDevicesChanged()
         onMidiDevicesChanged();
 }
 
+/** Abierta y sirviendo. En la web, abrirla se pide y la respuesta llega después: lo sabe la página. */
+bool AudioEngine::midiInputWorks (const juce::String& identifier) const
+{
+    if (! deviceManager.isMidiInputDeviceEnabled (identifier)) return false;
+   #if JUCE_WASM
+    return MAIN_THREAD_EM_ASM_INT ({ return Module.juceMidiIsRefused && Module.juceMidiIsRefused (UTF8ToString ($0)) ? 1 : 0; }, identifier.toRawUTF8()) == 0;
+   #else
+    return true;
+   #endif
+}
+
+bool AudioEngine::anyMidiRefused() const
+{
+   #if JUCE_WASM
+    return MAIN_THREAD_EM_ASM_INT ({ return Module.juceMidiAnyRefused && Module.juceMidiAnyRefused() ? 1 : 0; }) != 0;
+   #else
+    return midiRefused;
+   #endif
+}
+
 bool AudioEngine::openMidiInputs()
 {
+   #if JUCE_WASM
+    MAIN_THREAD_EM_ASM ({ if (Module.juceMidiRetry) Module.juceMidiRetry(); });
+   #endif
     bool any = false;
     std::set<juce::String> open;
+    midiRefused = false;
     for (auto& d : juce::MidiInput::getAvailableDevices())
     {
-        const bool was = deviceManager.isMidiInputDeviceEnabled (d.identifier);
-        if (! was && ! midiInputIsOff (d.identifier))
+        const bool was = midiInputWorks (d.identifier);
+        const bool off = midiInputIsOff (d.identifier, d.name);
+        if (! was && ! off)
             deviceManager.setMidiInputDeviceEnabled (d.identifier, true);
-        if (deviceManager.isMidiInputDeviceEnabled (d.identifier))
-        {
-            open.insert (d.identifier);
+        if (deviceManager.isMidiInputDeviceEnabled (d.identifier)) open.insert (d.identifier);
+        if (midiInputWorks (d.identifier))
             any = any || ! was;
-        }
+        else if (! off)
+            midiRefused = true;
     }
     midiInputsOpen = std::move (open); // (ya: el aviso del cambio llega después, y lo hecho aquí no cuenta como «a propósito»)
     return any;
+}
+
+void AudioEngine::reopenMidiInputs (bool alsoOff)
+{
+    const auto devices = juce::MidiInput::getAvailableDevices();
+    midiInputsOpen.clear(); // (cerrarlas ahora no es apagarlas a propósito)
+    for (auto& d : devices)
+        if (deviceManager.isMidiInputDeviceEnabled (d.identifier))
+            deviceManager.setMidiInputDeviceEnabled (d.identifier, false);
+    if (alsoOff)
+        for (auto& d : devices)
+            if (midiInputsOff.erase (d.identifier) > 0 && onMidiInputsOff) tellMidiInputsOff();
+    openMidiInputs();
+}
+
+void AudioEngine::tellMidiInputsOff()
+{
+    juce::StringArray off;
+    for (auto& [id, name] : midiInputsOff) off.add (id + "\t" + name);
+    if (onMidiInputsOff) onMidiInputsOff (off);
 }
 
 juce::StringArray AudioEngine::refusedMidiInputs() const
 {
     juce::StringArray names;
     for (auto& d : juce::MidiInput::getAvailableDevices())
-        if (! deviceManager.isMidiInputDeviceEnabled (d.identifier) && ! midiInputIsOff (d.identifier))
+        if (! midiInputWorks (d.identifier) && ! midiInputIsOff (d.identifier, d.name))
             names.addIfNotAlreadyThere (d.name);
     return names;
 }
@@ -297,16 +343,15 @@ void AudioEngine::changeListenerCallback (juce::ChangeBroadcaster*)
             changed = midiInputsOff.erase (d.identifier) > 0 || changed;
         }
         else if (midiInputsOpen.erase (d.identifier) > 0)
-            changed = midiInputsOff.insert (d.identifier).second || changed;
+            changed = midiInputsOff.insert ({ d.identifier, d.name }).second || changed;
     }
-    if (! changed || ! onMidiInputsOff) return;
-    juce::StringArray off;
-    for (auto& id : midiInputsOff) off.add (id);
-    onMidiInputsOff (off);
+    if (changed) tellMidiInputsOff();
 }
 
 void AudioEngine::shutdown()
 {
+    onPluginProgress = nullptr;
+    forgetPendingPlugins();
     midiListConnection = {};
     deviceManager.removeChangeListener (this);
     deviceManager.removeAudioCallback (this);
@@ -657,6 +702,66 @@ void AudioEngine::useBasicSynth (uint32_t trackId)
     replaceProcessor (trackId, std::move (synth), name, {});
 }
 
+void AudioEngine::createPlugin (const juce::PluginDescription& desc, PluginReady ready)
+{
+    pluginQueue.push_back ({ desc, std::move (ready) });
+    ++pluginsTotal;
+    if (! creatingPlugin) nextPlugin();
+}
+
+void AudioEngine::nextPlugin()
+{
+    if (pluginQueue.empty())
+    {
+        const int all = pluginsTotal;
+        creatingPlugin = false;
+        pluginsDone = pluginsTotal = 0;
+        if (all > 0 && onPluginProgress) onPluginProgress ({}, all, all);
+        return;
+    }
+    creatingPlugin = true;
+    if (onPluginProgress) onPluginProgress (pluginQueue.front().desc.name, pluginsDone, pluginsTotal);
+    // El respiro: que se dibuje el aviso (y se atienda al ratón) antes de ponerse con él
+    juce::Timer::callAfterDelay (30, [this, alive = std::weak_ptr<int> (pluginBatch)]
+    {
+        if (alive.expired() || pluginQueue.empty()) return;
+        auto job = std::move (pluginQueue.front());
+        pluginQueue.pop_front();
+        const auto name = job.desc.name;
+        if (onPluginLoad) onPluginLoad (name, true); // marca: si el programa se cierra ahora, se sabrá cuál fue
+        plugins.formats.createPluginInstanceAsync (job.desc, sampleRate, blockSize,
+            [this, alive, name, ready = std::move (job.ready)] (std::unique_ptr<juce::AudioPluginInstance> instance, const juce::String& error)
+            {
+                if (alive.expired()) return; // (era de la obra anterior, o el motor ya no está)
+                ready (std::move (instance), error);
+                if (onPluginLoad) onPluginLoad (name, false);
+                if (alive.expired()) return;
+                ++pluginsDone;
+                nextPlugin();
+            });
+    });
+}
+
+bool AudioEngine::hasPlugins (uint32_t trackId) const
+{
+    const juce::ScopedLock sl (lock);
+    for (auto& s : slots)
+        if (s->trackId == trackId)
+            return dynamic_cast<juce::AudioPluginInstance*> (s->processor.get()) != nullptr
+                || std::any_of (s->inserts.begin(), s->inserts.end(), [] (const auto& fx) { return fx.processor != nullptr; });
+    return false;
+}
+
+void AudioEngine::forgetPendingPlugins()
+{
+    pluginBatch = std::make_shared<int> (0);
+    pluginQueue.clear();
+    const bool busy = creatingPlugin;
+    creatingPlugin = false;
+    pluginsDone = pluginsTotal = 0;
+    if (busy && onPluginProgress) onPluginProgress ({}, 0, 0);
+}
+
 void AudioEngine::loadPlugin (uint32_t trackId, const juce::PluginDescription& desc, const juce::MemoryBlock& state,
                               std::function<void (const juce::String&)> done)
 {
@@ -687,11 +792,9 @@ void AudioEngine::loadPlugin (uint32_t trackId, const juce::PluginDescription& d
         if (done) done ({});
         return;
     }
-    if (onPluginLoad) onPluginLoad (desc.name, true); // marca: si el programa se cierra ahora, se sabrá cuál fue
-    plugins.formats.createPluginInstanceAsync (desc, sampleRate, blockSize,
+    createPlugin (desc,
         [this, trackId, desc, state, done] (std::unique_ptr<juce::AudioPluginInstance> instance, const juce::String& error)
         {
-            struct EndMarker { AudioEngine& e; juce::String n; ~EndMarker() { if (e.onPluginLoad) e.onPluginLoad (n, false); } } endMarker { *this, desc.name };
             if (instance == nullptr)
             {
                 if (done) done (error.isNotEmpty() ? error : "No se pudo cargar " + desc.name);
@@ -717,11 +820,9 @@ void AudioEngine::loadInsert (uint32_t trackId, int slotIndex, const juce::Plugi
 {
     if (slotIndex < 0 || slotIndex >= Track::numInserts)
         return;
-    if (onPluginLoad) onPluginLoad (desc.name, true); // marca: si el programa se cierra ahora, se sabrá cuál fue
-    plugins.formats.createPluginInstanceAsync (desc, sampleRate, blockSize,
+    createPlugin (desc,
         [this, trackId, slotIndex, desc, state, bypass, done] (std::unique_ptr<juce::AudioPluginInstance> instance, const juce::String& error)
         {
-            struct EndMarker { AudioEngine& e; juce::String n; ~EndMarker() { if (e.onPluginLoad) e.onPluginLoad (n, false); } } endMarker { *this, desc.name };
             if (instance == nullptr)
             {
                 if (done) done (error.isNotEmpty() ? error : "No se pudo cargar " + desc.name);

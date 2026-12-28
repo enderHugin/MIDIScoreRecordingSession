@@ -121,13 +121,32 @@ void watch()
 {
     juce::Thread::setCurrentThreadName ("Registro: vigilante");
     bool reported = false;
-    juce::int64 stuckSince = 0;
+    juce::int64 stuckSince = 0, shortSince = 0;
+    juce::String shortWhat;
+    const int shortStop = juce::SystemStats::getEnvironmentVariable ("MSRS_PARADAS", "1000").getIntValue(); // milisegundos
     while (running)
     {
-        std::this_thread::sleep_for (std::chrono::milliseconds (1000));
+        std::this_thread::sleep_for (std::chrono::milliseconds (100));
         const auto last = lastAlive.load();
         if (last == 0) continue;
         const auto now = juce::Time::currentTimeMillis();
+        // Las paradas cortas (no llegan a «no responde», pero se notan): cuánto, y qué se hacía
+        if (now - last > shortStop)
+        {
+            if (shortSince != last)
+            {
+                shortSince = last;
+                const juce::ScopedLock sl (lock);
+                shortWhat = doingNow;
+            }
+        }
+        else if (shortSince != 0)
+        {
+            if (last - shortSince < 5000)
+                raw (stamp() + " [vigilante] Parada de " + juce::String ((double) (last - shortSince) / 1000.0, 1) + " s"
+                     + (shortWhat.isNotEmpty() ? ": " + shortWhat : juce::String()));
+            shortSince = 0;
+        }
         if (now - last > 5000)
         {
             if (! reported)

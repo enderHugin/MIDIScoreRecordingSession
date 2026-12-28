@@ -27,6 +27,7 @@
 #include "IconSets.h"
 #include "InstrumentChooser.h"
 #include "QrCode.h"
+#include "Working.h"
 #include "UnsureReview.h"
 #include "PianoTranscriber.h"
 #include "../transcribe/TempoFit.h"
@@ -1223,6 +1224,20 @@ MainComponent::MainComponent()
         else          loadingPlugins.removeString (name, false); // quita una aparición
         writeSessionMarker();
     };
+    engine.onPluginProgress = [this] (const juce::String& name, int done, int total)
+    {
+        if (name.isEmpty()) { workNotice.hide(); return; }
+        placeNotices();
+        workNotice.setProgress (total > 1 ? (double) done / total : -1.0);
+        workNotice.show (txt ("Cargando ") + name + (total > 1 ? txt (" · plugin ") + juce::String (done + 1) + txt (" de ") + juce::String (total) : juce::String ("...")),
+                         {}, nullptr, true);
+    };
+    plugins.onScanFinished = [this] (const PluginManager::Scan& s)
+    {
+        // Con la ventana de Configuración cerrada, se dice aquí
+        if (configPanel == nullptr)
+            toast.show (PluginManager::describe (s), txt ("Ver"), [this] { toast.hide(); showConfig ("plugins"); });
+    };
     updates = std::make_unique<UpdateController> (txt (JUCE_APPLICATION_NAME_STRING), std::move (hooks));
 }
 
@@ -2204,8 +2219,18 @@ void MainComponent::openRecovered (const juce::File& recovered, const juce::File
     writeSessionMarker();
 }
 
+/** El aviso de lo que se está haciendo, debajo de los que haya. */
+void MainComponent::placeNotices()
+{
+    auto r = shareNotice.getBounds();
+    if (shareNotice.isVisible()) r.translate (0, 72);
+    if (soundNotice.isVisible()) r = soundNotice.getBounds().translated (0, 72);
+    workNotice.setBounds (r);
+}
+
 MainComponent::~MainComponent()
 {
+    Working::show() = nullptr;
     instrumentpreview::allowed() = nullptr;
     library::Client::knownLogin() = nullptr;
     library::Client::rememberLogin() = nullptr;
@@ -2220,7 +2245,7 @@ MainComponent::~MainComponent()
     watchViews.clear();
     liveWindow.reset();
     live.setSharing (false);
-    cast::stopCasting(); // la tele cierra el receptor (vuelve a su pantalla)
+    cast::stopCasting (true); // la tele cierra el receptor (vuelve a su pantalla)
     juce::Desktop::getInstance().removeGlobalMouseListener (comboWheel.get());
     audioinput::enable() = nullptr;
     audioinput::disable() = nullptr;
@@ -2900,7 +2925,8 @@ std::vector<ConfigPanel::Section> MainComponent::configSections()
         p->button (txt ("Teclados y aparatos MIDI..."), [this] { showConfig ("audio"); }, txt ("Qué entradas y salidas se usan, y qué llega de cada teclado."));
         return p;
     } });
-    all.push_back ({ "audio", txt ("Audio y dispositivos"), [this] { return createAudioPanel(); }, 460, 660 });
+    all.push_back ({ "audio", txt ("Audio y dispositivos"), [this] { return createAudioPanel(); }, 460, 660, false,
+                    txt ("Preguntando al sistema por los aparatos de sonido y MIDI...") });
     all.push_back ({ "plugins", "Plugins VST3", [this]() -> std::unique_ptr<juce::Component>
     {
        #if JUCE_WASM
@@ -3943,6 +3969,15 @@ void MainComponent::setupLive()
     addChildComponent (toast);
     addChildComponent (shareNotice);
     addChildComponent (soundNotice);
+    addChildComponent (workNotice);
+    Working::show() = [this] (const juce::String& text)
+    {
+        if (text.isEmpty()) { if (! engine.isLoadingPlugins()) workNotice.hide(); return; }
+        placeNotices();
+        workNotice.setProgress (-1.0);
+        workNotice.show (text, {}, nullptr, true);
+        if (auto* peer = getPeer()) peer->performAnyPendingRepaintsNow(); // (ya: lo que viene ahora no deja dibujar)
+    };
     setupMidiTray();
     juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainComponent> (this)] { if (safe != nullptr) safe->tellRefusedMidi(); });
     // Con los avisos activados, se escucha desde el principio (no publica nada)
@@ -5638,6 +5673,7 @@ void MainComponent::resized()
         const int w = juce::jmin (520, getWidth() - 20);
         shareNotice.setBounds (getWidth() - w - 20 + (w < 520 ? 10 : 0), 134, w, 66);
         soundNotice.setBounds (shareNotice.getBounds().translated (0, 72));
+        placeNotices();
     }
 
     // Cada zona con su tamaño (Ctrl+rueda sobre ella): se dibuja a escala
@@ -5913,6 +5949,7 @@ void MainComponent::timerCallback()
     if (previewWhilePlaying && ! engine.isPlaying())
         previewWhilePlaying = false;
     applog::alive(); // para el vigilante del registro: la ventana responde
+    keepMidiOpen();
     // De vuelta en el programa: el teclado que tenía otro, quizá ya esté libre
     if (const bool front = juce::Process::isForegroundProcess(); front != wasInFront)
     {
@@ -6220,7 +6257,9 @@ void MainComponent::startPlayback()
         }
     }
     applog::doing ("Reproducir desde " + juce::String (project.playTick));
-    if (juce::String chosen; engine.deviceManager.getCurrentAudioDevice() == nullptr && engine.ensureOutputDevice (chosen))
+    const bool silent = engine.deviceManager.getCurrentAudioDevice() == nullptr;
+    const Working working (txt ("No hay salida de audio: buscando otra..."), silent); // (se prueban una a una)
+    if (juce::String chosen; silent && engine.ensureOutputDevice (chosen))
     {
         // La que había ya no está (se desconectó): suena por otra, la de menos latencia, y se dice
         applog::write ("Sin salida de audio al reproducir: elegida sola " + chosen);
@@ -7692,6 +7731,7 @@ void MainComponent::loadInstrumentsFromSong()
     masterInsertCache = project.song.masterInserts;
     openedPlugins.clear();
     // Mientras un plugin se carga cuenta como los que faltan: si justo entonces se guarda, no se pierde
+    engine.forgetPendingPlugins();
     const int load = ++instrumentsLoad;
     auto waitFor = [this] (uint32_t id, const Track::InsertEffect& fx)
     {
@@ -8449,6 +8489,10 @@ void MainComponent::openFile (const juce::File& file)
     juce::String error;
     const bool isMidi = file.hasFileExtension ("mid;midi;kar;rmi");
     const bool isXml = io::isMusicXmlFile (file);
+    applog::doing (txt ("Abrir «") + file.getFileName() + txt ("» (") + juce::File::descriptionOfSizeInBytes (file.getSize()) + ")");
+    const Working working (txt ("Abriendo «") + file.getFileNameWithoutExtension() + txt ("»..."), file.getSize() > (isMidi ? 150 * 1024 : 2 * 1024 * 1024));
+    const auto began = juce::Time::getMillisecondCounter();
+    const juce::ScopeGuard told { [began] { if (const auto ms = juce::Time::getMillisecondCounter() - began; ms > 300) applog::write (txt ("Abierta en ") + juce::String (ms / 1000.0, 1) + " s"); } };
     const bool ok = isMidi ? io::importMidi (file, song, error)
                   : isXml ? io::importMusicXml (file, song, error)
                           : io::loadProject (file, song, error);
@@ -9286,7 +9330,7 @@ void MainComponent::showNoteProperties (int ti, uint32_t noteId)
 
 void MainComponent::openDialog()
 {
-    applog::doing ("Abrir: diálogo");
+    applog::doing (txt ("Abrir: diálogo"));
     maybeSave ([this]
     {
         chooser = std::make_unique<juce::FileChooser> ("Abrir",
@@ -9401,6 +9445,12 @@ void MainComponent::save (std::function<void (bool)> done)
         });
         return;
     }
+    applog::doing (txt ("Guardar «") + project.file.getFileName() + txt ("»"));
+    // Preguntar a cada plugin por sus ajustes, y escribir los sonidos que van dentro, puede tardar
+    const Working working (txt ("Guardando «") + project.file.getFileNameWithoutExtension() + txt ("»..."),
+                           project.song.rendered != nullptr || project.song.carrySounds > 0 || std::any_of (project.song.tracks.begin(), project.song.tracks.end(), [this] (const Track& t) { return engine.hasPlugins (t.id); }));
+    const auto began = juce::Time::getMillisecondCounter();
+    const juce::ScopeGuard told { [began] { if (const auto ms = juce::Time::getMillisecondCounter() - began; ms > 300) applog::write (txt ("Guardada en ") + juce::String (ms / 1000.0, 1) + " s"); } };
     storeSongForSaving (project.song);
     // El tema va con la obra (con su imagen), para verla igual en otro ordenador
     project.song.themeJson = juce::JSON::toString (theme.toVar (true, themeImagesFolder()), true);
@@ -10426,7 +10476,7 @@ std::unique_ptr<juce::Component> MainComponent::createAudioPanel()
             inputsText.setFont (juce::FontOptions (13.0f));
             inputsText.setJustificationType (juce::Justification::topLeft);
             monitorText.setText (txt ("Nada todavía: toca una tecla del teclado MIDI."), juce::dontSendNotification);
-            reopen.setTooltip (txt ("Vuelve a abrir las entradas MIDI que estén apagadas, y dice si alguna no se deja"));
+            reopen.setTooltip (txt ("Normalmente no hace falta: se abren solas. Por si un teclado no responde: cierra todas las entradas y las vuelve a abrir"));
             reopen.onClick = [this] { reopenInputs(); };
             outputText.setText (txt ("Salida MIDI: cada pista elige la suya."), juce::dontSendNotification);
             outputText.setFont (juce::FontOptions (14.0f));
@@ -10515,22 +10565,10 @@ std::unique_ptr<juce::Component> MainComponent::createAudioPanel()
 
         void reopenInputs()
         {
-            // Las apagadas: se intenta abrirlas; si no se dejan, es que las tiene otro programa
-            juce::StringArray failed, opened;
-            for (auto& d : juce::MidiInput::getAvailableDevices())
-                if (! engine.deviceManager.isMidiInputDeviceEnabled (d.identifier))
-                {
-                    engine.deviceManager.setMidiInputDeviceEnabled (d.identifier, true);
-                    (engine.deviceManager.isMidiInputDeviceEnabled (d.identifier) ? opened : failed).add (d.name);
-                }
-            if (! failed.isEmpty())
-                reopenReport = txt ("No se deja abrir: ") + failed.joinIntoString (", ")
-                             + txt (". La tiene otro programa: en Windows cada entrada MIDI solo la puede abrir un programa a la vez "
-                                    "(la versión web abierta en Chrome, otro secuenciador, MIDI-OX...). Ciérralo y pulsa otra vez.");
-            else if (! opened.isEmpty())
-                reopenReport = txt ("Abierta: ") + opened.joinIntoString (", ") + ".";
-            else
-                reopenReport = txt ("Todas las entradas ya estaban abiertas.");
+            // Todas, también las que parecen abiertas; y las apagadas
+            engine.reopenMidiInputs (true);
+            const auto failed = engine.refusedMidiInputs();
+            reopenReport = failed.isEmpty() && ! juce::MidiInput::getAvailableDevices().isEmpty() ? txt ("Cerradas y vueltas a abrir.") : juce::String();
             ticks = 0; // que se vea ya
             timerCallback();
         }
@@ -10565,7 +10603,10 @@ std::unique_ptr<juce::Component> MainComponent::createAudioPanel()
                 return;
             juce::StringArray on, off;
             for (auto& d : juce::MidiInput::getAvailableDevices())
-                (engine.deviceManager.isMidiInputDeviceEnabled (d.identifier) ? on : off).add (d.name);
+                if (engine.midiInputIsOff (d.identifier, d.name))                     off.add (d.name);
+                else if (engine.deviceManager.isMidiInputDeviceEnabled (d.identifier)) on.add (d.name);
+            const auto busy = engine.refusedMidiInputs();
+            for (auto& n : busy) on.removeString (n);
             juce::String s;
            #if JUCE_WASM
             // Sin MIDI en el navegador (en iPad y iPhone, ninguno lo tiene): no es el teclado ni el cable
@@ -10579,11 +10620,16 @@ std::unique_ptr<juce::Component> MainComponent::createAudioPanel()
                 return;
             }
            #endif
-            if (on.isEmpty() && off.isEmpty())
+            if (! busy.isEmpty())
+                s = txt ("La tiene otro programa: ") + busy.joinIntoString (", ")
+                  + txt (". En Windows cada entrada MIDI solo la puede abrir un programa a la vez (la versión web en Chrome, otro secuenciador...). "
+                         "En cuanto la suelte, se abre sola.")
+                  + (on.isEmpty() ? juce::String() : txt (" Abierta: ") + on.joinIntoString (", ") + ".");
+            else if (on.isEmpty() && off.isEmpty())
                 s = txt ("No hay ninguna entrada MIDI. Conecta el teclado (o el interfaz MIDI) y espera unos segundos.");
             else if (! off.isEmpty())
-                s = txt ("Apagada: ") + off.joinIntoString (", ") + txt (". Márcala en «Active MIDI inputs» o pulsa «Abrir otra vez»; "
-                                                                        "si no se queda abierta, la tiene otro programa.");
+                s = (on.isEmpty() ? juce::String() : txt ("Abierta: ") + on.joinIntoString (", ") + ". ")
+                  + txt ("La tienes apagada: ") + off.joinIntoString (", ") + txt (". Para usarla, márcala arriba.");
             else
                 s = txt ("Abierta: ") + on.joinIntoString (", ") + "."
                   + (heardSomething || heardAlive ? juce::String()
@@ -10721,10 +10767,26 @@ void MainComponent::showCastToTv()
             }
             else if (const int d = i - (int) chromecasts.size(); d < (int) found.size())
             {
-                juce::String error;
-                note = cast::playOn (found[(size_t) d], error) ? txt ("Mandado a ") + found[(size_t) d].name + "." : error;
+                askTv (found[(size_t) d], true);
             }
             refresh();
+        }
+
+        /** A una tele DLNA: la respuesta llega por la red (y puede no llegar), así que se espera en otro hilo. */
+        void askTv (const cast::Renderer& tv, bool start)
+        {
+            note = (start ? txt ("Mandando a ") : txt ("Parando ")) + tv.name + "...";
+            juce::Thread::launch ([safe = juce::Component::SafePointer<CastPanel> (this), tv, start]
+            {
+                juce::String error;
+                const bool ok = start ? cast::playOn (tv, error) : cast::stopOn (tv, error);
+                juce::MessageManager::callAsync ([safe, ok, start, error, name = tv.name]
+                {
+                    if (safe == nullptr) return;
+                    safe->note = ! ok ? error : start ? txt ("Mandado a ") + name + "." : txt ("Parado.");
+                    safe->refresh();
+                });
+            });
         }
 
         void stopChosen()
@@ -10735,8 +10797,7 @@ void MainComponent::showCastToTv()
                 cast::stopCasting();
             else if (const int d = i - (int) chromecasts.size(); d < (int) found.size())
             {
-                juce::String error;
-                note = cast::stopOn (found[(size_t) d], error) ? txt ("Parado.") : error;
+                askTv (found[(size_t) d], false);
             }
             refresh();
         }

@@ -1,6 +1,7 @@
 // SoundFontUI.cpp
 // Un SF2 por pista: elegirlo, importarlo, ponerlo en las demás; y los sonidos que van dentro del archivo de la obra.
 #include "MainComponent.h"
+#include "Working.h"
 #include "../audio/BasicSynth.h"
 #include "../util/ReadFile.h"
 
@@ -129,14 +130,11 @@ void MainComponent::importTrackSoundFont (std::vector<uint32_t> trackIds)
     {
         const auto f = fc.getResult();
         if (safe == nullptr || ! f.existsAsFile()) return;
-        safe->statusNotice = txt ("Importando ") + f.getFileName() + "...";
-        safe->statusNoticeUntil = juce::Time::getMillisecondCounter() + 60000;
-        safe->updateStatus();
+        if (Working::show() != nullptr) Working::show() (txt ("Importando ") + f.getFileName() + txt (" (") + juce::File::descriptionOfSizeInBytes (f.getSize()) + ")...");
         soundfonts::import (f, [safe, trackIds] (juce::String error, soundfonts::Ref ref)
         {
             if (safe == nullptr) return;
-            safe->statusNoticeUntil = 0;
-            safe->updateStatus();
+            if (Working::show() != nullptr) Working::show() ({});
             if (error.isNotEmpty()) { safe->showError (txt ("SF2 de la pista"), error); return; }
             safe->setTrackSoundFont (trackIds, ref);
         });
