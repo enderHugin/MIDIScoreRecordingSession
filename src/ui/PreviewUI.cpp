@@ -94,6 +94,21 @@ void MainComponent::previewShowTheme (const juce::String& json)
     applyTheme();
 }
 
+void MainComponent::previewShowLayout (const juce::String& json)
+{
+    // Se ve como se guardó (paletas, mezclador y botones, con sus tamaños), mientras suena. Al parar, la tuya
+    const auto v = juce::JSON::parse (json);
+    if (! v.isObject() || ! usesSongLayout())
+        return;
+    if (previewSavedLayout.isVoid())
+        previewSavedLayout = captureLayout();
+    applyLayout (v, true);
+    if (const auto z = v["tamanos"]; z.isObject() && z.hasProperty ("partitura"))
+        previewView->scoreCanvas().setScoreZoom ((double) z["partitura"]);
+    if (libraryWindow != nullptr)
+        libraryWindow->toFront (true); // (la paleta suelta, recién puesta, queda detrás)
+}
+
 void MainComponent::previewTick()
 {
     if (previewPhase == PreviewPhase::off || previewLoad == nullptr || previewView == nullptr)
@@ -111,6 +126,7 @@ void MainComponent::previewTick()
     if (load.scoreReady() && ! previewScoreShown)
     {
         previewScoreShown = true;
+        previewShowLayout (load.song().layoutJson);
         previewView->setSong (load.song());
     }
 

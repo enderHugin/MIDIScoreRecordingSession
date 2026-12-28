@@ -1,6 +1,12 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.99.7 — 2026-12-28
+
+- **Una obra se ve con sus paletas, su mezclador y sus botones tal como se guardó (o publicó), también al escucharla desde Nube / Social:** con sus tamaños en %, acoplados o sueltos, encogidos u ocultos. Para la escucha no se aplica nada propio. Al parar, vuelve lo tuyo. Los tamaños se respetan aunque se guardara en otro tipo de equipo (antes no).
+- **Se decide en Configuración › Aspecto › Tamaños y paleta: «Restaurar paletas, mezclador y botones como se guardaron en la sesión».** Quitado, al abrir o escuchar una obra se quedan como los tienes tú. Antes iba junto con «usar el tema con que se guardó», que ahora es solo el tema.
+- Se retira lo que hacía la 0.99.6 al abrir una obra (no dejar que ocultara, encogiera ni soltara nada).
+
 ## 0.99.6 — 2026-12-28
 
 - **Escuchar una obra desde Nube / Social ya no oculta el mezclador ni la paleta.** Su partitura ocupa solo el sitio de la tuya; el mezclador (que sigue siendo el de tu obra) y la paleta, acoplada o suelta, se quedan donde están, también mientras la obra se baja y se abre.

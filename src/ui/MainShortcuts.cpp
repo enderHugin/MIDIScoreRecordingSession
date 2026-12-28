@@ -146,6 +146,7 @@ void MainComponent::registerShortcuts()
     cmd (view, "ver.relieve", cmdRelief, "Aspecto con relieve (3D)");
     cmd (view, "ver.temas", cmdThemes, "Temas (colores, forma y fondo)...");
     cmd (opt, "ver.tema_obra", cmdSongTheme, "Al abrir una obra, usar su tema");
+    cmd (opt, "ver.disposicion_obra", cmdSongLayout, "Restaurar paletas, mezclador y botones como se guardaron en la sesión");
     cmd (opt, "ver.audio", cmdAudioSettings, "Dispositivos de audio y MIDI...");
     cmd (opt, "ver.plugins", cmdScanPlugins, "Plugins VST3...");
     cmd (opt, "ver.mapa_gm", cmdGmMap, "Sonidos General MIDI (mapa y SoundFont)...");

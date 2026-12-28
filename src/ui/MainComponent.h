@@ -104,7 +104,7 @@ private:
         cmdFullScreen, cmdCompactToolbar, cmdCompactMixer, cmdUndo, cmdRedo, cmdSelectAll, cmdSelectUnsure, cmdReviewUnsure, cmdSelectMeasures, cmdSelectTracks, cmdCut, cmdCopy, cmdPaste, cmdDelete, cmdPasteAsk, cmdPasteOver, cmdPasteNew, cmdBrowserText,
         // Opciones
         cmdAutoRewind, cmdPlayResume, cmdPlaySongStart, cmdPlayFollowsEdit, cmdModernKeys, cmdMetronome, cmdSplitInput, cmdShowStepEntry, cmdMidiThru, cmdLeadIn, cmdMemory,
-        cmdFollowNotes, cmdShowMeters, cmdRelief, cmdKeyboardMode, cmdFloatingPalette, cmdShortcuts, cmdOwnChannel1, cmdThemes, cmdSongTheme, cmdMidiImportPort, cmdDrumsApart,
+        cmdFollowNotes, cmdShowMeters, cmdRelief, cmdKeyboardMode, cmdFloatingPalette, cmdShortcuts, cmdOwnChannel1, cmdThemes, cmdSongTheme, cmdMidiImportPort, cmdDrumsApart, cmdSongLayout,
         // Configuración
         cmdAudioSettings, cmdScanPlugins, cmdFileAssociations, cmdGmMap, cmdSettingsSync,
         // Ver
@@ -361,6 +361,7 @@ private:
     void openFromCloud (const juce::File&);
     // Previsualizar desde la biblioteca: el tema que había (para volver a él) y si suena una prueba
     std::unique_ptr<Theme> previewSavedTheme;
+    juce::var previewSavedLayout; // tu disposición, mientras se escucha una obra con la suya
     bool previewSounding = false;
     double previewEndTick = 0.0;  // donde acaba lo que suena de prueba (la última nota)
     double previewEndPerf = 0.0;  // o, si suena su sonido grabado, donde acaba la grabación (ticks de reproducción)
@@ -380,6 +381,7 @@ private:
     bool previewScoreShown = false;
     juce::String previewProblem;
     juce::Rectangle<int> previewArea;
+    void previewShowLayout (const juce::String& json);
     juce::Component::SafePointer<LibraryDialog> libraryDialog;
     void previewPrepareEntry (const library::Entry&, const juce::String& url, const juce::StringPairArray& headers, const juce::String& tailUrl);
     bool previewListenEntry (const library::Entry&, juce::String& state);
@@ -585,7 +587,10 @@ private:
     /** Disposición de la ventana (para temas y obras): paleta anclada o flotante, mezclador y barra
         encogidos o no, mezclador visible y, solo si se guardó en el mismo tipo de aparato, los tamaños. */
     juce::var captureLayout() const;
-    void applyLayout (const juce::var&, bool ofWork = false); // (la de una obra no quita nada de lo que tienes a la vista)
+    /** Con anySizes, también los tamaños guardados en otro tipo de equipo (los de una obra; los de un tema, no). */
+    void applyLayout (const juce::var&, bool anySizes = false);
+    /** ¿La barra, el mezclador y la paleta, como se guardaron en la obra? (Configuración). */
+    bool usesSongLayout();
     static juce::String deviceType();
     /** Importar una partitura desde una foto, un escaneo o un PDF (con Audiveris, en el escritorio). */
     void importScoreImage();

@@ -24,7 +24,7 @@ const std::vector<SettingsSync::Group>& SettingsSync::groups()
         { "tamanos", "Tamaños (zoom de la partitura, los botones, el mezclador y la paleta)",
           { "scoreZoom", "toolbarZoom", "mixerZoom", "paletteZoom" }, {} },
         { "aspecto", "Aspecto (barra y mezclador encogidos, mezclador visible, tema de cada obra)",
-          { "toolbarCompact", "mixerCompact", "showMixer", "useSongTheme" }, {} },
+          { "toolbarCompact", "mixerCompact", "showMixer", "useSongTheme", "useSongLayout" }, {} },
         { "reproduccion", "Reproducción y edición (desde dónde suena, metrónomo, seguir las notas, pegar...)",
           { "playFrom", "playFollowsEdit", "metronome", "metronomeOnlyRecording", "metronomeSound", "metronomeVolume", "metronomeAccent", "splitAtMiddleC", "leadIn", "followNotes", "ruedaArribaAvanza", "reglaZoomInvertido", "showMeters",
             "modernClipboardKeys", "pegarSobreNotas", "pistaSinAplicar", "sonarAlApuntar", "ownInstrumentOnChannel1", "autoRewind",

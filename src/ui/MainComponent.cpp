@@ -2346,7 +2346,7 @@ void MainComponent::applySyncedSettings()
     auto* props = settings.getUserSettings();
     loadOptionsFromSettings();
     // La disposición de la obra abierta (barra, mezclador, tamaño de la partitura), igual: se queda
-    if (! songLayoutShown)
+    if (! songLayoutShown && previewSavedLayout.isVoid())
     {
         toolbarCompact = props->getBoolValue ("toolbarCompact", toolbarCompact);
         mixerCompact = props->getBoolValue ("mixerCompact", mixerCompact);
@@ -2995,6 +2995,9 @@ std::vector<ConfigPanel::Section> MainComponent::configSections()
         p->button (txt ("Temas..."), [this] { leaveConfigFor ([this] { invoke (cmdThemes); }); }, txt ("Los colores, el relieve, las texturas y el fondo, viendo la partitura."));
 
         p->heading (txt ("Tamaños y paleta"));
+        p->toggle (txt ("Restaurar paletas, mezclador y botones como se guardaron en la sesión"), [this] { return usesSongLayout(); }, run (cmdSongLayout),
+                   [] (bool on) { return on ? txt ("Al abrirla o escucharla, con su tamaño y tal como estaban: acoplados o sueltos, encogidos u ocultos.")
+                                            : txt ("Al abrirla o escucharla, se quedan como los tienes tú."); });
         p->button (txt ("Tamaños de partida"), run (cmdDefaultSizes), txt ("El mezclador, los botones y la paleta, al 100 %, sin escalar."));
         p->toggle (txt ("Paleta: figuras siempre a la vista"), [this] { return project.options.paletteFiguresAlways; }, run (cmdPaletteFigures),
                    [] (bool on) { return on ? txt ("Ahora: siempre.") : txt ("Ahora: solo con la nota elegida, como el original."); });
@@ -3237,6 +3240,8 @@ void MainComponent::saveOptions()
     props->setValue ("reglaZoomInvertido", o.rulerZoomInverted);
     props->setValue ("paletteFiguresAlways", o.paletteFiguresAlways);
     props->setValue ("modernClipboardKeys", o.modernClipboardKeys);
+    if (! previewSavedLayout.isVoid())
+        return; // se escucha una obra con su disposición: la guardada como tuya sigue siendo la tuya
     props->setValue ("toolbarZoom", toolbarZoom);
     props->setValue ("mixerZoom", mixerZoom);
     props->setValue ("paletteZoom", paletteZoom);
@@ -3773,7 +3778,7 @@ void MainComponent::showLibrary (bool save, int start)
         {
             Song copy = project.song;
             storeSongForSaving (copy);
-            copy.themeJson = juce::JSON::toString (theme.toVar (true, themeImagesFolder()), true);
+            copy.themeJson = juce::JSON::toString (themeToKeep().toVar (true, themeImagesFolder()), true);
             copy.layoutJson = juce::JSON::toString (captureLayout(), true);
             const auto carried = packSounds (copy);
             ok = io::saveProject (copy, tmp, error, &carried);
@@ -4671,6 +4676,8 @@ juce::String MainComponent::deviceType()
 
 juce::var MainComponent::captureLayout() const
 {
+    if (! previewSavedLayout.isVoid())
+        return previewSavedLayout; // la que se ve es la de la obra que se escucha
     auto* o = new juce::DynamicObject();
     o->setProperty ("paletaFlotante", paletteWindow != nullptr);
     o->setProperty ("mezcladorVisible", showMixer);
@@ -4686,27 +4693,32 @@ juce::var MainComponent::captureLayout() const
     return juce::var (o);
 }
 
-void MainComponent::applyLayout (const juce::var& v, bool ofWork)
+bool MainComponent::usesSongLayout()
+{
+    // (iba con «usar el tema con que se guardó»: quien lo tuviera quitado sigue igual hasta que lo cambie)
+    auto* props = settings.getUserSettings();
+    return props->getBoolValue ("useSongLayout", props->getBoolValue ("useSongTheme", true));
+}
+
+void MainComponent::applyLayout (const juce::var& v, bool anySizes)
 {
     if (! v.isObject()) return;
-    // Abrir una obra no te quita nada de lo que tienes a la vista: la guardada con el mezclador oculto (o
-    // encogido, o la paleta suelta) lo quitaba, se quedaba así para las siguientes y parecía que no cargaba
-    auto wants = [&v, ofWork] (const char* what, bool less, bool now) { return v.hasProperty (what) && (bool) v[what] != now && ! (ofWork && (bool) v[what] == less); };
-    if (wants ("mezcladorVisible", false, showMixer)) showMixer = ! showMixer;
-    if (wants ("barraEncogida", true, toolbarCompact)) setToolbarCompact (! toolbarCompact);
-    if (wants ("mezcladorEncogido", true, mixerCompact)) setMixerCompact (! mixerCompact);
-    // Los tamaños, solo si se guardó en el mismo tipo de aparato (los de un móvil no valen en un ordenador)
-    if (v["aparato"].toString() == deviceType())
+    if (v.hasProperty ("mezcladorVisible")) showMixer = (bool) v["mezcladorVisible"];
+    if (v.hasProperty ("barraEncogida")) setToolbarCompact ((bool) v["barraEncogida"]);
+    if (v.hasProperty ("mezcladorEncogido")) setMixerCompact ((bool) v["mezcladorEncogido"]);
+    // Los tamaños de un tema, solo si se guardó en el mismo tipo de equipo (los de un móvil no valen en un
+    // ordenador); los de una obra, tal como se guardó
+    if (anySizes || v["aparato"].toString() == deviceType())
         if (const auto z = v["tamanos"]; z.isObject())
         {
             toolbarZoom = juce::jlimit (0.7, 2.0, (double) z.getProperty ("barra", toolbarZoom));
             mixerZoom = juce::jlimit (0.6, 2.0, (double) z.getProperty ("mezclador", mixerZoom));
             paletteZoom = juce::jlimit (0.6, 2.0, (double) z.getProperty ("paleta", paletteZoom));
-            if (z.hasProperty ("partitura"))
+            if (z.hasProperty ("partitura") && previewSavedLayout.isVoid()) // (escuchando otra, la tuya ni se toca)
                 canvas.setScoreZoom ((double) z["partitura"]);
         }
-    if (wants ("paletaFlotante", true, paletteWindow != nullptr))
-        setPaletteFloating (paletteWindow == nullptr);
+    if (v.hasProperty ("paletaFlotante") && (bool) v["paletaFlotante"] != (paletteWindow != nullptr))
+        setPaletteFloating ((bool) v["paletaFlotante"]);
     fitPaletteWindow();
     paletteHolder.resized();
     if (! ephemeralSession) // la de un enlace se ve así, pero lo tuyo (y lo de tus otros equipos) no cambia
@@ -4933,6 +4945,11 @@ void MainComponent::endPreview()
         previewSounding = false;
         stopGuestPlayback();
         transport.refresh (transportState());
+    }
+    if (! previewSavedLayout.isVoid())
+    {
+        applyLayout (previewSavedLayout, true);
+        previewSavedLayout = juce::var();
     }
     if (previewSavedTheme != nullptr)
     {
@@ -5344,7 +5361,9 @@ void MainComponent::showDockHint (bool show)
 void MainComponent::setPaletteFloating (bool shouldFloat, std::optional<juce::Point<int>> at)
 {
     auto* props = settings.getUserSettings();
-    props->setValue ("paletteFloating", shouldFloat);
+    const bool listening = ! previewSavedLayout.isVoid(); // la de la obra que se escucha: no es la tuya
+    if (! listening)
+        props->setValue ("paletteFloating", shouldFloat);
 
     if (shouldFloat && paletteWindow == nullptr)
     {
@@ -5387,7 +5406,8 @@ void MainComponent::setPaletteFloating (bool shouldFloat, std::optional<juce::Po
 
     resized();
     menuItemsChanged();
-    focusScore();
+    if (! listening)
+        focusScore();
 }
 
 void MainComponent::updateFloatingWindows()
@@ -8600,10 +8620,10 @@ void MainComponent::openFile (const juce::File& file)
             songThemeShown = themeSignature(); // (lo que llegue luego de tus otros equipos no lo tapa)
         }
     }
-    // Y la disposición con la que se guardó (con la misma opción que el tema)
-    if (songLayout.isNotEmpty() && settings.getUserSettings()->getBoolValue ("useSongTheme", true))
+    // Y la disposición con la que se guardó (Configuración: restaurarla o no)
+    if (songLayout.isNotEmpty() && usesSongLayout())
     {
-        applyLayout (juce::JSON::parse (songLayout), true);
+        applyLayout (juce::JSON::parse (songLayout), true); // (con sus tamaños, se guardara donde se guardara)
         songLayoutShown = true;
     }
     settings.getUserSettings()->setValue ("lastFolder", file.getParentDirectory().getFullPathName());
@@ -11427,6 +11447,10 @@ void MainComponent::invoke (int command)
             break;
         case cmdMidiImportPort:
             settings.getUserSettings()->setValue ("midiImportOnPort", ! settings.getUserSettings()->getBoolValue ("midiImportOnPort", false));
+            menuItemsChanged();
+            break;
+        case cmdSongLayout:
+            settings.getUserSettings()->setValue ("useSongLayout", ! usesSongLayout());
             menuItemsChanged();
             break;
         case cmdSongTheme:
