@@ -458,7 +458,7 @@ struct InstrumentPage : public TrackWindow::Page
 class KeyboardRow : public juce::Component
 {
 public:
-    KeyboardRow (const juce::String& deviceName, bool isConnected) : device (deviceName), connected (isConnected)
+    KeyboardRow (const juce::StringArray& itsPorts, bool isConnected) : ports (itsPorts), device (itsPorts[0]), connected (isConnected)
     {
         addAndMakeVisible (tick);
         pencil.setTooltip (txt ("Ponerle otro nombre (en blanco: el suyo)"));
@@ -468,7 +468,14 @@ public:
 
     std::function<void (const juce::String&)> onAlias;
     juce::ToggleButton tick;
+    const juce::StringArray ports; // por los que entra (casi siempre, uno)
     const juce::String device;
+
+    /** La otra pista que toca, si toca otra. */
+    void setElsewhere (const juce::String& where)
+    {
+        if (std::exchange (elsewhere, where) != where) repaint();
+    }
 
     void setAlias (const juce::String& a)
     {
@@ -515,7 +522,9 @@ public:
         g.drawText (name, r, juce::Justification::centredLeft);
         r.removeFromLeft (juce::roundToInt (juce::GlyphArrangement::getStringWidth (font, name)) + 8);
         juce::String aside (alias.isNotEmpty() ? device : juce::String());
+        for (int i = 1; i < ports.size(); ++i) aside << (aside.isEmpty() ? "+ " : " + ") << ports[i];
         if (! connected) aside << (aside.isEmpty() ? "" : ", ") << txt ("no conectado");
+        if (elsewhere.isNotEmpty()) aside << (aside.isEmpty() ? "" : ", ") << txt ("ahora en ") << elsewhere;
         if (aside.isNotEmpty() && r.getWidth() > 20)
         {
             g.setColour (ink.withMultipliedAlpha (0.55f));
@@ -591,7 +600,7 @@ private:
     }
 
     const bool connected;
-    juce::String alias;
+    juce::String alias, elsewhere;
     Pencil pencil;
     std::unique_ptr<juce::TextEditor> editor;
     int lastCount = -1;
@@ -617,15 +626,18 @@ struct PlayPage : public TrackWindow::Page,
         some.setRadioGroupId (7301);
         all.onClick = [this]
         {
+            choosing = false;
             if (all.getToggleState())
                 w.edit ([] (Track& t) { t.midiInputs.clear(); });
             refresh();
         };
         some.onClick = [this]
         {
-            // Sin ninguno marcado sería «todos»: se marca el primero que haya
-            if (some.getToggleState() && ! devices.isEmpty())
-                w.edit ([d = devices[0]] (Track& t) { if (t.midiInputs.isEmpty()) t.midiInputs.add (d); });
+            // Cuáles, lo dice quien toca (antes se marcaba solo el primero de la lista, que podía ser el de otra pista).
+            // Si solo hay uno, ese
+            choosing = some.getToggleState();
+            if (choosing && toggles.size() == 1)
+                w.edit ([ports = toggles[0]->ports] (Track& t) { if (t.midiInputs.isEmpty()) t.midiInputs = ports; });
             refresh();
         };
         addAndMakeVisible (all);
@@ -645,9 +657,36 @@ struct PlayPage : public TrackWindow::Page,
         if (isShowing() && w.host.inputActivity)
             for (auto* row : toggles)
             {
-                const auto [count, held] = w.host.inputActivity (row->device);
-                row->activity (count, held);
+                int total = 0;
+                bool any = false;
+                for (auto& port : row->ports)
+                {
+                    const auto [count, held] = w.host.inputActivity (port);
+                    total += count;
+                    any = any || held;
+                }
+                row->activity (total, any);
             }
+        // Se acaba de saber que dos puertos son el mismo teclado: en una sola línea
+        if (isShowing() && ++ticks % 10 == 0 && groupsOf (devices) != groups)
+            refresh();
+    }
+
+    /** Los puertos, juntos los del mismo teclado: un texto por línea de la lista. */
+    juce::StringArray groupsOf (const juce::StringArray& shown) const
+    {
+        juce::StringArray out, seen;
+        for (auto& d : shown)
+        {
+            if (seen.contains (d)) continue;
+            juce::StringArray ports (d);
+            if (w.host.portsOf)
+                for (auto& p : w.host.portsOf (d))
+                    if (shown.contains (p) && ! seen.contains (p)) ports.addIfNotAlreadyThere (p);
+            seen.addArray (ports);
+            out.add (ports.joinIntoString ("\n"));
+        }
+        return out;
     }
 
     void refresh() override
@@ -659,39 +698,50 @@ struct PlayPage : public TrackWindow::Page,
         juce::StringArray connected (shown);
         for (auto& d : t->midiInputs)
             shown.addIfNotAlreadyThere (d);
-        if (shown != devices || connected != connectedDevices)
+        if (const auto now = groupsOf (shown); shown != devices || connected != connectedDevices || now != groups)
         {
             devices = shown;
             connectedDevices = connected;
+            groups = now;
             toggles.clear();
-            for (int i = 0; i < devices.size(); ++i)
+            for (auto& group : groups)
             {
-                auto* b = toggles.add (new KeyboardRow (devices[i], connected.contains (devices[i])));
-                b->tick.onClick = [this, d = devices[i], b]
+                const auto ports = juce::StringArray::fromLines (group);
+                auto* b = toggles.add (new KeyboardRow (ports, std::any_of (ports.begin(), ports.end(), [&] (const auto& p) { return connected.contains (p); })));
+                b->tick.onClick = [this, ports, b]
                 {
                     const bool on = b->tick.getToggleState();
-                    w.edit ([d, on] (Track& t) { if (on) t.midiInputs.addIfNotAlreadyThere (d); else t.midiInputs.removeString (d); });
-                    refresh();
+                    choosing = ticked = true; // (sin ninguno marcado, sigue en «Solo estos»)
+                    w.edit ([ports, on] (Track& t) { for (auto& p : ports) if (on) t.midiInputs.addIfNotAlreadyThere (p); else t.midiInputs.removeString (p); });
+                    juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<PlayPage> (this)] { if (safe != nullptr) safe->refresh(); });
                 };
-                if (w.host.inputAlias) b->setAlias (w.host.inputAlias (devices[i]));
-                b->onAlias = [this, d = devices[i]] (const juce::String& alias) { if (w.host.setInputAlias) w.host.setInputAlias (d, alias); };
+                if (w.host.inputAlias) b->setAlias (w.host.inputAlias (ports[0]));
+                b->onAlias = [this, d = ports[0]] (const juce::String& alias) { if (w.host.setInputAlias) w.host.setInputAlias (d, alias); };
                 box.addAndMakeVisible (b);
             }
             resized();
         }
-        all.setToggleState (t->midiInputs.isEmpty(), juce::dontSendNotification);
-        some.setToggleState (! t->midiInputs.isEmpty(), juce::dontSendNotification);
+        const bool own = ! t->midiInputs.isEmpty();
+        if (wasOwn && ! own && ! ticked) choosing = false; // (restablecida, descartada)
+        wasOwn = own;
+        ticked = false;
+        all.setToggleState (! own && ! choosing, juce::dontSendNotification);
+        some.setToggleState (own || choosing, juce::dontSendNotification);
         some.setEnabled (! devices.isEmpty());
         noDevices.setVisible (devices.isEmpty());
-        for (int i = 0; i < toggles.size(); ++i)
-            toggles[i]->tick.setToggleState (t->midiInputs.contains (devices[i]), juce::dontSendNotification);
+        for (auto* row : toggles)
+        {
+            const bool here = std::any_of (row->ports.begin(), row->ports.end(), [t] (const auto& p) { return t->midiInputs.contains (p); });
+            row->tick.setToggleState (here, juce::dontSendNotification);
+            row->setElsewhere (here ? juce::String() : w.trackListeningTo (row->ports));
+        }
         channelText.setText (juce::String (t->channel) + (t->channel == 10 ? txt (" (percusión)") : juce::String())
                              + txt (", el de la pista (abajo), sea cual sea el del teclado"), juce::dontSendNotification);
-        hint.setText (t->midiInputs.isEmpty()
-                          ? txt ("Lo que se toca, en cualquier teclado, va a la pista elegida. Con «Solo estos», esos teclados tocan "
-                                 "siempre esta pista (esté elegida o no), a la vez que los demás tocan la elegida.")
-                          : txt ("Lo de esos teclados suena y se graba solo aquí, a la vez que los demás teclados tocan la pista "
-                                 "elegida; al grabar, cada uno queda en su pista. Si alguna pista tiene Rec, solo graban las que lo tienen."),
+        hint.setText (own ? txt ("Esta pista suena y graba solo con esos teclados, esté elegida o no, y ellos no tocan ninguna otra. Un teclado "
+                                 "que se marca aquí deja la pista que tuviera. Si alguna pista tiene Rec, solo graban las que lo tienen.")
+                      : choosing ? txt ("Marca el teclado de esta pista: al tocar una tecla se enciende su piloto. Si toca otra pista, deja aquella.")
+                                 : txt ("Lo que se toca va a la pista elegida, menos lo de los teclados que tienen la suya. Con «Solo estos», esta "
+                                        "pista suena solo con ellos, esté elegida o no."),
                       juce::dontSendNotification);
     }
 
@@ -705,7 +755,7 @@ struct PlayPage : public TrackWindow::Page,
         some.setBounds (r.removeFromTop (24));
         const int rows = juce::jmax (1, juce::jmin (10, toggles.size()));
         auto list = r.removeFromTop (rows * 24 + 8);
-        box.setBounds (list.withTrimmedLeft (24).withWidth (juce::jmin (360, list.getWidth() - 24)));
+        box.setBounds (list.withTrimmedLeft (24).withWidth (juce::jmin (480, list.getWidth() - 24)));
         noDevices.setBounds (list.withTrimmedLeft (28).removeFromTop (24));
         auto inside = box.getLocalBounds().reduced (6, 4);
         for (auto* b : toggles)
@@ -735,7 +785,10 @@ struct PlayPage : public TrackWindow::Page,
                        some { txt ("Solo estos, siempre a esta pista:") };
     juce::Component box;
     juce::OwnedArray<KeyboardRow> toggles;
-    juce::StringArray devices, connectedDevices;
+    juce::StringArray devices, connectedDevices, groups;
+    bool choosing = false; // «Solo estos», sin haber marcado todavía ninguno
+    bool ticked = false, wasOwn = false;
+    int ticks = 0;
 };
 
 //==============================================================================
@@ -1082,6 +1135,16 @@ void TrackWindow::pickColour()
     juce::CallOutBox::launchAsynchronously (std::make_unique<ColourPick> (*this), page->other.getScreenBounds(), nullptr);
 }
 
+juce::String TrackWindow::trackListeningTo (const juce::StringArray& ports) const
+{
+    for (size_t i = 0; i < project.song.tracks.size(); ++i)
+        if (const auto& t = project.song.tracks[i]; t.id != trackId)
+            for (auto& p : ports)
+                if (t.midiInputs.contains (p))
+                    return juce::String ((int) i + 1) + " - " + t.name;
+    return {};
+}
+
 void TrackWindow::edit (const std::function<void (Track&)>& fn)
 {
     auto* t = track();
@@ -1091,6 +1154,8 @@ void TrackWindow::edit (const std::function<void (Track&)>& fn)
     fn (*t);
     if (TrackSettings::of (*t) == before)
         return;
+    if (t->midiInputs != before.midiInputs)
+        t->claimsInputs = true; // (sus teclados, suyos ya, aunque los tenga otra: se quitan de allí al aplicar)
     if (host.changed)
         host.changed (trackId, before);
     updateMarkers();
@@ -1107,6 +1172,7 @@ void TrackWindow::definitive (const std::function<void()>& fn)
     // Se hace (y se guarda para deshacer) sobre lo de antes de esta ventana; luego vuelve lo cambiado
     // aquí, con lo que haya cambiado eso encima
     const auto mine = TrackSettings::of (*t);
+    const bool claims = std::exchange (t->claimsInputs, false);
     base.applyTo (*t);
     fn();
     t = track();
@@ -1117,6 +1183,7 @@ void TrackWindow::definitive (const std::function<void()>& fn)
     merged.takeChanges (base, after);
     base = after;
     merged.applyTo (*t);
+    t->claimsInputs = claims;
     if (host.changed)
         host.changed (trackId, after);
     updateMarkers();
@@ -1144,9 +1211,16 @@ void TrackWindow::apply()
     }
     // Un paso de deshacer: con lo de antes, y encima lo nuevo
     base.applyTo (*t);
+    t->claimsInputs = false;
     project.checkpoint();
     t = track();
     now.applyTo (*t);
+    if (now.midiInputs != base.midiInputs) // un teclado, una pista: el que se pone en esta deja la que tuviera
+        for (auto& device : now.midiInputs)
+            for (auto& port : host.portsOf ? host.portsOf (device) : juce::StringArray (device))
+                for (auto& other : project.song.tracks)
+                    if (other.id != trackId)
+                        other.midiInputs.removeString (port);
     base = now;
     project.notifyChanged(); // (cambia la obra)
     updateMarkers();
@@ -1161,6 +1235,7 @@ void TrackWindow::discard()
     if (now == base)
         return;
     base.applyTo (*t);
+    t->claimsInputs = false;
     if (host.changed)
         host.changed (trackId, now);
     updateMarkers();

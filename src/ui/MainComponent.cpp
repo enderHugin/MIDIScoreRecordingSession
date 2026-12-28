@@ -632,6 +632,7 @@ MainComponent::MainComponent()
     auto audioState = props->getXmlValue ("audioState");
     applog::init (stateFile ("registro.log").getParentDirectory());
     engine.onMidiInputsOff = [this] (const juce::StringArray& off) { settings.getUserSettings()->setValue ("midiApagados", off.joinIntoString ("\n")); };
+    engine.keyboards.load (props->getValue ("tecladosMidi"));
     engine.initialise (audioState.get(), juce::StringArray::fromLines (props->getValue ("midiApagados")));
     // La salida guardada no está (otro aparato, la interfaz desconectada): una, la de menos latencia
     if (juce::String chosen; engine.deviceManager.getCurrentAudioDevice() == nullptr && engine.ensureOutputDevice (chosen))
@@ -1156,6 +1157,13 @@ MainComponent::MainComponent()
     status.setColour (juce::Label::backgroundColourId, face);
     addAndMakeVisible (status);
 
+    engine.onKeyboardsChanged = [this]
+    {
+        settings.getUserSettings()->setValue ("tecladosMidi", engine.keyboards.save());
+        project.notifyChanged (false); // (los teclados se reparten otra vez)
+    };
+    if (engine.keyboards.takeChanged())
+        settings.getUserSettings()->setValue ("tecladosMidi", engine.keyboards.save());
     engine.onMidiInput = [this] (const juce::MidiMessage& m, double tick, const juce::String& device) { handleMidiInput (m, tick, device); };
 
     project.addChangeListener (this);
@@ -1199,6 +1207,8 @@ MainComponent::MainComponent()
     instance = this;
     engine.onMidiDevicesChanged = [this]
     {
+        if (engine.keyboards.takeChanged()) // (uno nuevo: su nombre, para siempre)
+            settings.getUserSettings()->setValue ("tecladosMidi", engine.keyboards.save());
         if (! guestPlaying)
             engine.updateSequence (project.song); // (abre los aparatos de las pistas: el que acaba de volver, también)
         updateSeenMidi (true);
@@ -6478,43 +6488,40 @@ void MainComponent::handleMidiInput (const juce::MidiMessage& m, double tick, co
     const auto& tracks = project.song.tracks;
     const bool anyRec = std::any_of (tracks.begin(), tracks.end(), [] (const Track& t) { return t.record; });
 
-    // Un teclado con su propia pista (Entrada MIDI de la pista): a ella (a todas las que lo tengan)
-    std::vector<int> ownTracks;
-    if (device.isNotEmpty())
+    // Un teclado con su propia pista (Entrada MIDI de la pista): a ella
+    int ownTrack = -1;
+    if (const auto id = device.isNotEmpty() ? engine.trackOfInput (device) : 0u; id != 0)
         for (int i = 0; i < (int) tracks.size(); ++i)
-            if (tracks[(size_t) i].midiInputs.contains (device))
-                ownTracks.push_back (i);
-
-    // Pista de destino: la(s) que tengan Rec activado, o la actual. Con "Dividir entrada en Do central",
-    // lo que está por debajo del Do central va a la pista siguiente. Las de un teclado propio: las suyas
-    // (si hay pistas con Rec, solo las suyas que lo tengan).
-    auto targetTracks = [this, pitch, &ownTracks, anyRec, &tracks]
+            if (tracks[(size_t) i].id == id)
+                ownTrack = i;
+    // Y una pista con sus teclados, solo con ellos
+    auto takes = [this, &tracks, ownTrack] (int i)
     {
-        std::vector<int> targets;
-        if (! ownTracks.empty())
-        {
-            for (int i : ownTracks)
-                if (! anyRec || tracks[(size_t) i].record)
-                    targets.push_back (i);
-            return targets;
-        }
+        return juce::isPositiveAndBelow (i, (int) tracks.size()) && (i == ownTrack || (ownTrack < 0 && ! engine.onlyOwnInputs (tracks[(size_t) i].id)));
+    };
+
+    // Pista de destino: la que tenga Rec activado, o la actual. Con "Dividir entrada en Do central",
+    // lo que está por debajo del Do central va a la pista siguiente. La de un teclado propio: la suya
+    // (si hay pistas con Rec, solo si lo tiene).
+    auto targetTrack = [this, pitch, ownTrack, anyRec, &tracks, &takes]
+    {
+        if (ownTrack >= 0)
+            return ! anyRec || tracks[(size_t) ownTrack].record ? ownTrack : -1;
         int target = project.currentTrack;
         for (int i = 0; i < (int) tracks.size(); ++i)
-            if (tracks[(size_t) i].record && tracks[(size_t) i].midiInputs.isEmpty()) { target = i; break; }
+            if (tracks[(size_t) i].record && takes (i)) { target = i; break; }
         if (project.options.splitAtMiddleC && pitch < 60 && target + 1 < (int) tracks.size())
             ++target;
-        targets.push_back (target);
-        return targets;
+        return takes (target) ? target : -1;
     };
 
     if (recording && engine.isPlaying())
     {
-        for (const int target : targetTracks())
-            recordMidiNote (m, tick, target);
+        recordMidiNote (m, tick, targetTrack()); // (sin pista, nada)
         return;
     }
 
-    if (stepMode && ! engine.isPlaying() && m.isNoteOn())
+    if (stepMode && ! engine.isPlaying() && m.isNoteOn() && takes (project.currentTrack))
     {
         const double now = juce::Time::getMillisecondCounterHiRes() * 0.001;
         const bool chord = now - lastMidiNoteTime < 0.06;
@@ -6675,10 +6682,10 @@ TrackWindow::Host MainComponent::trackWindowHost()
             project.notifyChanged (false); // (provisional: la obra no cambia hasta aplicar)
     };
     h.instruments = [this] (uint32_t id) { return instrumentSource (id); };
-    h.inputDevices = []
+    h.inputDevices = [this]
     {
         juce::StringArray names;
-        for (auto& d : juce::MidiInput::getAvailableDevices())
+        for (auto& d : engine.midiInputDevices())
             names.addIfNotAlreadyThere (d.name);
         return names;
     };
@@ -6687,6 +6694,7 @@ TrackWindow::Host MainComponent::trackWindowHost()
         const auto d = engine.midiActivity.of (device);
         return std::make_pair (d.count, d.held.any());
     };
+    h.portsOf = [this] (const juce::String& device) { return engine.keyboards.portsOf (device); };
     h.inputAlias = [this] (const juce::String& device) { return midiAlias (device); };
     h.setInputAlias = [this] (const juce::String& device, const juce::String& alias) { setMidiAlias (device, alias); };
     h.metricSettings = [this] { showMetricAccentsSettings(); };
@@ -10630,7 +10638,7 @@ std::unique_ptr<juce::Component> MainComponent::createAudioPanel()
             if (ticks++ % 15 != 0)
                 return;
             juce::StringArray on, off;
-            for (auto& d : juce::MidiInput::getAvailableDevices())
+            for (auto& d : engine.midiInputDevices())
                 if (engine.midiInputIsOff (d.identifier, d.name))                     off.add (d.name);
                 else if (engine.deviceManager.isMidiInputDeviceEnabled (d.identifier)) on.add (d.name);
             const auto busy = engine.refusedMidiInputs();

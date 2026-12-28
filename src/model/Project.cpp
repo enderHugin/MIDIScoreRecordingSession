@@ -1495,6 +1495,7 @@ void Project::duplicateTrack (int index, int position)
     checkpoint();
     Track t = song.tracks[(size_t) index];
     t.id = song.newId();
+    t.midiInputs.clear(); // (su teclado sigue siendo de la primera)
     for (auto& n : t.notes) n.id = song.newId();
     for (auto& m : t.marks) m.id = song.newId();
     if (! t.name.endsWith (" (2)"))

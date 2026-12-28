@@ -585,6 +585,112 @@ int main (int argc, char** argv)
             rest();
         }
     }
+    // Teclados MIDI: cada uno, una sola pista; y el que entra por dos puertos, uno solo
+    {
+        using M = juce::MidiMessage;
+        auto& audio = static_cast<juce::AudioIODeviceCallback&> (engine);
+        juce::AudioBuffer<float> out (2, 512);
+        float* chans[2] = { out.getWritePointer (0), out.getWritePointer (1) };
+        auto device = [] (const char* name, const char* id) { return juce::MidiDeviceInfo (name, id); };
+        MidiKeyboards k;
+        auto first = k.named ({ device ("SMK25", "usb-a"), device ("SMK25-2", "usb-b") });
+        auto swapped = k.named ({ device ("SMK25", "usb-b"), device ("SMK25-2", "usb-a") });
+        check (first[0].name == "SMK25" && first[1].name == "SMK25-2", "dos iguales: uno se numera");
+        check (swapped[0].name == "SMK25-2" && swapped[1].name == "SMK25", "encontrados al revés: cada uno conserva su nombre");
+        auto alone = k.named ({ device ("SMK25", "usb-b") });
+        check (alone[0].name == "SMK25-2", "solo el segundo: sigue siendo el segundo");
+        MidiKeyboards again;
+        again.load (k.save());
+        check (again.named ({ device ("SMK25", "usb-b"), device ("SMK25-2", "usb-a") })[0].name == "SMK25-2", "y al arrancar otro día, también");
+        check (k.named ({ device ("SMK25", "usb-c"), device ("SMK25-2", "usb-b") })[0].name == "SMK25", "el primero, en otro USB: es el primero");
+        check (k.named ({ device ("SMK25", "w1"), device ("SMK25", "w2") })[1].name != "SMK25", "sin numerar (la web): se numeran aquí");
+
+        Song s;
+        for (uint32_t id : { 1u, 2u, 3u })
+        {
+            Track tr;
+            tr.id = id;
+            tr.name = "Pista " + juce::String (id);
+            tr.channel = (int) id;
+            s.tracks.push_back (tr);
+        }
+        engine.keyboards.named ({ device ("SMK25", "usb-a"), device ("SMK25-2", "usb-b"), device ("MIDIIN3 (SMK25)", "usb-b-3"), device ("MIDIIN4 (SMK25)", "usb-a-4") });
+        engine.syncTracks (s);
+        engine.updateSequence (s);
+        double now = 1000.0;
+        // Toca y suelta una nota en unos puertos (lo mismo, a la vez); devuelve qué pistas han sonado
+        auto play = [&] (juce::StringArray ports, int note)
+        {
+            for (int i = 0; i < 300; ++i) audio.audioDeviceIOCallbackWithContext (nullptr, 0, chans, 2, 512, {});
+            juce::String heard;
+            for (auto& p : ports) engine.midiArrived (p, M::noteOn (1, note, (juce::uint8) (60 + note % 40)).withTimeStamp (juce::Time::getMillisecondCounterHiRes() * 0.001), now += 0.4);
+            std::array<float, 4> peak {};
+            for (int i = 0; i < 20; ++i)
+            {
+                audio.audioDeviceIOCallbackWithContext (nullptr, 0, chans, 2, 512, {});
+                for (uint32_t id : { 1u, 2u, 3u }) peak[id] = juce::jmax (peak[id], engine.trackLevel (id));
+            }
+            for (auto& p : ports) engine.midiArrived (p, M::noteOff (1, note).withTimeStamp (juce::Time::getMillisecondCounterHiRes() * 0.001), now + 120.4 + 0.4 * ports.indexOf (p));
+            now += 400.0;
+            for (uint32_t id : { 1u, 2u, 3u }) if (peak[id] > 0.02f) heard << (int) id;
+            return heard;
+        };
+        const juce::StringArray one { "SMK25-2", "MIDIIN3 (SMK25)" }, other { "SMK25" };
+        engine.setLiveTrack (1, 1);
+        check (play (other, 60) == "1", "sin asignar: suena la elegida");
+        s.tracks[1].midiInputs = { "SMK25-2" };
+        engine.updateSequence (s);
+        engine.setLiveTrack (3, 3);
+        play (one, 62); play (one, 64); // (al principio no se sabe que los dos puertos son el mismo)
+        check (engine.keyboards.portsOf ("SMK25-2").size() == 2, "dos puertos que mandan lo mismo a la vez: un teclado");
+        engine.updateSequence (s); // (en el programa, al saberse)
+        check (play (one, 65) == "2", "el de la 2, con la 3 elegida: solo la 2 (" + play (one, 65) + ")");
+        s.tracks[2].midiInputs = { "SMK25" };
+        engine.updateSequence (s);
+        check (play (one, 67) == "2" && play (other, 67) == "3", "otro a la 3: cada uno, la suya");
+        engine.setLiveTrack (2, 2);
+        check (play (one, 69) == "2" && play (other, 69) == "3", "y con la 2 elegida, igual");
+        check (play ({ "MIDIIN4 (SMK25)" }, 70).isEmpty(), "uno sin asignar, con una elegida que tiene el suyo: no la toca");
+        engine.setLiveTrack (1, 1);
+        check (play ({ "MIDIIN4 (SMK25)" }, 71) == "1", "y con una elegida sin teclado propio, sí");
+        s.tracks[2].midiInputs = { "SMK25", "SMK25-2" }; // la captura: el mismo, en dos
+        engine.updateSequence (s);
+        check (play (one, 72) == "2" && play (other, 72) == "3", "el mismo en dos pistas: solo la primera");
+        s.tracks[2].claimsInputs = true;
+        engine.updateSequence (s);
+        check (play (one, 74) == "3", "asignándolo ahora a la 3: la 3");
+        s.tracks[2].claimsInputs = false;
+        s.tracks[2].midiInputs = { "SMK25" };
+        engine.updateSequence (s);
+        s.tracks[1].midiInputs = { "Uno que no está" };
+        engine.updateSequence (s);
+        engine.setLiveTrack (2, 2);
+        check (play ({ "MIDIIN4 (SMK25)" }, 76) == "2", "elegida, con su teclado sin conectar: la toca el que haya");
+
+        // Dos teclados de verdad, tocando a la vez (no en el mismo instante, ni con la misma fuerza siempre)
+        MidiKeyboards two2;
+        double t = 0.0;
+        juce::Random r (7);
+        bool dropped = false;
+        for (int i = 0; i < 400; ++i, t += 200.0)
+        {
+            const int n = 48 + r.nextInt (24);
+            const double late = r.nextDouble() * 30.0;
+            dropped = two2.isCopy ("SMK25", M::noteOn (1, n, (juce::uint8) (50 + r.nextInt (60))), t) || dropped;
+            dropped = two2.isCopy ("SMK25-2", M::noteOn (1, n, (juce::uint8) (50 + r.nextInt (60))), t + late) || dropped;
+            dropped = two2.isCopy ("SMK25", M::noteOff (1, n), t + 100.0) || dropped;
+            dropped = two2.isCopy ("SMK25-2", M::noteOff (1, n), t + 100.0 + r.nextDouble() * 30.0) || dropped;
+        }
+        check (! dropped && two2.portsOf ("SMK25").size() == 1, "dos teclados al unísono: siguen siendo dos");
+        // Y si por casualidad se hubieran tomado por uno, se deshace al tocar cada uno por su cuenta
+        two2.load ("mismo\tSMK25\tSMK25-2");
+        for (int i = 0; i < 4; ++i, t += 200.0)
+        {
+            two2.isCopy ("SMK25", M::noteOn (1, 50 + i, (juce::uint8) 80), t);
+            two2.isCopy ("SMK25-2", M::noteOn (1, 70 + i, (juce::uint8) 80), t + 90.0);
+        }
+        check (two2.portsOf ("SMK25").size() == 1, "tomados por uno sin serlo: se deshace");
+    }
     std::cout << (ok ? "TODO BIEN" : "HAY FALLOS") << std::endl;
     return ok ? 0 : 1;
 }

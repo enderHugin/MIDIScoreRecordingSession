@@ -1,6 +1,15 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.99.9 — 2026-12-28
+
+- **Un teclado MIDI, una pista.** El que se asigna a una pista toca solo esa, y la pista suena solo con él, esté elegida o no. Antes el mismo teclado se podía quedar puesto en dos pistas, y otro teclado podía tocarla si estaba elegida.
+  - Al marcarlo en una pista deja la que tuviera; en la lista se ve cuál es («ahora en 2 - Pista 2»). En las obras guardadas con un teclado en dos pistas, se lo queda la primera.
+  - «Solo estos» ya no marca por su cuenta el primero de la lista: se marca el que se quiera (al tocarlo se enciende su piloto).
+  - Al grabar y en la entrada paso a paso, igual.
+- **Un teclado que entra por dos puertos cuenta como uno.** Algunos mandan lo mismo por dos a la vez: con uno de ellos asignado, el otro seguía tocando la pista elegida, y sin asignar cada nota sonaba y se grababa dos veces. El programa lo nota al tocar unas pocas notas, los junta en una línea y lo recuerda.
+- **Dos teclados iguales conservan cada uno su nombre** aunque se enchufen o se encuentren en otro orden: antes podían intercambiarse, y con ellos las pistas.
+
 ## 0.99.8 — 2026-12-28
 
 - **La tecla `*` empieza y detiene la grabación**, la del teclado normal y la del numérico, también con el teclado del ordenador como piano. F6 sigue igual, y se puede cambiar en los atajos («Grabar / detener la grabación»).

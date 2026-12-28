@@ -536,7 +536,9 @@ bool loadProjectXml (const juce::XmlElement* root, Song& song, juce::String& err
         t.midiInputs.clear();
         for (auto* xi : xt->getChildWithTagNameIterator ("MidiInput"))
             if (const auto device = xi->getStringAttribute ("name"); device.isNotEmpty())
-                t.midiInputs.addIfNotAlreadyThere (device);
+                // (un teclado, una pista: si lo tenían dos, se lo queda la primera)
+                if (std::none_of (s.tracks.begin(), s.tracks.end(), [&] (const Track& o) { return o.midiInputs.contains (device); }))
+                    t.midiInputs.addIfNotAlreadyThere (device);
 
         if (auto* inst = xt->getChildByName ("Instrument"))
         {

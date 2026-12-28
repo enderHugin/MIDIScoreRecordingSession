@@ -63,6 +63,8 @@ public:
         std::function<juce::StringArray()> inputDevices;
         /** Un teclado: cuánto ha llegado de él (cambia al tocarlo) y si tiene alguna tecla apretada. */
         std::function<std::pair<int, bool> (const juce::String& device)> inputActivity;
+        /** Los puertos por los que entra ese mismo teclado (al menos, él). */
+        std::function<juce::StringArray (const juce::String& device)> portsOf;
         /** El nombre que le ha puesto el usuario (vacío: ninguno). Es de este equipo, no de la obra. */
         std::function<juce::String (const juce::String& device)> inputAlias;
         std::function<void (const juce::String& device, const juce::String& alias)> setInputAlias;
@@ -104,6 +106,8 @@ public:
     Track* track();
     /** Un cambio a mano (provisional, hasta Aplicar). */
     void edit (const std::function<void (Track&)>&);
+    /** La otra pista que tiene ese teclado («2 - Pista 2»); vacío, ninguna. */
+    juce::String trackListeningTo (const juce::StringArray& ports) const;
     /** Algo que queda hecho al momento, con su paso de deshacer (elegir otro instrumento): se hace con
         lo de antes de esta ventana, y lo que ya se había cambiado en ella sigue cambiado. */
     void definitive (const std::function<void()>&);

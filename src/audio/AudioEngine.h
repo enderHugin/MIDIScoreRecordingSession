@@ -3,6 +3,7 @@
 #include <bitset>
 #include <deque>
 #include "AudioInput.h"
+#include "MidiKeyboards.h"
 #include <set>
 #include "../model/Song.h"
 #include "PluginManager.h"
@@ -102,6 +103,17 @@ public:
     std::function<void()> onMidiDevicesChanged;
     /** Se ha apagado o encendido un teclado a propósito (en Configuración): los apagados. */
     std::function<void (const juce::StringArray&)> onMidiInputsOff;
+    /** Los teclados que hay, cada uno con su nombre de siempre (los de JUCE cambian al enchufar otro igual). */
+    juce::Array<juce::MidiDeviceInfo> midiInputDevices() const;
+    /** Los nombres de los teclados y cuáles son el mismo. Se guarda en este equipo. */
+    mutable MidiKeyboards keyboards;
+    /** Ha cambiado: hay que guardarlo y repartir otra vez los teclados. Hilo de mensajes. */
+    std::function<void()> onKeyboardsChanged;
+    /** La pista de ese teclado (0: ninguna, toca la elegida) y si la elegida lo admite (no, si tiene los suyos). */
+    juce::uint32 trackOfInput (const juce::String& device) const;
+    bool onlyOwnInputs (juce::uint32 trackId) const;
+    /** Llega algo de un teclado (por su nombre). Cualquier hilo. */
+    void midiArrived (const juce::String& port, const juce::MidiMessage&, double ms);
     /** Abre los teclados que hay y no están abiertos ni apagados a propósito. true si se ha abierto alguno. */
     bool openMidiInputs();
     /** Los que no se han dejado abrir (en Windows, cada uno solo lo puede tener un programa): sus nombres. */
@@ -424,17 +436,19 @@ private:
 
     juce::MidiMessageCollector collector;
     juce::MidiBuffer liveMidi, trackMidi, fxMidi;
-    /** Las pistas con sus propios teclados (Track::midiInputs): lo que llega de ese dispositivo va a ellas (un
-        carril por dispositivo), a la vez que las demás; el resto, a la pista elegida (collector). */
-    static constexpr int maxInputLanes = 8;
+    /** Las pistas con sus propios teclados (Track::midiInputs): lo que llega de ellos va a su pista (un carril por
+        pista), a la vez que las demás; el resto, a la pista elegida (collector), salvo que tenga los suyos. */
+    static constexpr int maxInputLanes = 16;
     struct InputLane
     {
         juce::MidiMessageCollector collector;
         juce::MidiBuffer midi;
     };
     std::array<InputLane, maxInputLanes> inputLanes;
-    juce::SpinLock laneLock;
-    juce::StringArray laneDevices; // (con laneLock) el dispositivo de cada carril
+    mutable juce::SpinLock laneLock;
+    struct InputRoute { juce::String device; juce::uint32 track = 0; int lane = -1; bool operator== (const InputRoute& o) const { return device == o.device && track == o.track && lane == o.lane; } };
+    std::vector<InputRoute> inputRoutes;        // (con laneLock) de quién es cada teclado
+    std::vector<juce::uint32> ownInputTracks;   // (con laneLock) las que solo suenan con los suyos
     juce::AudioBuffer<float> scratch, reverbBus, chorusBus;
     juce::Reverb reverb;
     juce::dsp::Chorus<float> chorus;

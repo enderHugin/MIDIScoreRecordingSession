@@ -48,7 +48,7 @@ void MainComponent::updateSeenMidi (bool notify)
             came.addIfNotAlreadyThere (d.name);
         }
     };
-    check (juce::MidiInput::getAvailableDevices(), true);
+    check (engine.midiInputDevices(), true);
     check (AudioEngine::midiOutputs(), false);
     auto shown = [this] (const juce::String& name) { const auto a = midiAlias (name); return a.isNotEmpty() ? a : name; };
     if (notify)

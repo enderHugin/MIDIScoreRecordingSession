@@ -149,7 +149,7 @@ void AudioEngine::initialise (const juce::XmlElement* savedState, const juce::St
     // Todos los teclados que haya, menos los apagados a propósito. Antes, solo los que estaban abiertos la última vez:
     // uno que una vez no se dejó abrir (en Windows, lo tenía otro programa) se quedaba apagado para siempre, y ni
     // desenchufarlo lo recuperaba
-    for (auto& d : juce::MidiInput::getAvailableDevices())
+    for (auto& d : midiInputDevices())
         connectedMidiInputs.insert (d.identifier);
     openMidiInputs();
     for (auto& d : juce::MidiOutput::getAvailableDevices())
@@ -213,7 +213,7 @@ bool AudioEngine::ensureOutputDevice (juce::String& chosen)
 void AudioEngine::midiDevicesChanged()
 {
     std::set<juce::String> inputs, outputs;
-    for (auto& d : juce::MidiInput::getAvailableDevices())  inputs.insert (d.identifier);
+    for (auto& d : midiInputDevices())  inputs.insert (d.identifier);
     for (auto& d : juce::MidiOutput::getAvailableDevices()) outputs.insert (d.identifier);
     const bool changed = inputs != connectedMidiInputs || outputs != connectedMidiOutputs;
 
@@ -228,7 +228,7 @@ void AudioEngine::midiDevicesChanged()
     {
         // De los que se han ido, ninguna tecla apretada (el piloto se quedaba encendido)
         const juce::SpinLock::ScopedLockType sl (midiActivity.nameLock);
-        const auto names = juce::MidiInput::getAvailableDevices();
+        const auto names = midiInputDevices();
         for (auto& [name, d] : midiActivity.devices)
             if (std::none_of (names.begin(), names.end(), [&n = name] (const auto& x) { return x.name == n; }))
                 d.held.reset();
@@ -286,7 +286,7 @@ bool AudioEngine::openMidiInputs()
     bool any = false;
     std::set<juce::String> open;
     midiRefused = false;
-    for (auto& d : juce::MidiInput::getAvailableDevices())
+    for (auto& d : midiInputDevices())
     {
         const bool was = midiInputWorks (d.identifier);
         const bool off = midiInputIsOff (d.identifier, d.name);
@@ -304,7 +304,7 @@ bool AudioEngine::openMidiInputs()
 
 void AudioEngine::reopenMidiInputs (bool alsoOff)
 {
-    const auto devices = juce::MidiInput::getAvailableDevices();
+    const auto devices = midiInputDevices();
     midiInputsOpen.clear(); // (cerrarlas ahora no es apagarlas a propósito)
     for (auto& d : devices)
         if (deviceManager.isMidiInputDeviceEnabled (d.identifier))
@@ -325,7 +325,7 @@ void AudioEngine::tellMidiInputsOff()
 juce::StringArray AudioEngine::refusedMidiInputs() const
 {
     juce::StringArray names;
-    for (auto& d : juce::MidiInput::getAvailableDevices())
+    for (auto& d : midiInputDevices())
         if (! midiInputWorks (d.identifier) && ! midiInputIsOff (d.identifier, d.name))
             names.addIfNotAlreadyThere (d.name);
     return names;
@@ -335,7 +335,7 @@ void AudioEngine::changeListenerCallback (juce::ChangeBroadcaster*)
 {
     // Uno que estaba abierto, sigue enchufado y ya no lo está: lo ha apagado quien usa el programa. Y al revés
     bool changed = false;
-    for (auto& d : juce::MidiInput::getAvailableDevices())
+    for (auto& d : midiInputDevices())
     {
         if (deviceManager.isMidiInputDeviceEnabled (d.identifier))
         {
@@ -490,19 +490,26 @@ void AudioEngine::updateSequence (const Song& song)
     };
     std::vector<Prepared> prepared;
     const auto segments = song.playOrder();
-    // Los teclados propios de las pistas: un carril por dispositivo (si dos pistas eligen el mismo, las dos)
-    juce::StringArray devices;
+    // Los teclados propios de las pistas: cada uno, de una sola; un carril por pista
+    std::vector<InputRoute> routes;
+    std::vector<juce::uint32> lanes, onlyOwn;
+    const auto owned = keyboards.owners (song);
     for (auto& t : song.tracks)
-        for (auto& d : t.midiInputs)
-            if (! devices.contains (d) && devices.size() < maxInputLanes)
-                devices.add (d);
-    auto lanesOf = [&devices] (const Track& t)
     {
-        juce::uint32 mask = 0;
-        for (auto& d : t.midiInputs)
-            if (const int i = devices.indexOf (d); i >= 0)
-                mask |= 1u << i;
-        return mask;
+        if (std::none_of (owned.begin(), owned.end(), [&t] (const auto& o) { return o.second == t.id; }) || lanes.size() >= (size_t) maxInputLanes)
+            continue;
+        for (auto& [device, id] : owned)
+            if (id == t.id)
+                routes.push_back ({ device, id, (int) lanes.size() });
+        lanes.push_back (t.id);
+        // Suena solo con los suyos. (Si no hay ninguno conectado, elegida la toca el que haya: que no se quede muda)
+        if (std::any_of (routes.begin(), routes.end(), [this, &t] (const InputRoute& r) { return r.track == t.id && keyboards.isConnected (r.device); }))
+            onlyOwn.push_back (t.id);
+    }
+    auto lanesOf = [&lanes] (const Track& t)
+    {
+        const auto it = std::find (lanes.begin(), lanes.end(), t.id);
+        return it != lanes.end() ? 1u << (int) (it - lanes.begin()) : 0u;
     };
 
     for (auto& t : song.tracks)
@@ -632,10 +639,21 @@ void AudioEngine::updateSequence (const Song& song)
         const juce::ScopedLock sl (lock);
         clicks = std::move (newClicks);
     }
+    // Un teclado que cambia de pista con una tecla apretada: el final de esa nota ya no le llega a la de antes
+    std::vector<juce::uint32> loseKeyboard;
     {
         const juce::SpinLock::ScopedLockType sl (laneLock);
-        laneDevices = devices;
+        for (auto& r : inputRoutes)
+            if (std::find (routes.begin(), routes.end(), r) == routes.end())
+                loseKeyboard.push_back (r.track);
+        if (routes != inputRoutes || onlyOwn != ownInputTracks)
+            loseKeyboard.push_back (liveTrack.load());
+        inputRoutes = std::move (routes);
+        ownInputTracks = std::move (onlyOwn);
     }
+    for (const auto id : loseKeyboard)
+        if (auto* s = findSlot (id))
+            s->needsAllNotesOff = true;
     for (auto& p : prepared)
         if (auto* s = findSlot (p.id))
         {
@@ -1241,6 +1259,32 @@ void AudioEngine::previewNote (int pitch, int velocity)
 
 void AudioEngine::handleIncomingMidiMessage (juce::MidiInput* source, const juce::MidiMessage& message)
 {
+    midiArrived (source != nullptr ? keyboards.nameOf (source->getIdentifier(), source->getName()) : juce::String(),
+                 message, juce::Time::getMillisecondCounterHiRes());
+}
+
+juce::Array<juce::MidiDeviceInfo> AudioEngine::midiInputDevices() const
+{
+    return keyboards.named (juce::MidiInput::getAvailableDevices());
+}
+
+juce::uint32 AudioEngine::trackOfInput (const juce::String& device) const
+{
+    const juce::SpinLock::ScopedLockType sl (laneLock);
+    for (auto& r : inputRoutes)
+        if (r.device == device)
+            return r.track;
+    return 0;
+}
+
+bool AudioEngine::onlyOwnInputs (juce::uint32 trackId) const
+{
+    const juce::SpinLock::ScopedLockType sl (laneLock);
+    return std::find (ownInputTracks.begin(), ownInputTracks.end(), trackId) != ownInputTracks.end();
+}
+
+void AudioEngine::midiArrived (const juce::String& device, const juce::MidiMessage& message, double ms)
+{
     // El monitor (pilotos y Dispositivos): qué llega y de dónde
     {
         const auto* raw = message.getRawData();
@@ -1252,14 +1296,14 @@ void AudioEngine::handleIncomingMidiMessage (juce::MidiInput* source, const juce
             midiActivity.last = (juce::uint32) raw[0] | (size > 1 ? (juce::uint32) raw[1] << 8 : 0u) | (size > 2 ? (juce::uint32) raw[2] << 16 : 0u);
             ++midiActivity.in;
         }
-        if (source != nullptr)
+        if (device.isNotEmpty())
         {
             const juce::SpinLock::ScopedLockType sl (midiActivity.nameLock);
-            if (midiActivity.lastFrom != source->getName())
-                midiActivity.lastFrom = source->getName();
+            if (midiActivity.lastFrom != device)
+                midiActivity.lastFrom = device;
             if (size > 0 && raw[0] != 0xFE && raw[0] != 0xF8) // (la señal de vida no es tocar)
             {
-                auto& d = midiActivity.devices[source->getName()];
+                auto& d = midiActivity.devices[device];
                 ++d.count;
                 if (message.isNoteOn())       d.held.set ((size_t) message.getNoteNumber());
                 else if (message.isNoteOff()) d.held.reset ((size_t) message.getNoteNumber());
@@ -1267,21 +1311,29 @@ void AudioEngine::handleIncomingMidiMessage (juce::MidiInput* source, const juce
             }
         }
     }
-    // De un teclado que tiene su pista (Track::midiInputs): a ella; si no, a la pista elegida
+    // Lo mismo, por otro puerto del mismo teclado: ya ha llegado (sonaba dos veces, o en otra pista)
+    const bool copy = keyboards.isCopy (device, message, ms);
+    if (keyboards.takeChanged())
+        juce::MessageManager::callAsync ([this] { if (onKeyboardsChanged) onKeyboardsChanged(); });
+    if (copy)
+        return;
+
+    // De un teclado que tiene su pista (Track::midiInputs): a ella; si no, a la pista elegida, menos si tiene los suyos
     int lane = -1;
-    if (source != nullptr)
+    bool heard = true;
+    if (device.isNotEmpty())
     {
         const juce::SpinLock::ScopedLockType sl (laneLock);
-        if (! laneDevices.isEmpty())
-            lane = laneDevices.indexOf (source->getName());
+        for (auto& r : inputRoutes)
+            if (r.device == device) { lane = r.lane; break; }
+        heard = lane >= 0 || std::find (ownInputTracks.begin(), ownInputTracks.end(), liveTrack.load()) == ownInputTracks.end();
     }
-    if (midiThru.load())
+    if (midiThru.load() && heard)
         (lane >= 0 ? inputLanes[(size_t) lane].collector : collector).addMessageToQueue (message);
 
     if ((message.isNoteOnOrOff() || message.isController() || message.isPitchWheel()) && onMidiInput)
     {
         const double tick = scoreTickFor (position.load());
-        const auto device = source != nullptr ? source->getName() : juce::String();
         juce::MessageManager::callAsync ([this, message, tick, device]
         {
             if (onMidiInput) onMidiInput (message, tick, device);
