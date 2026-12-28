@@ -684,11 +684,15 @@ window.Module = Module;
   }
 
   let pendingPaste = null;
+  const heldKeys = new Map(); // tecla física → el código con el que se pulsó
   function onKey (e, down) {
     if (e.target && e.target.closest && e.target.closest ('.sin-juce')) return;
     if (e.isComposing || e.keyCode === 229) return;
     ensureAudio();
-    const [code, text] = keyInfo (e);
+    let [code, text] = keyInfo (e);
+    // Se suelta la misma que se pulsó: con Mayús ya levantada, la de * dice que es + (y * se quedaba «pulsada»)
+    if (down) { if (e.code && code) heldKeys.set (e.code, code); }
+    else if (heldKeys.has (e.code)) { code = heldKeys.get (e.code); heldKeys.delete (e.code); }
     const mods = keyMods (e);
     if (down && code === 0x76 /* v */ && (mods & 2) && ! (mods & 4)) {
       // Pegar: primero llega el texto (evento paste) y luego la tecla

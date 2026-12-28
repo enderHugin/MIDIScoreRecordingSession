@@ -79,7 +79,7 @@ void MainComponent::registerShortcuts()
     fn (transport, "transporte.principio", "Al principio", { key (KP::F3Key, shift) }, [this] { rewindToStart(); });
     fn (transport, "transporte.avanzar", "Avanzar un comp\xc3\xa1s", { key (KP::F4Key) }, [this] { moveByMeasures (1); });
     fn (transport, "transporte.reproducir", "Reproducir", { key (KP::F5Key) }, [this] { if (! engine.isPlaying()) startPlayback(); });
-    fn (transport, "transporte.grabar", "Grabar", { key (KP::F6Key) }, [this] { toggleRecord(); });
+    fn (transport, "transporte.grabar", "Grabar / detener la grabación", { key (KP::F6Key), ch ('*'), key (KP::numberPadMultiply) }, [this] { toggleRecord(); });
     fn (transport, "transporte.pausa", "Pausa", { key (KP::F7Key) }, [this] { pausePlayback(); });
     fn (transport, "transporte.paso", "Entrada paso a paso", { key (KP::F8Key) }, [this] { toggleStep(); });
     fn (transport, "transporte.midi_reset", "MIDI Reset (silenciar todo)", { key (KP::F1Key, ctrl) }, [this] { engine.midiReset(); });
@@ -242,7 +242,8 @@ bool MainComponent::handleShortcut (const juce::KeyPress& k)
                              || c == KP::insertKey || c == KP::backspaceKey || c == KP::escapeKey
                              || (c >= KP::numberPad0 && c <= KP::numberPad9) || c == KP::numberPadAdd
                              || c == KP::numberPadSubtract || c == KP::numberPadMultiply || c == KP::numberPadDivide
-                             || c == KP::numberPadDecimalPoint || c == KP::numberPadEquals;
+                             || c == KP::numberPadDecimalPoint || c == KP::numberPadEquals
+                             || k.getTextCharacter() == '*'; // (grabar: no es ninguna nota)
         if (! special)
             return false;
     }

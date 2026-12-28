@@ -108,6 +108,7 @@ REPRODUCIR (teclas de función de Midisoft)
   Espacio ... reproducir / parar     F5 ... reproducir    F2 ... parar    F7 ... pausa
   F3 ........ rebobinar un compás (Mayús+F3 o clic derecho en Rebob. = al principio)
   F4 ........ avanzar un compás      F6 ... grabar        F8 ... entrada por pasos
+  * ......... empezar a grabar / detener la grabación (el del teclado numérico también)
   La reproducción empieza en el triángulo rojo de la regla (no en el cursor de escritura).
   Configuración > Reproducción: seguir desde donde se detuvo / volver a donde empezó /
   siempre desde el principio. Y "Al escribir, llevar el cursor de reproducción a la nota"
@@ -197,6 +198,7 @@ MARCAS (tercera columna de la paleta; se ponen donde está el cursor)
 
 GRABAR CON UN TECLADO MIDI
   Grabar ... graba en tiempo real en las pistas con "Rec" activado (o en la actual).
+             Con la tecla * se empieza y se detiene.
              Con "Compás de entrada", suena un compás de metrónomo antes.
              Después puedes ajustar las notas con Música > Cuantizar (Ctrl+Q).
   Paso ..... entrada paso a paso: cada nota (o acorde) se escribe en el cursor

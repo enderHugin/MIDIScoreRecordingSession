@@ -1,6 +1,11 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.99.8 — 2026-12-28
+
+- **La tecla `*` empieza y detiene la grabación**, la del teclado normal y la del numérico, también con el teclado del ordenador como piano. F6 sigue igual, y se puede cambiar en los atajos («Grabar / detener la grabación»).
+- En la web, una tecla que se escribe con Mayús (como `*`) podía quedarse como pulsada si se soltaba antes Mayús.
+
 ## 0.99.7 — 2026-12-28
 
 - **Una obra se ve con sus paletas, su mezclador y sus botones tal como se guardó (o publicó), también al escucharla desde Nube / Social:** con sus tamaños en %, acoplados o sueltos, encogidos u ocultos. Para la escucha no se aplica nada propio. Al parar, vuelve lo tuyo. Los tamaños se respetan aunque se guardara en otro tipo de equipo (antes no).
