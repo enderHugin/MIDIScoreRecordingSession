@@ -1047,6 +1047,12 @@ PlayingRead& readingDefaults() noexcept
     return r;
 }
 
+bool& drumsApart() noexcept
+{
+    static bool apart = true;
+    return apart;
+}
+
 bool importMidi (const juce::File& file, Song& song, juce::String& error)
 {
     juce::FileInputStream in (file);
@@ -1253,6 +1259,22 @@ bool importMidi (const juce::File& file, Song& song, juce::String& error)
         if (best >= 0)
             addLyrics (s, s.tracks[(size_t) best], lyrics);
     }
+
+    // La batería, una pista por instrumento, antes de leer las dinámicas: cada una lleva las suyas
+    if (drumsApart())
+        for (size_t i = 0; i < s.tracks.size(); ++i)
+        {
+            if (s.tracks[i].percussion == 0 || percussion::piecesIn (s.tracks[i]).size() < 2) continue;
+            const auto whole = s.tracks[i].name;
+            auto parts = percussion::split (s, s.tracks[i], [&s] { return s.newId(); });
+            for (auto& p : parts)
+                for (size_t k = 0; k < s.tracks.size(); ++k)
+                    if (k != i && s.tracks[k].name == p.name) { p.name << " (" << whole << ")"; break; } // (dos baterías: de cuál es)
+            const auto count = parts.size();
+            s.tracks.erase (s.tracks.begin() + (int) i);
+            s.tracks.insert (s.tracks.begin() + (int) i, std::make_move_iterator (parts.begin()), std::make_move_iterator (parts.end()));
+            i += count - 1;
+        }
 
     if (s.tracks.empty())
         s.addTrack ("Pista 1", Clef::Treble);

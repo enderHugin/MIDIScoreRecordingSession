@@ -2889,6 +2889,8 @@ std::vector<ConfigPanel::Section> MainComponent::configSections()
         p->heading ("MIDI");
         p->toggle (txt ("Plugins y sintetizador interno: tocar siempre por el canal 1"), [this] { return project.options.ownInstrumentOnChannel1; }, run (cmdOwnChannel1),
                    [] (bool) { return txt ("Cada pista tiene el suyo, así que no se mezclan."); });
+        p->toggle (txt ("Al abrir un MIDI, la batería (canal 10) separada"), [prefs] { return prefs().getBoolValue ("drumsApart", true); }, run (cmdDrumsApart),
+                   [] (bool on) { return on ? txt ("Una pista por instrumento. Se juntan en Pista › Unir a esta pista.") : txt ("En una sola pista. Se separa en Pista › Separar la percusión."); });
        #if JUCE_WASM
         p->note (txt ("Al importar MIDI, tocarlo por el sintetizador GS de Windows: no disponible en la versión web."));
        #else
@@ -3164,6 +3166,7 @@ void MainComponent::applyOptions()
         r.level = juce::jlimit (0, 3, props->getIntValue ("readLevel", 2));
         r.show = juce::jlimit (0, 1, props->getIntValue ("readShow", 1));
         r.keep = juce::jlimit (0, 100, props->getIntValue ("readKeep", 100));
+        io::drumsApart() = props->getBoolValue ("drumsApart", true);
     }
     {
         auto& m = metric::settings();
@@ -11348,6 +11351,11 @@ void MainComponent::invoke (int command)
         case cmdSettingsSync: showConfig ("sincronizar"); break;
         case cmdThemes:       showThemeEditor(); break;
         case cmdPlayingRead: showPlayingRead(); break;
+        case cmdDrumsApart:
+            settings.getUserSettings()->setValue ("drumsApart", ! settings.getUserSettings()->getBoolValue ("drumsApart", true));
+            applyOptions();
+            menuItemsChanged();
+            break;
         case cmdMidiImportPort:
             settings.getUserSettings()->setValue ("midiImportOnPort", ! settings.getUserSettings()->getBoolValue ("midiImportOnPort", false));
             menuItemsChanged();

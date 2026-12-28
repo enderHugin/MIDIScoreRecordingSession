@@ -329,11 +329,32 @@ int Staff::nextAt (int pitch, int direction) const
     return same[(size_t) (((int) (it - same.begin()) + (direction > 0 ? 1 : count - 1)) % count)];
 }
 
+/** Dónde empieza cada golpe, entre todas las pistas de percusión: lo que se toca a la vez se escribe junto, también si cada
+    instrumento va en su pista. */
+static std::vector<int> blowsIn (const Song& song, const Track& t, int fromTick, int toTick)
+{
+    std::vector<int> starts;
+    const auto add = [&] (const Track& o)
+    {
+        auto it = std::lower_bound (o.notes.begin(), o.notes.end(), fromTick - kPPQ * 4, [] (const Note& n, int tick) { return n.start < tick; });
+        for (; it != o.notes.end() && it->start <= toTick; ++it)
+            if (it->hit == it->length) starts.push_back (it->start);
+    };
+    add (t);
+    for (auto& o : song.tracks)
+        if (o.percussion != 0 && o.id != t.id) add (o);
+    std::sort (starts.begin(), starts.end());
+    std::vector<int> out;
+    for (int s : starts)
+        if (out.empty() || s - out.back() > together) out.push_back (s);
+    return out;
+}
+
 std::vector<Written> write (const Song& song, const Track& t, const Staff& staff, int fromTick, int toTick)
 {
     std::vector<Written> out;
     bool hatOpen = false;
-    int blow = -kPPQ;   // donde empezó el golpe de ahora: lo que se toca a la vez se escribe junto
+    const auto blows = blowsIn (song, t, fromTick, toTick);
     for (auto& n : t.notes)
     {
         if (n.start > toTick)
@@ -350,8 +371,9 @@ std::vector<Written> write (const Song& song, const Track& t, const Staff& staff
         w.look = staff.looks[p];
         w.step = staff.steps[p];
         if (staff.lines == 1) w.look.feet = false; // en una línea, una sola voz
-        if (n.hit == n.length && n.start - blow <= together) w.note.start = blow;
-        else                                                 blow = n.start;
+        if (n.hit == n.length)
+            if (auto it = std::upper_bound (blows.begin(), blows.end(), n.start); it != blows.begin() && n.start - *std::prev (it) <= together)
+                w.note.start = *std::prev (it);
         if (openHat (n.pitch, staff.kit))        { w.sign = Sign::Open; hatOpen = true; }
         else if (closedHat (n.pitch, staff.kit)) { w.sign = hatOpen ? Sign::Closed : Sign::None; hatOpen = false; }
         else if (footHat (n.pitch, staff.kit))   hatOpen = false;

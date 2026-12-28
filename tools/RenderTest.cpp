@@ -100,6 +100,7 @@ bool splitAndJoin (ss::Project& p, int index, const char* what)
 
 int main (int argc, char** argv)
 {
+    io::drumsApart() = std::getenv ("RENDERTEST_BATERIA_SEPARADA") != nullptr; // (se prueba aparte)
     // Diagnóstico: RENDERTEST_PARTITURA=obra.mid|.session|.musicxml dibuja sus pentagramas en el PNG y sale
     // (RENDERTEST_COMPAS: desde qué compás; RENDERTEST_ZOOM: tamaño)
     if (auto* path = std::getenv ("RENDERTEST_PARTITURA"); path != nullptr && argc > 1)
@@ -1173,7 +1174,35 @@ int main (int argc, char** argv)
         const bool in = piano.percussion == 5 && piano.clefFor (0, 0) == Clef::Percussion && piano.numStaves() == 1;
         Project::setTrackChannel (piano, 4);
         check (in && piano.percussion == 0 && piano.clefFor (0, 0) == Clef::Bass, "entrar y salir del canal 10");
-        dir.deleteRecursively();
+        // Al abrirlo separado: una pista por instrumento, con la misma fuerza y escrito en el mismo sitio que en un pentagrama
+        for (int level : { 0, 2 })
+        {
+            const auto before = io::readingDefaults();
+            io::readingDefaults().level = level;
+            Song together, apart;
+            juce::String e;
+            const auto file = dir.getChildFile ("b.mid");
+            bool ok = io::importMidi (file, together, e);
+            { const juce::ScopedValueSetter<bool> on (io::drumsApart(), true); ok = io::importMidi (file, apart, e) && ok; }
+            io::readingDefaults() = before;
+            juce::String names;
+            for (auto& t : apart.tracks) names << t.name << (t.percussion == 1 ? "/1" : t.percussion == 5 ? "/5" : "") << " ";
+            std::map<std::pair<int, int>, std::pair<int, int>> a, c; // {tick, sonido} -> {fuerza, dónde se escribe}
+            const auto look = [] (const Song& so, auto& into)
+            {
+                for (auto& t : so.tracks)
+                {
+                    const auto ctx = so.playContext (t);
+                    for (auto& n : t.notes) into[{ n.start, n.pitch }].first = so.playedVelocity (t, n, ctx);
+                    if (t.percussion != 0)
+                        for (auto& w : percussion::write (so, t, percussion::Staff (t)))
+                            for (auto& n : t.notes) if (n.id == w.note.id) into[{ n.start, n.pitch }].second = w.note.start;
+                }
+            };
+            look (together, a); look (apart, c);
+            std::cout << "  " << names << std::endl;
+            check (ok && a == c && names.startsWith ("Charles/1 Caja/1 Bombo/1 ") && apart.tracks.size() == together.tracks.size() + 2, "al abrir un MIDI, separada");
+        }
 
         // Una pista por instrumento, y otra vez juntas: suena todo igual, con sus dinámicas (también con reguladores y con la
         // fuerza sin fijar)
@@ -1207,6 +1236,7 @@ int main (int argc, char** argv)
             percussion::adopt (t);
             check (splitAndJoin (p, 0, reference > 0 ? "con la fuerza de referencia" : "sin fijar"), "separar y unir suena igual");
         }
+        dir.deleteRecursively();
     }
 
     {

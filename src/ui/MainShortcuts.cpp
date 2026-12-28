@@ -123,6 +123,7 @@ void MainComponent::registerShortcuts()
     cmd (play, "opciones.dividir", cmdSplitInput, "Dividir la entrada en el Do central", { key ('B', ctrl) });
     cmd (play, "opciones.midi_thru", cmdMidiThru, "MIDI Thru");
     cmd (opt, "opciones.canal1", cmdOwnChannel1, "Plugins y sintetizador interno por el canal 1");
+    cmd (opt, "opciones.bateria_separada", cmdDrumsApart, "Al abrir un MIDI, la batería separada en pistas");
     cmd (opt, "opciones.importar_gs", cmdMidiImportPort, "Al importar MIDI, usar el sintetizador GS de Windows");
     cmd (play, "opciones.compas_entrada", cmdLeadIn, "Comp\xc3\xa1s de entrada al grabar");
     cmd (play, "opciones.piano", cmdKeyboardMode, "Teclado del ordenador como piano", { key (KP::F12Key) });

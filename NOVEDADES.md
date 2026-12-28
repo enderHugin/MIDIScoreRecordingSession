@@ -1,6 +1,11 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.99.4 — 2026-12-28
+
+- **Al abrir un MIDI, la batería (canal 10) entra ya separada:** una pista por instrumento, cada una con sus dinámicas. Suena igual. Si la prefieres en una sola pista, en Configuración › MIDI; o de una vez, con Pista › Unir a esta pista › Toda la percusión. Las obras guardadas (.session) se abren como estaban, y un MusicXML, como esté escrito.
+- **Lo tocado a la vez se escribe junto también entre pistas de percusión.** Una caja tocada un pelo después del charles se escribe en el mismo sitio que él, aunque vaya en otra pista.
+
 ## 0.99.3 — 2026-12-28
 
 - **Arreglado en Safari (iPad, iPhone y Mac): Abrir no hacía nada desde el menú, ni después de contestar «Guardar» o «No guardar».** Safari solo dejaba sacar el selector de archivos dentro del propio toque, y se quedaba callado: por eso con el botón funcionaba y con el menú no. Vale para todo lo que elige un archivo (importar, SF2, temas, imágenes). Si aun así no deja, sale un botón «Elegir archivo…», y también después de guardar en el iPad, para que la descarga y el selector no se pisen. Los enlaces a otras páginas tenían lo mismo.
