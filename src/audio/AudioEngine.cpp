@@ -157,6 +157,7 @@ void AudioEngine::initialise (const juce::XmlElement* savedState, const juce::St
     deviceManager.addChangeListener (this);
     // Los que se conectan después se abren al aparecer
     midiListConnection = juce::MidiDeviceListConnection::make ([this] { midiDevicesChanged(); });
+    midiWatch = std::make_unique<MidiWatch> ([this] { midiDevicesChanged(); });
 
     deviceManager.addMidiInputDeviceCallback ({}, this);
     deviceManager.addAudioCallback (this);
@@ -210,12 +211,51 @@ bool AudioEngine::ensureOutputDevice (juce::String& chosen)
    #endif
 }
 
+/** Cierra lo que se ha desenchufado: en Windows, mientras siga abierto, sigue en la lista, y al volver no se nota. */
+void AudioEngine::dropUnpluggedMidi()
+{
+    if (midiWatch == nullptr) return;
+    auto dead = [this] (const juce::String& id) { return midiWatch->hasGone (id) || ! MidiWatch::isPresent (id); };
+    auto ids = connectedMidiInputs;
+    ids.insert (midiInputsOpen.begin(), midiInputsOpen.end());
+    for (auto& id : ids)
+        if (dead (id))
+        {
+            midiInputsOpen.erase (id); // (no es apagarlo a propósito)
+            if (deviceManager.isMidiInputDeviceEnabled (id)) deviceManager.setMidiInputDeviceEnabled (id, false);
+            connectedMidiInputs.erase (id);
+        }
+    for (auto it = connectedMidiOutputs.begin(); it != connectedMidiOutputs.end();)
+        it = dead (*it) ? connectedMidiOutputs.erase (it) : std::next (it); // (las abiertas de aparatos que no estaban se cierran abajo)
+    std::vector<std::unique_ptr<juce::MidiOutput>> closing;
+    for (auto it = openOutputs.begin(); it != openOutputs.end();)
+    {
+        if (! dead (it->first)) { ++it; continue; }
+        if (it->second != nullptr)
+        {
+            const juce::ScopedLock sl (lock);
+            for (auto& s : slots)
+                if (s->output == it->second.get())
+                    s->output = nullptr;
+        }
+        closing.push_back (std::move (it->second));
+        it = openOutputs.erase (it);
+    }
+    closing.clear();
+    midiWatch->forgetGone();
+}
+
 void AudioEngine::midiDevicesChanged()
 {
+    const auto inputsBefore = connectedMidiInputs, outputsBefore = connectedMidiOutputs;
+    dropUnpluggedMidi();
     std::set<juce::String> inputs, outputs;
     for (auto& d : midiInputDevices())  inputs.insert (d.identifier);
-    for (auto& d : juce::MidiOutput::getAvailableDevices()) outputs.insert (d.identifier);
-    const bool changed = inputs != connectedMidiInputs || outputs != connectedMidiOutputs;
+    for (auto& d : juce::MidiOutput::getAvailableDevices())
+        if (MidiWatch::isPresent (d.identifier)) outputs.insert (d.identifier);
+    // (lo que se ha ido y ha vuelto, también cuenta: hay que abrirlo de nuevo)
+    const bool changed = inputs != inputsBefore || outputs != outputsBefore
+                         || inputs != connectedMidiInputs || outputs != connectedMidiOutputs;
 
     // Un teclado que vuelve: el de antes seguía contando como abierto, con la conexión ya muerta. Se abre de nuevo
     for (auto& id : inputs)
@@ -1265,7 +1305,9 @@ void AudioEngine::handleIncomingMidiMessage (juce::MidiInput* source, const juce
 
 juce::Array<juce::MidiDeviceInfo> AudioEngine::midiInputDevices() const
 {
-    return keyboards.named (juce::MidiInput::getAvailableDevices());
+    auto devices = juce::MidiInput::getAvailableDevices();
+    devices.removeIf ([] (const juce::MidiDeviceInfo& d) { return ! MidiWatch::isPresent (d.identifier); });
+    return keyboards.named (devices);
 }
 
 juce::uint32 AudioEngine::trackOfInput (const juce::String& device) const

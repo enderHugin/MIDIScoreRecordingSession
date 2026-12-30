@@ -1,0 +1,132 @@
+// MidiWatch.cpp
+#include "MidiWatch.h"
+
+#if JUCE_WINDOWS
+ #ifndef NOMINMAX
+  #define NOMINMAX
+ #endif
+ #include <windows.h>
+ #include <dbt.h>
+ #include <devpropdef.h>
+ #include <cfgmgr32.h>
+ #if defined (_MSC_VER)
+  #pragma comment (lib, "cfgmgr32.lib")
+ #endif
+#endif
+
+namespace ss
+{
+#if JUCE_WINDOWS
+namespace
+{
+/** El del aparato: a sus demás puertos JUCE les pone -2, -3... detrás. */
+bool samePath (const juce::String& identifier, const juce::String& path)
+{
+    if (! identifier.startsWithIgnoreCase (path)) return false;
+    const auto rest = identifier.substring (path.length());
+    return rest.isEmpty() || (rest.startsWithChar ('-') && rest.length() > 1 && rest.substring (1).containsOnly ("0123456789"));
+}
+
+bool pathEnabled (const juce::String& path, bool& known)
+{
+    // DEVPKEY_DeviceInterface_Enabled
+    static const DEVPROPKEY enabled = { { 0x026e516e, 0xb814, 0x414b, { 0x83, 0xcd, 0x85, 0x6d, 0x6f, 0xef, 0x48, 0x22 } }, 3 };
+    DEVPROPTYPE type = 0;
+    BYTE value[8] = {};
+    ULONG size = sizeof (value);
+    const auto result = CM_Get_Device_Interface_PropertyW (path.toWideCharPointer(), &enabled, &type, value, &size, 0);
+    known = result == CR_SUCCESS || result == CR_NO_SUCH_DEVICE_INTERFACE;
+    return result == CR_SUCCESS && value[0] != 0;
+}
+} // namespace
+
+struct MidiWatch::Pimpl : private juce::Timer
+{
+    explicit Pimpl (std::function<void()> f) : changed (std::move (f))
+    {
+        auto* module = (HINSTANCE) juce::Process::getCurrentModuleInstanceHandle();
+        WNDCLASSEXW wc = {};
+        wc.cbSize = sizeof (wc);
+        wc.lpfnWndProc = proc;
+        wc.hInstance = module;
+        wc.lpszClassName = L"MSRS_MidiWatch";
+        RegisterClassExW (&wc);
+        window = CreateWindowExW (0, L"MSRS_MidiWatch", L"", 0, 0, 0, 0, 0, nullptr, nullptr, module, nullptr);
+        SetWindowLongPtrW (window, GWLP_USERDATA, (LONG_PTR) this);
+        DEV_BROADCAST_DEVICEINTERFACE_W filter = {};
+        filter.dbcc_size = sizeof (filter);
+        filter.dbcc_devicetype = DBT_DEVTYP_DEVICEINTERFACE;
+        notification = RegisterDeviceNotificationW (window, &filter, DEVICE_NOTIFY_WINDOW_HANDLE | DEVICE_NOTIFY_ALL_INTERFACE_CLASSES);
+    }
+
+    ~Pimpl() override
+    {
+        stopTimer();
+        SetWindowLongPtrW (window, GWLP_USERDATA, 0);
+        if (notification != nullptr) UnregisterDeviceNotification (notification);
+        if (window != nullptr) DestroyWindow (window);
+    }
+
+    static LRESULT CALLBACK proc (HWND h, UINT message, WPARAM w, LPARAM l)
+    {
+        if (message == WM_DEVICECHANGE)
+            if (auto* self = (Pimpl*) GetWindowLongPtrW (h, GWLP_USERDATA))
+                self->deviceChange (w, l);
+        return DefWindowProcW (h, message, w, l);
+    }
+
+    void deviceChange (WPARAM what, LPARAM l)
+    {
+        if (what != DBT_DEVICEARRIVAL && what != DBT_DEVICEREMOVECOMPLETE && what != DBT_DEVNODES_CHANGED)
+            return;
+        if (what == DBT_DEVICEREMOVECOMPLETE && l != 0)
+            if (const auto* header = (const DEV_BROADCAST_HDR*) l; header->dbch_devicetype == DBT_DEVTYP_DEVICEINTERFACE)
+                gone.addIfNotAlreadyThere (juce::String (((const DEV_BROADCAST_DEVICEINTERFACE_W*) l)->dbcc_name), true);
+        // (fuera de este mensaje: aquí no se puede cerrar nada). Enseguida, y unas cuantas veces más
+        next = 0;
+        startTimer (30);
+    }
+
+    void timerCallback() override
+    {
+        static constexpr int waits[] = { 300, 600, 1200, 2500, 5000, 8000 };
+        if (next < juce::numElementsInArray (waits)) startTimer (waits[next++]);
+        else                                         stopTimer();
+        changed();
+    }
+
+    std::function<void()> changed;
+    juce::StringArray gone;
+    HWND window = nullptr;
+    HDEVNOTIFY notification = nullptr;
+    int next = 0;
+};
+
+MidiWatch::MidiWatch (std::function<void()> f) : pimpl (std::make_unique<Pimpl> (std::move (f))) {}
+
+bool MidiWatch::isPresent (const juce::String& identifier)
+{
+    if (! identifier.startsWith ("\\\\?\\")) return true;
+    bool known = false;
+    if (pathEnabled (identifier, known) || ! known) return true;
+    const auto number = identifier.fromLastOccurrenceOf ("-", false, false);
+    if (number.isNotEmpty() && number.length() < 4 && number.containsOnly ("0123456789"))
+        return pathEnabled (identifier.upToLastOccurrenceOf ("-", false, false), known) || ! known;
+    return false;
+}
+
+bool MidiWatch::hasGone (const juce::String& identifier) const
+{
+    return std::any_of (pimpl->gone.begin(), pimpl->gone.end(), [&] (const auto& path) { return samePath (identifier, path); });
+}
+
+void MidiWatch::forgetGone() { pimpl->gone.clear(); }
+#else
+struct MidiWatch::Pimpl {};
+MidiWatch::MidiWatch (std::function<void()>) {}
+bool MidiWatch::isPresent (const juce::String&) { return true; }
+bool MidiWatch::hasGone (const juce::String&) const { return false; }
+void MidiWatch::forgetGone() {}
+#endif
+MidiWatch::~MidiWatch() = default;
+} // namespace ss

@@ -6,16 +6,29 @@ namespace ss
 {
 namespace
 {
-/** «SMK25-2» -> «SMK25»; «MIDIIN3 (SMK25)» y «2- SMK25», también: el nombre del aparato, sin el del puerto. */
-juce::String modelOf (juce::String s)
+bool isNumber (const juce::String& s) { return s.isNotEmpty() && s.length() < 4 && s.containsOnly ("0123456789"); }
+
+/** El aparato físico de un identificador, y cuál de sus puertos es (1, 2...). JUCE numera con -2, -3... los que comparten el
+    mismo en Windows; en Linux es «cliente-puerto». Vacío: no se sabe. */
+juce::String deviceOfId (const juce::String& id, int& port)
 {
-    if (s.startsWith ("MIDIIN") && s.endsWithChar (')'))
-        s = s.fromFirstOccurrenceOf ("(", false, false).dropLastCharacters (1);
-    if (const auto n = s.upToFirstOccurrenceOf ("- ", false, false); n.isNotEmpty() && n != s && n.containsOnly ("0123456789"))
-        s = s.fromFirstOccurrenceOf ("- ", false, false);
-    if (const auto n = s.fromLastOccurrenceOf ("-", false, false); n.isNotEmpty() && n != s && n.length() < 3 && n.containsOnly ("0123456789"))
-        s = s.upToLastOccurrenceOf ("-", false, false);
-    return s.trim();
+    port = 1;
+    const auto base = id.upToLastOccurrenceOf ("-", false, false), number = id.fromLastOccurrenceOf ("-", false, false);
+    const bool numbered = base != id && isNumber (number);
+    if (id.startsWith ("\\\\?\\"))
+    {
+        if (! numbered) return id;
+        port = number.getIntValue();
+        return base;
+    }
+   #if JUCE_LINUX
+    if (numbered && base.containsOnly ("0123456789"))
+    {
+        port = number.getIntValue() + 1;
+        return base;
+    }
+   #endif
+    return {};
 }
 
 constexpr double sameInstantMs = 8.0; // para aprender que dos puertos son el mismo teclado
@@ -23,47 +36,104 @@ constexpr double copyMs = 40.0;       // sabiéndolo, para reconocer la copia
 constexpr double settledMs = 80.0;    // pasado esto, si algo no ha llegado también por el otro, ya no llega
 } // namespace
 
+juce::String MidiKeyboards::modelOf (juce::String s)
+{
+    if (s.startsWith ("MIDIIN") && s.endsWithChar (')'))
+        s = s.fromFirstOccurrenceOf ("(", false, false).dropLastCharacters (1);
+    if (const auto n = s.upToFirstOccurrenceOf ("- ", false, false); n != s && isNumber (n))
+        s = s.fromFirstOccurrenceOf ("- ", false, false);
+    if (const auto n = s.fromLastOccurrenceOf ("-", false, false); n != s && isNumber (n))
+        s = s.upToLastOccurrenceOf ("-", false, false);
+    return s.trim();
+}
+
 juce::Array<juce::MidiDeviceInfo> MidiKeyboards::named (juce::Array<juce::MidiDeviceInfo> connected)
 {
     const juce::SpinLock::ScopedLockType sl (lock);
-    // El nombre sin el número que se le pone a un repetido (solo si el otro está: «Teclado-2» puede llamarse así)
     juce::StringArray raw, used;
     for (auto& d : connected) raw.add (d.name);
+    // El nombre sin el número que se le pone a un repetido (solo si el otro está: «Teclado-2» puede llamarse así)
     auto plain = [&raw] (const juce::String& n)
     {
-        const auto base = n.upToLastOccurrenceOf ("-", false, false), number = n.fromLastOccurrenceOf ("-", false, false);
-        return base != n && number.isNotEmpty() && number.containsOnly ("0123456789") && raw.contains (base) ? base : n;
+        const auto base = n.upToLastOccurrenceOf ("-", false, false);
+        return base != n && isNumber (n.fromLastOccurrenceOf ("-", false, false)) && raw.contains (base) ? base : n;
     };
     auto fits = [] (const juce::String& name, const juce::String& base)
     {
-        return name == base || (name.startsWith (base + "-") && name.substring (base.length() + 1).containsOnly ("0123456789"));
+        return name == base || (name.startsWith (base + "-") && isNumber (name.substring (base.length() + 1)));
     };
-    std::vector<bool> done ((size_t) connected.size(), false);
-    for (int i = 0; i < connected.size(); ++i) // los ya conocidos, el suyo
-        if (const auto it = names.find (connected[i].identifier);
-            it != names.end() && fits (it->second, plain (raw[i])) && ! used.contains (it->second))
-        {
-            connected.getReference (i).name = it->second;
-            used.add (it->second);
-            done[(size_t) i] = true;
-        }
+    struct Port { juce::String device; int number = 1; bool physical = false, done = false; };
+    std::vector<Port> ports ((size_t) connected.size());
     for (int i = 0; i < connected.size(); ++i)
     {
-        if (done[(size_t) i]) continue;
-        const auto base = plain (raw[i]);
-        auto name = raw[i];
-        for (int n = 1; used.contains (name); ++n)
-            name = n == 1 ? base : base + "-" + juce::String (n);
-        used.add (name);
+        auto& p = ports[(size_t) i];
+        p.device = deviceOfId (connected[i].identifier, p.number);
+        p.physical = connected[i].identifier.startsWith ("\\\\?\\"); // (Windows: ese identificador es siempre el mismo aparato)
+    }
+    auto give = [&] (int i, const juce::String& name)
+    {
         auto& d = connected.getReference (i);
         d.name = name;
+        used.add (name);
+        ports[(size_t) i].done = true;
+        if (const auto it = names.find (d.identifier); it != names.end() && it->second == name)
+            return;
         for (auto it = names.begin(); it != names.end();) // (ese nombre era de uno que ya no está: el mismo, en otro USB)
             it = it->second == name ? names.erase (it) : std::next (it);
         names[d.identifier] = name;
         changed = true;
+    };
+    for (int i = 0; i < connected.size(); ++i) // los ya conocidos, el suyo
+        if (const auto it = names.find (connected[i].identifier); it != names.end() && ! used.contains (it->second))
+        {
+            const auto& p = ports[(size_t) i];
+            // (los de la 0.99.9 para los demás puertos, no: el número era el del sistema, que cambia)
+            if (p.physical ? p.number == 1 || ! it->second.startsWith ("MIDIIN") : fits (it->second, plain (raw[i])))
+                give (i, juce::String (it->second));
+        }
+    for (int i = 0; i < connected.size(); ++i) // los nuevos
+    {
+        const auto& p = ports[(size_t) i];
+        if (p.done || (p.physical && p.number > 1)) continue;
+        const auto base = p.physical && raw[i].startsWith ("MIDIIN") ? modelOf (raw[i]) : plain (raw[i]);
+        auto name = p.physical && raw[i].startsWith ("MIDIIN") ? base : raw[i];
+        for (int n = 1; used.contains (name); ++n)
+            name = n == 1 ? base : base + "-" + juce::String (n);
+        give (i, name);
+    }
+    for (int i = 0; i < connected.size(); ++i) // y los demás puertos de un aparato, con el nombre del aparato
+    {
+        const auto& p = ports[(size_t) i];
+        if (p.done) continue;
+        const auto first = names.find (p.device);
+        auto name = (first != names.end() ? first->second : modelOf (raw[i])) + " (puerto " + juce::String (p.number) + ")";
+        while (used.contains (name)) name << "'";
+        give (i, name);
     }
     here = used;
+    findDevices();
     return connected;
+}
+
+void MidiKeyboards::findDevices()
+{
+    deviceOf.clear();
+    for (auto& [id, name] : names)
+    {
+        int port = 1;
+        if (! id.startsWith ("\\\\?\\") && ! here.contains (name)) continue; // (en Linux el número vale mientras está enchufado)
+        if (const auto device = deviceOfId (id, port); device.isNotEmpty())
+            deviceOf[name] = device;
+    }
+}
+
+/** (con el cerrojo) ¿Son el mismo teclado? */
+bool MidiKeyboards::linked (const Pair& p) const
+{
+    if (same.count (p) > 0) return true;
+    if (apart.count (p) > 0) return false;
+    const auto a = deviceOf.find (p.first), b = deviceOf.find (p.second);
+    return a != deviceOf.end() && b != deviceOf.end() && a->second == b->second;
 }
 
 bool MidiKeyboards::isConnected (const juce::String& name) const
@@ -105,7 +175,7 @@ bool MidiKeyboards::isCopy (const juce::String& port, const juce::MidiMessage& m
         if (it->port == port || it->what != now.what || it->with.count (port) > 0 || now.with.count (it->port) > 0)
             continue;
         const auto pair = pairOf (it->port, port);
-        const bool known = same.count (pair) > 0;
+        const bool known = linked (pair);
         if (! known && ms - it->ms > sameInstantMs)
             continue;
         it->with.insert (port);
@@ -115,11 +185,11 @@ bool MidiKeyboards::isCopy (const juce::String& port, const juce::MidiMessage& m
             copy = true;
             if (now.note) alone.erase (pair);
         }
-        // Nota, final y nota, iguales y en el mismo instante, sin ninguna suelta en medio (si no son el mismo aparato, más)
-        else if (now.note && ++hits[pair] >= (modelOf (it->port) == modelOf (port) ? 3 : 6))
+        // Nota, final y nota, iguales y en el mismo instante, sin ninguna suelta en medio (si no son del mismo aparato, más)
+        else if (now.note && ++hits[pair] >= (apart.count (pair) > 0 || modelOf (it->port) == modelOf (port) ? 3 : 6))
         {
             hits.erase (pair);
-            same.insert (pair);
+            if (apart.erase (pair) == 0) same.insert (pair);
             changed = copy = true;
         }
     }
@@ -137,24 +207,24 @@ void MidiKeyboards::judge (const Recent& r)
         const bool mine = p.first == r.port || p.second == r.port;
         it = mine && r.with.count (p.first == r.port ? p.second : p.first) == 0 ? hits.erase (it) : std::next (it);
     }
-    for (auto it = same.begin(); it != same.end();)
-    {
-        const auto p = *it;
-        const bool mine = p.first == r.port || p.second == r.port;
-        if (mine && r.with.count (p.first == r.port ? p.second : p.first) == 0)
-        {
-            auto& a = alone[p];
-            ++a[r.port];
-            if (a[p.first] >= 2 && a[p.second] >= 2)
-            {
-                alone.erase (p);
-                it = same.erase (it);
-                changed = true;
-                continue;
-            }
-        }
-        ++it;
-    }
+    std::set<juce::String> others;
+    for (auto& [name, device] : deviceOf) others.insert (name);
+    for (auto& p : same)
+        if (p.first == r.port || p.second == r.port) others.insert (p.first == r.port ? p.second : p.first);
+    for (auto& other : others) lonely (r, other);
+}
+
+/** Una nota que ha llegado por un puerto, y por ese otro no. */
+void MidiKeyboards::lonely (const Recent& r, const juce::String& other)
+{
+    const auto p = pairOf (r.port, other);
+    if (other == r.port || r.with.count (other) > 0 || ! linked (p)) return;
+    auto& a = alone[p];
+    if (++a[r.port] > 2) a[r.port] = 2;
+    if (a[p.first] < 2 || a[p.second] < 2) return;
+    alone.erase (p);
+    if (same.erase (p) == 0) apart.insert (p);
+    changed = true;
 }
 
 juce::StringArray MidiKeyboards::portsOf (const juce::String& port) const
@@ -162,11 +232,13 @@ juce::StringArray MidiKeyboards::portsOf (const juce::String& port) const
     const juce::SpinLock::ScopedLockType sl (lock);
     juce::StringArray out { port };
     for (int i = 0; i < out.size(); ++i)
+    {
+        const auto from = out[i];
         for (auto& p : same)
-        {
-            if (p.first == out[i])  out.addIfNotAlreadyThere (p.second);
-            if (p.second == out[i]) out.addIfNotAlreadyThere (p.first);
-        }
+            if (p.first == from || p.second == from) out.addIfNotAlreadyThere (p.first == from ? p.second : p.first);
+        for (auto& [name, device] : deviceOf)
+            if (name != from && linked (pairOf (from, name))) out.addIfNotAlreadyThere (name);
+    }
     return out;
 }
 
@@ -194,7 +266,8 @@ juce::String MidiKeyboards::save() const
     const juce::SpinLock::ScopedLockType sl (lock);
     juce::StringArray lines;
     for (auto& [id, name] : names) lines.add ("nombre\t" + id + "\t" + name);
-    for (auto& [a, b] : same)      lines.add ("mismo\t" + a + "\t" + b);
+    for (auto& [a, b] : same)      lines.add ("igual\t" + a + "\t" + b);
+    for (auto& [a, b] : apart)     lines.add ("aparte\t" + a + "\t" + b);
     return lines.joinIntoString ("\n");
 }
 
@@ -206,7 +279,10 @@ void MidiKeyboards::load (const juce::String& text)
         const auto parts = juce::StringArray::fromTokens (line, "\t", "");
         if (parts.size() != 3 || parts[1].isEmpty() || parts[2].isEmpty()) continue;
         if (parts[0] == "nombre")     names[parts[1]] = parts[2];
-        else if (parts[0] == "mismo") same.insert (pairOf (parts[1], parts[2]));
+        else if (parts[0] == "igual")  same.insert (pairOf (parts[1], parts[2]));
+        else if (parts[0] == "aparte") apart.insert (pairOf (parts[1], parts[2]));
+        // («mismo», de la 0.99.9: iba por nombres que en Windows cambiaban de puerto. Se vuelve a ver al tocar)
     }
+    findDevices();
 }
 } // namespace ss

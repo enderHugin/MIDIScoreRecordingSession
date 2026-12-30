@@ -1,5 +1,6 @@
 // TrackWindow.cpp
 #include "TrackWindow.h"
+#include "../audio/MidiKeyboards.h"
 #include "../model/Percussion.h"
 #include "../model/GeneralMidi.h"
 #include <juce_gui_extra/juce_gui_extra.h>
@@ -522,7 +523,11 @@ public:
         g.drawText (name, r, juce::Justification::centredLeft);
         r.removeFromLeft (juce::roundToInt (juce::GlyphArrangement::getStringWidth (font, name)) + 8);
         juce::String aside (alias.isNotEmpty() ? device : juce::String());
-        for (int i = 1; i < ports.size(); ++i) aside << (aside.isEmpty() ? "+ " : " + ") << ports[i];
+        int own = 1; // (los puertos del propio aparato se cuentan; los de otro, por su nombre)
+        for (int i = 1; i < ports.size(); ++i)
+            if (ports[i].startsWith (device + " (puerto ")) ++own;
+            else aside << (aside.isEmpty() ? "+ " : " + ") << ports[i];
+        if (own > 1) aside << (aside.isEmpty() ? "" : ", ") << own << txt (" puertos");
         if (! connected) aside << (aside.isEmpty() ? "" : ", ") << txt ("no conectado");
         if (elsewhere.isNotEmpty()) aside << (aside.isEmpty() ? "" : ", ") << txt ("ahora en ") << elsewhere;
         if (aside.isNotEmpty() && r.getWidth() > 20)
@@ -697,7 +702,9 @@ struct PlayPage : public TrackWindow::Page,
         juce::StringArray shown (w.host.inputDevices ? w.host.inputDevices() : juce::StringArray());
         juce::StringArray connected (shown);
         for (auto& d : t->midiInputs)
-            shown.addIfNotAlreadyThere (d);
+            // (un puerto con el nombre que le daba el sistema, si está el aparato: ya va con él)
+            if (! d.startsWith ("MIDIIN") || std::none_of (t->midiInputs.begin(), t->midiInputs.end(), [&d] (const auto& o) { return o != d && ! o.startsWith ("MIDIIN") && MidiKeyboards::modelOf (o) == MidiKeyboards::modelOf (d); }))
+                shown.addIfNotAlreadyThere (d);
         if (const auto now = groupsOf (shown); shown != devices || connected != connectedDevices || now != groups)
         {
             devices = shown;

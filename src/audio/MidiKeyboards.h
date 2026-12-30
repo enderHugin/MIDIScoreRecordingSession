@@ -11,10 +11,12 @@ namespace ss
 struct Song;
 
 /** Los teclados MIDI, vistos como los ve quien los toca:
-     - cada uno conserva su nombre. Dos iguales se llaman igual, y el sistema los numera según el orden en que los
-       encuentra: al enchufar uno, el otro pasaba a llamarse como él, y las pistas se cruzaban;
-     - uno que entra por dos puertos a la vez es un solo teclado. Se sabe porque lo mismo llega por los dos en el mismo
-       instante: esas copias se quitan (sonaba dos veces), y los dos puertos van a la misma pista. */
+     - cada uno conserva su nombre. Dos iguales se llaman igual, y el sistema numera los aparatos y sus puertos según el
+       orden en que los encuentra (SMK25, SMK25-2, MIDIIN3, MIDIIN4): de un día para otro cambiaban, y las pistas se
+       cruzaban. Aquí manda el identificador: en Windows, el del aparato físico;
+     - los puertos de un mismo aparato son un solo teclado, mientras no se vea que por cada uno llega algo distinto. Y
+       también los de aparatos distintos si lo mismo llega por los dos en el mismo instante. Las copias se quitan
+       (sonaba dos veces), y todos sus puertos van a la misma pista. */
 class MidiKeyboards
 {
 public:
@@ -26,6 +28,8 @@ public:
     /** ¿Es lo mismo que acaba de llegar por otro puerto de ese teclado? De paso, aprende cuáles son el mismo.
         Cualquier hilo. */
     bool isCopy (const juce::String& port, const juce::MidiMessage&, double ms);
+    /** «SMK25-2» y «MIDIIN3 (SMK25)» -> «SMK25». */
+    static juce::String modelOf (juce::String name);
     /** Los puertos de ese teclado (al menos, él). */
     juce::StringArray portsOf (const juce::String& port) const;
 
@@ -49,11 +53,16 @@ private:
         std::set<juce::String> with; // por qué otros puertos ha llegado también
     };
     void judge (const Recent&);
+    void lonely (const Recent&, const juce::String& other);
+    bool linked (const Pair&) const;
+    void findDevices();
 
     mutable juce::SpinLock lock;
     std::map<juce::String, juce::String> names;          // identificador -> nombre
     juce::StringArray here;                              // los conectados
-    std::set<Pair> same;                                 // puertos que son el mismo teclado
+    std::map<juce::String, juce::String> deviceOf;       // nombre -> el aparato físico (si se sabe)
+    std::set<Pair> same;                                 // puertos de aparatos distintos que son el mismo teclado
+    std::set<Pair> apart;                                // puertos del mismo aparato que no lo son (cada uno manda lo suyo)
     std::map<Pair, int> hits;                            // coincidencias seguidas de dos que aún no lo son
     std::map<Pair, std::map<juce::String, int>> alone;   // de dos que lo son: notas que solo ha mandado uno
     std::deque<Recent> recent;

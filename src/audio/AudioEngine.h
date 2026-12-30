@@ -4,6 +4,7 @@
 #include <deque>
 #include "AudioInput.h"
 #include "MidiKeyboards.h"
+#include "MidiWatch.h"
 #include <set>
 #include "../model/Song.h"
 #include "PluginManager.h"
@@ -137,7 +138,12 @@ public:
         const auto it = midiInputsOff.find (identifier);
         return it != midiInputsOff.end() && (it->second.isEmpty() || it->second == name);
     }
-    static juce::Array<juce::MidiDeviceInfo> midiOutputs() { return juce::MidiOutput::getAvailableDevices(); }
+    static juce::Array<juce::MidiDeviceInfo> midiOutputs()
+    {
+        auto devices = juce::MidiOutput::getAvailableDevices();
+        devices.removeIf ([] (const juce::MidiDeviceInfo& d) { return ! MidiWatch::isPresent (d.identifier); }); // (Windows sigue dando los que se han ido)
+        return devices;
+    }
 
     // --- Transporte ---
     void play (int fromTick, int leadInTicks = 0);
@@ -290,6 +296,8 @@ private:
     void tellMidiInputsOff();
     bool midiInputWorks (const juce::String& identifier) const;
     juce::MidiDeviceListConnection midiListConnection;
+    std::unique_ptr<MidiWatch> midiWatch; // (en Windows, lo que se desenchufa: midiListConnection no se entera si está abierto)
+    void dropUnpluggedMidi();
     void changeListenerCallback (juce::ChangeBroadcaster*) override; // en Configuración se ha tocado algo
     void midiDevicesChanged();
 

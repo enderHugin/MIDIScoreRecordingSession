@@ -1224,7 +1224,7 @@ MainComponent::MainComponent()
         auto& desktop = juce::Desktop::getInstance();
         for (int i = 0; i < desktop.getNumComponents(); ++i)
             look (*desktop.getComponent (i));
-        applog::write ("MIDI conectado: " + juce::String (juce::MidiInput::getAvailableDevices().size()) + " entradas, "
+        applog::write ("MIDI conectado: " + juce::String (engine.midiInputDevices().size()) + " entradas, "
                        + juce::String (AudioEngine::midiOutputs().size()) + " salidas");
     };
     engine.onPluginLoad = [this] (const juce::String& name, bool starting)
@@ -10604,7 +10604,7 @@ std::unique_ptr<juce::Component> MainComponent::createAudioPanel()
             // Todas, también las que parecen abiertas; y las apagadas
             engine.reopenMidiInputs (true);
             const auto failed = engine.refusedMidiInputs();
-            reopenReport = failed.isEmpty() && ! juce::MidiInput::getAvailableDevices().isEmpty() ? txt ("Cerradas y vueltas a abrir.") : juce::String();
+            reopenReport = failed.isEmpty() && ! engine.midiInputDevices().isEmpty() ? txt ("Cerradas y vueltas a abrir.") : juce::String();
             ticks = 0; // que se vea ya
             timerCallback();
         }

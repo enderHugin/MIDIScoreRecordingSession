@@ -1,6 +1,12 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.99.10 — 2026-12-30
+
+- **En Windows, los teclados MIDI se pueden desenchufar y enchufar con el programa abierto.** Windows seguía diciendo que un teclado abierto estaba ahí después de desenchufarlo, y al volver no avisaba: se quedaba mudo hasta reiniciar el programa. Ahora se nota en el momento, se cierra la conexión muerta y al volver suena en su pista. Y si uno recién enchufado tarda en estar listo, se le espera.
+- **La pista conserva su teclado al volver a abrir la obra, también con dos teclados iguales de varios puertos.** Windows numera los puertos según el orden en que los encuentra, y de un arranque a otro podían intercambiarse. Ahora cada teclado se reconoce por el aparato, no por el nombre que le toque ese día.
+- **Un teclado con varios puertos sale en una sola línea** («SMK25, 2 puertos») y va entero a su pista. Si por cada puerto llega algo distinto, se separan solos.
+
 ## 0.99.9 — 2026-12-28
 
 - **Un teclado MIDI, una pista.** El que se asigna a una pista toca solo esa, y la pista suena solo con él, esté elegida o no. Antes el mismo teclado se podía quedar puesto en dos pistas, y otro teclado podía tocarla si estaba elegida.

@@ -605,6 +605,45 @@ int main (int argc, char** argv)
         check (k.named ({ device ("SMK25", "usb-c"), device ("SMK25-2", "usb-b") })[0].name == "SMK25", "el primero, en otro USB: es el primero");
         check (k.named ({ device ("SMK25", "w1"), device ("SMK25", "w2") })[1].name != "SMK25", "sin numerar (la web): se numeran aquí");
 
+        // En Windows: dos teclados iguales, de dos puertos cada uno. El sistema los numera según los encuentra
+        {
+            const juce::String a = "\\\\?\\usb#vid_1&pid_2#5&a#{6994ad04-93ef-11d0-a3cc-00a0c9223196}\\global", b = a.replace ("5&a", "7&b");
+            auto dev = [] (const char* name, const juce::String& id) { return juce::MidiDeviceInfo (name, id); };
+            const juce::Array<juce::MidiDeviceInfo> one { dev ("SMK25", b), dev ("SMK25-2", a), dev ("MIDIIN3 (SMK25)", a + "-2"), dev ("MIDIIN4 (SMK25)", b + "-2") },
+                                                    two { dev ("SMK25", a), dev ("SMK25-2", b), dev ("MIDIIN3 (SMK25)", b + "-2"), dev ("MIDIIN4 (SMK25)", a + "-2") };
+            auto names = [] (const juce::Array<juce::MidiDeviceInfo>& l) { std::map<juce::String, juce::String> m; for (auto& d : l) m[d.identifier] = d.name; return m; };
+            MidiKeyboards w;
+            w.load ("nombre\t" + b + "\tSMK25\nnombre\t" + a + "\tSMK25-2\nnombre\t" + a + "-2\tMIDIIN3 (SMK25)\nnombre\t" + b + "-2\tMIDIIN4 (SMK25)\nmismo\tMIDIIN3 (SMK25)\tSMK25-2");
+            const auto n1 = names (w.named (one));
+            MidiKeyboards next;
+            next.load (w.save());
+            const auto n2 = names (next.named (two));
+            check (n1 == n2, "Windows: al reiniciar, en otro orden, cada puerto conserva su nombre");
+            check (n2.at (a) == "SMK25-2" && n2.at (a + "-2") == "SMK25-2 (puerto 2)" && n2.at (b + "-2") == "SMK25 (puerto 2)", "Windows: los puertos, por su aparato");
+            check (next.portsOf ("SMK25-2") == juce::StringArray ("SMK25-2", "SMK25-2 (puerto 2)") && next.portsOf ("SMK25").size() == 2, "Windows: los puertos de un aparato, un teclado");
+            MidiKeyboards fresh;
+            const auto n3 = names (fresh.named (two));
+            check (n3.at (a) == "SMK25" && n3.at (a + "-2") == "SMK25 (puerto 2)" && n3.at (b + "-2") == "SMK25-2 (puerto 2)", "Windows: la primera vez, también");
+            const auto n4 = names (fresh.named ({ dev ("SMK25", b), dev ("MIDIIN2 (SMK25)", b + "-2") }));
+            check (n4.at (b) == "SMK25-2" && n4.at (b + "-2") == "SMK25-2 (puerto 2)", "Windows: uno solo enchufado, el suyo");
+            Song song;
+            song.tracks.resize (2);
+            song.tracks[0].id = 1; song.tracks[1].id = 2;
+            song.tracks[0].midiInputs = { "SMK25" };
+            song.tracks[1].midiInputs = { "SMK25-2", "MIDIIN3 (SMK25)" }; // (guardada con la 0.99.9)
+            std::map<juce::String, juce::uint32> who;
+            for (auto& [device, id] : next.owners (song)) who[device] = id;
+            check (who["SMK25"] == 1 && who["SMK25 (puerto 2)"] == 1 && who["SMK25-2"] == 2 && who["SMK25-2 (puerto 2)"] == 2, "Windows: cada teclado, entero, en su pista");
+            // Un aparato con dos entradas de verdad (un teclado en cada una): se separan al tocarlos
+            double at = 0.0;
+            for (int i = 0; i < 4; ++i, at += 200.0)
+            {
+                next.isCopy ("SMK25", M::noteOn (1, 50 + i, (juce::uint8) 80), at);
+                next.isCopy ("SMK25 (puerto 2)", M::noteOn (1, 70 + i, (juce::uint8) 80), at + 90.0);
+            }
+            check (next.portsOf ("SMK25").size() == 1 && next.portsOf ("SMK25-2").size() == 2, "Windows: dos entradas con cosas distintas, dos teclados");
+        }
+
         Song s;
         for (uint32_t id : { 1u, 2u, 3u })
         {
@@ -683,7 +722,7 @@ int main (int argc, char** argv)
         }
         check (! dropped && two2.portsOf ("SMK25").size() == 1, "dos teclados al unísono: siguen siendo dos");
         // Y si por casualidad se hubieran tomado por uno, se deshace al tocar cada uno por su cuenta
-        two2.load ("mismo\tSMK25\tSMK25-2");
+        two2.load ("igual\tSMK25\tSMK25-2");
         for (int i = 0; i < 4; ++i, t += 200.0)
         {
             two2.isCopy ("SMK25", M::noteOn (1, 50 + i, (juce::uint8) 80), t);
