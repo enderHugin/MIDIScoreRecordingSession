@@ -1,6 +1,13 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.99.12 — 2026-12-31
+
+- **Aditivo: los parciales y el ruido, como barras o como una curva.** Dos botones encima de las barras, «Barras» y «Curva»: la curva pasa por los mismos valores, con un punto por cada uno, y se dibuja arrastrando. En las dos vistas, arrastrar de lado dibuja también lo que queda en medio (antes se saltaba barras si se iba deprisa). Lo que se elija se recuerda.
+- **Aditivo: sus pantallas, como las de los otros instrumentos.** Las zonas, los momentos, los parciales y el ruido se ven sobre fondo oscuro con trazo verde, igual que la onda del sintetizador FM, los operadores del FM de 6 y la muestra del de muestras.
+- **Teclados MIDI en Windows: si se enchufa uno y no aparece, el programa cierra todos sus puertos MIDI y los vuelve a abrir solo**, que es lo que arreglaba reiniciarlo. Lo hace una vez, algo más de un segundo después de enchufar, y solo si la lista de aparatos sigue como estaba.
+- **FM de 6: «Encendido» se lee** (era gris claro sobre gris claro).
+
 ## 0.99.11 — 2026-12-31
 
 - **Un tipo de instrumento nuevo: «Aditivo».** Está en la ventana de la pista, entre los tipos (GM, FM, FM6, **Aditivo**, Muestras, Plugins, MIDI). Un sonido aditivo dice, parcial a parcial, lo fuerte que suena cada uno en cada momento de la nota, y lo mismo el ruido, repartido en 24 bandas. Es justo lo que sale de medir un instrumento en una grabación (cada armónico y cómo se apaga), así que sirve para calcar uno que ya suena en algún sitio. Tiene zonas (cada nota medida; entre dos, se funde una con otra), vibrato con su retardo, trémolo, deriva del tono, eco, y cómo cambia con la fuerza de la tecla. Una batería es un sonido con una zona por tecla.

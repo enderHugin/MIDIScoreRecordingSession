@@ -165,6 +165,13 @@ Dx7Editor::Dx7Editor (Dx7Synth& s) : juce::AudioProcessorEditor (s), synth (s), 
             txt ("Muestras, plugins, General MIDI..."));
 
     lit.setButtonText (txt ("Encendido"));
+    {
+        // (se lee sobre el panel, sea el tema que sea: antes, gris claro sobre gris claro)
+        const auto ink = style::readable (juce::Colours::black, style::windowFace().brighter (0.10f));
+        lit.setColour (juce::ToggleButton::textColourId, ink);
+        lit.setColour (juce::ToggleButton::tickColourId, ink);
+        lit.setColour (juce::ToggleButton::tickDisabledColourId, ink.withAlpha (0.5f));
+    }
     lit.setTooltip (txt ("Apagarlo un momento para oír qué hace (o clic derecho en su cuadro)"));
     lit.onClick = [this] { switchOperator (op); };
     addAndMakeVisible (lit);

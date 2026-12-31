@@ -40,6 +40,7 @@
 #include "ui/IconSets.h"
 #include "audio/Sampler.h"
 #include "audio/AdditiveSynth.h"
+#include "ui/AdditiveEditor.h"
 #include "audio/Dx7Synth.h"
 #include <iostream>
 #include <set>
@@ -2451,6 +2452,26 @@ int main (int argc, char** argv)
         juce::File ("/tmp/aditivo_editor.png").deleteFile();
         juce::FileOutputStream so (juce::File ("/tmp/aditivo_editor.png"));
         juce::PNGImageFormat().writeImageToStream (img, so);
+        // Las ventanas de los demás instrumentos del programa y la del aditivo con curva, para verlas juntas
+        auto shot = [] (juce::AudioProcessor& p, const char* path)
+        {
+            std::unique_ptr<juce::AudioProcessorEditor> e (p.createEditor());
+            if (e == nullptr) return;
+            const auto image = e->createComponentSnapshot (e->getLocalBounds(), true, 1.0f);
+            juce::File (path).deleteFile();
+            juce::FileOutputStream out { juce::File (path) };
+            juce::PNGImageFormat().writeImageToStream (image, out);
+        };
+        ss::additiveview::curve() = true;
+        shot (synth, "/tmp/aditivo_curva.png");
+        ss::additiveview::curve() = false;
+        ss::Dx7Synth fm6;
+        shot (fm6, "/tmp/fm6_editor.png");
+        ss::BasicSynth fm;
+        fm.setPatch (ss::SynthPatch::builtIns().front());
+        shot (fm, "/tmp/fm_editor.png");
+        ss::Sampler emptySampler;
+        shot (emptySampler, "/tmp/smp_vacio.png");
     }
 
     {

@@ -246,6 +246,39 @@ void AudioEngine::dropUnpluggedMidi()
     midiWatch->forgetGone();
 }
 
+/** Cierra todos los puertos MIDI, de entrada y de salida, y poco después los vuelve a abrir con la lista renovada: lo que
+    hace reiniciar el programa, sin reiniciarlo. Windows puede no enterarse de un aparato recién enchufado mientras el
+    programa tenga algún puerto abierto. */
+void AudioEngine::restartMidi()
+{
+    midiInputsOpen.clear(); // (cerrarlas ahora no es apagarlas a propósito)
+    for (auto& d : juce::MidiInput::getAvailableDevices())
+        if (deviceManager.isMidiInputDeviceEnabled (d.identifier))
+            deviceManager.setMidiInputDeviceEnabled (d.identifier, false);
+    std::vector<std::unique_ptr<juce::MidiOutput>> closing;
+    {
+        const juce::ScopedLock sl (lock);
+        for (auto& s : slots)
+            s->output = nullptr;
+    }
+    for (auto& [id, out] : openOutputs)
+        if (out != nullptr)
+        {
+            for (int c = 1; c <= 16; ++c)
+                out->sendMessageNow (juce::MidiMessage::allNotesOff (c));
+            closing.push_back (std::move (out));
+        }
+    openOutputs.clear();
+    closing.clear();
+    connectedMidiInputs.clear();
+    connectedMidiOutputs.clear();
+    juce::Timer::callAfterDelay (350, [this, alive = std::weak_ptr<int> (midiRestart)]
+    {
+        if (alive.expired()) return;
+        midiDevicesChanged(); // (abre las entradas, y avisa: las salidas de las pistas se abren al saberlo)
+    });
+}
+
 void AudioEngine::midiDevicesChanged()
 {
     const auto inputsBefore = connectedMidiInputs, outputsBefore = connectedMidiOutputs;
@@ -257,6 +290,11 @@ void AudioEngine::midiDevicesChanged()
     // (lo que se ha ido y ha vuelto, también cuenta: hay que abrirlo de nuevo)
     const bool changed = inputs != inputsBefore || outputs != outputsBefore
                          || inputs != connectedMidiInputs || outputs != connectedMidiOutputs;
+    if (midiWatch != nullptr && midiWatch->arrivalUnanswered (changed))
+    {
+        restartMidi(); // (se ha enchufado algo y la lista sigue igual: como al reiniciar el programa)
+        return;
+    }
 
     // Un teclado que vuelve: el de antes seguía contando como abierto, con la conexión ya muerta. Se abre de nuevo
     for (auto& id : inputs)

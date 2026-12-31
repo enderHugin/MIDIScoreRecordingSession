@@ -82,6 +82,11 @@ struct MidiWatch::Pimpl : private juce::Timer
         if (what == DBT_DEVICEREMOVECOMPLETE && l != 0)
             if (const auto* header = (const DEV_BROADCAST_HDR*) l; header->dbch_devicetype == DBT_DEVTYP_DEVICEINTERFACE)
                 gone.addIfNotAlreadyThere (juce::String (((const DEV_BROADCAST_DEVICEINTERFACE_W*) l)->dbcc_name), true);
+        if (what == DBT_DEVICEARRIVAL)
+        {
+            arrival = juce::jmax ((juce::uint32) 1, juce::Time::getMillisecondCounter());
+            restarted = false;
+        }
         // (fuera de este mensaje: aquí no se puede cerrar nada). Enseguida, y unas cuantas veces más
         next = 0;
         startTimer (30);
@@ -97,6 +102,8 @@ struct MidiWatch::Pimpl : private juce::Timer
 
     std::function<void()> changed;
     juce::StringArray gone;
+    juce::uint32 arrival = 0;
+    bool restarted = false;
     HWND window = nullptr;
     HDEVNOTIFY notification = nullptr;
     int next = 0;
@@ -121,12 +128,26 @@ bool MidiWatch::hasGone (const juce::String& identifier) const
 }
 
 void MidiWatch::forgetGone() { pimpl->gone.clear(); }
+
+bool MidiWatch::arrivalUnanswered (bool listChanged)
+{
+    if (listChanged || pimpl->arrival == 0)
+    {
+        pimpl->arrival = 0;
+        return false;
+    }
+    if (pimpl->restarted || juce::Time::getMillisecondCounter() - pimpl->arrival < 1100)
+        return false;
+    pimpl->restarted = true;
+    return true;
+}
 #else
 struct MidiWatch::Pimpl {};
 MidiWatch::MidiWatch (std::function<void()>) {}
 bool MidiWatch::isPresent (const juce::String&) { return true; }
 bool MidiWatch::hasGone (const juce::String&) const { return false; }
 void MidiWatch::forgetGone() {}
+bool MidiWatch::arrivalUnanswered (bool) { return false; }
 #endif
 MidiWatch::~MidiWatch() = default;
 } // namespace ss

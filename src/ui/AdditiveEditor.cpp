@@ -10,6 +10,15 @@ namespace
 {
 using P = AdditivePatch;
 constexpr float floorDb = -96.0f;
+// Las pantallas, como las de los otros instrumentos del programa: fondo oscuro y trazo verde
+const juce::Colour screen (0xff10240f), trace (0xff7dff6a);
+const juce::Colour chosenTrace (0xfff4fff0);
+
+void fillScreen (juce::Graphics& g, juce::Rectangle<int> r)
+{
+    g.setColour (screen);
+    g.fillRoundedRectangle (r.toFloat(), 5.0f);
+}
 
 /** Un dato de todo el sonido: su nombre, entre qué valores va y dónde está. */
 struct Param { const char* name; const char* tip; float lo, hi, step; float P::* member; const char* unit; };
@@ -33,6 +42,21 @@ const Param commonParams[] = {
     { "Eco: tono", "Cada repetición, más apagada (0) o igual de clara (1)", 0.0f, 1.0f, 0.01f, &P::echoTone, "" },
 };
 } // namespace
+
+namespace additiveview
+{
+bool& curve()
+{
+    static bool on = false;
+    return on;
+}
+
+std::function<void (bool)>& onCurveChanged()
+{
+    static std::function<void (bool)> f;
+    return f;
+}
+} // namespace additiveview
 
 juce::String AdditiveEditor::timeText (float s)
 {
@@ -108,41 +132,79 @@ struct AdditiveEditor::Bars : public juce::Component
     }
     void paint (juce::Graphics& g) override
     {
-        const auto back = style::field();
-        g.fillAll (back);
-        const auto ink = style::readable (juce::Colours::black, back);
+        fillScreen (g, getLocalBounds());
+        const auto ink = trace;
         const int n = count();
         const float h = (float) (getHeight() - 14), w = n > 0 ? (float) getWidth() / (float) n : 0.0f;
         for (int db = -12; db > floorDb; db -= 12)     // una raya cada 12 dB: la misma línea, más o menos tenue
         {
             const float y = h * (float) db / floorDb;
-            g.setColour (ink.withAlpha (db % 24 == 0 ? 0.16f : 0.07f));
+            g.setColour (ink.withAlpha (db % 24 == 0 ? 0.22f : 0.10f));
             g.fillRect (0.0f, y, (float) getWidth(), 1.0f);
         }
         g.setFont (juce::FontOptions (9.5f));
+        if (additiveview::curve() && n > 0)
+        {
+            // Una curva por los valores (cada uno, un punto que se arrastra), con lo de debajo relleno
+            std::vector<juce::Point<float>> points;
+            for (int i = 0; i < n; ++i)
+                points.push_back ({ w * ((float) i + 0.5f), h * juce::jmax (floorDb, get (i)) / floorDb });
+            juce::Path line;
+            line.startNewSubPath (points.front());
+            for (size_t i = 1; i < points.size(); ++i)
+            {
+                // (suave, y sin pasarse de un punto al siguiente: las tangentes, a lo ancho)
+                const float third = (points[i].x - points[i - 1].x) / 3.0f;
+                const float before = i >= 2 ? (points[i].y - points[i - 2].y) / 6.0f : 0.0f;
+                const float after = i + 1 < points.size() ? (points[i + 1].y - points[i - 1].y) / 6.0f : 0.0f;
+                line.cubicTo (points[i - 1].x + third, juce::jlimit (0.0f, h, points[i - 1].y + before),
+                              points[i].x - third, juce::jlimit (0.0f, h, points[i].y - after), points[i].x, points[i].y);
+            }
+            juce::Path area (line);
+            area.lineTo (points.back().x, h);
+            area.lineTo (points.front().x, h);
+            area.closeSubPath();
+            g.setColour (trace.withAlpha (0.20f));
+            g.fillPath (area);
+            g.setColour (trace);
+            g.strokePath (line, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            const float dot = juce::jlimit (2.0f, 4.0f, w * 0.22f);
+            for (int i = 0; i < n; ++i)
+            {
+                if (get (i) <= floorDb && i != marked) continue;
+                g.setColour (i == marked ? chosenTrace : trace);
+                g.fillEllipse (points[(size_t) i].x - dot, points[(size_t) i].y - dot, dot * 2.0f, dot * 2.0f);
+            }
+        }
         for (int i = 0; i < n; ++i)
         {
             const float v = get (i), x = w * (float) i;
-            if (v > floorDb)
+            if (v > floorDb && ! additiveview::curve())
             {
                 const float y = h * v / floorDb;
-                g.setColour (i == marked ? style::selectionColour() : style::markColour().withAlpha (0.85f));
+                g.setColour (i == marked ? chosenTrace : trace.withAlpha (0.72f));
                 g.fillRect (x + 1.0f, y, juce::jmax (1.0f, w - 2.0f), h - y);
             }
             if (caption && w >= 15.0f)
             {
-                g.setColour (ink.withAlpha (i == marked ? 0.9f : 0.5f));
+                g.setColour (i == marked ? chosenTrace : ink.withAlpha (0.6f));
                 g.drawText (caption (i), juce::Rectangle<float> (x, h + 1.0f, w, 12.0f), juce::Justification::centred, false);
             }
         }
-        g.setColour (ink.withAlpha (0.3f));
-        g.drawRect (getLocalBounds());
     }
     void drag (const juce::MouseEvent& e)
     {
         const int i = indexAt (e.x);
         if (i < 0) return;
+        // Al arrastrar de lado se dibuja: también las que quedan entre la de antes y esta, cada una a su altura
+        const int from = lastIndex < 0 ? i : lastIndex;
+        const int step = i >= from ? 1 : -1;
+        for (int k = from; k != i; k += step)
+            if (k != lastIndex)
+                set (k, valueAt (juce::roundToInt ((float) lastY + (float) (e.y - lastY) * (float) (k - from) / (float) (i - from))), e.mods.isShiftDown());
         set (i, valueAt (e.y), e.mods.isShiftDown());
+        lastIndex = i;
+        lastY = e.y;
         if (say && describe) say (describe (i));
     }
     void mouseDown (const juce::MouseEvent& e) override
@@ -151,8 +213,10 @@ struct AdditiveEditor::Bars : public juce::Component
         if (i < 0) return;
         if (touched) touched (i);
         if (e.mods.isPopupMenu()) { if (menu) menu (i); return; }
+        lastIndex = -1;
         drag (e);
     }
+    int lastIndex = -1, lastY = 0;
     void mouseDrag (const juce::MouseEvent& e) override { if (! e.mods.isPopupMenu()) drag (e); }
     void mouseUp (const juce::MouseEvent& e) override { if (! e.mods.isPopupMenu() && released) released (indexAt (e.x)); }
     void mouseMove (const juce::MouseEvent& e) override { if (const int i = indexAt (e.x); i >= 0 && say && describe) say (describe (i)); }
@@ -177,9 +241,8 @@ struct AdditiveEditor::Timeline : public juce::Component
     }
     void paint (juce::Graphics& g) override
     {
-        const auto back = style::field();
-        g.fillAll (back);
-        const auto ink = style::readable (juce::Colours::black, back);
+        fillScreen (g, getLocalBounds());
+        const auto ink = trace;
         const auto& p = editor.patch;
         const auto& z = p.zones[(size_t) editor.zoneIndex];
         const float h = (float) getHeight() - 16.0f;
@@ -192,7 +255,7 @@ struct AdditiveEditor::Timeline : public juce::Component
                 const float y = 3.0f + (h - 6.0f) * juce::jlimit (0.0f, 1.0f, p.dbAt (z, editor.partial, i) / floorDb);
                 if (i == 0) path.startNewSubPath (xOf (i), y); else path.lineTo (xOf (i), y);
             }
-            g.setColour (style::markColour());
+            g.setColour (trace);
             g.strokePath (path, juce::PathStrokeType (1.5f));
         }
         g.setFont (juce::FontOptions (10.0f));
@@ -200,18 +263,17 @@ struct AdditiveEditor::Timeline : public juce::Component
         {
             const float x = xOf (i);
             const bool chosen = i == editor.point;
-            g.setColour (chosen ? style::selectionColour() : ink.withAlpha (0.25f));
-            g.fillRect (x - (chosen ? 1.0f : 0.5f), 0.0f, chosen ? 2.0f : 1.0f, h);
+            g.setColour (chosen ? chosenTrace : ink.withAlpha (0.3f));
+            g.fillRect (x - 0.5f, 0.0f, 1.0f, h);
+            if (chosen) g.fillEllipse (x - 3.5f, h - 3.5f, 7.0f, 7.0f);
             if (p.sustained && ! p.oneShot && i == p.loopPoint)
             {
-                g.setColour (style::activeColour());
+                g.setColour (juce::Colour (0xffffc24a));
                 g.fillRect (x - 5.0f, 0.0f, 10.0f, 4.0f);     // aquí se queda mientras la tecla está pulsada
             }
-            g.setColour (ink.withAlpha (chosen ? 1.0f : 0.6f));
+            g.setColour (chosen ? chosenTrace : ink.withAlpha (0.6f));
             g.drawText (timeText (p.times[(size_t) i]), juce::Rectangle<float> (x - 30.0f, h + 2.0f, 60.0f, 12.0f), juce::Justification::centred, false);
         }
-        g.setColour (ink.withAlpha (0.3f));
-        g.drawRect (getLocalBounds());
     }
     void mouseDown (const juce::MouseEvent& e) override
     {
@@ -232,9 +294,8 @@ struct AdditiveEditor::ZoneStrip : public juce::Component
     float xOf (float note) const { return (float) getWidth() * (note - (float) first) / (float) (last - first); }
     void paint (juce::Graphics& g) override
     {
-        const auto back = style::field();
-        g.fillAll (back);
-        const auto ink = style::readable (juce::Colours::black, back);
+        fillScreen (g, getLocalBounds());
+        const auto ink = trace;
         const auto& zones = editor.patch.zones;
         const float h = (float) getHeight() - 13.0f;
         const int rows = editor.patch.percussion ? 1 : 3;
@@ -244,21 +305,19 @@ struct AdditiveEditor::ZoneStrip : public juce::Component
             const bool chosen = i == editor.zoneIndex;
             const float y = h * (float) (i % rows) / (float) rows, rh = h / (float) rows;
             const float x1 = xOf ((float) z.low - 0.5f), x2 = xOf ((float) z.high + 0.5f);
-            g.setColour ((chosen ? style::selectionColour() : style::markColour()).withAlpha (chosen ? 0.85f : 0.3f));
+            g.setColour (trace.withAlpha (chosen ? 0.75f : 0.22f));
             g.fillRect (juce::Rectangle<float> (x1, y + 1.0f, juce::jmax (2.0f, x2 - x1), rh - 2.0f));
-            g.setColour (ink.withAlpha (chosen ? 1.0f : 0.6f));
+            g.setColour (chosen ? chosenTrace : ink.withAlpha (0.7f));
             g.fillRect (xOf (z.root) - 0.5f, y, 1.0f, rh);
         }
         g.setFont (juce::FontOptions (9.5f));
         for (int n = first; n <= last; n += 12)
         {
-            g.setColour (ink.withAlpha (0.2f));
+            g.setColour (ink.withAlpha (0.3f));
             g.fillRect (xOf ((float) n), h, 1.0f, 4.0f);
             g.setColour (ink.withAlpha (0.6f));
             g.drawText (juce::MidiMessage::getMidiNoteName (n, true, true, 4), juce::Rectangle<float> (xOf ((float) n) + 2.0f, h + 1.0f, 30.0f, 12.0f), juce::Justification::centredLeft, false);
         }
-        g.setColour (ink.withAlpha (0.3f));
-        g.drawRect (getLocalBounds());
     }
     void mouseDown (const juce::MouseEvent& e) override
     {
@@ -352,6 +411,27 @@ AdditiveEditor::AdditiveEditor (AdditiveSynth& s) : juce::AudioProcessorEditor (
         });
     }, txt ("Añadir un parcial a esta zona (empieza a -30 dB en todos los momentos)"));
 
+    auto view = [this] (juce::TextButton& b, const juce::String& text, const juce::String& tip, bool curve)
+    {
+        b.setButtonText (text);
+        b.setTooltip (tip);
+        b.setClickingTogglesState (true);
+        b.setRadioGroupId (71);
+        b.setConnectedEdges (curve ? juce::Button::ConnectedOnLeft : juce::Button::ConnectedOnRight);
+        b.setToggleState (additiveview::curve() == curve, juce::dontSendNotification);
+        b.onClick = [this, &b, curve]
+        {
+            if (! b.getToggleState() || additiveview::curve() == curve) return;
+            additiveview::curve() = curve;
+            if (auto& f = additiveview::onCurveChanged()) f (curve);
+            partialBars->repaint();
+            noiseBars->repaint();
+        };
+        addAndMakeVisible (b);
+    };
+    view (barsButton, txt ("Barras"), txt ("Los parciales y el ruido, como barras"), false);
+    view (curveButton, txt ("Curva"), txt ("Los parciales y el ruido, como una curva que se dibuja arrastrando"), true);
+
     auto toggle = [this] (juce::ToggleButton& b, const juce::String& text, const juce::String& tip, bool P::* member)
     {
         b.setButtonText (text);
@@ -417,7 +497,7 @@ AdditiveEditor::AdditiveEditor (AdditiveSynth& s) : juce::AudioProcessorEditor (
         const double hz = 440.0 * std::pow (2.0, ((double) z.root - 69.0) / 12.0) * r;
         return txt ("Parcial ") + juce::String (i + 1) + juce::String::fromUTF8 (" (×") + juce::String (r, 2) + ", " + juce::String (juce::roundToInt (hz)) + " Hz): "
              + (v <= P::silence ? txt ("callado") : juce::String (v, 1) + " dB") + txt (" en ") + timeText (patch.times[(size_t) point])
-             + txt ("   ·   con Mayús, en todos los momentos a la vez; clic derecho, más");
+             + txt ("   ·   arrastrar de lado: dibujar; con Mayús, en todos los momentos a la vez; clic derecho, más");
     };
     partialBars->say = [this] (juce::String t) { say (t); };
     partialBars->menu = [this] (int i) { partialMenu (i); };
@@ -789,7 +869,7 @@ void AdditiveEditor::paint (juce::Graphics& g)
                          + txt (" · nota ") + noteText (z.root));
     panel (timeArea, txt ("Momentos: ") + juce::String (point + 1) + txt (" de ") + juce::String (patch.numPoints()) + txt (", a ")
                          + timeText (patch.times[(size_t) juce::jlimit (0, patch.numPoints() - 1, point)]) + txt (" del principio"));
-    panel (partialArea, txt ("Parciales en ese momento: ") + juce::String (z.numPartials()) + txt (" · cada barra, lo fuerte que suena uno"));
+    panel (partialArea, txt ("Parciales en ese momento: ") + juce::String (z.numPartials()) + txt (" · lo fuerte que suena cada uno"));
     panel (noiseArea, txt ("Ruido en ese momento, por bandas") + (z.noise.empty() ? txt (" (esta zona no tiene)") : juce::String()));
     panel (commonArea, txt ("Todo el sonido: «") + patch.name + juce::String::fromUTF8 ("»"));
 }
@@ -853,6 +933,9 @@ void AdditiveEditor::resized()
         auto a = partialArea;
         auto head = a.removeFromTop (22).reduced (6, 1);
         put (head, addPartialButton, true, 16);
+        head.removeFromRight (8);
+        curveButton.setBounds (head.removeFromRight (58));
+        barsButton.setBounds (head.removeFromRight (58));
         partialBars->setBounds (a.reduced (8, 0).withTrimmedBottom (6));
     }
     noiseBars->setBounds (noiseArea.withTrimmedTop (22).reduced (8, 0).withTrimmedBottom (6));

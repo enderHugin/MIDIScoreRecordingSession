@@ -21,6 +21,7 @@
 #include "../audio/Sampler.h"
 #include "../audio/Dx7Synth.h"
 #include "../audio/AdditiveSynth.h"
+#include "AdditiveEditor.h"
 #include "../audio/AudioInput.h"
 #include "../audio/AudioExport.h"
 #include "ScorePrint.h"
@@ -1045,6 +1046,8 @@ MainComponent::MainComponent()
             }
     };
     instrumentpreview::allowed() = [this] { return instrumentPreview(); };
+    additiveview::curve() = settings.getUserSettings()->getBoolValue ("aditivoCurva", false);
+    additiveview::onCurveChanged() = [this] (bool on) { settings.getUserSettings()->setValue ("aditivoCurva", on); };
     registerShortcuts();
     setupLive();
     // Un enlace a una obra publicada (?obra=dueño/ruta&reproducir=1): abrirla, en una sesión aparte
@@ -2254,6 +2257,7 @@ MainComponent::~MainComponent()
 {
     Working::show() = nullptr;
     instrumentpreview::allowed() = nullptr;
+    additiveview::onCurveChanged() = nullptr;
     library::Client::knownLogin() = nullptr;
     library::Client::rememberLogin() = nullptr;
     if (deviceShare != nullptr) deviceShare->keepForNextTime(); // lo que no dio tiempo a mandar

@@ -21,6 +21,11 @@ public:
     /** Los que se han ido desde la última vez que se preguntó, aunque ya hayan vuelto: su conexión de antes no sirve. */
     bool hasGone (const juce::String& identifier) const;
     void forgetGone();
+    /** Hace más de un segundo que se enchufó algo y la lista de aparatos MIDI sigue como estaba (listChanged: ya ha
+        cambiado). Lo dice una sola vez por cada cosa que se enchufa: es el momento de cerrar todos los puertos MIDI y
+        volver a abrirlos, que es lo que hace reiniciar el programa (Windows puede no renovar su lista mientras quede
+        alguno abierto). En los demás sistemas, nunca. */
+    bool arrivalUnanswered (bool listChanged);
 
 private:
     struct Pimpl;

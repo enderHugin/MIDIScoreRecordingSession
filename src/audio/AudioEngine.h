@@ -298,6 +298,8 @@ private:
     juce::MidiDeviceListConnection midiListConnection;
     std::unique_ptr<MidiWatch> midiWatch; // (en Windows, lo que se desenchufa: midiListConnection no se entera si está abierto)
     void dropUnpluggedMidi();
+    void restartMidi();
+    std::shared_ptr<int> midiRestart = std::make_shared<int> (0); // (para lo que se deja para un poco después)
     void changeListenerCallback (juce::ChangeBroadcaster*) override; // en Configuración se ha tocado algo
     void midiDevicesChanged();
 
