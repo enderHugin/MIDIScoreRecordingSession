@@ -1,6 +1,16 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.99.13 — 2026-12-31
+
+- **Aditivo, más fácil de manejar: retoques de una vez.** Debajo de las barras hay una fila «Retocar» con lo que se suele querer, sin ir barra por barra: «Más brillante», «Más apagado», «Suavizar», «Más larga», «Más corta», «Más ruido» y «Menos ruido». Valen para la zona elegida o, marcando «Todas las zonas», para todas a la vez. Cada pulsación suena.
+- **Aditivo: «Deshacer» y «Rehacer»** (también Ctrl+Z y Ctrl+Y), arriba, para todo lo que se toque en su ventana: una barra, un retoque, un mando, quitar un parcial o elegir otro sonido de la lista.
+- **Aditivo: la tira de zonas es también un teclado.** Debajo de las zonas están las teclas: la que se pulsa, suena, y se elige la zona a la que pertenece.
+- **Aditivo: doble clic en un mando lo deja como viene de fábrica**; arrastrando con Ctrl va más fino.
+- **Tema: cuatro tipos de brillo más y cuatro remates del borde** (Ver › Temas… › pestaña «Relieve y forma»). Brillos: «Cristal» (la mitad de arriba clara, con el borde curvo), «Satinado» (una banda suave a media altura, como metal), «Doble» (franja arriba y luz de rebote abajo) y «Destellos» (dos rayas de luz en diagonal). «Borde», nuevo: «Canto de luz», «Contorno», «Chaflán» y «Hundido», con el grosor, la opacidad y el degradado de «Grosor del borde» y los mandos de al lado. Valen para botones, mandos y piezas; los temas de antes se quedan como estaban.
+- **Tema: el color del brillo y el del contorno se eligen, cada uno por su lado.** Un cuadro de color a la derecha de «Tipo de brillo» (vale para todos los tipos de brillo, la nieve incluida) y otro a la derecha de «Borde» cuando el borde es «Contorno». De fábrica, blanco y negro. Cambiar uno no toca el otro, y nada de esto es obligatorio: si no se toca, no hay borde y el brillo es blanco, como siempre. Lo dice también el texto de ayuda de esa pestaña.
+- **Tema: al elegir un borde, se ve.** En los temas que tenían la «Opacidad del borde» a 0 (el de fábrica, por ejemplo), al elegir un borde se pone a 55; si no, se elegía y no pasaba nada.
+
 ## 0.99.12 — 2026-12-31
 
 - **Aditivo: los parciales y el ruido, como barras o como una curva.** Dos botones encima de las barras, «Barras» y «Curva»: la curva pasa por los mismos valores, con un punto por cada uno, y se dibuja arrastrando. En las dos vistas, arrastrar de lado dibuja también lo que queda en medio (antes se saltaba barras si se iba deprisa). Lo que se elija se recuerda.

@@ -47,7 +47,7 @@ HueLook& hueLook()
 
 //==============================================================================
 /** Cuadro de color: clic para elegir con el selector de colores. */
-class ThemeEditor::Swatch : public juce::Component, private juce::ChangeListener
+class ThemeEditor::Swatch : public juce::Component, public juce::SettableTooltipClient, private juce::ChangeListener
 {
 public:
     Swatch (std::function<juce::Colour()> getter, std::function<void (juce::Colour)> setter)
@@ -59,13 +59,17 @@ public:
     void paint (juce::Graphics& g) override
     {
         auto r = getLocalBounds().toFloat().reduced (1.0f);
-        g.setColour (get());
+        const float alpha = isEnabled() ? 1.0f : 0.35f; // apagado (lo que es del relieve, con el aspecto plano)
+        g.setColour (get().withMultipliedAlpha (alpha));
         g.fillRoundedRectangle (r, 4.0f);
-        g.setColour (juce::Colour (0xff606060));
+        g.setColour (juce::Colour (0xff606060).withMultipliedAlpha (alpha));
         g.drawRoundedRectangle (r, 4.0f, 1.2f);
     }
+    void enablementChanged() override { repaint(); }
     void mouseUp (const juce::MouseEvent&) override
     {
+        if (! isEnabled())
+            return;
         auto selector = std::make_unique<juce::ColourSelector> (juce::ColourSelector::showColourAtTop | juce::ColourSelector::showSliders
                                                                 | juce::ColourSelector::showColourspace | juce::ColourSelector::editableColour);
         selector->setName (txt ("Color"));
@@ -74,7 +78,6 @@ public:
         selector->setSize (300, 380);
         juce::CallOutBox::launchAsynchronously (std::move (selector), getScreenBounds(), nullptr);
     }
-    void setTooltip (const juce::String& t) { tip = t; }
 
 private:
     void changeListenerCallback (juce::ChangeBroadcaster* source) override
@@ -87,7 +90,6 @@ private:
     }
     std::function<juce::Colour()> get;
     std::function<void (juce::Colour)> set;
-    juce::String tip;
 };
 
 //==============================================================================
@@ -559,9 +561,31 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
     volumeStyleBox.addItemList ({ txt ("Degradado (claro arriba)"), txt ("Cojín (abombado)"), txt ("Cóncavo (claro abajo)"),
                                   txt ("Bisel (plano con bordes)") }, 1);
     glossStyleBox.addItemList ({ txt ("Franja arriba"), txt ("Reflejo en diagonal"), txt ("Punto de luz"),
-                                 txt ("Línea de luz arriba"), txt ("Nieve acumulada") }, 1);
+                                 txt ("Línea de luz arriba"), txt ("Nieve acumulada"), txt ("Cristal (media luna)"),
+                                 txt ("Satinado (banda de metal)"), txt ("Doble (arriba y rebote abajo)"), txt ("Destellos en diagonal") }, 1);
+    plain (edgeStyleLabel, txt ("Borde"));
+    edgeStyleBox.addItemList ({ txt ("Sin más"), txt ("Canto de luz"), txt ("Contorno"), txt ("Chaflán"), txt ("Hundido") }, 1);
+    edgeStyleBox.setTooltip (txt ("Cómo se remata el borde de botones, mandos y piezas, además del volumen; su grosor, su opacidad y su degradado, en «Grosor del borde» y los de al lado. Con «Contorno», su color se elige en el cuadro de la derecha"));
+    edgeStyleBox.onChange = [this]
+    {
+        if (updating) return;
+        theme.shape.edgeStyle = juce::jmax (0, edgeStyleBox.getSelectedItemIndex());
+        // Un borde que no se ve no es lo que se ha elegido: los temas que no usan el bisel tienen la opacidad del
+        // borde a cero (el de fábrica, por ejemplo), y al elegir un borde no pasaba nada. Se pone la normal
+        if (theme.shape.edgeStyle != 0 && theme.shape.volumeStyle != 3 && theme.shape.bevelOpacity < 0.05f)
+            theme.shape.bevelOpacity = 0.55f;
+        changed();
+    };
+    addAndMakeVisible (edgeStyleBox);
+    // El color del brillo y el del contorno: cada uno el suyo, sin que uno arrastre al otro
+    glossSwatch = std::make_unique<Swatch> ([this] { return theme.shape.glossColour; }, [this] (juce::Colour c) { theme.shape.glossColour = c; changed(); });
+    glossSwatch->setTooltip (txt ("Clic: el color del brillo (blanco: como siempre). Vale para todos los tipos de brillo; cuánto se ve, en «Brillo»"));
+    addAndMakeVisible (*glossSwatch);
+    edgeSwatch = std::make_unique<Swatch> ([this] { return theme.shape.edgeColour; }, [this] (juce::Colour c) { theme.shape.edgeColour = c; changed(); });
+    edgeSwatch->setTooltip (txt ("Clic: el color del contorno (negro: como siempre); cuánto se ve, en «Opacidad del borde»; su grosor, en «Grosor del borde»"));
+    addChildComponent (*edgeSwatch);
     volumeStyleBox.setTooltip (txt ("Cómo se ve el volumen de botones y piezas; «Volumen» dice cuánto"));
-    glossStyleBox.setTooltip (txt ("Cómo es el brillo de botones y piezas; «Brillo» y «Dureza del brillo» dicen cuánto y lo nítido (con nieve: cuánta hay y si su borde es de polvo o definido)"));
+    glossStyleBox.setTooltip (txt ("Cómo es el brillo de botones y piezas; «Brillo» y «Dureza del brillo» dicen cuánto y lo nítido (con nieve: cuánta hay y si su borde es de polvo o definido). Su color, en el cuadro de la derecha"));
     for (auto* box : { &volumeStyleBox, &glossStyleBox })
     {
         box->onChange = [this]
@@ -825,7 +849,7 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
         }
         auto& p1 = pages[1];
         for (auto* c : std::initializer_list<juce::Component*> { &reliefToggle, &shapeTitle, &volumeStyleLabel, &volumeStyleBox,
-                                                                 &glossStyleLabel, &glossStyleBox, &textureLabel, &textureBox,
+                                                                 &glossStyleLabel, &glossStyleBox, glossSwatch.get(), &edgeStyleLabel, &edgeStyleBox, &textureLabel, &textureBox,
                                                                  &textureAmountLabel, &textureAmount, &textureInvert, &textureImageButton,
                                                                  &ledLabel, &ledHue, &ledInvert, shapeExtras.get() })
             p1.push_back (c);
@@ -885,7 +909,8 @@ void ThemeEditor::showPage (int p)
         "Contraste: luces, sombras y bordes más (o menos) marcados. Solo cambian los fondos: textos e iconos se quedan "
         "como son (en claro sobre fondo oscuro). Las zonas enlazadas (A, B, C) cambian a la vez.",
         "Con relieve, las piezas tienen volumen, brillo y sombra; sin él, el aspecto es plano. «Volumen» y «Brillo» dicen "
-        "cuánto; los tipos, cómo es. El punto de luz se ajusta al elegirlo como tipo de brillo.",
+        "cuánto; los tipos, cómo es. El punto de luz se ajusta al elegirlo como tipo de brillo. El cuadro de color a la derecha de "
+        "«Tipo de brillo» es el color del brillo; con el borde «Contorno», el de su derecha es el color de la línea (clic para cambiarlo).",
         "Los colores del papel, del pentagrama, de las notas y del texto, y una imagen tras la partitura.",
         "Una pista con color propio (menú de la pista, o Alt + rueda en su franja del mezclador) usa su tono; aquí se decide "
         "la saturación (100% = la del color), el brillo y el contraste. En el mezclador, el contraste son las luces y "
@@ -1248,6 +1273,7 @@ void ThemeEditor::resized()
         volumeStyleLabel.setBounds (half.removeFromLeft (130));
         volumeStyleBox.setBounds (half.reduced (4, 3).withTrimmedRight (14));
         glossStyleLabel.setBounds (line.removeFromLeft (130));
+        glossSwatch->setBounds (line.removeFromRight (44).reduced (2, 4)); // su color, al lado
         glossStyleBox.setBounds (line.reduced (4, 3));
         // Punto de luz: dos filas (tamaño y anclaje; desplazamientos)
         line = p.removeFromTop (30);
@@ -1273,6 +1299,9 @@ void ThemeEditor::resized()
         half = line.removeFromLeft (line.getWidth() / 2);
         bevelFadeLabel.setBounds (half.removeFromLeft (130));
         bevelFade.setBounds (half.reduced (4, 4).withTrimmedRight (14));
+        edgeStyleLabel.setBounds (line.removeFromLeft (130));
+        edgeSwatch->setBounds (line.removeFromRight (44).reduced (2, 4)); // (su sitio se queda reservado: la lista no cambia de ancho)
+        edgeStyleBox.setBounds (line.reduced (4, 3));
         line = p.removeFromTop (30);
         half = line.removeFromLeft (line.getWidth() / 2);
         textureLabel.setBounds (half.removeFromLeft (130));
@@ -1481,7 +1510,8 @@ void ThemeEditor::refreshControls (bool redraw)
     for (size_t i = 0; i < shapeSliders.size(); ++i)
         shapeSliders[i].setValue (shapeValues[i] * 100.0, juce::dontSendNotification);
     volumeStyleBox.setSelectedItemIndex (juce::jlimit (0, 3, theme.shape.volumeStyle), juce::dontSendNotification);
-    glossStyleBox.setSelectedItemIndex (juce::jlimit (0, 4, theme.shape.glossStyle), juce::dontSendNotification);
+    glossStyleBox.setSelectedItemIndex (juce::jlimit (0, style::Shape::numGlossStyles - 1, theme.shape.glossStyle), juce::dontSendNotification);
+    edgeStyleBox.setSelectedItemIndex (juce::jlimit (0, style::Shape::numEdgeStyles - 1, theme.shape.edgeStyle), juce::dontSendNotification);
     spotSize.setValue (theme.shape.spotSize * 100.0, juce::dontSendNotification);
     spotX.setValue (theme.shape.spotX * 100.0, juce::dontSendNotification);
     spotY.setValue (theme.shape.spotY * 100.0, juce::dontSendNotification);
@@ -1496,6 +1526,8 @@ void ThemeEditor::refreshControls (bool redraw)
     ledInvert.setToggleState (theme.ledInvert, juce::dontSendNotification);
     paperTextureInvert.setToggleState (editedSurface().invert, juce::dontSendNotification);
     if (shapeExtras) shapeExtras->refresh();
+    if (glossSwatch) glossSwatch->repaint();
+    if (edgeSwatch) edgeSwatch->repaint();
     if (paperExtras) paperExtras->bind (editedSurface()); // (el tema puede ser otro: se vuelve a enlazar)
     showSpotControls();
     iconSet.setSelectedItemIndex (theme.icons.set, juce::dontSendNotification);
@@ -2695,7 +2727,7 @@ void ThemeEditor::showSpotControls()
                                 (juce::Component*) &spotAnchorLabel, (juce::Component*) &spotXLabel, (juce::Component*) &spotYLabel })
         c->setVisible (spot);
     // Las líneas del bisel, solo con el volumen «Bisel»
-    const bool bevel = theme.shape.volumeStyle == 3 && page == 1;
+    const bool bevel = (theme.shape.volumeStyle == 3 || theme.shape.edgeStyle != 0) && page == 1;
     // Con bisel, el relieve lo dan el grosor y la opacidad del borde: el «Volumen» solo dice cuánto
     // se hunde la pieza al pulsarla (antes seguía llamándose «Volumen» y parecía no hacer nada)
     shapeLabels[4].setText (theme.shape.volumeStyle == 3 ? txt ("Hundido al pulsar") : txt ("Volumen"), juce::dontSendNotification);
@@ -2705,6 +2737,9 @@ void ThemeEditor::showSpotControls()
     for (juce::Component* c : { (juce::Component*) &bevelWidth, (juce::Component*) &bevelOpacity, (juce::Component*) &bevelFade,
                                 (juce::Component*) &bevelWidthLabel, (juce::Component*) &bevelOpacityLabel, (juce::Component*) &bevelFadeLabel })
         c->setVisible (bevel);
+    // El color del contorno, solo con ese borde (los otros son luz y sombra)
+    if (edgeSwatch)
+        edgeSwatch->setVisible (theme.shape.edgeStyle == 2 && page == 1);
 
     // Plano: lo que es del relieve no hace nada, y sale apagado (el redondeo, la textura y los números, sí)
     const bool on = theme.relief;
@@ -2713,9 +2748,11 @@ void ThemeEditor::showSpotControls()
         shapeSliders[i].setEnabled (on);
         shapeLabels[i].setEnabled (on);
     }
-    for (juce::Component* c : std::initializer_list<juce::Component*> { &volumeStyleBox, &glossStyleBox, &volumeStyleLabel, &glossStyleLabel, &spotSize, &spotX, &spotY, &spotAnchor,
-                                &spotSizeLabel, &spotAnchorLabel, &spotXLabel, &spotYLabel, &bevelWidth, &bevelOpacity, &bevelFade, &bevelWidthLabel, &bevelOpacityLabel, &bevelFadeLabel })
-        c->setEnabled (on);
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &volumeStyleBox, &glossStyleBox, &volumeStyleLabel, &glossStyleLabel, &edgeStyleBox, &edgeStyleLabel, &spotSize, &spotX, &spotY, &spotAnchor,
+                                &spotSizeLabel, &spotAnchorLabel, &spotXLabel, &spotYLabel, &bevelWidth, &bevelOpacity, &bevelFade, &bevelWidthLabel, &bevelOpacityLabel, &bevelFadeLabel,
+                                glossSwatch.get(), edgeSwatch.get() })
+        if (c != nullptr)
+            c->setEnabled (on);
 }
 
 } // namespace ss

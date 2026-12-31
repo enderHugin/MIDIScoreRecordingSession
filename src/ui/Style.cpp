@@ -45,7 +45,9 @@ juce::String shapeKey()
     const auto& s = currentShape;
     return juce::String (s.roundness, 2) + "," + juce::String (s.gloss, 2) + "," + juce::String (s.hardness, 2) + ","
            + juce::String (s.shadow, 2) + "," + juce::String (s.depth, 2) + "," + juce::String (s.volumeStyle) + "," + juce::String (s.glossStyle)
-           + "," + juce::String (s.spotSize, 2) + "," + juce::String (s.spotAnchor) + "," + juce::String (s.spotX, 2) + "," + juce::String (s.spotY, 2);
+           + "," + juce::String (s.edgeStyle) + "," + juce::String (s.bevelWidth, 2) + "," + juce::String (s.bevelOpacity, 2) + "," + juce::String (s.bevelFade, 2)
+           + "," + juce::String (s.spotSize, 2) + "," + juce::String (s.spotAnchor) + "," + juce::String (s.spotX, 2) + "," + juce::String (s.spotY, 2)
+           + "," + s.glossColour.toString() + "," + s.edgeColour.toString();
 }
 
 /** Una pieza plana: el color, la textura y (si hay borde) una línea clara y otra oscura, con el «Redondeo» del tema;
@@ -189,16 +191,26 @@ void softShadowWithin (juce::Graphics& g, const juce::Path& shape, float alpha, 
     cachedShadows (g, shape, { shadowWithin (alpha, room, offset) });
 }
 
+/** La luz del brillo con una opacidad: del color del brillo del tema (blanco, si no se ha tocado). */
+juce::Colour shine (float alpha) { return currentShape.glossColour.withAlpha (juce::jlimit (0.0f, 1.0f, alpha)); }
+/** Un color de la nieve, teñido con el del brillo (con blanco se queda como es). */
+juce::Colour shineTint (juce::uint32 argb)
+{
+    const juce::Colour c (argb), k (currentShape.glossColour);
+    return juce::Colour::fromFloatRGBA (c.getFloatRed() * k.getFloatRed(), c.getFloatGreen() * k.getFloatGreen(),
+                                        c.getFloatBlue() * k.getFloatBlue(), 1.0f);
+}
+
 /** Brillo de arriba: con dureza, el borde de abajo es nítido (charol); sin ella, se difumina. */
 juce::ColourGradient sheenGradient (juce::Rectangle<float> r, float alpha)
 {
     const float a = ca (juce::jlimit (0.0f, 1.0f, alpha * currentShape.gloss * 2.0f));
-    juce::ColourGradient grad (juce::Colours::white.withAlpha (a), r.getX(), r.getY(), juce::Colours::white.withAlpha (0.0f), r.getX(), r.getBottom(), false);
+    juce::ColourGradient grad (shine (a), r.getX(), r.getY(), shine (0.0f), r.getX(), r.getBottom(), false);
     const float h = currentShape.hardness;
     if (h > 0.01f)
     {
-        grad.addColour (juce::jlimit (0.05, 0.98, 0.5 + 0.48 * h), juce::Colours::white.withAlpha (a * (0.35f + 0.5f * h)));
-        grad.addColour (0.99, juce::Colours::white.withAlpha (a * 0.3f * h));
+        grad.addColour (juce::jlimit (0.05, 0.98, 0.5 + 0.48 * h), shine (a * (0.35f + 0.5f * h)));
+        grad.addColour (0.99, shine (a * 0.3f * h));
     }
     return grad;
 }
@@ -819,21 +831,79 @@ void drawSnow (juce::Graphics& g, const juce::Path& shape, juce::Rectangle<float
     if (h < 0.95f)
         for (float d : { 1.4f, 0.7f })
         {
-            g.setColour (juce::Colour (0xffeaf2fb).withAlpha (0.35f * (1.0f - h) * alpha));
+            g.setColour (shineTint (0xffeaf2fb).withAlpha (0.35f * (1.0f - h) * alpha));
             g.fillPath (blanket (d, up));
         }
-    // Azulada por debajo, donde no le da la luz, y blanca encima (por capas, siguiendo su propia forma)
-    g.setColour (juce::Colour (0xffc6d8eb).withAlpha (alpha));
+    // Azulada por debajo, donde no le da la luz, y blanca encima (por capas, siguiendo su propia forma);
+    // con otro color de brillo en el tema, de ese color (arena, musgo, lo que sea)
+    g.setColour (shineTint (0xffc6d8eb).withAlpha (alpha));
     g.fillPath (blanket (0.0f, up));
     for (float k : { 0.12f, 0.24f, 0.36f })
     {
-        g.setColour (juce::Colours::white.withAlpha (0.6f * alpha));
+        g.setColour (shine (0.6f * alpha));
         g.fillPath (blanket (-k * deep, up));
     }
 }
 
 // (solo para rubberPiece: el reflejo con el tamaño de una parte de la pieza, y lo que sigue por debajo)
 juce::Rectangle<float> glossBody, glossTail;
+
+/** El tratamiento del borde de una pieza (ya recortado a su forma): canto de luz, contorno, chaflán o hundido. */
+void drawEdge (juce::Graphics& g, const juce::Path& shape, juce::Rectangle<float> body, bool pressed)
+{
+    const float w = juce::jlimit (0.5f, 6.0f, currentShape.bevelWidth);
+    const float fade = juce::jlimit (0.0f, 1.0f, currentShape.bevelFade);
+    const float op = ca (juce::jmin (1.0f, currentShape.bevelOpacity));
+    // Con degradado, varias líneas cada vez más anchas y más tenues: fuerte en el borde y nada por dentro
+    const int layers = fade > 0.01f ? juce::jlimit (2, 5, juce::roundToInt (w * 1.5f)) : 1;
+    auto strokes = [&] (const std::function<void (float)>& fillFor)
+    {
+        for (int k = 0; k < layers; ++k)
+        {
+            const float t = w * (float) (k + 1) / (float) layers;
+            fillFor (fade / (float) layers + (k == layers - 1 ? 1.0f - fade : 0.0f));
+            g.strokePath (shape, juce::PathStrokeType (t * 2.0f)); // (la mitad de fuera la quita el recorte)
+        }
+    };
+    switch (currentShape.edgeStyle)
+    {
+        case 1: // canto de luz: una línea clara por dentro de todo el borde, más viva arriba
+            strokes ([&] (float share)
+            {
+                g.setGradientFill (vertical (body, juce::Colours::white.withAlpha (op * share * (pressed ? 0.5f : 1.0f)),
+                                             juce::Colours::white.withAlpha (op * share * 0.3f)));
+            });
+            break;
+        case 2: // contorno: una línea fina del color del tema (negro, si no se ha tocado: como era)
+            strokes ([&] (float share) { g.setColour (currentShape.edgeColour.withAlpha (juce::jlimit (0.0f, 1.0f, op * share * 0.8f))); });
+            break;
+        case 3: // chaflán: claro arriba y a la izquierda, oscuro abajo y a la derecha; pulsado, al revés
+        {
+            juce::Path upper, lower;
+            upper.addTriangle (body.getX(), body.getY(), body.getRight(), body.getY(), body.getX(), body.getBottom());
+            lower.addTriangle (body.getRight(), body.getBottom(), body.getRight(), body.getY(), body.getX(), body.getBottom());
+            for (int half = 0; half < 2; ++half)
+            {
+                juce::Graphics::ScopedSaveState save (g);
+                g.reduceClipRegion (half == 0 ? upper : lower);
+                const bool light = (half == 0) != pressed;
+                strokes ([&] (float share)
+                {
+                    g.setColour (light ? juce::Colours::white.withAlpha (op * share) : juce::Colours::black.withAlpha (op * share * 0.55f));
+                });
+            }
+            break;
+        }
+        case 4: // hundido: sombra por dentro de todo el borde, más honda arriba
+            strokes ([&] (float share)
+            {
+                g.setGradientFill (vertical (body, juce::Colours::black.withAlpha (op * share * 0.75f),
+                                             juce::Colours::black.withAlpha (op * share * 0.25f)));
+            });
+            break;
+        default: break;
+    }
+}
 
 void rubberShape (juce::Graphics& g, const juce::Path& shape, juce::Rectangle<float> body, float radius,
                   juce::Colour fill, bool pressed, bool hover)
@@ -927,11 +997,11 @@ void rubberShape (juce::Graphics& g, const juce::Path& shape, juce::Rectangle<fl
             case 1: // reflejo en diagonal: una banda de luz que cruza de arriba a la izquierda
             {
                 juce::Graphics::ScopedSaveState save (g);
-                        juce::ColourGradient grad (juce::Colours::white.withAlpha (glossAlpha * 0.9f), gb.getX(), gb.getY(),
-                                           juce::Colours::white.withAlpha (0.0f), gb.getCentreX(), gb.getCentreY(), false);
+                        juce::ColourGradient grad (shine (glossAlpha * 0.9f), gb.getX(), gb.getY(),
+                                           shine (0.0f), gb.getCentreX(), gb.getCentreY(), false);
                 const float h = currentShape.hardness;
                 if (h > 0.01f)
-                    grad.addColour (juce::jlimit (0.05, 0.95, 0.55 + 0.4 * h), juce::Colours::white.withAlpha (glossAlpha * 0.5f * h));
+                    grad.addColour (juce::jlimit (0.05, 0.95, 0.55 + 0.4 * h), shine (glossAlpha * 0.5f * h));
                 g.setGradientFill (grad);
                 if (! glossTail.isEmpty())
                 {
@@ -940,12 +1010,12 @@ void rubberShape (juce::Graphics& g, const juce::Path& shape, juce::Rectangle<fl
                     // pestaña (a su izquierda) también se desvanece, en vez de cortarse en una raya
                     const float k = 0.35f;
                     const juce::Point<float> a (gb.getX(), gb.getY()), b (gb.getCentreX(), gb.getCentreY());
-                    juce::ColourGradient soft (juce::Colours::white.withAlpha (0.0f), a - (b - a) * k,
-                                               juce::Colours::white.withAlpha (0.0f), b, false);
-                    soft.addColour (k / (1.0f + k), juce::Colours::white.withAlpha (glossAlpha * 0.9f));
+                    juce::ColourGradient soft (shine (0.0f), a - (b - a) * k,
+                                               shine (0.0f), b, false);
+                    soft.addColour (k / (1.0f + k), shine (glossAlpha * 0.9f));
                     if (h > 0.01f)
                         soft.addColour ((k + juce::jlimit (0.05f, 0.95f, 0.55f + 0.4f * h)) / (1.0f + k),
-                                        juce::Colours::white.withAlpha (glossAlpha * 0.5f * h));
+                                        shine (glossAlpha * 0.5f * h));
                     g.setGradientFill (soft);
                     g.fillRect (gb.withBottom (glossTail.getY()));
                     const auto wideTail = glossTail.withLeft (glossTail.getX() - glossTail.getWidth());
@@ -978,11 +1048,11 @@ void rubberShape (juce::Graphics& g, const juce::Path& shape, juce::Rectangle<fl
                     break;
                 // El degradado es redondo: se dibuja un círculo de radio ry, estirado en horizontal
                 g.addTransform (juce::AffineTransform::scale (rx / ry, 1.0f, c.x, c.y));
-                juce::ColourGradient grad (juce::Colours::white.withAlpha (glossAlpha), c.x, c.y,
-                                           juce::Colours::white.withAlpha (0.0f), c.x + ry, c.y, true);
+                juce::ColourGradient grad (shine (glossAlpha), c.x, c.y,
+                                           shine (0.0f), c.x + ry, c.y, true);
                 const float h = currentShape.hardness;
                 if (h > 0.01f)
-                    grad.addColour (juce::jlimit (0.05, 0.95, 0.35 + 0.5 * h), juce::Colours::white.withAlpha (glossAlpha * 0.6f));
+                    grad.addColour (juce::jlimit (0.05, 0.95, 0.35 + 0.5 * h), shine (glossAlpha * 0.6f));
                 g.setGradientFill (grad);
                 g.fillEllipse (juce::Rectangle<float> (ry * 2.0f, ry * 2.0f).withCentre (c));
                 break;
@@ -998,8 +1068,8 @@ void rubberShape (juce::Graphics& g, const juce::Path& shape, juce::Rectangle<fl
                 auto line = gb.reduced (juce::jmax (0.5f, radius * 0.6f * h), 0.0f)
                                 .withHeight (juce::jlimit (1.5f, juce::jmax (1.5f, cap), gb.getHeight() * (0.20f - 0.12f * h)))
                                 .translated (0.0f, 1.0f);
-                g.setGradientFill (vertical (line, juce::Colours::white.withAlpha (glossAlpha),
-                                             juce::Colours::white.withAlpha (glossAlpha * 0.9f * h)));
+                g.setGradientFill (vertical (line, shine (glossAlpha),
+                                             shine (glossAlpha * 0.9f * h)));
                 if (h > 0.5f)
                     g.fillRoundedRectangle (line, line.getHeight() * 0.5f);
                 else
@@ -1007,6 +1077,72 @@ void rubberShape (juce::Graphics& g, const juce::Path& shape, juce::Rectangle<fl
                 break;
             }
             case 4: break; // nieve: al final, que asoma un poco por encima de la pieza
+            case 5: // cristal: la mitad de arriba clara, con el borde de abajo curvo (como un cristal abombado)
+            {
+                juce::Graphics::ScopedSaveState save (g);
+                const float h = currentShape.hardness;
+                const float edge = gb.getY() + gb.getHeight() * 0.42f, sag = gb.getHeight() * 0.16f;
+                juce::Path glass;
+                glass.startNewSubPath (gb.getX(), gb.getY());
+                glass.lineTo (gb.getRight(), gb.getY());
+                glass.lineTo (gb.getRight(), edge);
+                glass.quadraticTo (gb.getCentreX(), edge + sag * 2.0f, gb.getX(), edge);
+                glass.closeSubPath();
+                g.setGradientFill (vertical (gb.withBottom (edge + sag), shine (glossAlpha * 0.95f),
+                                             shine (glossAlpha * (0.18f + 0.55f * h))));
+                g.fillPath (glass);
+                break;
+            }
+            case 6: // satinado: una banda ancha y suave a media altura, como un cilindro de metal
+            {
+                juce::Graphics::ScopedSaveState save (g);
+                const double centre = 0.36, half = 0.30 - 0.18 * (double) currentShape.hardness;
+                juce::ColourGradient grad (juce::Colours::black.withAlpha (ca (0.10f)), 0.0f, gb.getY(),
+                                           juce::Colours::black.withAlpha (ca (0.12f)), 0.0f, gb.getBottom(), false);
+                grad.addColour (juce::jmax (0.02, centre - half), shine (0.0f));
+                grad.addColour (centre, shine (glossAlpha * 0.85f));
+                grad.addColour (juce::jmin (0.98, centre + half), shine (0.0f));
+                g.setGradientFill (grad);
+                g.fillRect (gb);
+                break;
+            }
+            case 7: // doble: franja arriba y, abajo, la luz que rebota en el borde
+            {
+                juce::Graphics::ScopedSaveState save (g);
+                const float inset = juce::jmin (3.0f, gb.getWidth() * 0.1f);
+                auto top = gb.reduced (inset, 1.0f).withHeight (gb.getHeight() * 0.42f);
+                juce::Path sheen;
+                sheen.addRoundedRectangle (top, juce::jmax (0.0f, radius - 1.5f));
+                g.setGradientFill (sheenGradient (top, strength));
+                g.fillPath (sheen);
+                const auto low = gb.withTop (gb.getBottom() - juce::jmax (3.0f, gb.getHeight() * 0.22f));
+                g.setGradientFill (vertical (low, shine (0.0f),
+                                             shine (glossAlpha * (0.45f + 0.4f * currentShape.hardness))));
+                g.fillRect (low);
+                break;
+            }
+            case 8: // destellos: dos rayas de luz en diagonal, como en un cristal
+            {
+                juce::Graphics::ScopedSaveState save (g);
+                const float h = currentShape.hardness, lean = gb.getHeight() * 0.9f;
+                auto streak = [&] (float x, float width, float alpha)
+                {
+                    juce::Path p;
+                    p.startNewSubPath (x + lean, gb.getY());
+                    p.lineTo (x + lean + width, gb.getY());
+                    p.lineTo (x + width, gb.getBottom());
+                    p.lineTo (x, gb.getBottom());
+                    p.closeSubPath();
+                    // (blanda: se desvanece hacia abajo; dura: igual de viva de arriba abajo)
+                    g.setGradientFill (vertical (gb, shine (alpha), shine (alpha * (0.15f + 0.85f * h))));
+                    g.fillPath (p);
+                };
+                const float wide = juce::jmax (3.0f, juce::jmin (gb.getWidth() * 0.16f, gb.getHeight() * 0.9f));
+                const float x = gb.getX() + gb.getWidth() * 0.10f;
+                streak (x, wide, glossAlpha * 0.75f);
+                streak (x + wide * 1.5f, wide * 0.35f, glossAlpha * 0.55f);
+                break;
+            }
             default:
             {
                 // Brillo de goma: franja suave en la mitad de arriba
@@ -1021,12 +1157,17 @@ void rubberShape (juce::Graphics& g, const juce::Path& shape, juce::Rectangle<fl
                 break;
             }
         }
-        // Rebote de luz abajo
-        juce::Graphics::ScopedSaveState save (g);
-        auto bottom = body.withTrimmedTop (body.getHeight() * 0.75f);
-        g.setGradientFill (vertical (bottom, juce::Colours::transparentBlack, juce::Colours::black.withAlpha (ca (0.10f))));
-        g.fillRect (bottom);
+        // Rebote de luz abajo (con el brillo doble, ahí va su luz)
+        if (currentShape.glossStyle != 7)
+        {
+            juce::Graphics::ScopedSaveState save (g);
+            auto bottom = body.withTrimmedTop (body.getHeight() * 0.75f);
+            g.setGradientFill (vertical (bottom, juce::Colours::transparentBlack, juce::Colours::black.withAlpha (ca (0.10f))));
+            g.fillRect (bottom);
+        }
     }
+    if (currentShape.edgeStyle != 0 && currentShape.bevelOpacity > 0.005f)
+        drawEdge (g, shape, body, pressed);
     }
     // (pulsada, se le ha caído)
     if (currentShape.glossStyle == 4 && ! pressed)

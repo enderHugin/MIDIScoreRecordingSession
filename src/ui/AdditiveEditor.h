@@ -22,6 +22,7 @@ public:
     ~AdditiveEditor() override;
     void paint (juce::Graphics&) override;
     void resized() override;
+    bool keyPressed (const juce::KeyPress&) override;
     bool isInterestedInFileDrag (const juce::StringArray& files) override;
     void filesDropped (const juce::StringArray& files, int, int) override;
 
@@ -40,6 +41,10 @@ private:
     void usePatch (const AdditivePatch&);
     void changed();                                // se ha tocado un dato: suena ya cambiado
     void audition();                               // la nota de la zona elegida
+    void remember();                               // antes de tocar algo: para poder deshacerlo
+    void undo (bool redo);
+    /** Retoques de una vez, sin ir barra por barra: más brillante, más apagado, suavizar, más larga... */
+    void retouch (int what);
     void refresh();                                // todo lo que se ve, otra vez desde el sonido
     AdditivePatch::Zone& zone();
     void say (const juce::String&);
@@ -63,13 +68,17 @@ private:
     juce::ListBox list;
     juce::TextButton importButton, exportButton, saveButton, removeButton, testButton, otherButton;
     juce::TextButton addZoneButton, removeZoneButton, addPointButton, removePointButton, addPartialButton, barsButton, curveButton;
-    juce::ToggleButton sustainedBox, oneShotBox, blendBox, percussionBox;
+    juce::ToggleButton sustainedBox, oneShotBox, blendBox, percussionBox, allZonesBox;
+    juce::TextButton undoButton, redoButton;
+    juce::OwnedArray<juce::TextButton> retouchButtons;
+    juce::Label retouchLabel;
+    std::vector<AdditivePatch> undoStack, redoStack;
     juce::Label status;
     std::unique_ptr<Bars> partialBars, noiseBars;
     std::unique_ptr<Timeline> timeline;
     std::unique_ptr<ZoneStrip> zoneStrip;
     juce::OwnedArray<Cell> commonCells, zoneCells;
-    juce::Rectangle<int> zoneArea, timeArea, partialArea, noiseArea, commonArea;
+    juce::Rectangle<int> zoneArea, timeArea, partialArea, noiseArea, commonArea, retouchArea;
     std::unique_ptr<juce::FileChooser> chooser;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AdditiveEditor)
 };

@@ -1535,6 +1535,11 @@ int main (int argc, char** argv)
         t.imageOpacity = 0.5f;
         t.imageMode = Theme::Tile;
         t.link = { 1, 2, 1, 2, 0 }; // dos grupos (paletas+menú, mezclador+botones) y la regla suelta
+        // (lo nuevo del relieve también va y vuelve: un brillo de los nuevos, el contorno y sus dos colores)
+        t.shape.glossStyle = 6;
+        t.shape.edgeStyle = 2;
+        t.shape.glossColour = juce::Colour (0xffffd36b);
+        t.shape.edgeColour = juce::Colour (0xff204080);
         const auto f = dir.getChildFile ("sepia.json");
         Theme back;
         const bool ok = t.saveTo (f, true, images) && Theme::loadFrom (f, other, back);
@@ -1544,6 +1549,9 @@ int main (int argc, char** argv)
         const auto old = Theme::fromVar (juce::JSON::parse (R"({"nombre":"x","zonas":{},"enlazadas":["paletas","barra"]})"), images);
         check (old.link[0] == 1 && old.link[3] == 1 && old.link[1] == 0 && old.linkedTogether (ThemeZone::Palettes, ThemeZone::Toolbar),
                "temas: enlaces de versiones anteriores");
+        check (back.shape.glossColour == juce::Colour (0xffffd36b) && back.shape.edgeColour == juce::Colour (0xff204080)
+               && old.shape.glossColour == juce::Colour (0xffffffff) && old.shape.edgeColour == juce::Colour (0xff000000) && old.shape.edgeStyle == 0,
+               "temas: el color del brillo y el del contorno se guardan; los temas de antes, blanco y negro");
     }
 
     // base64 rápido: idéntico al de JUCE, en los dos sentidos
@@ -2472,6 +2480,103 @@ int main (int argc, char** argv)
         shot (fm, "/tmp/fm_editor.png");
         ss::Sampler emptySampler;
         shot (emptySampler, "/tmp/smp_vacio.png");
+    }
+
+    {
+        // Los tipos de brillo y de borde del tema, en una hoja (/tmp/relieve.png): una fila por brillo, una columna por borde
+        auto check = [] (bool ok, const char* what) { std::cout << what << ": " << (ok ? "ok" : "FALLO") << std::endl; };
+        const auto before = ss::style::shape();
+        const bool reliefBefore = ss::style::relief();
+        ss::style::setRelief (true);
+        const int cw = 150, ch = 46;
+        juce::Image sheet (juce::Image::ARGB, cw * ss::style::Shape::numEdgeStyles, ch * ss::style::Shape::numGlossStyles, true);
+        {
+            juce::Graphics sg (sheet);
+            sg.fillAll (juce::Colour (0xffd4d0c8));
+            for (int gloss = 0; gloss < ss::style::Shape::numGlossStyles; ++gloss)
+                for (int edge = 0; edge < ss::style::Shape::numEdgeStyles; ++edge)
+                {
+                    auto s = before;
+                    s.glossStyle = gloss;
+                    s.edgeStyle = edge;
+                    s.gloss = 0.7f;
+                    s.bevelOpacity = 0.6f;
+                    s.bevelWidth = 1.5f;
+                    ss::style::setShape (s);
+                    const juce::Rectangle<float> cell ((float) (edge * cw), (float) (gloss * ch), (float) cw, (float) ch);
+                    ss::style::rubberBody (sg, cell.reduced (6.0f).withTrimmedRight (44.0f), juce::Colour (0xff3a6ea5), 6.0f, false, false);
+                    ss::style::knob (sg, cell.withTrimmedLeft ((float) cw - 44.0f).withSizeKeepingCentre (32.0f, 32.0f), 0.6f);
+                }
+        }
+        // El color del brillo y el del contorno, cada uno por su lado: otra hoja (/tmp/relieve_color.png), con el
+        // contorno en todas; una fila por brillo, una columna por pareja de colores (brillo, contorno)
+        static const juce::uint32 pairs[][2] = { { 0xffffffff, 0xff000000 }, { 0xffffd36b, 0xff5a2d0c }, { 0xff8fe9ff, 0xff0b2a5c },
+                                                 { 0xffff9ad5, 0xffffffff }, { 0xffffffff, 0xffd21f1f } };
+        const int numPairs = (int) (sizeof (pairs) / sizeof (pairs[0]));
+        juce::Image colourSheet (juce::Image::ARGB, cw * numPairs, ch * ss::style::Shape::numGlossStyles, true);
+        {
+            juce::Graphics sg (colourSheet);
+            sg.fillAll (juce::Colour (0xffd4d0c8));
+            for (int gloss = 0; gloss < ss::style::Shape::numGlossStyles; ++gloss)
+                for (int pair = 0; pair < numPairs; ++pair)
+                {
+                    auto s = before;
+                    s.glossStyle = gloss;
+                    s.edgeStyle = 2;
+                    s.gloss = 0.7f;
+                    s.bevelOpacity = 0.9f;
+                    s.bevelWidth = 1.5f;
+                    s.glossColour = juce::Colour (pairs[pair][0]);
+                    s.edgeColour = juce::Colour (pairs[pair][1]);
+                    ss::style::setShape (s);
+                    const juce::Rectangle<float> cell ((float) (pair * cw), (float) (gloss * ch), (float) cw, (float) ch);
+                    ss::style::rubberBody (sg, cell.reduced (6.0f).withTrimmedRight (44.0f), juce::Colour (0xff3a6ea5), 6.0f, false, false);
+                    ss::style::knob (sg, cell.withTrimmedLeft ((float) cw - 44.0f).withSizeKeepingCentre (32.0f, 32.0f), 0.6f);
+                }
+        }
+        {
+            // Y que de verdad van por separado: con otro color de brillo cambia lo de dentro y no la línea del contorno;
+            // con otro color de contorno cambia la línea y no lo de dentro
+            auto render = [&before] (juce::uint32 gloss, juce::uint32 edge)
+            {
+                auto s = before;
+                s.glossStyle = 5; // cristal: la mitad de arriba
+                s.edgeStyle = 2;
+                s.gloss = 0.8f;
+                s.bevelOpacity = 1.0f;
+                s.bevelWidth = 2.0f;
+                s.bevelFade = 0.0f;
+                s.texture = 0;
+                s.glossColour = juce::Colour (gloss);
+                s.edgeColour = juce::Colour (edge);
+                ss::style::setShape (s);
+                juce::Image im (juce::Image::ARGB, 120, 40, true);
+                juce::Graphics ig (im);
+                ig.fillAll (juce::Colour (0xffd4d0c8));
+                ss::style::rubberBody (ig, juce::Rectangle<float> (10.0f, 6.0f, 100.0f, 28.0f), juce::Colour (0xff3a6ea5), 6.0f, false, false);
+                return im;
+            };
+            const auto plain = render (0xffffffff, 0xff000000), redGloss = render (0xffff0000, 0xff000000), greenEdge = render (0xffffffff, 0xff00ff00);
+            const auto inP = plain.getPixelAt (40, 11), inR = redGloss.getPixelAt (40, 11), inG = greenEdge.getPixelAt (40, 11); // dentro, en el brillo
+            // (el cuerpo del botón empieza dos píxeles más adentro que su sitio: la línea, de 2 de grosor, va de x = 12 a 14)
+            const auto edP = plain.getPixelAt (13, 22), edR = redGloss.getPixelAt (13, 22), edG = greenEdge.getPixelAt (13, 22); // en la línea, bajo el brillo
+            check (inR.getGreen() + 20 < inP.getGreen() && inR.getRed() + 4 >= inP.getRed() && inG == inP,
+                   "relieve: el color del brillo tiñe el brillo, y el del contorno no lo toca");
+            check (edG.getGreen() > 150 && edG.getRed() < 90 && edP.getGreen() < 90 && edR == edP,
+                   "relieve: el color del contorno tiñe la línea, y el del brillo no la toca");
+            // (blanco y negro: lo de siempre; un tema sin esos colores se ve igual que antes de que existieran)
+            auto s = before;
+            check (s.glossColour == juce::Colour (0xffffffff) && s.edgeColour == juce::Colour (0xff000000), "relieve: de fábrica, brillo blanco y contorno negro");
+        }
+        ss::style::setShape (before);
+        ss::style::setRelief (reliefBefore);
+        juce::File ("/tmp/relieve.png").deleteFile();
+        juce::FileOutputStream out (juce::File ("/tmp/relieve.png"));
+        juce::PNGImageFormat().writeImageToStream (sheet, out);
+        juce::File ("/tmp/relieve_color.png").deleteFile();
+        juce::FileOutputStream outColour (juce::File ("/tmp/relieve_color.png"));
+        juce::PNGImageFormat().writeImageToStream (colourSheet, outColour);
+        std::cout << "relieve, " << ss::style::Shape::numGlossStyles << " brillos por " << ss::style::Shape::numEdgeStyles << " bordes: ok" << std::endl;
     }
 
     {

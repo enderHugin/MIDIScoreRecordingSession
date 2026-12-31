@@ -26,8 +26,20 @@ struct Shape
     int volumeStyle = 0;
     /** Cómo es el brillo: 0 = franja arriba, 1 = reflejo en diagonal, 2 = punto de luz en la esquina,
         3 = línea de luz en el borde de arriba, 4 = nieve acumulada encima («brillo» es cuánta; «dureza», lo
-        definido de su borde). */
+        definido de su borde), 5 = cristal (la mitad de arriba clara, con el borde de abajo curvo), 6 = satinado (una
+        banda ancha y suave a media altura, como un cilindro de metal), 7 = doble (franja arriba y la luz que rebota
+        en el borde de abajo), 8 = destellos (dos rayas de luz en diagonal). */
     int glossStyle = 0;
+    static constexpr int numGlossStyles = 9;
+    /** Tratamiento del borde de las piezas, además del volumen: 0 = ninguno, 1 = canto de luz (una línea clara por
+        dentro de todo el borde), 2 = contorno (una línea fina del color «edgeColour»), 3 = chaflán (clara arriba y a la izquierda,
+        oscura abajo y a la derecha), 4 = hundido (sombra por dentro de todo el borde). Su grosor, su opacidad y su
+        degradado son los del bisel (bevelWidth, bevelOpacity, bevelFade). */
+    int edgeStyle = 0;
+    static constexpr int numEdgeStyles = 5;
+    /** El color de la luz del brillo (de todos los tipos de brillo; blanco = como siempre) y el de la línea del
+        contorno (tratamiento del borde 2; negro = como siempre). Cada uno por su lado. */
+    juce::Colour glossColour { 0xffffffff }, edgeColour { 0xff000000 };
     /** El punto de luz (tipo de brillo 2): tamaño (1 = normal), anclaje (0..8: arriba izquierda,
         arriba centro, arriba derecha, centro izquierda... abajo derecha) y desplazamiento (-1..1, en
         fracciones de la mitad del ancho o del alto). */
@@ -49,7 +61,8 @@ struct Shape
     bool operator== (const Shape& o) const noexcept
     {
         return roundness == o.roundness && gloss == o.gloss && hardness == o.hardness && shadow == o.shadow && depth == o.depth
-            && volumeStyle == o.volumeStyle && glossStyle == o.glossStyle
+            && volumeStyle == o.volumeStyle && glossStyle == o.glossStyle && edgeStyle == o.edgeStyle
+            && glossColour == o.glossColour && edgeColour == o.edgeColour
             && spotSize == o.spotSize && spotAnchor == o.spotAnchor && spotX == o.spotX && spotY == o.spotY
             && bevelWidth == o.bevelWidth && bevelOpacity == o.bevelOpacity && bevelFade == o.bevelFade
             && texture == o.texture && textureAmount == o.textureAmount && textureInvert == o.textureInvert

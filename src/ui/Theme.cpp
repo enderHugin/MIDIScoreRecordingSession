@@ -141,7 +141,13 @@ juce::var Theme::toVar (bool embedImage, const juce::File& imagesDir) const
     form->setProperty ("sombra", juce::roundToInt (shape.shadow * 100.0f));
     form->setProperty ("volumen", juce::roundToInt (shape.depth * 100.0f));
     form->setProperty ("tipoVolumen", shape.volumeStyle);
-    form->setProperty ("tipoBrillo", shape.glossStyle);
+    // (los brillos nuevos, aparte: una versión anterior del programa que abra el tema pone el más parecido de los suyos)
+    static const int olderGloss[] = { 0, 1, 2, 3, 4, 0, 0, 0, 1 };
+    form->setProperty ("tipoBrillo", olderGloss[juce::jlimit (0, style::Shape::numGlossStyles - 1, shape.glossStyle)]);
+    form->setProperty ("tipoBrillo2", shape.glossStyle);
+    form->setProperty ("tipoBorde", shape.edgeStyle);
+    form->setProperty ("colorBrillo", "#" + shape.glossColour.toDisplayString (false));
+    form->setProperty ("colorBorde", "#" + shape.edgeColour.toDisplayString (false));
     form->setProperty ("puntoTamano", juce::roundToInt (shape.spotSize * 100.0f));
     form->setProperty ("puntoAnclaje", shape.spotAnchor);
     form->setProperty ("puntoH", juce::roundToInt (shape.spotX * 100.0f));
@@ -339,7 +345,17 @@ Theme Theme::fromVar (const juce::var& v, const juce::File& imagesDir)
         t.shape.shadow = pct ("sombra", 1.0f, 0.0f, 2.0f);
         t.shape.depth = pct ("volumen", 1.0f, 0.0f, 2.0f);
         t.shape.volumeStyle = juce::jlimit (0, 3, (int) form.getProperty ("tipoVolumen", 0));
-        t.shape.glossStyle = juce::jlimit (0, 4, (int) form.getProperty ("tipoBrillo", 0));
+        t.shape.glossStyle = form.hasProperty ("tipoBrillo2") ? juce::jlimit (0, style::Shape::numGlossStyles - 1, (int) form.getProperty ("tipoBrillo2", 0))
+                                                              : juce::jlimit (0, 4, (int) form.getProperty ("tipoBrillo", 0));
+        t.shape.edgeStyle = juce::jlimit (0, style::Shape::numEdgeStyles - 1, (int) form.getProperty ("tipoBorde", 0));
+        // El color del brillo y el del contorno (los temas de antes: blanco y negro, como eran)
+        auto formColour = [&form] (const char* key, juce::Colour fallback)
+        {
+            const auto s = form.getProperty (key, {}).toString().trimCharactersAtStart ("#");
+            return s.length() == 6 ? juce::Colour::fromString ("ff" + s) : fallback;
+        };
+        t.shape.glossColour = formColour ("colorBrillo", juce::Colour (0xffffffff));
+        t.shape.edgeColour = formColour ("colorBorde", juce::Colour (0xff000000));
         t.shape.spotSize = pct ("puntoTamano", 1.0f, 0.2f, 3.0f);
         t.shape.spotAnchor = juce::jlimit (0, 8, (int) form.getProperty ("puntoAnclaje", 0));
         t.shape.spotX = pct ("puntoH", 0.0f, -1.0f, 1.0f);

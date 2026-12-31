@@ -297,7 +297,7 @@ struct AdditiveEditor::ZoneStrip : public juce::Component
         fillScreen (g, getLocalBounds());
         const auto ink = trace;
         const auto& zones = editor.patch.zones;
-        const float h = (float) getHeight() - 13.0f;
+        const float keys = 15.0f, h = (float) getHeight() - keys;
         const int rows = editor.patch.percussion ? 1 : 3;
         for (int i = 0; i < (int) zones.size(); ++i)
         {
@@ -310,25 +310,38 @@ struct AdditiveEditor::ZoneStrip : public juce::Component
             g.setColour (chosen ? chosenTrace : ink.withAlpha (0.7f));
             g.fillRect (xOf (z.root) - 0.5f, y, 1.0f, rh);
         }
-        g.setFont (juce::FontOptions (9.5f));
-        for (int n = first; n <= last; n += 12)
+        // Abajo, las teclas: la que se pulsa, suena
+        for (int n = first; n < last; ++n)
         {
-            g.setColour (ink.withAlpha (0.3f));
-            g.fillRect (xOf ((float) n), h, 1.0f, 4.0f);
-            g.setColour (ink.withAlpha (0.6f));
-            g.drawText (juce::MidiMessage::getMidiNoteName (n, true, true, 4), juce::Rectangle<float> (xOf ((float) n) + 2.0f, h + 1.0f, 30.0f, 12.0f), juce::Justification::centredLeft, false);
+            const bool black = juce::MidiMessage::isMidiNoteBlack (n);
+            const float x1 = xOf ((float) n - 0.5f), x2 = xOf ((float) n + 0.5f);
+            g.setColour (n == played ? chosenTrace : black ? screen.brighter (0.05f) : trace.withAlpha (n % 12 == 0 ? 0.62f : 0.42f));
+            g.fillRect (juce::Rectangle<float> (x1 + 0.5f, h + 2.0f, juce::jmax (1.0f, x2 - x1 - 0.5f), keys - 3.0f));
         }
     }
+    int played = -1;
+    void mouseUp (const juce::MouseEvent&) override { played = -1; repaint(); }
     void mouseDown (const juce::MouseEvent& e) override
     {
         const float note = (float) first + (float) e.x * (float) (last - first) / (float) juce::jmax (1, getWidth());
+        // La zona de esa tecla: la que la tiene dentro y con la nota más cerca; si ninguna, la más cercana
         int best = 0;
+        float bestDistance = 1.0e9f;
         const auto& zones = editor.patch.zones;
-        for (int i = 1; i < (int) zones.size(); ++i)
-            if (std::abs (zones[(size_t) i].root - note) < std::abs (zones[(size_t) best].root - note)) best = i;
+        for (int i = 0; i < (int) zones.size(); ++i)
+        {
+            const auto& z = zones[(size_t) i];
+            const bool inside = note >= (float) z.low - 0.5f && note <= (float) z.high + 0.5f;
+            const float d = std::abs (z.root - note) + (inside ? 0.0f : 1000.0f);
+            if (d < bestDistance) { bestDistance = d; best = i; }
+        }
         editor.zoneIndex = best;
+        played = juce::jlimit (0, 127, juce::roundToInt (note));
         editor.refresh();
-        editor.audition();
+        // Suena la tecla que se ha pulsado (en una batería, si ahí no hay golpe, el de la zona)
+        if (instrumentpreview::on())
+            editor.synth.auditionNote (editor.patch.percussion && bestDistance >= 1000.0f ? zones[(size_t) best].low : played,
+                                       editor.patch.sustained && ! editor.patch.oneShot ? 0.7 : 0.25);
     }
     AdditiveEditor& editor;
 };
@@ -359,9 +372,33 @@ AdditiveEditor::AdditiveEditor (AdditiveSynth& s) : juce::AudioProcessorEditor (
     button (testButton, "Probar", [this] { synth.auditionInstrument(); }, txt ("Tres de las notas que tiene medidas (o sus primeros golpes)"));
     button (otherButton, txt ("Otros instrumentos..."), [this] { if (auto& f = AdditiveSynth::onChooseOtherInstrument()) f (synth); },
             txt ("Muestras, FM, plugins, General MIDI..."));
+    button (undoButton, "Deshacer", [this] { undo (false); }, txt ("Deja el sonido como estaba antes del último cambio (Ctrl+Z)"));
+    button (redoButton, "Rehacer", [this] { undo (true); }, txt ("Vuelve a hacer lo deshecho (Ctrl+Y)"));
+    {
+        // Retoques de una vez: lo que se suele querer, sin ir barra por barra
+        struct Retouch { const char* name; const char* tip; };
+        static const Retouch retouches[] = {
+            { "Más brillante", "Sube los parciales altos (y baja un poco los bajos): suena más claro" },
+            { "Más apagado", "Baja los parciales altos: suena más oscuro, más redondo" },
+            { "Suavizar", "Iguala cada parcial con sus vecinos: quita picos y huecos" },
+            { "Más larga", "Todo lo que pasa en la nota, más despacio: tarda más en apagarse" },
+            { "Más corta", "Todo lo que pasa en la nota, más deprisa: se apaga antes" },
+            { "Más ruido", "Sube el ruido (soplo, golpe, roce) de esta zona" },
+            { "Menos ruido", "Baja el ruido de esta zona" } };
+        for (int i = 0; i < (int) std::size (retouches); ++i)
+        {
+            auto* b = retouchButtons.add (new juce::TextButton());
+            button (*b, txt (retouches[i].name), [this, i] { retouch (i); }, txt (retouches[i].tip));
+        }
+        retouchLabel.setText (txt ("Retocar:"), juce::dontSendNotification);
+        retouchLabel.setFont (juce::FontOptions (13.0f, juce::Font::bold));
+        retouchLabel.setColour (juce::Label::textColourId, style::readable (juce::Colours::black, style::windowFace()));
+        addAndMakeVisible (retouchLabel);
+    }
     button (addZoneButton, "+", [this]
     {
         if ((int) patch.zones.size() >= P::maxZones) return;
+        remember();
         auto z = zone();
         z.root = juce::jlimit (0.0f, 127.0f, z.root + (patch.percussion ? 1.0f : 5.0f));
         if (patch.percussion) z.low = z.high = juce::roundToInt (z.root);
@@ -373,6 +410,7 @@ AdditiveEditor::AdditiveEditor (AdditiveSynth& s) : juce::AudioProcessorEditor (
     button (removeZoneButton, juce::String::fromUTF8 ("−"), [this]
     {
         if (patch.zones.size() <= 1) return;
+        remember();
         patch.zones.erase (patch.zones.begin() + zoneIndex);
         zoneIndex = juce::jmin (zoneIndex, (int) patch.zones.size() - 1);
         changed();
@@ -383,6 +421,7 @@ AdditiveEditor::AdditiveEditor (AdditiveSynth& s) : juce::AudioProcessorEditor (
         ask (txt ("Otro momento"), txt ("A cuántos milisegundos del principio de la nota:"),
              juce::String (juce::roundToInt (patch.times[(size_t) point] * 1000.0f + 20.0f)), [this] (const juce::String& text)
         {
+            remember();
             const int at = patch.addPoint (juce::jlimit (0.0f, 60.0f, (float) text.replaceCharacter (',', '.').getDoubleValue() / 1000.0f));
             if (at < 0) return;
             point = at;
@@ -393,6 +432,7 @@ AdditiveEditor::AdditiveEditor (AdditiveSynth& s) : juce::AudioProcessorEditor (
     button (removePointButton, juce::String::fromUTF8 ("−"), [this]
     {
         if (patch.numPoints() <= 1) return;
+        remember();
         patch.removePoint (point);
         point = juce::jmin (point, patch.numPoints() - 1);
         changed();
@@ -405,6 +445,7 @@ AdditiveEditor::AdditiveEditor (AdditiveSynth& s) : juce::AudioProcessorEditor (
         {
             const float ratio = (float) text.replaceCharacter (',', '.').getDoubleValue();
             if (ratio <= 0.0f) return;
+            remember();
             patch.addPartial (zone(), ratio, -30.0f);
             changed();
             refresh();
@@ -443,12 +484,22 @@ AdditiveEditor::AdditiveEditor (AdditiveSynth& s) : juce::AudioProcessorEditor (
         b.onClick = [this, &b, member]
         {
             if (updating) return;
+            remember();
             patch.*member = b.getToggleState();
             changed();
             refresh();
         };
         addAndMakeVisible (b);
     };
+    {
+        allZonesBox.setButtonText (txt ("Todas las zonas"));
+        allZonesBox.setTooltip (txt ("Los retoques (más brillante, suavizar...) se hacen en todas las zonas a la vez, no solo en la elegida"));
+        const auto ink = style::readable (juce::Colours::black, style::windowFace());
+        allZonesBox.setColour (juce::ToggleButton::textColourId, ink);
+        allZonesBox.setColour (juce::ToggleButton::tickColourId, ink);
+        allZonesBox.setColour (juce::ToggleButton::tickDisabledColourId, ink.withAlpha (0.5f));
+        addAndMakeVisible (allZonesBox);
+    }
     toggle (sustainedBox, txt ("Sostenido"), txt ("Mientras la tecla está pulsada se queda en el momento marcado (clic derecho en un momento: «Sostener aquí»)"), &P::sustained);
     toggle (oneShotBox, txt ("No atiende a soltar"), txt ("Suena entero aunque se suelte la tecla (golpes, campanas)"), &P::oneShot);
     toggle (blendBox, txt ("Fundir zonas"), txt ("Entre dos notas medidas, la mezcla de las dos"), &P::blend);
@@ -501,7 +552,7 @@ AdditiveEditor::AdditiveEditor (AdditiveSynth& s) : juce::AudioProcessorEditor (
     };
     partialBars->say = [this] (juce::String t) { say (t); };
     partialBars->menu = [this] (int i) { partialMenu (i); };
-    partialBars->touched = [this] (int i) { partial = partialBars->marked = i; timeline->repaint(); };
+    partialBars->touched = [this] (int i) { remember(); partial = partialBars->marked = i; timeline->repaint(); };
     partialBars->released = [this] (int) { audition(); };
     addAndMakeVisible (*partialBars);
 
@@ -534,6 +585,7 @@ AdditiveEditor::AdditiveEditor (AdditiveSynth& s) : juce::AudioProcessorEditor (
     };
     noiseBars->say = [this] (juce::String t) { say (t); };
     noiseBars->menu = [this] (int b) { noiseMenu (b); };
+    noiseBars->touched = [this] (int) { remember(); };
     noiseBars->released = [this] (int) { audition(); };
     addAndMakeVisible (*noiseBars);
 
@@ -571,6 +623,19 @@ AdditiveEditor::AdditiveEditor (AdditiveSynth& s) : juce::AudioProcessorEditor (
     zoneCell ("Desde la tecla", "", 0.0f, 127.0f, 1.0f, [] (P::Zone& z, float v) { z.low = juce::roundToInt (v); z.high = juce::jmax (z.high, z.low); });
     zoneCell ("Hasta la tecla", "", 0.0f, 127.0f, 1.0f, [] (P::Zone& z, float v) { z.high = juce::roundToInt (v); z.low = juce::jmin (z.low, z.high); });
     zoneCell ("Sigue a la tecla", "1: el tono es el de la tecla; 0: siempre el de la nota medida (percusión)", 0.0f, 1.0f, 0.01f, [] (P::Zone& z, float v) { z.track = v; });
+    {
+        const P fresh;
+        int i = 0;
+        for (auto& p : commonParams)
+        {
+            auto& slider = commonCells[i++]->slider;
+            slider.setDoubleClickReturnValue (true, fresh.*(p.member));
+            slider.setTooltip (slider.getTooltip() + txt ("  ·  Doble clic: como viene de fábrica. Con Ctrl, más fino."));
+        }
+        commonCells[i]->slider.setDoubleClickReturnValue (true, 80.0);
+        for (auto* cell : commonCells) cell->slider.onDragStart = [this] { remember(); };
+        for (auto* cell : zoneCells)   cell->slider.onDragStart = [this] { remember(); };
+    }
     for (int i = 0; i < 3; ++i)
     {
         auto& slider = zoneCells[i]->slider;
@@ -596,7 +661,9 @@ AdditiveEditor::AdditiveEditor (AdditiveSynth& s) : juce::AudioProcessorEditor (
     point = patch.sustained ? patch.loopPoint : 0;
     fillBanks();
     refresh();
-    setSize (1040, 690);
+    undoButton.setEnabled (false);
+    redoButton.setEnabled (false);
+    setSize (1040, 720);
 
     // Espacio = reproducir / parar también aquí: los mandos no se quedan el foco del teclado
     std::function<void (juce::Component&)> noFocus = [&noFocus] (juce::Component& c)
@@ -695,8 +762,96 @@ void AdditiveEditor::selectedRowsChanged (int row)
         usePatch (patches[(size_t) row]);
 }
 
+void AdditiveEditor::remember()
+{
+    if (! undoStack.empty() && undoStack.back() == patch) return;
+    undoStack.push_back (patch);
+    if (undoStack.size() > 60) undoStack.erase (undoStack.begin());
+    redoStack.clear();
+    undoButton.setEnabled (true);
+    redoButton.setEnabled (false);
+}
+
+void AdditiveEditor::undo (bool redo)
+{
+    auto& from = redo ? redoStack : undoStack;
+    auto& to = redo ? undoStack : redoStack;
+    if (from.empty()) return;
+    to.push_back (patch);
+    patch = from.back();
+    from.pop_back();
+    synth.setPatch (patch, false);
+    if (auto& f = AdditiveSynth::onEdited()) f (synth);
+    fillBanks();
+    refresh();
+    audition();
+}
+
+bool AdditiveEditor::keyPressed (const juce::KeyPress& key)
+{
+    if (key == juce::KeyPress ('z', juce::ModifierKeys::commandModifier, 0)) { undo (false); return true; }
+    if (key == juce::KeyPress ('y', juce::ModifierKeys::commandModifier, 0)
+        || key == juce::KeyPress ('z', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier, 0)) { undo (true); return true; }
+    return false;
+}
+
+void AdditiveEditor::retouch (int what)
+{
+    remember();
+    const bool all = allZonesBox.getToggleState();
+    const int points = patch.numPoints();
+    for (int zi = 0; zi < (int) patch.zones.size(); ++zi)
+    {
+        if (! all && zi != zoneIndex) continue;
+        auto& z = patch.zones[(size_t) zi];
+        const int n = z.numPartials();
+        if (what == 0 || what == 1)
+        {
+            // Más brillante o más apagado: 1,5 dB por octava, girando sobre el parcial del medio (el nivel de todo se queda)
+            const float sign = what == 0 ? 1.0f : -1.0f;
+            const float pivot = n > 0 ? std::log2 (juce::jmax (0.01f, z.ratios[(size_t) (n / 2)])) : 0.0f;
+            for (int k = 0; k < n; ++k)
+                for (int i = 0; i < points; ++i)
+                    if (auto& v = patch.dbAt (z, k, i); v > P::silence)
+                        v = juce::jlimit (floorDb + 1.0f, 0.0f, v + sign * 1.5f * (std::log2 (juce::jmax (0.01f, z.ratios[(size_t) k])) - pivot));
+        }
+        else if (what == 2)
+        {
+            // Suavizar: cada parcial, a medias con sus vecinos
+            for (int i = 0; i < points; ++i)
+            {
+                std::vector<float> before;
+                for (int k = 0; k < n; ++k) before.push_back (juce::jmax (floorDb, patch.dbAt (z, k, i)));
+                for (int k = 0; k < n; ++k)
+                {
+                    const float a = before[(size_t) juce::jmax (0, k - 1)], b = before[(size_t) k], c = before[(size_t) juce::jmin (n - 1, k + 1)];
+                    const float v = 0.25f * a + 0.5f * b + 0.25f * c;
+                    patch.dbAt (z, k, i) = v <= floorDb + 0.5f ? P::silence : v;
+                }
+            }
+        }
+        else if ((what == 5 || what == 6) && ! z.noise.empty())
+        {
+            for (auto& v : z.noise)
+                if (v > P::silence) v = juce::jlimit (floorDb + 1.0f, 0.0f, v + (what == 5 ? 3.0f : -3.0f));
+        }
+    }
+    if (what == 3 || what == 4)
+    {
+        // Más larga o más corta: los momentos, más separados o más juntos (son los mismos para todas las zonas)
+        for (auto& t : patch.times) t *= what == 3 ? 1.25f : 0.8f;
+        patch.clamp();
+    }
+    if ((what == 5 || what == 6) && zone().noise.empty() && ! all)
+        say (txt ("Esta zona no tiene ruido: arrastra una banda en «Ruido» para ponérselo."));
+    changed();
+    refresh();
+    audition();
+}
+
 void AdditiveEditor::usePatch (const P& p)
 {
+    remember();
     patch = p;
     zoneIndex = 0;
     partial = 0;
@@ -744,6 +899,8 @@ void AdditiveEditor::refresh()
     percussionBox.setToggleState (patch.percussion, juce::dontSendNotification);
     removeZoneButton.setEnabled (patch.zones.size() > 1);
     removePointButton.setEnabled (patch.numPoints() > 1);
+    undoButton.setEnabled (! undoStack.empty());
+    redoButton.setEnabled (! redoStack.empty());
     repaint();
 }
 
@@ -762,6 +919,7 @@ void AdditiveEditor::partialMenu (int i)
         auto& self = *safe;
         auto& z = self.zone();
         if (i >= z.numPartials()) return;
+        self.remember();
         if (r == 1)
         {
             self.ask (txt ("Parcial ") + juce::String (i + 1), txt ("Cuántas veces la frecuencia de la nota:"), juce::String (z.ratios[(size_t) i], 3),
@@ -796,6 +954,7 @@ void AdditiveEditor::noiseMenu (int b)
         auto& self = *safe;
         auto& z = self.zone();
         const int points = self.patch.numPoints();
+        self.remember();
         if (r == 3) z.noise.clear();
         else
         {
@@ -818,6 +977,7 @@ void AdditiveEditor::pointMenu (int i)
     {
         if (safe == nullptr || r == 0 || i >= safe->patch.numPoints()) return;
         auto& self = *safe;
+        self.remember();
         if (r == 1)
         {
             self.patch.sustained = true;
@@ -887,6 +1047,9 @@ void AdditiveEditor::resized()
     for (auto* b : { &importButton, &exportButton, &saveButton, &removeButton }) put (top, *b, false);
     put (top, otherButton, true);
     put (top, testButton, true);
+    top.removeFromRight (10);
+    put (top, redoButton, true);
+    put (top, undoButton, true);
     r.removeFromTop (8);
     auto left = r.removeFromLeft (212);
     r.removeFromLeft (10);
@@ -896,6 +1059,14 @@ void AdditiveEditor::resized()
 
     const int rowH = 43;
     commonArea = r.removeFromBottom (rowH * 2 + 24 + 28);
+    r.removeFromBottom (6);
+    retouchArea = r.removeFromBottom (26);
+    {
+        auto row = retouchArea;
+        retouchLabel.setBounds (row.removeFromLeft (66));
+        for (auto* b : retouchButtons) put (row, *b, false, 16);
+        allZonesBox.setBounds (row);
+    }
     r.removeFromBottom (4);
     status.setBounds (r.removeFromBottom (18));
     r.removeFromBottom (4);

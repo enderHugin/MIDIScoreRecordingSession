@@ -202,7 +202,8 @@ private:
     void finishRename (bool commit);
     juce::Slider paperTextureAmount;
     std::unique_ptr<Swatch> windowSwatch, paperSwatch, iconSwatch, staffSwatch, notesSwatch, textSwatch, selectionSwatch, activeSwatch,
-                            soundingSwatch, playheadSwatch;
+                            soundingSwatch, playheadSwatch,
+                            glossSwatch, edgeSwatch; // el color del brillo y el del contorno (cada uno por su lado)
     juce::Label playingLabel, soundingLabel, playheadLabel;
     juce::Label accentLabel, selectionLabel, activeLabel;
     juce::Label iconsLabel;
@@ -211,8 +212,8 @@ private:
     juce::Label shapeTitle;
     std::array<juce::Label, 5> shapeLabels;
     std::array<juce::Slider, 5> shapeSliders;
-    juce::Label volumeStyleLabel, glossStyleLabel;
-    juce::ComboBox volumeStyleBox, glossStyleBox;
+    juce::Label volumeStyleLabel, glossStyleLabel, edgeStyleLabel;
+    juce::ComboBox volumeStyleBox, glossStyleBox, edgeStyleBox;
     // Punto de luz (solo con ese tipo de brillo): tamaño, anclaje y desplazamiento
     juce::Label spotSizeLabel, spotAnchorLabel, spotXLabel, spotYLabel;
     // Líneas del bisel y textura
