@@ -60,6 +60,7 @@ void Project::newSong()
     playTick = 0;
     lastChordTick = -1;
     dirty = false;
+    ++songSerial;
     structureChanged();
 }
 
@@ -77,6 +78,7 @@ void Project::setSong (Song&& newSong, const juce::File& source)
     playTick = 0;
     lastChordTick = -1;
     dirty = false;
+    ++songSerial;
     structureChanged();
 }
 

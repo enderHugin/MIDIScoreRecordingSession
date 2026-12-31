@@ -15,10 +15,15 @@
 
 namespace ss
 {
+class PianoRoll;
+
 /** Vista de partitura: un pentagrama (o gran pentagrama) por pista, con su nombre encima,
     editable con ratón y teclado, como el "Score View" de Midisoft. */
 class ScoreCanvas : public juce::Component
 {
+    /** El piano roll es la misma música vista de otra manera: usa las reglas de aquí (muescas, teclas pulsadas
+        después del clic, copiar con Alt, lo que hace la rueda) tal cual, para que en los dos sitios pase lo mismo. */
+    friend class PianoRoll;
 public:
     ScoreCanvas (Project& project, const MusicFont& font);
     ~ScoreCanvas() override;

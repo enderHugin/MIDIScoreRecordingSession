@@ -24,7 +24,7 @@ Reproduce el diseño de Midisoft Recording Session / Studio (ver [docs/REFERENCI
   `0` silencio. Modo piano con `F12` (`Z` = Do, `S` = Do#…).
 - **Menús de Midisoft con sus atajos**: Archivo, Edición (seleccionar compases y pistas),
   Opciones (rebobinado automático, metrónomo, dividir en Do central, MIDI Thru, compás de entrada,
-  seguir notas, vúmetros), Configuración, Ver (partitura, mezclador, lista MIDI), Pista (insertar,
+  seguir notas, vúmetros), Configuración, Ver (partitura, piano roll, mezclador, lista MIDI), Pista (insertar,
   borrar, mover, copiar, combinar, recanalizar, dividir por altura) y Música (insertar/borrar compás,
   clave, compás, armadura, tempo, escalar velocidad, transportar, cuantizar).
 - **Mezclador**: por pista, vúmetro, chorus, reverb, pan, mute/solo/rec y volumen; reverb, chorus y
@@ -36,6 +36,9 @@ Reproduce el diseño de Midisoft Recording Session / Studio (ver [docs/REFERENCI
   "Microsoft GS Wavetable Synth" de Windows, que suena como el Recording Session de entonces),
   canal, banco, descripción y clave.
 - **Lista MIDI** editable con inserción de notas, controladores, cambios de programa, aftertouch y pitch bend.
+- **Piano roll** (`Ctrl+4`, o la pestaña de encima de la partitura): la misma música vista por teclas, en el sitio de
+  la partitura y con su misma regla; teclado que suena, cada nota una barra, y debajo un carril con la fuerza de
+  cada una. Con las mismas normas que la partitura (herramientas, figuras, muescas, modificadores, rueda, copiar y pegar).
 - **Grabación** en tiempo real desde un teclado MIDI (con metrónomo y compás de entrada) y entrada paso a paso.
 - **Archivos**: obras `.session` (guardan también el sonido de cada plugin, los sonidos del sintetizador interno y el tema con que se guardaron; los `.sesion` de versiones anteriores se siguen abriendo) y MIDI estándar.
 - **Exportar audio** a WAV (16 o 24 bits) o MP3 (128 a 320 kbps, con el codificador [shine](https://github.com/toots/shine), LGPL), sin tiempo real y sin recortes.

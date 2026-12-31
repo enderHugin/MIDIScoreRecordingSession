@@ -776,6 +776,7 @@ MainComponent::MainComponent()
     transport.setCompact (toolbarCompact);
     canvas.setScoreZoom (props->getDoubleValue ("scoreZoom", 1.0));
     showMixer = props->getBoolValue ("showMixer", true);
+    pianoRollView = props->getBoolValue ("pianoRoll", false);
 
     actions.select = [this] (int i) { project.setCurrentTrack (i); focusScore(); };
     actions.trackSettings = [this] (int i) { showTrackSettings (i); };
@@ -952,8 +953,8 @@ MainComponent::MainComponent()
         updateStatus();
     };
     canvas.onPaste = [this] { pasteChecked(); };
-    canvas.onViewChanged = [this] { updateScrollBar(); ruler.repaint(); };
-    canvas.onDragGridChanged = [this] { ruler.repaint(); };
+    canvas.onViewChanged = [this] { updateScrollBar(); ruler.repaint(); if (pianoRollView) pianoRoll.repaint(); };
+    canvas.onDragGridChanged = [this] { ruler.repaint(); if (pianoRollView) pianoRoll.repaint(); };
     canvas.onLayoutChanged = [this] { layoutTracks(); };
     canvas.onNoteProperties = [this] (int ti, uint32_t id) { showNoteProperties (ti, id); };
     canvas.onFullLyrics = [this] (int trackIndex, int tick) { dialogFullLyrics (trackIndex, tick); };
@@ -1150,6 +1151,9 @@ MainComponent::MainComponent()
     viewport.setScrollOnDragMode (juce::Viewport::ScrollOnDragMode::never);
     viewport.setScrollBarsShown (true, false);
     addAndMakeVisible (viewport);
+    // El piano roll, en el mismo sitio (se ve una cosa o la otra), y las dos pestañas de encima
+    addChildComponent (pianoRoll);
+    addAndMakeVisible (viewTabs);
 
     hScroll.addListener (this);
     hScroll.setAutoHide (false);
@@ -3275,13 +3279,109 @@ void MainComponent::saveOptions()
     props->setValue ("mixerCompact", mixerCompact);
     props->setValue ("scoreZoom", canvas.scoreZoom);
     props->setValue ("showMixer", showMixer);
+    props->setValue ("pianoRoll", pianoRollView);
 }
 
 //==============================================================================
 void MainComponent::focusScore()
 {
-    if (canvas.isShowing())
+    if (pianoRoll.isShowing())
+        pianoRoll.grabKeyboardFocus();
+    else if (canvas.isShowing())
         canvas.grabKeyboardFocus();
+}
+
+void MainComponent::setPianoRollView (bool on)
+{
+    // La zona de arriba enseña la partitura o el piano roll (y si estaba escondida, vuelve)
+    const bool changed = on != pianoRollView || ! showScore;
+    pianoRollView = on;
+    showScore = true;
+    if (! changed)
+        return;
+    saveOptions();
+    resized();
+    menuItemsChanged();
+    focusScore();
+}
+
+//==============================================================================
+juce::Rectangle<int> MainComponent::ViewTabs::tabBounds (int index) const
+{
+    const juce::Font font (juce::FontOptions (12.5f));
+    const int w0 = juce::roundToInt (juce::GlyphArrangement::getStringWidth (font, txt ("Partitura"))) + 22;
+    const int w1 = juce::roundToInt (juce::GlyphArrangement::getStringWidth (font, "Piano roll")) + 22;
+    return index == 0 ? juce::Rectangle<int> (6, 0, w0, getHeight()) : juce::Rectangle<int> (6 + w0 + 2, 0, w1, getHeight());
+}
+
+void MainComponent::ViewTabs::paint (juce::Graphics& g)
+{
+    // Sobre la franja de la partitura (que es de la botonera): la elegida, con el papel de lo que hay debajo
+    const auto& zone = owner.theme.zone (ThemeZone::Toolbar);
+    const auto ink = zone.ink();
+    const juce::Font font (juce::FontOptions (12.5f));
+    g.setFont (font);
+    for (int i = 0; i < 2; ++i)
+    {
+        const auto r = tabBounds (i).toFloat();
+        const bool selected = (i == 1) == owner.pianoRollView;
+        if (selected)
+        {
+            juce::Path tab;
+            tab.addRoundedRectangle (r.getX(), r.getY() + 1.0f, r.getWidth(), r.getHeight() - 1.0f, 4.0f, 4.0f, true, true, false, false);
+            g.setColour (ink.withAlpha (0.16f));
+            g.fillPath (tab);
+            g.setColour (owner.canvas.colours.accent);
+            g.fillRect (r.getX() + 3.0f, r.getBottom() - 2.0f, r.getWidth() - 6.0f, 2.0f);
+        }
+        else if (hover == i)
+        {
+            g.setColour (ink.withAlpha (0.08f));
+            g.fillRoundedRectangle (r.withTrimmedTop (1.0f), 4.0f);
+        }
+        g.setColour (ink.withAlpha (selected ? 1.0f : 0.72f));
+        g.drawText (i == 0 ? txt ("Partitura") : juce::String ("Piano roll"), r.withTrimmedBottom (1.0f), juce::Justification::centred, false);
+    }
+    // Con el piano roll, la pista que enseña (en la partitura se ven todas)
+    if (owner.pianoRollView)
+        if (const auto* t = owner.project.track())
+        {
+            const int left = tabBounds (1).getRight() + 14;
+            g.setColour (ink.withAlpha (0.85f));
+            g.drawText (txt ("Pista: ") + juce::String (owner.project.currentTrack + 1) + " - " + t->name,
+                        juce::Rectangle<int> (left, 0, juce::jmax (0, getWidth() - left - 8), getHeight()).withTrimmedBottom (1),
+                        juce::Justification::centredLeft, true);
+        }
+}
+
+void MainComponent::ViewTabs::mouseDown (const juce::MouseEvent& e)
+{
+    for (int i = 0; i < 2; ++i)
+        if (tabBounds (i).contains (e.getPosition()))
+            owner.setPianoRollView (i == 1);
+    repaint();
+}
+
+void MainComponent::ViewTabs::mouseMove (const juce::MouseEvent& e)
+{
+    int now = -1;
+    for (int i = 0; i < 2; ++i)
+        if (tabBounds (i).contains (e.getPosition()))
+            now = i;
+    if (now != hover)
+    {
+        hover = now;
+        repaint();
+    }
+}
+
+void MainComponent::ViewTabs::mouseExit (const juce::MouseEvent&)
+{
+    if (hover >= 0)
+    {
+        hover = -1;
+        repaint();
+    }
 }
 
 void MainComponent::applyRenderingEngine()
@@ -5784,12 +5884,16 @@ void MainComponent::resized()
 
     scoreTitle = {};
     const bool scoreVisible = showScore || ! showMixer;
-    for (auto* c : std::initializer_list<juce::Component*> { &ruler, &viewport, &hScroll })
+    for (auto* c : std::initializer_list<juce::Component*> { &ruler, &hScroll, &viewTabs })
         c->setVisible (scoreVisible);
+    // La partitura o el piano roll: en el mismo sitio, con la misma regla y el mismo desplazamiento
+    viewport.setVisible (scoreVisible && ! pianoRollView);
+    pianoRoll.setVisible (scoreVisible && pianoRollView);
     if (scoreVisible)
     {
-        // La franja de la partitura (sin la palabra «Partitura»): como parte de la botonera de arriba
+        // La franja de la partitura: como parte de la botonera de arriba; en ella, las dos pestañas
         scoreTitle = r.removeFromTop (titleHeight);
+        viewTabs.setBounds (scoreTitle);
         if (paletteWindow == nullptr)
         {
             paletteHolder.setVisible (true);
@@ -5801,6 +5905,7 @@ void MainComponent::resized()
         hScroll.setBounds (r.removeFromBottom (14));
         ruler.setBounds (r.removeFromTop (22));
         viewport.setBounds (r);
+        pianoRoll.setBounds (r);
     }
     else
     {
@@ -5842,6 +5947,8 @@ void MainComponent::TracksArea::resized()
 //==============================================================================
 void MainComponent::changeListenerCallback (juce::ChangeBroadcaster*)
 {
+    if (pianoRollView)
+        viewTabs.repaint(); // (el nombre de la pista que enseña)
     if (project.takeFullChange())
         projectChanged();
     else
@@ -5939,6 +6046,7 @@ void MainComponent::scrollBarMoved (juce::ScrollBar*, double start)
     canvas.scrollTick = juce::jmax (0.0, start);
     canvas.repaint();
     ruler.repaint();
+    if (pianoRollView) pianoRoll.repaint();
 }
 
 void MainComponent::updateTitle()
@@ -11257,7 +11365,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdDelete, "Borrar", "Supr", hasSelection);
             break;
         case 5: // Ver: lo que cambia lo que se ve
-            item (cmdViewScore, "Partitura", "Ctrl+1", true, showScore);
+            item (cmdViewScore, "Partitura", "Ctrl+1", true, showScore && ! pianoRollView);
+            item (cmdViewPianoRoll, "Piano roll (en el sitio de la partitura)", "Ctrl+4", true, showScore && pianoRollView);
             item (cmdViewMixer, "Mezclador", "Ctrl+2", true, showMixer);
             item (cmdViewMidiList, "Lista MIDI", "Ctrl+3", true, showMidiList);
             item (cmdFloatingPalette, "Paleta flotante (si no, acoplada a la izquierda)", "", true, paletteWindow != nullptr);
@@ -11619,7 +11728,12 @@ void MainComponent::invoke (int command)
         case cmdCastToTv:      showCastToTv(); break;
         case cmdScanPlugins:   showConfig ("plugins"); break;
 
-        case cmdViewScore:    showScore = ! showScore; resized(); menuItemsChanged(); break;
+        case cmdViewScore:
+            // Desde el piano roll, a la partitura; si ya se ve, esconde la zona (como siempre)
+            if (showScore && pianoRollView) setPianoRollView (false);
+            else { showScore = ! showScore; resized(); menuItemsChanged(); }
+            break;
+        case cmdViewPianoRoll: setPianoRollView (! (showScore && pianoRollView)); break; // ir y volver
         case cmdViewMixer:    showMixer = ! showMixer; saveOptions(); resized(); menuItemsChanged(); break;
         case cmdFullScreen:   toggleFullScreen(); break;
         case cmdCompactToolbar: setToolbarCompact (! toolbarCompact); menuItemsChanged(); break;

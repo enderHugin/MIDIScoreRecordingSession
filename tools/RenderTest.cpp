@@ -18,6 +18,7 @@
  #define CALLGRIND_STOP_INSTRUMENTATION
 #endif
 #include "ui/ScoreCanvas.h"
+#include "ui/PianoRoll.h"
 #include "ui/Shortcuts.h"
 #include "ui/Theme.h"
 #include "audio/BasicSynth.h"
@@ -2483,6 +2484,253 @@ int main (int argc, char** argv)
     }
 
     {
+        {
+            // El piano roll: la misma música que la partitura, en su mismo sitio a lo ancho y con sus mismas normas
+            auto check = [] (bool ok, const char* what) { std::cout << what << ": " << (ok ? "ok" : "FALLO") << std::endl; };
+            ss::Project pr;
+            if (pr.song.tracks.empty())
+                pr.song.addTrack ("Piano", ss::Clef::Treble);
+            pr.currentTrack = 0;
+            pr.song.tracks[0].notes.clear();
+            auto add = [&] (int start, int pitch, int length)
+            {
+                ss::Note n;
+                n.id = pr.song.newId();
+                n.start = start; n.pitch = pitch; n.length = length; n.velocity = 80; n.fill = 100;
+                pr.song.tracks[0].notes.push_back (n);
+                return n.id;
+            };
+            const auto a = add (0, 60, 480), b = add (480, 64, 480), c = add (960, 67, 960);
+            pr.song.tracks[0].sortNotes();
+            ss::MusicFont rollFont;
+            ss::ScoreCanvas sc (pr, rollFont);
+            sc.setSize (1200, 400);
+            sc.pxPerTick = 0.16;
+            ss::PianoRoll roll (pr, sc);
+            roll.setSize (1200, 520);
+            roll.showTrackNotes();
+            using MK = juce::ModifierKeys;
+            const MK left (MK::leftButtonModifier), shift (MK::leftButtonModifier | MK::shiftModifier), alt (MK::leftButtonModifier | MK::altModifier);
+            auto note = [&] (uint32_t id) { const auto* n = pr.song.tracks[0].findNote (id); return n != nullptr ? *n : ss::Note(); };
+            auto has = [&] (uint32_t id) { return pr.song.tracks[0].findNote (id) != nullptr; };
+            auto centre = [&] (uint32_t id) { return roll.noteBounds (note (id)).getCentre(); };
+            const float quarter = (float) (480 * sc.pxPerTick), row = roll.rowHeight();
+
+            check (std::abs (roll.noteBounds (note (b)).getX() - sc.xForTick (480)) < 0.01f && roll.pitchAtY (roll.yForPitch (64) + 2.0f) == 64
+                   && roll.keysWidth() == sc.clefZoneWidth(),
+                   "piano roll: cada nota, a lo ancho donde en la partitura (la misma regla), y en su tecla");
+            {
+                juce::Image shot (juce::Image::ARGB, roll.getWidth(), roll.getHeight(), true);
+                { juce::Graphics sg (shot); roll.paintEntireComponent (sg, false); }
+                const auto inside = shot.getPixelAt ((int) centre (c).x + 40, (int) centre (c).y), paper = shot.getPixelAt ((int) centre (c).x + 40, (int) centre (c).y - (int) (row * 5));
+                check (inside != paper, "piano roll: las notas se pintan como barras");
+                juce::File ("/tmp/pianoroll.png").deleteFile();
+                juce::FileOutputStream shotOut (juce::File ("/tmp/pianoroll.png"));
+                juce::PNGImageFormat().writeImageToStream (shot, shotOut);
+            }
+
+            {
+                // En papel oscuro (un tema con la partitura oscura): la hoja, para verla (/tmp/pianoroll_oscuro.png)
+                const auto coloursBefore = sc.colours;
+                sc.setBackground (juce::Colour (0xff1e2126), {}, 0.0f, 0);
+                sc.setScoreColours (juce::Colour (0xff8a8f98), juce::Colour (0xffe6e8ec), juce::Colour (0xffe6e8ec));
+                juce::Image shot (juce::Image::ARGB, roll.getWidth(), roll.getHeight(), true);
+                { juce::Graphics sg (shot); roll.paintEntireComponent (sg, false); }
+                const auto r = roll.noteBounds (note (c));
+                const auto bar = shot.getPixelAt ((int) r.getRight() - 8, (int) r.getCentreY());
+                const auto whiteLane = shot.getPixelAt ((int) r.getRight() + 30, (int) roll.yForPitch (65) + 3); // Fa: tecla blanca
+                const auto blackLane = shot.getPixelAt ((int) r.getRight() + 30, (int) roll.yForPitch (66) + 3); // Fa#: negra
+                auto apart = [] (juce::Colour x, juce::Colour y)
+                {
+                    return std::abs (x.getRed() - y.getRed()) + std::abs (x.getGreen() - y.getGreen()) + std::abs (x.getBlue() - y.getBlue());
+                };
+                check (apart (bar, whiteLane) > 150 && apart (whiteLane, blackLane) >= 6 && whiteLane.getPerceivedBrightness() < 0.3f,
+                       "piano roll: en papel oscuro, las barras y los carriles de las teclas negras se distinguen");
+                juce::File ("/tmp/pianoroll_oscuro.png").deleteFile();
+                juce::FileOutputStream shotOut (juce::File ("/tmp/pianoroll_oscuro.png"));
+                juce::PNGImageFormat().writeImageToStream (shot, shotOut);
+                sc.setBackground (juce::Colours::white, {}, 0.0f, 0);
+                sc.colours = coloursBefore;
+            }
+
+            // La nota: un clic pone una de la figura elegida, en la casilla donde se pulsa y en esa tecla
+            pr.tool = ss::Tool::Note;
+            pr.setDuration (ss::kPPQ);
+            {
+                const juce::Point<float> at (sc.xForTick (1920 + 300), roll.yForPitch (72) + row * 0.5f);
+                const auto before = pr.song.tracks[0].notes.size();
+                roll.pressAt (at, left);
+                roll.releaseAt (at, left);
+                const auto& ns = pr.song.tracks[0].notes;
+                const auto it = std::find_if (ns.begin(), ns.end(), [] (const ss::Note& n) { return n.pitch == 72; });
+                check (ns.size() == before + 1 && it != ns.end() && it->start == 1920 && it->length == 480 && pr.selection.count (it->id) == 1
+                       && pr.cursorTick == 2400, "piano roll: un clic con la nota pone una de la figura elegida, en su casilla");
+                pr.undo();
+                check (pr.song.tracks[0].notes.size() == before, "piano roll: y se deshace");
+            }
+
+            // La flecha: arrastrar mueve (a los lados, por las muescas de su figura; arriba y abajo, por teclas)
+            pr.tool = ss::Tool::Select;
+            {
+                const auto from = centre (a);
+                roll.pressAt (from, left);
+                roll.dragTo (from + juce::Point<float> (quarter, -2.0f * row), left);
+                roll.releaseAt (from + juce::Point<float> (quarter, -2.0f * row), left);
+                check (note (a).start == 480 && note (a).pitch == 62, "piano roll: arrastrar una nota la mueve en el tiempo y de tecla");
+                pr.undo();
+                check (note (a).start == 0 && note (a).pitch == 60, "piano roll: el arrastre se deshace de una vez");
+            }
+            {
+                // Mayús pulsada después del clic: la mitad de la muesca (como en la partitura)
+                const auto from = centre (a);
+                roll.pressAt (from, left);
+                roll.dragTo (from + juce::Point<float> (quarter * 0.5f, 0.0f), shift);
+                roll.releaseAt (from + juce::Point<float> (quarter * 0.5f, 0.0f), shift);
+                check (note (a).start == 240 && note (a).pitch == 60, "piano roll: con Mayús después del clic, la mitad de la muesca");
+                pr.undo();
+            }
+            {
+                // Alt pulsada después del clic: una copia (la original se queda)
+                const auto from = centre (a);
+                const auto before = pr.song.tracks[0].notes.size();
+                roll.pressAt (from, left);
+                roll.dragTo (from + juce::Point<float> (quarter * 2.0f, 0.0f), alt);
+                roll.releaseAt (from + juce::Point<float> (quarter * 2.0f, 0.0f), alt);
+                const auto& ns = pr.song.tracks[0].notes;
+                const auto copies = std::count_if (ns.begin(), ns.end(), [] (const ss::Note& n) { return n.pitch == 60 && n.start == 960; });
+                check (ns.size() == before + 1 && note (a).start == 0 && copies == 1, "piano roll: con Alt después del clic, una copia");
+                pr.undo();
+                check (pr.song.tracks[0].notes.size() == before, "piano roll: la copia se deshace");
+            }
+            {
+                // Mayús arrastrando hacia arriba: solo cambia de tecla
+                const auto from = centre (a);
+                roll.pressAt (from, left);
+                roll.dragTo (from + juce::Point<float> (6.0f, -3.0f * row), shift);
+                roll.releaseAt (from + juce::Point<float> (6.0f, -3.0f * row), shift);
+                check (note (a).start == 0 && note (a).pitch == 63, "piano roll: Mayús y arrastrar hacia arriba, solo la altura");
+                pr.undo();
+            }
+            {
+                // Del final de la barra se tira: más larga, por las muescas de la figura de la paleta
+                const auto r = roll.noteBounds (note (b));
+                const juce::Point<float> from (r.getRight() - 2.0f, r.getCentreY());
+                roll.pressAt (from, left);
+                roll.dragTo (from + juce::Point<float> (quarter, 0.0f), left);
+                roll.releaseAt (from + juce::Point<float> (quarter, 0.0f), left);
+                check (note (b).length == 960 && note (b).start == 480, "piano roll: tirar del final de una barra la alarga");
+                pr.undo();
+                check (note (b).length == 480, "piano roll: y se deshace");
+            }
+            {
+                // El recuadro elige las que toca
+                pr.clearSelection();
+                const juce::Point<float> from (sc.xForTick (0) - 5.0f, roll.yForPitch (66)), to (sc.xForTick (900), roll.yForPitch (59) + row);
+                roll.pressAt (from, left);
+                roll.dragTo (to, left);
+                roll.releaseAt (to, left);
+                check (pr.selection == std::set<uint32_t> { a, b }, "piano roll: el recuadro elige las notas que toca");
+                pr.clearSelection();
+            }
+            {
+                // El carril de la fuerza: pulsar a media altura sobre la barra de una nota
+                const float laneTop = (float) roll.notesHeight(), laneH = (float) roll.laneHeight();
+                const juce::Point<float> at (sc.xForTick (480) + 1.0f, laneTop + laneH * 0.5f);
+                roll.pressAt (at, left);
+                roll.releaseAt (at, left);
+                check (std::abs (note (b).velocity - 64) <= 3 && note (a).velocity == 80, "piano roll: la fuerza se dibuja en el carril de abajo");
+                pr.undo();
+                check (note (b).velocity == 80, "piano roll: y se deshace");
+                // Con notas elegidas, solo ellas
+                pr.selection = { a };
+                roll.pressAt (at, left);
+                roll.releaseAt (at, left);
+                check (note (b).velocity == 80, "piano roll: con notas elegidas, el carril solo cambia esas");
+                pr.clearSelection();
+            }
+            {
+                // La rueda sobre una nota, con las combinaciones de la partitura: Ctrl, más larga; Alt, un semitono
+                check (roll.wheelAt (centre (a), MK (MK::ctrlModifier), 0.0f, 1.0f) && note (a).length == 960, "piano roll: Ctrl+rueda sobre una nota, más larga");
+                pr.undo();
+                check (roll.wheelAt (centre (a), MK (MK::altModifier), 0.0f, 1.0f) && note (a).pitch == 61, "piano roll: Alt+rueda sobre una nota, un semitono");
+                pr.undo();
+                const float before = roll.yForPitch (60);
+                check (roll.wheelAt ({ 600.0f, 100.0f }, MK(), 0.0f, 1.0f) && roll.yForPitch (60) > before, "piano roll: la rueda sola sube y baja por el teclado");
+            }
+            {
+                // La goma
+                pr.tool = ss::Tool::Eraser;
+                roll.showTrackNotes();
+                roll.pressAt (centre (c), left);
+                roll.releaseAt (centre (c), left);
+                check (! has (c) && has (a) && has (b), "piano roll: la goma borra la nota que se pulsa");
+                pr.undo();
+                pr.tool = ss::Tool::Select;
+            }
+            {
+                // Alt ANTES del clic y arrastrar desde una nota: glissando, con las condiciones de la partitura
+                roll.showTrackNotes();
+                roll.pressAt (centre (a), alt);
+                roll.dragTo (centre (b), alt);
+                roll.releaseAt (centre (b), alt);
+                check (note (a).gliss && pr.selection == std::set<uint32_t> { a, b },
+                       "piano roll: Alt antes del clic y arrastrar hasta la nota siguiente, glissando");
+                pr.undo();
+                check (! note (a).gliss, "piano roll: y se deshace");
+                // Hasta donde no hay nota: se pone una nueva (con la fuerza de la de salida)
+                const auto before = pr.song.tracks[0].notes.size();
+                const juce::Point<float> empty (sc.xForTick (1920) + 3.0f, roll.yForPitch (72) + row * 0.5f);
+                roll.pressAt (centre (c), alt);
+                roll.dragTo (empty, alt);
+                roll.releaseAt (empty, alt);
+                const auto& ns = pr.song.tracks[0].notes;
+                const auto made = std::find_if (ns.begin(), ns.end(), [] (const ss::Note& n) { return n.pitch == 72 && n.start == 1920; });
+                check (ns.size() == before + 1 && note (c).gliss && made != ns.end() && made->velocity == 80,
+                       "piano roll: soltado donde no hay nota, pone una y el glissando llega a ella");
+                pr.undo();
+                // Hacia atrás no hay glissando
+                roll.pressAt (centre (b), alt);
+                roll.dragTo (centre (a), alt);
+                roll.releaseAt (centre (a), alt);
+                check (! note (b).gliss && pr.song.tracks[0].notes.size() == before, "piano roll: hacia una nota anterior, no hay glissando");
+                pr.clearSelection();
+            }
+            {
+                // Reproduciendo: la nota que suena cambia al color de lo que suena, y su tecla se enciende
+                roll.showTrackNotes();
+                auto shotNow = [&]
+                {
+                    juce::Image shot (juce::Image::ARGB, roll.getWidth(), roll.getHeight(), true);
+                    juce::Graphics sg (shot);
+                    roll.paintEntireComponent (sg, false);
+                    return shot;
+                };
+                const auto r = roll.noteBounds (note (b));
+                const int nx = (int) r.getRight() - 8, ny = (int) r.getCentreY(), kx = roll.keysWidth() - 6;
+                const auto still = shotNow();
+                sc.getPlayhead = [] { return 600.0; };
+                const auto playing = shotNow();
+                sc.getPlayhead = nullptr;
+                auto near = [] (juce::Colour x, juce::Colour y)
+                {
+                    return std::abs (x.getRed() - y.getRed()) + std::abs (x.getGreen() - y.getGreen()) + std::abs (x.getBlue() - y.getBlue()) < 12;
+                };
+                check (near (playing.getPixelAt (nx, ny), sc.colours.sounding) && ! near (still.getPixelAt (nx, ny), sc.colours.sounding),
+                       "piano roll: al reproducir, la nota que suena se pinta del color de lo que suena");
+                check (playing.getPixelAt (kx, ny) != still.getPixelAt (kx, ny), "piano roll: y su tecla se enciende en el teclado");
+                const int px = (int) sc.xForTick (600.0);
+                check (playing.getPixelAt (px, 8) != still.getPixelAt (px, 8), "piano roll: la línea de por dónde va la reproducción");
+            }
+            {
+                // Al cambiar el alto (la ventana, el mezclador que se abre), lo que estaba en medio sigue en medio
+                roll.showTrackNotes();
+                const float before = roll.yForPitch (64) - (float) roll.notesHeight() * 0.5f;
+                roll.setSize (1200, 700);
+                const float after = roll.yForPitch (64) - (float) roll.notesHeight() * 0.5f;
+                check (std::abs (before - after) < 1.0f, "piano roll: al cambiar el alto, lo que estaba en medio sigue en medio");
+                roll.setSize (1200, 520);
+            }
+        }
         // Los tipos de brillo y de borde del tema, en una hoja (/tmp/relieve.png): una fila por brillo, una columna por borde
         auto check = [] (bool ok, const char* what) { std::cout << what << ": " << (ok ? "ok" : "FALLO") << std::endl; };
         const auto before = ss::style::shape();

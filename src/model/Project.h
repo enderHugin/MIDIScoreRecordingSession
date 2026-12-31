@@ -116,6 +116,7 @@ public:
     juce::File file;
     bool dirty = false;
     int structureVersion = 0; // cambia al añadir/quitar pistas o cambiar claves
+    int songSerial = 0;       // cambia al abrir otra obra o empezar una nueva (lo que recordaba la anterior ya no vale)
 
     int inputLength() const noexcept;
     int gridTicks() const noexcept;

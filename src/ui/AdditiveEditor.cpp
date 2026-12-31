@@ -94,6 +94,15 @@ struct AdditiveEditor::Cell : public juce::Component
         addAndMakeVisible (slider);
     }
     void set (float v) { slider.setValue (v, juce::dontSendNotification); }
+    /** El texto de ayuda: también en la casilla del número, que tapa la barra entera y se queda con el texto que
+        hubiera al crearla (si no, lo que se añade después no llega a verse). */
+    void setTip (const juce::String& tip)
+    {
+        slider.setTooltip (tip);
+        for (auto* child : slider.getChildren())
+            if (auto* box = dynamic_cast<juce::Label*> (child))
+                box->setTooltip (tip);
+    }
     void resized() override
     {
         auto r = getLocalBounds().reduced (3, 0);
@@ -628,11 +637,12 @@ AdditiveEditor::AdditiveEditor (AdditiveSynth& s) : juce::AudioProcessorEditor (
         int i = 0;
         for (auto& p : commonParams)
         {
-            auto& slider = commonCells[i++]->slider;
-            slider.setDoubleClickReturnValue (true, fresh.*(p.member));
-            slider.setTooltip (slider.getTooltip() + txt ("  ·  Doble clic: como viene de fábrica. Con Ctrl, más fino."));
+            auto* cell = commonCells[i++];
+            cell->slider.setDoubleClickReturnValue (true, fresh.*(p.member));
+            cell->setTip (cell->slider.getTooltip() + txt ("  ·  Doble clic: como viene de fábrica. Con Ctrl, más fino."));
         }
         commonCells[i]->slider.setDoubleClickReturnValue (true, 80.0);
+        commonCells[i]->setTip (commonCells[i]->slider.getTooltip() + txt ("  ·  Doble clic: 80. Con Ctrl, más fino."));
         for (auto* cell : commonCells) cell->slider.onDragStart = [this] { remember(); };
         for (auto* cell : zoneCells)   cell->slider.onDragStart = [this] { remember(); };
     }

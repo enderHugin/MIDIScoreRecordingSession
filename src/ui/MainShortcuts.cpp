@@ -133,6 +133,7 @@ void MainComponent::registerShortcuts()
     cmd (view, "ver.partitura", cmdViewScore, "Partitura", { key ('1', ctrl) });
     cmd (view, "ver.mezclador", cmdViewMixer, "Mezclador", { key ('2', ctrl) });
     cmd (view, "ver.lista_midi", cmdViewMidiList, "Lista MIDI", { key ('3', ctrl) });
+    cmd (view, "ver.piano_roll", cmdViewPianoRoll, "Piano roll", { key ('4', ctrl) });
     // (ids de antes: los atajos guardados siguen valiendo)
     cmd (view, "opciones.pasos", cmdShowStepEntry, "Mostrar par\xc3\xa1metros de entrada por pasos");
     cmd (view, "opciones.seguir_notas", cmdFollowNotes, "Seguir las notas en la partitura");

@@ -89,7 +89,7 @@ ATAJOS DE MENÚ (los mismos que en Midisoft)
   Ctrl+W .............. rebobinado automático (volver a donde empezó / seguir)
   Ctrl+M .............. metrónomo
   Ctrl+B .............. dividir la entrada en el Do central
-  Ctrl+1 / 2 / 3 ...... ver partitura / mezclador / lista MIDI
+  Ctrl+1 / 2 / 3 ...... ver partitura / mezclador / lista MIDI      Ctrl+4 ... piano roll
   Ctrl+I / Ctrl+D ..... insertar pista / borrar pista
   Ctrl+Mayús+C ........ clave           Ctrl+G ... compás
   Ctrl+K .............. armadura        Ctrl+E ... tempo
@@ -200,6 +200,29 @@ MARCAS (tercera columna de la paleta; se ponen donde está el cursor)
   Compás ........ 3/4, 6/8... desde el compás del cursor (o Otro... con cualquier cifra).
                   Los compases de después se ajustan solos; el metrónomo lo sigue.
   En cualquier marca: doble clic o clic derecho = su menú; goma = borrarla; arrastrar = moverla.
+
+)"
+    // (en dos trozos: el compilador de Windows no admite uno de más de unos 16 000 caracteres)
+    R"(PIANO ROLL (Ctrl+4, o la pestaña «Piano roll» de encima de la partitura; Ctrl+1 vuelve a la partitura)
+  La misma música, vista por teclas: va en el sitio de la partitura, con su misma regla (cada nota está
+  a lo ancho donde en la partitura; el zoom y el desplazamiento son los mismos). Enseña la pista en la
+  que estás (Tab, o un clic en el mezclador, cambia de pista).
+  El teclado de la izquierda suena al pulsarlo. Cada nota es una barra tan larga como dura: lo que
+  suena, lleno; si suena menos de lo escrito (staccato), el resto más claro. Más viva cuanto más fuerte.
+  Todo lo del ratón, el teclado y la rueda es lo de la partitura: las herramientas de la paleta, la
+  figura elegida, clic = nota nueva (en la casilla donde pulsas), arrastrar = mover (a los lados por
+  las muescas; arriba y abajo por teclas), Mayús/Ctrl + clic, el recuadro, copiar y pegar, la goma,
+  las tijeras y el pegamento, el menú del clic derecho, doble clic = propiedades de la nota.
+  Con las teclas pulsadas después del clic: Mayús, la mitad de la muesca; Ctrl+Mayús, la cuarta parte;
+  Mayús+Alt, de tresillo; Alt sola, una copia. Mayús arrastrando hacia arriba o abajo: solo la altura.
+  Alt pulsada ANTES del clic en una nota y arrastrar: glissando hasta la nota donde sueltes (la
+  siguiente; si ahí no hay ninguna, se pone una nueva), igual que en la partitura.
+  Rueda sobre una nota: Ctrl, más larga o más corta; Alt, un semitono arriba o abajo; y las demás
+  combinaciones de la partitura (fuerza, cuánto suena, articulación). Rueda sola: subir y bajar por
+  el teclado. Ctrl+rueda: el tamaño. Ctrl+Mayús+rueda: zoom a lo ancho. Mayús+rueda: de lado.
+  Lo propio de aquí: tirar del final de una barra la alarga o la acorta (todas las elegidas a la vez),
+  y en el carril de abajo se dibuja la fuerza de cada nota (arrastrando por encima, una rampa; con
+  notas elegidas, solo cambian esas).
 
 GRABAR CON UN TECLADO MIDI
   Grabar ... graba en tiempo real en las pistas con "Rec" activado (o en la actual).

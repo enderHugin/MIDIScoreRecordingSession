@@ -23,6 +23,7 @@
 #include "Palette.h"
 #include "PluginWindow.h"
 #include "ScoreCanvas.h"
+#include "PianoRoll.h"
 #include "Shortcuts.h"
 #include "Theme.h"
 #include "TrackPanels.h"
@@ -119,7 +120,9 @@ private:
         // Ayuda
         cmdHelp, cmdReference, cmdUpdates, cmdKofi, cmdAbout, cmdShowLog,
         cmdLoopPlay, cmdLoopClear, cmdTranscribePiano, cmdAutoOctaveClefs, cmdLibraryOpen, cmdLibrarySave, cmdLibraryMine, cmdCloudAccount, cmdCopyWorkLink, cmdKeepRendered, cmdCarryNone, cmdCarryUsed, cmdCarryWhole, cmdExportRendered, cmdListenLock, cmdSoundFromRecording, cmdLiveUsers, cmdLiveShare, cmdTouchAid, cmdImportScoreImage, cmdSoundOnAim, cmdGpuDrawing, cmdInstrumentChooser, cmdShowAgogics, cmdDefaultSizes, cmdCastToTv, cmdPaletteFigures, cmdMetronomeSettings, cmdAgogicTempoAlways, cmdAgogicTempoHover, cmdAgogicTempoNever, cmdMetricAccents, cmdDynamicsBlend, cmdPlayingRead, cmdWorksCache,
-        cmdTrackCloseAsk, cmdTrackCloseApply, cmdTrackCloseDiscard, cmdOptions, cmdBackups, cmdConfigPlay, cmdConfigEdit, cmdConfigMidi, cmdConfigLook, cmdConfigComputer
+        cmdTrackCloseAsk, cmdTrackCloseApply, cmdTrackCloseDiscard, cmdOptions, cmdBackups, cmdConfigPlay, cmdConfigEdit, cmdConfigMidi, cmdConfigLook, cmdConfigComputer,
+        // (las nuevas, al final: los números de las demás no cambian)
+        cmdViewPianoRoll
     };
 
     struct ClassicLook : public juce::LookAndFeel_V4, public style::TintedLook
@@ -749,6 +752,24 @@ private:
     StepEntryPanel stepPanel { project };
     ScoreCanvas canvas { project, music };
     Ruler ruler { project, canvas };
+    /** El piano roll: la misma música que la partitura, vista por teclas. Va en su sitio (se ve una cosa o la
+        otra) y con su misma regla. */
+    PianoRoll pianoRoll { project, canvas };
+    bool pianoRollView = false;
+    void setPianoRollView (bool on);
+    /** Las dos pestañas de encima de la partitura: «Partitura» y «Piano roll»; con el piano roll, también el
+        nombre de la pista que enseña. */
+    struct ViewTabs : public juce::Component
+    {
+        explicit ViewTabs (MainComponent& m) : owner (m) { setWantsKeyboardFocus (false); }
+        void paint (juce::Graphics&) override;
+        void mouseDown (const juce::MouseEvent&) override;
+        void mouseMove (const juce::MouseEvent&) override;
+        void mouseExit (const juce::MouseEvent&) override;
+        juce::Rectangle<int> tabBounds (int index) const;
+        MainComponent& owner;
+        int hover = -1;
+    } viewTabs { *this };
     TracksArea tracksArea { *this };
     juce::Viewport viewport;
     juce::ScrollBar hScroll { false };
