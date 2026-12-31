@@ -9,6 +9,8 @@ para reproducir su diseño en ScoreSession. Entre corchetes, cómo se ha traslad
   regla de compases arriba con marcas de pulso, paleta de herramientas a la izquierda.
 - **Mixer View** (mezclador): una columna por pista y una sección general a la derecha.
 - **MIDI List View** (lista de eventos): ventana aparte con selector de pista y botones Insert / Delete.
+- **Piano roll**: Recording Session no lo tiene (sus vistas son esas tres). Studio 4 sí tiene editor de teclas:
+  con su propia fila de herramientas (flecha, tijeras, pegamento y figuras) y una lista de eventos MIDI debajo.
 - Studio 4 añade una barra de herramientas: New, Open, Save, Print | Stop, Pause, Rew, Play, FF, Rec,
   Step | contador Measure:Beat:Tick | regulador de tempo con porcentaje.
 
