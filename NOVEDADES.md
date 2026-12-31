@@ -1,6 +1,12 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.99.11 — 2026-12-31
+
+- **Un tipo de instrumento nuevo: «Aditivo».** Está en la ventana de la pista, entre los tipos (GM, FM, FM6, **Aditivo**, Muestras, Plugins, MIDI). Un sonido aditivo dice, parcial a parcial, lo fuerte que suena cada uno en cada momento de la nota, y lo mismo el ruido, repartido en 24 bandas. Es justo lo que sale de medir un instrumento en una grabación (cada armónico y cómo se apaga), así que sirve para calcar uno que ya suena en algún sitio. Tiene zonas (cada nota medida; entre dos, se funde una con otra), vibrato con su retardo, trémolo, deriva del tono, eco, y cómo cambia con la fuerza de la tecla. Una batería es un sonido con una zona por tecla.
+- **Su ventana.** A la izquierda, los bancos y sus sonidos. A la derecha, las zonas sobre las teclas, los momentos, y las barras de los parciales y del ruido en el momento elegido: se arrastra una barra y suena ya cambiado (hasta abajo, callado; con Mayús, en todos los momentos a la vez). Clic derecho en una barra o en un momento: quitar un parcial, cambiar cuántas veces la nota es, dónde se queda sostenida la nota, cambiar el tiempo. Debajo, los datos de todo el sonido. Se guarda en «Los tuyos», y se importa y se exporta en archivos `.aditivo` (un sonido o un banco entero), que también se pueden soltar sobre la ventana y publicar en el escaparate.
+- **Un banco de fábrica: «Primera órbita».** Cinco sonidos medidos en las pistas separadas de esa canción: el teclado que canta (con su vibrato de 6,5 veces por segundo), el bajo apagado, la guitarra rasgueada, las campanillas y la batería (bombo, caja, caja de redoble, charles y pandereta, en sus teclas de General MIDI). Y tres sonidos «De partida» para hacer otros: una sierra suave, una campana y un golpe de ruido.
+
 ## 0.99.10 — 2026-12-30
 
 - **En Windows, los teclados MIDI se pueden desenchufar y enchufar con el programa abierto.** Windows seguía diciendo que un teclado abierto estaba ahí después de desenchufarlo, y al volver no avisaba: se quedaba mudo hasta reiniciar el programa. Ahora se nota en el momento, se cierra la conexión muerta y al volver suena en su pista. Y si uno recién enchufado tarda en estar listo, se le espera.

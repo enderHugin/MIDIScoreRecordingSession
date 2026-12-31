@@ -292,7 +292,12 @@ jobs:
       - name: Compilar
         run: |
           cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DMIDISCORERECSESSION_BUILD_TOOLS=ON
-          cmake --build build --target MIDIScoreRecordingSession RenderTest EngineTest
+          cmake --build build --target MIDIScoreRecordingSession RenderTest EngineTest AditivoTest
+      - name: "Probar el instrumento aditivo (su motor: tono, niveles, ruido, zonas, eco)"
+        run: |
+          build/AditivoTest_artefacts/Release/AditivoTest > at.txt 2>&1 || true
+          tail -4 at.txt
+          if grep -q FALLO at.txt || ! grep -q "TODO BIEN" at.txt; then exit 1; fi
       - name: Probar (RenderTest)
         run: |
           build/RenderTest_artefacts/Release/RenderTest /tmp/rt.png > rt.txt 2>&1 || true

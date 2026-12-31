@@ -20,6 +20,7 @@
 #include "../audio/BasicSynth.h"
 #include "../audio/Sampler.h"
 #include "../audio/Dx7Synth.h"
+#include "../audio/AdditiveSynth.h"
 #include "../audio/AudioInput.h"
 #include "../audio/AudioExport.h"
 #include "ScorePrint.h"
@@ -832,6 +833,7 @@ MainComponent::MainComponent()
         if (t.usesMidiOutput()) return Kind::MidiPort;
         if (dynamic_cast<Sampler*> (engine.getProcessor (t.id)) != nullptr) return Kind::Samples;
         if (dynamic_cast<Dx7Synth*> (engine.getProcessor (t.id)) != nullptr) return Kind::Fm6;
+        if (dynamic_cast<AdditiveSynth*> (engine.getProcessor (t.id)) != nullptr) return Kind::Additive;
         if (engine.hasPlugin (t.id)) return Kind::Plugin;
         if (auto* synth = dynamic_cast<BasicSynth*> (engine.getProcessor (t.id)))
             return ! synth->isGeneralMidi() ? Kind::Fm : synth->isRecorded() ? Kind::SoundFont : Kind::Opl;
@@ -1015,6 +1017,16 @@ MainComponent::MainComponent()
     Sampler::onAudioSettings() = [this] { showConfig ("audio"); };
     Dx7Synth::onEdited() = [this] (Dx7Synth& s) { instrumentEdited (s); };
     Dx7Synth::onChooseOtherInstrument() = [this] (Dx7Synth& synth)
+    {
+        for (int i = 0; i < (int) project.song.tracks.size(); ++i)
+            if (engine.getProcessor (project.song.tracks[(size_t) i].id) == &synth)
+            {
+                showTrackSettings (i, TrackSettings::Instrument);
+                return;
+            }
+    };
+    AdditiveSynth::onEdited() = [this] (AdditiveSynth& s) { instrumentEdited (s); };
+    AdditiveSynth::onChooseOtherInstrument() = [this] (AdditiveSynth& synth)
     {
         for (int i = 0; i < (int) project.song.tracks.size(); ++i)
             if (engine.getProcessor (project.song.tracks[(size_t) i].id) == &synth)
@@ -3774,6 +3786,13 @@ void MainComponent::showLibrary (bool save, int start)
                 ext = ".syx";
                 return true;
             }
+            if (auto* additive = dynamic_cast<AdditiveSynth*> (p))
+            {
+                const auto json = additive->getPatch().toJson();
+                out.replaceAll (json.toRawUTF8(), json.getNumBytesAsUTF8());
+                ext = ".aditivo";
+                return true;
+            }
             why = txt ("La pista ") + juce::String (ti + 1) + txt (" no tiene un instrumento de muestras ni un sonido FM: eso es lo que se puede compartir.");
             return false;
         }
@@ -4772,6 +4791,11 @@ void MainComponent::openInstrumentFile (const juce::File& f)
         importFm6Files (ti, { f }); // del DX7: a la lista de bancos, y el primero a la pista
         return;
     }
+    if (f.hasFileExtension (".aditivo"))
+    {
+        importAdditiveFiles (ti, { f }); // aditivo: a la lista de bancos, y el primero a la pista
+        return;
+    }
     useSamplesFile (ti, f); // de muestras (.muestras, o un sonido: WAV, XI, ITI...)
 }
 
@@ -4814,6 +4838,18 @@ bool MainComponent::previewPlayFile (const juce::File& f, juce::String& why)
                 t.pluginXml = xml->toString();
             Dx7Synth temp;
             temp.setVoice (voices.front(), false);
+            temp.getStateInformation (t.pluginState);
+        }
+        else if (f.hasFileExtension (".aditivo"))
+        {
+            std::vector<AdditivePatch> patches;
+            juce::String bankName;
+            if (! additivebank::readFile (f, patches, bankName, why))
+                return false;
+            if (auto xml = AdditiveSynth::description().createXml())
+                t.pluginXml = xml->toString();
+            AdditiveSynth temp;
+            temp.setPatch (patches.front(), false);
             temp.getStateInformation (t.pluginState);
         }
         else
@@ -6617,6 +6653,8 @@ juce::String MainComponent::instrumentLabel (int trackIndex) const
         return sampler->getName();
     if (auto* fm6 = dynamic_cast<Dx7Synth*> (const_cast<AudioEngine&> (engine).getProcessor (t.id)))
         return fm6->getName();
+    if (auto* additive = dynamic_cast<AdditiveSynth*> (const_cast<AudioEngine&> (engine).getProcessor (t.id)))
+        return additive->getName();
     return engine.instrumentName (t.id);
 }
 
@@ -6755,7 +6793,8 @@ void MainComponent::openEditor (int trackIndex)
     // Un plugin de una pista grabada: no avisa de si se le cambia algo, así que al abrirlo lo grabado ya no vale
     // (quien la hizo: se vuelve a grabar al guardar; quien la escucha: pasa a sonar con sus sonidos). Los
     // instrumentos del programa sí avisan: solo si se cambian de verdad (instrumentEdited)
-    if (dynamic_cast<BasicSynth*> (processor) == nullptr && dynamic_cast<Sampler*> (processor) == nullptr && dynamic_cast<Dx7Synth*> (processor) == nullptr)
+    if (dynamic_cast<BasicSynth*> (processor) == nullptr && dynamic_cast<Sampler*> (processor) == nullptr && dynamic_cast<Dx7Synth*> (processor) == nullptr
+        && dynamic_cast<AdditiveSynth*> (processor) == nullptr)
         soundTouched (track.id);
 
     const uint32_t id = track.id;
@@ -7002,6 +7041,7 @@ InstrumentChooser::Source MainComponent::instrumentSource (uint32_t trackId)
         auto* p = engine.getProcessor (trackId);
         if (dynamic_cast<Sampler*> (p) != nullptr) return Kind::Samples;
         if (dynamic_cast<Dx7Synth*> (p) != nullptr) return Kind::Fm6;
+        if (dynamic_cast<AdditiveSynth*> (p) != nullptr) return Kind::Additive;
         if (auto* synth = dynamic_cast<BasicSynth*> (p)) return ! synth->isGeneralMidi() ? Kind::Fm : synth->isRecorded() ? Kind::SoundFont : Kind::Opl;
         return engine.hasPlugin (trackId) ? Kind::Plugin : Kind::Opl;
     };
@@ -7057,6 +7097,10 @@ InstrumentChooser::Source MainComponent::instrumentSource (uint32_t trackId)
             case Kind::Fm6:
                 for (auto& b : dx7bank::all())
                     for (auto& v : b.voices) rows.add (juce::String (v.name()) + "   (" + b.shownName() + ")");
+                break;
+            case Kind::Additive:
+                for (auto& b : additivebank::all())
+                    for (auto& p : b.patches) rows.add (p.name + "   (" + b.shownName() + ")");
                 break;
             case Kind::MidiPort:  for (auto& d : AudioEngine::midiOutputs()) rows.add (d.name); break;
         }
@@ -7116,6 +7160,19 @@ InstrumentChooser::Source MainComponent::instrumentSource (uint32_t trackId)
                         }
                 }
                 return -1;
+            case Kind::Additive:
+                if (auto* additive = dynamic_cast<AdditiveSynth*> (engine.getProcessor (trackId)))
+                {
+                    const auto now = additive->getPatch();
+                    int row = 0;
+                    for (auto& b : additivebank::all())
+                        for (auto& p : b.patches)
+                        {
+                            if (p == now) return row;
+                            ++row;
+                        }
+                }
+                return -1;
             case Kind::Samples: return -1;
         }
         return -1;
@@ -7157,6 +7214,18 @@ InstrumentChooser::Source MainComponent::instrumentSource (uint32_t trackId)
                         break;
                     }
                     row -= (int) b.voices.size();
+                }
+                break;
+            case Kind::Additive:
+                for (auto& b : additivebank::all())
+                {
+                    if (row >= 0 && row < (int) b.patches.size())
+                    {
+                        const auto p = b.patches[(size_t) row];
+                        useAdditive (index, &p, false);
+                        break;
+                    }
+                    row -= (int) b.patches.size();
                 }
                 break;
             case Kind::MidiPort: applyInstrumentChoice (trackId, 400 + row); break;
@@ -7212,6 +7281,8 @@ InstrumentChooser::Source MainComponent::instrumentSource (uint32_t trackId)
                                              : juce::StringArray { txt ("Empezar con uno..."), txt ("Explorar otros") };
             case Kind::Fm6:       return has ? juce::StringArray { txt ("Editar el sonido..."), txt ("Importar .syx..."), txt ("Explorar otros"), txt ("Publicar este") }
                                              : juce::StringArray { txt ("Empezar con uno..."), txt ("Importar .syx..."), txt ("Explorar otros") };
+            case Kind::Additive:  return has ? juce::StringArray { txt ("Editar el sonido..."), txt ("Importar .aditivo..."), txt ("Explorar otros"), txt ("Publicar este") }
+                                             : juce::StringArray { txt ("Empezar con uno..."), txt ("Importar .aditivo..."), txt ("Explorar otros") };
             case Kind::Samples:   return has ? juce::StringArray { txt ("Editar: bucles, teclas, envolvente..."), txt ("Abrir archivo..."), txt ("Explorar otros"), txt ("Publicar este") }
                                              : juce::StringArray { txt ("Empezar con uno vacío..."), txt ("Abrir archivo..."), txt ("Explorar otros") };
             case Kind::Plugin:    return has ? juce::StringArray { txt ("Abrir su ventana"), txt ("Buscar plugins VST3...") }
@@ -7249,6 +7320,10 @@ InstrumentChooser::Source MainComponent::instrumentSource (uint32_t trackId)
                 case Kind::Fm6:
                     if (what.startsWith (txt ("Importar"))) importFm6 (i);
                     else                                    useFm6 (i, nullptr, true);
+                    break;
+                case Kind::Additive:
+                    if (what.startsWith (txt ("Importar"))) importAdditive (i);
+                    else                                    useAdditive (i, nullptr, true);
                     break;
                 case Kind::Samples: useSamples (i, what.startsWith (txt ("Abrir archivo"))); break;
                 case Kind::Plugin:  if (what.startsWith (txt ("Buscar"))) showConfig ("plugins"); else openEditor (i); break;
@@ -7313,6 +7388,68 @@ void MainComponent::useFm6 (int trackIndex, const Dx7Voice* voice, bool openWind
     }
     if (openWindow)
         openEditor (trackIndex);
+}
+
+void MainComponent::useAdditive (int trackIndex, const AdditivePatch* patch, bool openWindow)
+{
+    if (trackIndex < 0 || trackIndex >= (int) project.song.tracks.size())
+        return;
+    const auto trackId = project.song.tracks[(size_t) trackIndex].id;
+    auto* additive = dynamic_cast<AdditiveSynth*> (engine.getProcessor (trackId));
+    const bool already = additive != nullptr && ! project.song.tracks[(size_t) trackIndex].usesMidiOutput();
+    if (! already || patch != nullptr)
+        closeEditor (trackId); // (la del instrumento de antes, o con los datos de antes)
+    if (! already)
+    {
+        skippedInstruments.erase (trackId);
+        project.checkpoint();
+        auto& t = project.song.tracks[(size_t) trackIndex];
+        t.midiOutput.clear();
+        t.midiOutputName.clear();
+        engine.loadPlugin (trackId, AdditiveSynth::description(), {}, nullptr); // (se crea al momento)
+        additive = dynamic_cast<AdditiveSynth*> (engine.getProcessor (trackId));
+    }
+    if (additive == nullptr)
+        return;
+    if (patch != nullptr)
+    {
+        additive->setPatch (*patch, false);
+        soundTouched (trackId);
+    }
+    if (! already || patch != nullptr)
+    {
+        if (instrumentpreview::on()) additive->auditionInstrument();
+        project.dirty = true;
+        project.notifyChanged();
+    }
+    if (openWindow)
+        openEditor (trackIndex);
+}
+
+void MainComponent::importAdditive (int trackIndex)
+{
+    if (trackIndex < 0 || trackIndex >= (int) project.song.tracks.size())
+        return;
+    const auto trackId = project.song.tracks[(size_t) trackIndex].id;
+    chooser = std::make_unique<juce::FileChooser> (txt ("Importar sonidos aditivos"), juce::File(), "*.aditivo;*.json");
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::canSelectMultipleItems,
+        [this, trackId] (const juce::FileChooser& fc) { importAdditiveFiles (project.song.indexOfTrack (trackId), fc.getResults()); });
+}
+
+void MainComponent::importAdditiveFiles (int trackIndex, const juce::Array<juce::File>& files)
+{
+    juce::String why, bankName;
+    std::vector<AdditivePatch> first;
+    for (auto& f : files)
+    {
+        juce::String w;
+        if (additivebank::addFile (f, w) == 0) why << (why.isEmpty() ? "" : "\n") << f.getFileName() << ": " << w;
+        else if (first.empty())               additivebank::readFile (f, first, bankName, w);
+    }
+    if (! first.empty())
+        useAdditive (trackIndex, &first.front(), true); // (en su ventana salen los demás)
+    if (why.isNotEmpty())
+        showError ("No se pudo abrir", why);
 }
 
 void MainComponent::importFm6 (int trackIndex)
@@ -7448,6 +7585,7 @@ void MainComponent::showInstrumentMenu (int trackIndex)
         { Kind::SoundFont, txt ("General MIDI, con sonidos grabados...") },
         { Kind::Fm,        txt ("Sintetizador interno: sonidos propios...") },
         { Kind::Fm6,       txt ("FM de 6 operadores, como el DX7 (sonidos .syx)...") },
+        { Kind::Additive,  txt ("Aditivo: parciales y ruido, uno a uno...") },
         { Kind::Samples,   txt ("Muestras: sonidos grabados (WAV, XI, ITI...)...") },
         { Kind::Plugin,    txt ("Plugin de instrumento (VST3)...") },
         { Kind::MidiPort,  txt ("Un aparato o puerto MIDI de fuera...") } };
@@ -7461,7 +7599,7 @@ void MainComponent::showInstrumentMenu (int trackIndex)
     m.addItem (2, txt ("Canal MIDI: ") + juce::String (track.channel) + "...");
     m.addItem (3, txt ("Todos los ajustes de la pista..."));
     m.showMenuAsync (juce::PopupMenu::Options().withMousePosition().withStandardItemHeight (24),
-        [this, trackId = track.id, order = std::vector<Kind> { Kind::Opl, Kind::SoundFont, Kind::Fm, Kind::Fm6, Kind::Samples, Kind::Plugin, Kind::MidiPort }] (int r)
+        [this, trackId = track.id, order = std::vector<Kind> { Kind::Opl, Kind::SoundFont, Kind::Fm, Kind::Fm6, Kind::Additive, Kind::Samples, Kind::Plugin, Kind::MidiPort }] (int r)
         {
             const int i = project.song.indexOfTrack (trackId);
             if (r <= 0 || i < 0) return;
@@ -8739,13 +8877,18 @@ void MainComponent::filesDropped (const juce::StringArray& files, int, int)
     // Primero lo que se aplica (tema, sonido, imagen); la obra, la última (y solo una)
     juce::File song;
     juce::StringArray unknown;
-    juce::Array<juce::File> dx7;
+    juce::Array<juce::File> dx7, additive;
     for (auto& path : files)
     {
         const juce::File f (path);
         if (f.hasFileExtension (".syx"))
         {
             dx7.add (f); // sonidos del DX7: todos a la lista, y el primero a la pista actual
+            continue;
+        }
+        if (f.hasFileExtension (".aditivo"))
+        {
+            additive.add (f); // lo mismo con los aditivos
             continue;
         }
         const auto kind = dropKind (f);
@@ -8758,6 +8901,8 @@ void MainComponent::filesDropped (const juce::StringArray& files, int, int)
     }
     if (! dx7.isEmpty())
         importFm6Files (project.currentTrack, dx7);
+    if (! additive.isEmpty())
+        importAdditiveFiles (project.currentTrack, additive);
     if (song.existsAsFile())
         maybeSave ([this, song] { openFile (song); });
     if (! unknown.isEmpty())

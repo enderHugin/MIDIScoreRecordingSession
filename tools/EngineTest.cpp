@@ -11,6 +11,7 @@
 #include "audio/PluginManager.h"
 #include "audio/Sampler.h"
 #include "audio/Dx7Synth.h"
+#include "audio/AdditiveSynth.h"
 #include "audio/SampleInstrument.h"
 #include "audio/SynthPatch.h"
 #include "audio/SoundFontStore.h"
@@ -452,6 +453,56 @@ int main (int argc, char** argv)
         }
     }
 
+    // Aditivo: suena, cada sonido de fábrica a la altura de los demás instrumentos, y el estado va y vuelve igual
+    {
+        engine.loadPlugin (1, AdditiveSynth::description(), {}, {});
+        auto* additive = dynamic_cast<AdditiveSynth*> (engine.getProcessor (1));
+        check (additive != nullptr, "la pista tiene el aditivo");
+        if (additive != nullptr)
+        {
+            check (playKey (engine, 1) > 0.01f, "aditivo: suena lo que llega del teclado");
+            for (auto& bank : additivebank::factoryBanks())
+                for (auto& p : bank.patches)
+                {
+                    AdditiveSynth s;
+                    s.setPatch (p, false);
+                    s.setPlayConfigDetails (0, 2, 48000.0, 512);
+                    s.prepareToPlay (48000.0, 512);
+                    double sum = 0.0;
+                    float peak = 0.0f;
+                    std::vector<int> keys;
+                    for (auto& z : p.zones)
+                        if (keys.size() < 3) keys.push_back (p.percussion ? z.low : juce::roundToInt (z.root));
+                    for (int b = 0; b < 94; ++b)
+                    {
+                        juce::AudioBuffer<float> out (2, 512);
+                        juce::MidiBuffer m;
+                        if (b == 0) for (int n : keys) m.addEvent (juce::MidiMessage::noteOn (1, n, (juce::uint8) 90), 0);
+                        s.processBlock (out, m);
+                        peak = juce::jmax (peak, out.getMagnitude (0, 512));
+                        const float r = out.getRMSLevel (0, 0, 512);
+                        sum += r * r;
+                    }
+                    std::cout << "  ADT " << p.name << ": " << juce::String (juce::Decibels::gainToDecibels (std::sqrt (sum / 94.0)), 1) << " dB, pico " << juce::String (peak, 2) << std::endl;
+                    check (peak > 0.01f && peak < 1.0f, juce::String::fromUTF8 ("aditivo «") + p.name + juce::String::fromUTF8 ("»: suena, sin pasarse"));
+                }
+            auto p = additive->getPatch();
+            p.vibratoCents = 33.0f;
+            p.name = "Prueba";
+            additive->setPatch (p, true);
+            additive->volume = 0.6f;
+            juce::MemoryBlock state;
+            additive->getStateInformation (state);
+            AdditiveSynth other;
+            other.setStateInformation (state.getData(), (int) state.getSize());
+            AdditivePatch expected;
+            AdditivePatch::fromVar (additive->getPatch().toVar(), expected);
+            check (other.getPatch() == expected && other.getName() == "Prueba" && std::abs (other.volume.load() - 0.6f) < 0.001f,
+                   "aditivo: guardado y vuelto a abrir, igual");
+            other.setStateInformation ("{}", 2); // (un estado roto no lo estropea)
+            check (other.getPatch() == expected, "aditivo: un estado que no se entiende se deja como estaba");
+        }
+    }
     // Lo que se escribe en la cuenta (PUT, PATCH, POST, DELETE con cuerpo) llega entero y con su longitud justa.
     // El servidor de prueba lee lo que dice la cabecera: con un solo byte de más se quedaría esperando
     {

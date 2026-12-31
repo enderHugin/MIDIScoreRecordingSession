@@ -39,6 +39,7 @@ namespace ss
 {
 struct SampleInstrument;
 struct Dx7Voice;
+struct AdditivePatch;
 class MainComponent : public juce::Component,
                       public juce::MenuBarModel,
                       public juce::FileDragAndDropTarget,
@@ -333,6 +334,9 @@ private:
     void useFm6 (int trackIndex, const Dx7Voice* voice, bool openWindow);
     void importFm6 (int trackIndex);
     void importFm6Files (int trackIndex, const juce::Array<juce::File>&);
+    void useAdditive (int trackIndex, const AdditivePatch* patch, bool openWindow);
+    void importAdditive (int trackIndex);
+    void importAdditiveFiles (int trackIndex, const juce::Array<juce::File>&);
     /** Un instrumento de la biblioteca (.muestras, .sonidofm, .syx o un sonido) para la pista elegida. */
     void openInstrumentFile (const juce::File&);
     int libraryFormat = 0; // con qué formato se abre la biblioteca al guardar (2 = tema)

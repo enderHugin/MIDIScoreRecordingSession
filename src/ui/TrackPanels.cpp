@@ -767,6 +767,7 @@ juce::String TrackActions::kindTag (InstrumentKind k)
         case InstrumentKind::MidiPort:  return "MIDI";
         case InstrumentKind::Samples:   return "SMP";
         case InstrumentKind::Fm6:       return "FM6";
+        case InstrumentKind::Additive:  return "ADT";
         case InstrumentKind::Opl:       return "OPL";
     }
     return {};
@@ -782,6 +783,7 @@ juce::Colour TrackActions::kindColour (InstrumentKind k)
         case InstrumentKind::MidiPort:  return juce::Colour (0xff3f6fb5);
         case InstrumentKind::Samples:   return juce::Colour (0xff1b8f96);
         case InstrumentKind::Fm6:       return juce::Colour (0xffc2456b);
+        case InstrumentKind::Additive:  return juce::Colour (0xff4a7fd6);
         case InstrumentKind::Opl:       return juce::Colour (0xff7d8221);
     }
     return juce::Colours::grey;

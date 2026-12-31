@@ -51,7 +51,7 @@ public:
     void refreshStatus();
     /** Dentro de la ventana de la pista: los tipos en una fila arriba (no en columna) y sin título grande. */
     void setCompact (bool);
-    static constexpr Kind order[] = { Kind::Opl, Kind::SoundFont, Kind::Fm, Kind::Fm6, Kind::Samples, Kind::Plugin, Kind::MidiPort };
+    static constexpr Kind order[] = { Kind::Opl, Kind::SoundFont, Kind::Fm, Kind::Fm6, Kind::Additive, Kind::Samples, Kind::Plugin, Kind::MidiPort };
     static juce::String kindTitle (Kind);
     static juce::String kindHelp (Kind);
 

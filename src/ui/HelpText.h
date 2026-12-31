@@ -144,9 +144,14 @@ RATÓN
   Doble clic en una nota ... sus características (altura, duración, fuerza, articulación, letra...)
       En la lista de instrumentos: al escribir quedan solo los que lo contienen; flechas para recorrerlos, Esc vacía.
       Preescucha: tres notas al elegir uno (mientras suena la obra, apagada si no se enciende).
-  Instrumento del mezclador: clic = elegir otro, por tipos (SF2, FM, FM6, SMP, VST, MIDI)
+  Instrumento del mezclador: clic = elegir otro, por tipos (SF2, FM, FM6, ADT, SMP, VST, MIDI)
                              doble clic = su ventana (con General MIDI, la lista de los 128)
                              clic derecho = su menú
+  Pista > Instrumento > Aditivo: cada parcial (la nota, su octava, lo que sea) y el ruido por bandas, momento a momento:
+      es lo que sale de medir un instrumento en una grabación. En su ventana: las zonas (cada nota medida; entre dos,
+      se funden), los momentos, y las barras de ese momento. Arrastrar una barra = lo fuerte que suena; hasta abajo,
+      callado. Con Mayús, en todos los momentos a la vez. Clic derecho en una barra o en un momento: más.
+      Archivos .aditivo (un sonido o un banco): Importar, Exportar, o soltarlos sobre la ventana.
   Pista > Instrumento > GM SF2: de qué archivo .sf2 salen los sonidos de esa pista. «Elegir o importar
                              el SF2» pone uno solo en ella; «Aplicar a las otras pistas», también en las demás
   Archivo > Sonidos dentro del archivo: que la obra lleve dentro los instrumentos del SF2 que usa, o el

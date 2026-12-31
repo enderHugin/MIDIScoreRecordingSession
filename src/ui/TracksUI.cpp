@@ -4,6 +4,7 @@
 #include "../audio/BasicSynth.h"
 #include "../audio/Sampler.h"
 #include "../audio/Dx7Synth.h"
+#include "../audio/AdditiveSynth.h"
 #include "../model/Percussion.h"
 
 namespace ss
@@ -23,7 +24,7 @@ void MainComponent::splitPercussion (int track, bool sure)
 
     // Un plugin se abre otra vez en cada pista: si los hay, se dice cuántos van a ser
     juce::StringArray copies;
-    if (auto* p = engine.getProcessor (id); p != nullptr && dynamic_cast<BasicSynth*> (p) == nullptr && dynamic_cast<Sampler*> (p) == nullptr && dynamic_cast<Dx7Synth*> (p) == nullptr)
+    if (auto* p = engine.getProcessor (id); p != nullptr && dynamic_cast<BasicSynth*> (p) == nullptr && dynamic_cast<Sampler*> (p) == nullptr && dynamic_cast<Dx7Synth*> (p) == nullptr && dynamic_cast<AdditiveSynth*> (p) == nullptr)
         copies.add (engine.instrumentName (id));
     for (int i = 0; i < Track::numInserts; ++i)
         if (engine.getInsert (id, i) != nullptr) copies.add (engine.insertName (id, i));

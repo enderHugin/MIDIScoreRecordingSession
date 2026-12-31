@@ -39,6 +39,7 @@
 #include "ui/UnsureReview.h"
 #include "ui/IconSets.h"
 #include "audio/Sampler.h"
+#include "audio/AdditiveSynth.h"
 #include "audio/Dx7Synth.h"
 #include <iostream>
 #include <set>
@@ -2414,6 +2415,42 @@ int main (int argc, char** argv)
                 juce::PNGImageFormat().writeImageToStream (img, so);
             }
         }
+    }
+
+    {
+        // El instrumento aditivo: cada sonido de fábrica suena sin pasarse, y su ventana se dibuja (en /tmp/aditivo_editor.png)
+        bool all = true;
+        int count = 0;
+        for (auto& bank : ss::additivebank::factoryBanks())
+            for (auto& p : bank.patches)
+            {
+                ss::AdditiveSynth s;
+                s.setPatch (p, false);
+                s.setPlayConfigDetails (0, 2, 48000.0, 512);
+                s.prepareToPlay (48000.0, 512);
+                float peak = 0.0f;
+                for (int b = 0; b < 60; ++b)
+                {
+                    juce::AudioBuffer<float> out (2, 512);
+                    juce::MidiBuffer midi;
+                    if (b == 0)
+                        for (size_t z = 0; z < p.zones.size() && z < 3; ++z)
+                            midi.addEvent (juce::MidiMessage::noteOn (1, p.percussion ? p.zones[z].low : juce::roundToInt (p.zones[z].root), (juce::uint8) 100), 0);
+                    s.processBlock (out, midi);
+                    peak = juce::jmax (peak, out.getMagnitude (0, 512));
+                }
+                const bool ok = peak > 0.01f && peak < 1.0f;
+                if (! ok) std::cout << "aditivo " << p.name << ": FALLO (pico " << peak << ")" << std::endl;
+                all &= ok;
+                ++count;
+            }
+        std::cout << "aditivo, " << count << " sonidos de fabrica: " << (all && count > 0 ? "ok" : "FALLO") << std::endl;
+        ss::AdditiveSynth synth;
+        std::unique_ptr<juce::AudioProcessorEditor> ed (synth.createEditor());
+        auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
+        juce::File ("/tmp/aditivo_editor.png").deleteFile();
+        juce::FileOutputStream so (juce::File ("/tmp/aditivo_editor.png"));
+        juce::PNGImageFormat().writeImageToStream (img, so);
     }
 
     {

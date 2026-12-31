@@ -14,6 +14,7 @@
 #include "BasicSynth.h"
 #include "Sampler.h"
 #include "Dx7Synth.h"
+#include "AdditiveSynth.h"
 #include <algorithm>
 #include <cmath>
 
@@ -845,6 +846,19 @@ void AudioEngine::loadPlugin (uint32_t trackId, const juce::PluginDescription& d
         prepare (*synth);
         juce::String xml;
         if (auto x = Dx7Synth::description().createXml())
+            xml = x->toString();
+        replaceProcessor (trackId, std::move (synth), desc.name, xml);
+        if (done) done ({});
+        return;
+    }
+    if (AdditiveSynth::isAdditiveDescription (desc))
+    {
+        auto synth = std::make_unique<AdditiveSynth>(); // (también del programa)
+        if (state.getSize() > 0)
+            synth->setStateInformation (state.getData(), (int) state.getSize());
+        prepare (*synth);
+        juce::String xml;
+        if (auto x = AdditiveSynth::description().createXml())
             xml = x->toString();
         replaceProcessor (trackId, std::move (synth), desc.name, xml);
         if (done) done ({});

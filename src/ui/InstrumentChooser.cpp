@@ -14,6 +14,7 @@ juce::String InstrumentChooser::kindTitle (Kind k)
         case Kind::SoundFont: return txt ("General MIDI");
         case Kind::Fm:        return txt ("Sintetizador FM");
         case Kind::Fm6:       return txt ("FM de 6 (DX7)");
+        case Kind::Additive:  return txt ("Aditivo");
         case Kind::Samples:   return txt ("Muestras");
         case Kind::Plugin:    return txt ("Plugins VST3");
         case Kind::MidiPort:  return txt ("Aparato MIDI");
@@ -29,6 +30,7 @@ juce::String InstrumentChooser::kindHelp (Kind k)
         case Kind::SoundFont: return txt ("Los instrumentos de un archivo SF2: sonidos grabados (SoundFont).");
         case Kind::Fm:        return txt ("Sonidos del sintetizador interno (de fábrica y los que guardes). Se retocan en su ventana.");
         case Kind::Fm6:       return txt ("Seis operadores, como el Yamaha DX7: abre sus sonidos (.syx). El timbre cambia con la fuerza. En su ventana se retoca cada operador.");
+        case Kind::Additive:  return txt ("Cada parcial y el ruido, uno a uno y momento a momento: para calcar un instrumento que ya suena en una grabación. En su ventana se arrastran las barras.");
         case Kind::Samples:   return txt ("Sonidos grabados: WAV, AIFF, FLAC, OGG, MP3, IFF/8SVX, S3I, XI, ITS, ITI. En su ventana se ponen el bucle, las teclas, la envolvente...");
         case Kind::Plugin:    return txt ("Instrumentos VST3 instalados en el ordenador.");
         case Kind::MidiPort:  return txt ("Un teclado, un módulo o un sintetizador de fuera (o el de Windows), por un puerto MIDI.");
@@ -118,7 +120,7 @@ InstrumentChooser::~InstrumentChooser()
 void InstrumentChooser::setCompact (bool c)
 {
     compact = c;
-    static const char* const shortTitles[] = { "GM OPL", "GM SF2", "FM", "FM6 (DX7)", "Muestras", "Plugins", "MIDI" };
+    static const char* const shortTitles[] = { "GM OPL", "GM SF2", "FM", "FM6 (DX7)", "Aditivo", "Muestras", "Plugins", "MIDI" };
     for (int i = 0; i < kindButtons.size(); ++i)
     {
         kindButtons[i]->setButtonText (c ? txt (shortTitles[i]) : TrackActions::kindTag (order[i]) + "   " + kindTitle (order[i]));
