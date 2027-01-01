@@ -144,6 +144,10 @@ PIANO ROLL (Ctrl+4, o la pestaña «Piano roll» de encima de la partitura; Ctrl
   Lo propio de aquí: tirar del final de una barra la alarga o la acorta (todas las elegidas a la vez),
   y en el carril de abajo se dibuja la fuerza de cada nota (arrastrando por encima, una rampa; con
   notas elegidas, solo cambian esas).
+  Los colores son los del tema (Ver > Temas..., «Partitura y fondo» y «Pistas con color»), los mismos
+  de la partitura: el papel de fondo (con su textura, su imagen y el velo de la pista en edición), el
+  pentagrama en la rejilla, las notas en las barras y en el teclado, y lo elegido, lo que suena y la
+  línea de la reproducción. Si la pista tiene color propio, sus barras llevan su tono.
 
 GRABAR CON UN TECLADO MIDI
   Grabar ... graba en tiempo real en las pistas con "Rec" activado (o en la actual).

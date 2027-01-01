@@ -1,6 +1,13 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.99.15 — 2027-01-01
+
+- **Piano roll: los colores salen del tema.** Se pinta con los mismos datos del tema que la partitura (Ver › Temas…, pestañas «Partitura y fondo» y «Pistas con color»), y cambia al momento al cambiarlos. El fondo es el que la partitura pinta para la pista en edición: el papel, con su textura y con la imagen de detrás, y encima el velo de la pista (el mismo color que tiene su franja en la partitura; antes era el papel liso). La rejilla y las rayas, del color del pentagrama. Las barras, de la tinta de las notas, más viva cuanto más fuerte suena. Lo elegido, la nota que suena y la línea de la reproducción, con sus colores del tema, como ya iban.
+- **Piano roll: el teclado, con el papel y la tinta del tema.** Las teclas blancas son del color del papel y las negras del de las notas; las rayas entre teclas, del color del pentagrama; «C4» y «Fuerza», del color del texto (antes eran grises fijos). Con un papel oscuro y notas claras, las teclas blancas siguen siendo las claras, para que se lea como un piano. Las filas de las teclas negras se marcan con esa misma tinta.
+- **Piano roll: pistas con color propio.** Las barras llevan el tono de la pista con la saturación y el brillo que el tema da a las pistas con color en la partitura (antes, el color tal cual), y el velo del fondo lleva también su tono. Si ese color casi no se distinguiría del papel, se oscurece lo justo para verse. En una pista con color, lo elegido lleva además el contorno de la tinta de las notas, para distinguirse aunque el color de la pista se parezca al de lo elegido.
+- **Temas:** la ayuda de «Partitura y fondo» y la de la fila «Partitura (pista en edición)» dicen qué usa el piano roll. Sigue fijo, igual que en la partitura, el rojo de la nota bajo el ratón (el tema no tiene un color para eso).
+
 ## 0.99.14 — 2026-12-31
 
 - **Piano roll (editor de teclas), en el sitio de la partitura.** Encima de la partitura hay dos pestañas, «Partitura» y «Piano roll» (también Ver › Piano roll, Ctrl+4; Ctrl+1 vuelve a la partitura): la zona de arriba enseña una cosa o la otra, y el mezclador se queda abajo. Es la misma música vista por teclas, al estilo del de Nuendo: el teclado a la izquierda (suena al pulsarlo), cada nota una barra tan larga como dura, con su nombre, y debajo un carril con la fuerza de cada nota. Enseña la pista en la que estás (su nombre sale junto a las pestañas).

@@ -697,14 +697,14 @@ juce::Colour ScoreCanvas::rowColour() const
                                      : paperColour.interpolatedWith (tint, juce::jlimit (0.0f, 1.0f, 0.045f * strength));
 }
 
-void ScoreCanvas::paintBackdrop (juce::Graphics& g, juce::Rectangle<int> area, bool currentRow)
+void ScoreCanvas::paintBackdrop (juce::Graphics& g, juce::Rectangle<int> area, bool currentRow, const juce::Rectangle<int>* viewGiven)
 {
+    const auto view = viewGiven != nullptr ? *viewGiven : viewArea();
     g.setColour (paperColour);
     g.fillRect (area);
     if (backgroundImage.isValid() && backgroundOpacity > 0.0f)
     {
         // La imagen ocupa lo que se ve de la partitura y no se mueve al desplazar en vertical
-        const auto view = viewArea();
         if (view != scaledFor || ! scaledBackground.isValid())
         {
             scaledFor = view;
@@ -752,7 +752,7 @@ void ScoreCanvas::paintBackdrop (juce::Graphics& g, juce::Rectangle<int> area, b
         // a lo largo de lo que se ve
         juce::Graphics::ScopedSaveState save (g);
         g.reduceClipRegion (area);
-        style::drawTexture (g, viewArea().toFloat(), paperTexture);
+        style::drawTexture (g, view.toFloat(), paperTexture);
     }
 }
 

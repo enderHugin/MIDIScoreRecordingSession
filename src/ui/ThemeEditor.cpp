@@ -465,7 +465,8 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
         "La franja del mezclador de una pista con color: el tono es el suyo; esto decide saturación, brillo y contraste "
         "(luces y sombras de la franja). Cómo se funde con el tema, en el menú de la pista",
         "El velo de la pista en edición en la partitura, si la pista tiene color: con su tono; esto decide saturación, "
-        "brillo y contraste (cuánto se marca el velo)" };
+        "brillo y contraste (cuánto se marca el velo). En el piano roll, ese velo es el fondo, y las barras de la pista "
+        "llevan su tono con esta saturación y este brillo" };
     for (int k = 0; k < 2; ++k)
     {
         auto& tr = trackRows[(size_t) k];
@@ -911,7 +912,8 @@ void ThemeEditor::showPage (int p)
         "Con relieve, las piezas tienen volumen, brillo y sombra; sin él, el aspecto es plano. «Volumen» y «Brillo» dicen "
         "cuánto; los tipos, cómo es. El punto de luz se ajusta al elegirlo como tipo de brillo. El cuadro de color a la derecha de "
         "«Tipo de brillo» es el color del brillo; con el borde «Contorno», el de su derecha es el color de la línea (clic para cambiarlo).",
-        "Los colores del papel, del pentagrama, de las notas y del texto, y una imagen tras la partitura.",
+        "Los colores del papel, del pentagrama, de las notas y del texto, y una imagen tras la partitura. El piano roll "
+        "se pinta con estos mismos: el papel de fondo, el pentagrama en la rejilla y las notas en las barras y el teclado.",
         "Una pista con color propio (menú de la pista, o Alt + rueda en su franja del mezclador) usa su tono; aquí se decide "
         "la saturación (100% = la del color), el brillo y el contraste. En el mezclador, el contraste son las luces y "
         "sombras de la franja; en la partitura, cuánto se marca el velo de la pista en edición." };

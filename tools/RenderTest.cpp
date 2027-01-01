@@ -2553,6 +2553,103 @@ int main (int argc, char** argv)
                 sc.colours = coloursBefore;
             }
 
+            {
+                // Los colores salen del tema, de los mismos datos que usa la partitura
+                roll.showTrackNotes();
+                auto shotNow = [&]
+                {
+                    juce::Image shot (juce::Image::ARGB, roll.getWidth(), roll.getHeight(), true);
+                    juce::Graphics sg (shot);
+                    roll.paintEntireComponent (sg, false);
+                    return shot;
+                };
+                auto near = [] (juce::Colour x, juce::Colour y)
+                {
+                    return std::abs (x.getRed() - y.getRed()) + std::abs (x.getGreen() - y.getGreen()) + std::abs (x.getBlue() - y.getBlue()) < 14;
+                };
+                const auto coloursBefore = sc.colours;
+                const auto lookBefore = sc.trackScoreLook;
+                const juce::Colour paper (0xfff3ead2), staff (0xff7a5a30), ink (0xff402a10); // papel hueso, pentagrama y notas sepia
+                sc.setBackground (paper, {}, 0.0f, 0);
+                sc.setScoreColours (staff, ink, ink);
+                const auto r = roll.noteBounds (note (c));
+                const int bx = (int) r.getRight() - 8, by = (int) r.getCentreY();        // dentro de una barra
+                const int ex = (int) r.getRight() + 30;                                    // donde no hay nada
+                const int whiteY = (int) roll.yForPitch (65) + 3, blackY = (int) roll.yForPitch (66) + 3; // Fa y Fa#
+                {
+                    const auto shot = shotNow();
+                    const auto row = sc.rowColour(); // el velo de la pista en edición sobre el papel, como en la partitura
+                    check (near (shot.getPixelAt (ex, whiteY), row) && ! near (row, paper),
+                           "piano roll: el fondo es el de la pista en edición en la partitura (el papel del tema con su velo)");
+                    check (near (shot.getPixelAt (4, whiteY), paper) && near (shot.getPixelAt (4, blackY), ink),
+                           "piano roll: las teclas, con el papel y la tinta de las notas del tema");
+                    const float strength = 0.30f + 0.70f * (float) note (c).velocity / 127.0f;
+                    check (near (shot.getPixelAt (bx, by), row.interpolatedWith (ink, strength)),
+                           "piano roll: las barras, de la tinta de las notas del tema (más viva cuanto más fuerte)");
+                    const auto blackLane = shot.getPixelAt (ex, blackY);
+                    check (near (blackLane, row.interpolatedWith (ink, 0.06f)) && blackLane != shot.getPixelAt (ex, whiteY),
+                           "piano roll: las filas de las teclas negras, oscurecidas con esa tinta");
+                }
+                {
+                    // Una pista con color propio: su tono, con la saturación y el brillo que el tema da a esas pistas
+                    pr.song.tracks[0].colour = 0xff2060e0;
+                    sc.trackScoreLook = {};
+                    const auto vivid = shotNow().getPixelAt (bx, by);
+                    sc.trackScoreLook.sat = 0.0f;
+                    const auto grey = shotNow().getPixelAt (bx, by);
+                    check (vivid.getBlue() > vivid.getRed() + 60 && std::abs (grey.getBlue() - grey.getRed()) < 24,
+                           "piano roll: en una pista con color, las barras llevan su tono con la saturación del tema");
+                    sc.trackScoreLook = {};
+                    // Un color que no se distinguiría del papel (amarillo claro sobre hueso): se oscurece lo justo
+                    pr.song.tracks[0].colour = 0xfffff2a0;
+                    const auto pale = shotNow().getPixelAt (bx, by);
+                    check (pale.getPerceivedBrightness() < paper.getPerceivedBrightness() - 0.12f,
+                           "piano roll: un color de pista casi como el papel se oscurece hasta verse");
+                    // Lo elegido, en una pista con color: con el contorno de la tinta (aunque el color de la pista
+                    // se parezca al de lo elegido, se distingue)
+                    pr.song.tracks[0].colour = sc.colours.accent.getARGB();
+                    pr.selection = { c };
+                    const auto chosen = shotNow();
+                    pr.clearSelection();
+                    check (near (chosen.getPixelAt ((int) r.getCentreX(), (int) std::round (r.getY())), ink) && near (chosen.getPixelAt (bx, by), sc.colours.accent),
+                           "piano roll: en una pista con color, lo elegido lleva el contorno de la tinta de las notas");
+                    pr.song.tracks[0].colour = 0;
+                    sc.trackScoreLook = lookBefore;
+                }
+                {
+                    // La textura del papel y la imagen de detrás de la partitura, también aquí
+                    const auto flat = shotNow();
+                    style::TextureLook tex;
+                    tex.kind = 1;
+                    tex.amount = 0.8f;
+                    sc.setPaperTexture (tex);
+                    const auto textured = shotNow();
+                    sc.setPaperTexture ({});
+                    int changed = 0;
+                    for (int y = whiteY - 2; y < whiteY + 6; ++y)
+                        for (int x = ex; x < ex + 40; ++x)
+                            changed += textured.getPixelAt (x, y) != flat.getPixelAt (x, y) ? 1 : 0;
+                    check (changed > 40, "piano roll: la textura del papel del tema se ve también en el piano roll");
+                    juce::Image green (juce::Image::RGB, 64, 64, true);
+                    { juce::Graphics ig (green); ig.fillAll (juce::Colour (0xff10c040)); }
+                    sc.setBackground (paper, green, 0.5f, 0);
+                    const auto withImage = shotNow().getPixelAt (ex, whiteY);
+                    sc.setBackground (paper, {}, 0.0f, 0);
+                    check (withImage.getGreen() > withImage.getRed() + 40, "piano roll: y la imagen de detrás de la partitura");
+                }
+                {
+                    // Papel oscuro y notas claras: las teclas blancas siguen siendo las claras (un piano se lee igual)
+                    const juce::Colour darkPaper (0xff1e2126), lightInk (0xffe6e8ec);
+                    sc.setBackground (darkPaper, {}, 0.0f, 0);
+                    sc.setScoreColours (juce::Colour (0xff8a8f98), lightInk, lightInk);
+                    const auto shot = shotNow();
+                    check (near (shot.getPixelAt (4, whiteY), lightInk) && near (shot.getPixelAt (4, blackY), darkPaper),
+                           "piano roll: con papel oscuro y notas claras, las teclas blancas son las claras");
+                }
+                sc.setBackground (juce::Colours::white, {}, 0.0f, 0);
+                sc.colours = coloursBefore;
+            }
+
             // La nota: un clic pone una de la figura elegida, en la casilla donde se pulsa y en esa tecla
             pr.tool = ss::Tool::Note;
             pr.setDuration (ss::kPPQ);

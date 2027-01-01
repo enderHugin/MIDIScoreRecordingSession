@@ -3577,6 +3577,8 @@ void MainComponent::styleCanvas (ScoreCanvas& c)
     c.colours.play = theme.playhead;
     c.setSelectionColour (theme.selection);
     c.repaint();
+    if (&c == &canvas)
+        pianoRoll.repaint(); // (pinta con esos mismos datos)
 }
 
 void MainComponent::applyMixerTint()

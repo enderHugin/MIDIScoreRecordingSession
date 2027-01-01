@@ -23,8 +23,17 @@ juce::String keyName (int pitch)
     return juce::String (names[pitch % 12]) + juce::String (pitch / 12 - 1);
 }
 
-/** El papel oscuro (un tema oscuro) pide sombras más fuertes para que se vean. */
+/** El papel oscuro (un tema con la partitura oscura): lo que se marca, se marca aclarando. */
 bool isDark (juce::Colour paper) noexcept { return paper.getPerceivedBrightness() < 0.5f; }
+
+/** Cuánto se distinguen dos colores: el contraste de las pautas de accesibilidad (de 1, iguales, a 21). */
+float contrast (juce::Colour a, juce::Colour b) noexcept
+{
+    auto lin = [] (float c) { return c <= 0.04045f ? c / 12.92f : std::pow ((c + 0.055f) / 1.055f, 2.4f); };
+    auto lum = [&] (juce::Colour c) { return 0.2126f * lin (c.getFloatRed()) + 0.7152f * lin (c.getFloatGreen()) + 0.0722f * lin (c.getFloatBlue()); };
+    const float la = lum (a), lb = lum (b);
+    return (juce::jmax (la, lb) + 0.05f) / (juce::jmin (la, lb) + 0.05f);
+}
 }
 
 PianoRoll::PianoRoll (Project& p, ScoreCanvas& c) : project (p), canvas (c)
@@ -232,18 +241,44 @@ int PianoRoll::soundingVelocity (const Note& n) const
     return canvas.soundingVelocity (project.currentTrack, n);
 }
 
-juce::Colour PianoRoll::noteColour (const Track& t, const Note& n, double playhead) const
+juce::Colour PianoRoll::noteColour (const Note& n, double playhead, juce::Colour base) const
 {
-    // Como en la partitura: bajo el ratón, en rojo; elegida, del color de la selección; sonando, del de lo que suena
+    // Como en la partitura: bajo el ratón, en rojo; elegida, del color de lo elegido del tema; sonando, del de la
+    // nota que suena del tema
     if (n.id == hoverNote && drag == Drag::None)
         return juce::Colour (0xffd81e1e);
     if (project.selection.count (n.id) > 0)
         return canvas.colours.accent;
     if (playhead >= 0 && n.start <= playhead && playhead < n.start + n.soundingLength())
         return canvas.colours.sounding;
-    // Del color de la pista (o de la tinta de las notas), más vivo cuanto más fuerte suena
-    const auto base = t.hasColour() ? juce::Colour (t.colour).withAlpha (1.0f) : canvas.colours.ink;
+    // Las demás, del color de las barras de la pista, más vivo cuanto más fuerte suena
     return base.withMultipliedAlpha (0.30f + 0.70f * (float) soundingVelocity (n) / 127.0f);
+}
+
+juce::Colour PianoRoll::barColour (const Track& t) const
+{
+    if (! t.hasColour())
+        return canvas.colours.ink; // la tinta de las notas del tema
+    // El tono es el de la pista; la saturación y el brillo, los que el tema da a las pistas con color en la partitura
+    auto c = canvas.trackScoreLook.adjust (juce::Colour (t.colour)).withAlpha (1.0f);
+    // ...y que se distinga del papel: hacia el negro (hacia el blanco, en papel oscuro) lo justo para verse
+    const auto paper = canvas.paperColour.withAlpha (1.0f);
+    const auto towards = isDark (paper) ? juce::Colours::white : juce::Colours::black;
+    for (int i = 0; i < 8 && contrast (c, paper) < 2.0f; ++i)
+        c = c.interpolatedWith (towards, 0.12f);
+    return c;
+}
+
+juce::Colour PianoRoll::keyLight() const
+{
+    const auto paper = canvas.paperColour.withAlpha (1.0f), ink = canvas.colours.ink.withAlpha (1.0f);
+    return paper.getPerceivedBrightness() >= ink.getPerceivedBrightness() ? paper : ink;
+}
+
+juce::Colour PianoRoll::keyDark() const
+{
+    const auto paper = canvas.paperColour.withAlpha (1.0f), ink = canvas.colours.ink.withAlpha (1.0f);
+    return paper.getPerceivedBrightness() >= ink.getPerceivedBrightness() ? ink : paper;
 }
 
 //==============================================================================
@@ -251,10 +286,15 @@ void PianoRoll::paint (juce::Graphics& g)
 {
     canvas.playContexts.clear(); // (las dinámicas pueden haber cambiado)
     const auto& col = canvas.colours;
-    g.fillAll (canvas.paperColour);
-
     const int keysW = keysWidth(), notesH = notesHeight();
     const auto clip = g.getClipBounds();
+    {
+        // El fondo es el que la partitura pinta para la pista en edición, con los datos del tema: el papel con su
+        // imagen, el velo de la pista (el de lo elegido o, si la pista tiene color, el suyo) y la textura del papel.
+        // La imagen ocupa el piano roll entero, como ocupa la partitura: al cambiar de pestaña no se mueve.
+        const auto view = getLocalBounds();
+        canvas.paintBackdrop (g, clip.getIntersection (view.withTrimmedLeft (keysW)), true, &view);
+    }
     int firstTick = juce::jmax (0, (int) canvas.scrollTick - kPPQ);
     int lastTick = (int) canvas.tickForX ((float) getWidth()) + kPPQ;
     // Si solo se repinta una franja (la reproducción), solo lo que toca
@@ -360,15 +400,18 @@ void PianoRoll::paintLanes (juce::Graphics& g, int firstTick, int lastTick)
     const int notesH = notesHeight(), keysW = keysWidth();
     const float left = (float) keysW, width = (float) (getWidth() - keysW);
     const bool dark = isDark (canvas.paperColour);
+    // Cada fila tira hacia el color de su tecla: sobre papel claro se oscurecen las de las negras (con la tinta de
+    // las notas); sobre papel oscuro se aclaran las de las blancas
+    const auto rowTint = (dark ? keyLight() : keyDark()).withAlpha (dark ? 0.07f : 0.06f);
 
-    // Las filas: las de las teclas negras, más oscuras; una línea entre octavas (Si / Do) y otra, más suave, entre Mi y Fa
+    // Las filas; una línea entre octavas (Si / Do) y otra, más suave, entre Mi y Fa
     const int top = pitchAtY (0.0f), bottom = pitchAtY ((float) notesH);
     for (int p = top; p >= bottom; --p)
     {
         const float y = yForPitch (p);
-        if (isBlackKey (p))
+        if (isBlackKey (p) != dark)
         {
-            g.setColour (juce::Colours::black.withAlpha (dark ? 0.24f : 0.06f));
+            g.setColour (rowTint);
             g.fillRect (juce::Rectangle<float> (left, y, width, rowH));
         }
         const int pc = p % 12;
@@ -413,6 +456,8 @@ void PianoRoll::paintNotes (juce::Graphics& g, int firstTick, int lastTick, doub
     const int notesH = notesHeight();
     const bool names = rowH >= 10.0f;
     const juce::Font font (juce::FontOptions (juce::jmin (10.5f, rowH - 1.0f)));
+    const auto base = barColour (t);
+    const auto paper = canvas.paperColour.withAlpha (1.0f), ink = canvas.colours.ink.withAlpha (1.0f);
 
     for (auto& n : t.notes)
     {
@@ -420,14 +465,16 @@ void PianoRoll::paintNotes (juce::Graphics& g, int firstTick, int lastTick, doub
             break; // ordenadas por inicio
         if (n.end() + kPPQ * 8 < firstTick && ! n.gliss)
             continue; // (acabó hace mucho: ni su cola de ligadura llega)
-        const auto r = noteBounds (n);
+        auto r = noteBounds (n);
         if ((r.getBottom() < 0.0f || r.getY() > (float) notesH) && ! n.gliss)
             continue; // (la de un glissando, aunque no se vea: su línea puede verse)
+        // A lo alto, encajada en los puntos de la pantalla: el borde de arriba y el de abajo salen nítidos
+        r = r.withTop (std::round (r.getY())).withBottom (std::round (r.getBottom()));
         const float sounding = soundingRight (t, n);
         if (juce::jmax (r.getRight(), sounding) < (float) keysWidth() && ! n.gliss)
             continue;
 
-        const auto c = noteColour (t, n, playhead);
+        const auto c = noteColour (n, playhead, base);
         // Lo que suena, lleno; si suena menos de lo escrito (staccato, «duración que suena»), el resto más claro;
         // si suena más (ligada a la siguiente), la cola
         if (sounding < r.getRight() - 1.0f)
@@ -447,14 +494,18 @@ void PianoRoll::paintNotes (juce::Graphics& g, int firstTick, int lastTick, doub
                 g.fillRect (juce::Rectangle<float> (r.getRight(), r.getCentreY() - 1.5f, sounding - r.getRight(), 3.0f));
             }
         }
-        // El borde, siempre nítido (también en las más suaves)
-        g.setColour (c.withAlpha (juce::jmin (1.0f, c.getFloatAlpha() + 0.4f)));
+        // El borde, siempre nítido (también en las más suaves). En una pista con color propio, lo elegido lleva el
+        // contorno de la tinta de las notas: se distingue aunque el color de la pista se parezca al de lo elegido
+        const bool chosenOnColour = t.hasColour() && project.selection.count (n.id) > 0;
+        g.setColour (chosenOnColour ? ink : c.withAlpha (juce::jmin (1.0f, c.getFloatAlpha() + 0.4f)));
         g.drawRoundedRectangle (r.reduced (0.5f), 2.0f, 1.0f);
 
         if (names && r.getWidth() >= 26.0f)
         {
+            // El nombre, con el papel o con la tinta del tema: lo que mejor se lea sobre la barra tal como se ve
+            const auto shown = paper.interpolatedWith (c.withAlpha (1.0f), c.getFloatAlpha());
             g.setFont (font);
-            g.setColour (c.getFloatAlpha() > 0.55f ? canvas.paperColour.withAlpha (0.92f) : canvas.colours.ink.withAlpha (0.85f));
+            g.setColour ((contrast (paper, shown) >= contrast (ink, shown) ? paper : ink).withAlpha (0.92f));
             g.drawText (keyName (n.pitch), r.reduced (3.0f, 0.0f), juce::Justification::centredLeft, false);
         }
         // Glissando hasta la nota siguiente: la línea que las une
@@ -512,13 +563,15 @@ void PianoRoll::paintVelocityLane (juce::Graphics& g, int firstTick, int lastTic
     const juce::Rectangle<float> lane ((float) keysW, (float) notesH, (float) (getWidth() - keysW), (float) laneH);
     juce::Graphics::ScopedSaveState state (g);
     g.reduceClipRegion (lane.toNearestInt());
-    g.setColour (juce::Colours::black.withAlpha (isDark (canvas.paperColour) ? 0.20f : 0.04f));
+    // Apartado de las notas con un velo de lo que contrasta con el papel (la tinta del tema)
+    g.setColour ((isDark (canvas.paperColour) ? keyLight() : keyDark()).withAlpha (0.045f));
     g.fillRect (lane);
     g.setColour (col.line.withAlpha (0.12f));
     g.fillRect (juce::Rectangle<float> (lane.getX(), lane.getCentreY(), lane.getWidth(), 1.0f));
 
     if (const auto* t = track())
     {
+        const auto barBase = barColour (*t);
         const float usable = (float) laneH - 8.0f, base = lane.getBottom() - 2.0f;
         // Las elegidas, encima (en un acorde las barras coinciden)
         for (const bool selectedPass : { false, true })
@@ -531,7 +584,7 @@ void PianoRoll::paintVelocityLane (juce::Graphics& g, int firstTick, int lastTic
                 const float x = canvas.xForTick (n.start);
                 const float w = juce::jlimit (3.0f, 6.0f, noteBounds (n).getWidth() - 1.0f);
                 const float h = juce::jmax (2.0f, usable * (float) soundingVelocity (n) / 127.0f);
-                g.setColour (noteColour (*t, n, playhead).withAlpha (1.0f));
+                g.setColour (noteColour (n, playhead, barBase).withAlpha (1.0f));
                 g.fillRect (juce::Rectangle<float> (x, base - h, w, h));
             }
     }
@@ -545,10 +598,14 @@ void PianoRoll::paintKeyboard (juce::Graphics& g, double playhead)
     const int keysW = keysWidth(), notesH = notesHeight();
     const float rowH = rowHeight(), w = (float) keysW;
     const float blackW = std::round (w * 0.62f);
+    // Con el papel y la tinta del tema: las blancas, el más claro; las negras, el más oscuro. Las rayas entre
+    // teclas, del color del pentagrama; los rótulos, del color del texto
+    const auto light = keyLight(), darkKey = keyDark();
+    const auto label = style::readable (col.text, light);
     {
         juce::Graphics::ScopedSaveState state (g);
         g.reduceClipRegion (0, 0, keysW, notesH);
-        g.setColour (juce::Colour (0xfffafafa));
+        g.setColour (light);
         g.fillRect (0, 0, keysW, notesH);
 
         // Las teclas que suenan ahora mismo (de esta pista)
@@ -571,16 +628,16 @@ void PianoRoll::paintKeyboard (juce::Graphics& g, double playhead)
             const int pc = p % 12;
             if (black)
             {
-                g.setColour (juce::Colour (0xff262626));
+                g.setColour (darkKey);
                 g.fillRect (juce::Rectangle<float> (0.0f, y, blackW, rowH));
                 // Las dos blancas de los lados se juntan en medio de la negra
-                g.setColour (juce::Colour (0xffb4b4b4));
+                g.setColour (col.line.withAlpha (0.45f));
                 g.fillRect (juce::Rectangle<float> (blackW, std::round (y + rowH * 0.5f) - 0.5f, w - blackW, 1.0f));
             }
             else if (pc == 0 || pc == 5)
             {
                 // Dos blancas seguidas (Si / Do y Mi / Fa): la raya entera
-                g.setColour (juce::Colour (0xff9a9a9a));
+                g.setColour (col.line.withAlpha (0.6f));
                 g.fillRect (juce::Rectangle<float> (0.0f, std::round (y + rowH) - 0.5f, w, 1.0f));
             }
             const bool pressed = p == keyDown, sounding = soundingKeys.count (p) > 0, hovered = p == hoverPitch && drag == Drag::None;
@@ -592,16 +649,17 @@ void PianoRoll::paintKeyboard (juce::Graphics& g, double playhead)
             if (pc == 0 && rowH >= 8.0f)
             {
                 g.setFont (font);
-                g.setColour (juce::Colour (0xff3c3c3c));
+                g.setColour (label.withMultipliedAlpha (0.8f));
                 g.drawText (keyName (p), juce::Rectangle<float> (0.0f, y, w - 4.0f, rowH), juce::Justification::centredRight, false);
             }
         }
     }
     // Debajo del teclado, la cabecera del carril de la fuerza
     const juce::Rectangle<int> header (0, notesH, keysW, laneHeight());
-    g.setColour (juce::Colour (0xffececec));
+    const auto headerBack = light.interpolatedWith (darkKey, 0.07f);
+    g.setColour (headerBack);
     g.fillRect (header);
-    g.setColour (juce::Colour (0xff3c3c3c));
+    g.setColour (style::readable (col.text, headerBack).withMultipliedAlpha (0.8f));
     g.setFont (juce::FontOptions (11.5f));
     g.drawText (txt ("Fuerza"), header, juce::Justification::centred, false);
     g.setColour (col.line.withAlpha (0.6f));

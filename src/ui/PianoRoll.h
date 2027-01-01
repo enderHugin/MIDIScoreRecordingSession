@@ -76,7 +76,18 @@ private:
     bool onRightEdge (const Note&, juce::Point<float>) const;
     /** La muesca de la figura en la que cae ese tick: la casilla de la rejilla donde se ha pulsado. */
     int slotAt (double rawTick, int figure) const;
-    juce::Colour noteColour (const Track&, const Note&, double playhead) const;
+    /** Los colores salen todos del tema, de los mismos datos que usa la partitura: el papel (con su textura, su
+        imagen y el velo de la pista en edición), el pentagrama (rejilla y rayas), las notas (barras y teclas negras),
+        el texto (rótulos), lo elegido, lo que suena y la línea de la reproducción.
+        base: el color de las barras de la pista (barColour), que se calcula una vez por pintada. */
+    juce::Colour noteColour (const Note&, double playhead, juce::Colour base) const;
+    /** Las barras: la tinta de las notas del tema; si la pista tiene color propio, su tono con la saturación y el
+        brillo que el tema da a las pistas con color en la partitura (y, si hace falta, hasta distinguirse del papel). */
+    juce::Colour barColour (const Track&) const;
+    /** El teclado, con el papel y la tinta del tema: las teclas blancas, el más claro de los dos; las negras, el
+        más oscuro (así siempre se lee como un piano, también con un papel oscuro y notas claras). */
+    juce::Colour keyLight() const;
+    juce::Colour keyDark() const;
     int soundingVelocity (const Note&) const;
 
     void paintLanes (juce::Graphics&, int firstTick, int lastTick);

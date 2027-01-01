@@ -384,14 +384,16 @@ private:
     juce::Rectangle<int> viewArea() const;
 public:
     void setPaperTexture (const style::TextureLook& t) { if (! (t == paperTexture)) { paperTexture = t; repaint(); } }
-private:
+    /** El color de la franja de la pista en edición: el papel con el velo de lo elegido o, si la pista tiene color
+        propio, con el suyo (como diga el tema). */
     juce::Colour rowColour() const;
-public:
     /** Cómo se ve, en la pista en edición, el color propio de la pista (del tema). */
     style::TrackLook trackScoreLook;
 private:
     /** Papel + imagen (fija respecto a lo visible) + franja de la pista actual. */
-    void paintBackdrop (juce::Graphics& g, juce::Rectangle<int> area, bool currentRow);
+    /** view: lo que se ve (la imagen lo ocupa y la textura se reparte por ello); si no se da, lo que se ve de la
+        partitura. El piano roll da el suyo: pinta este mismo fondo en su sitio. */
+    void paintBackdrop (juce::Graphics& g, juce::Rectangle<int> area, bool currentRow, const juce::Rectangle<int>* view = nullptr);
     juce::Point<float> hoverPos;
     bool mouseInside = false;
     int liveMods = 0;
