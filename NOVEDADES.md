@@ -3,7 +3,7 @@
 
 ## 0.99.17 — 2027-01-01
 
-- **La versión de la tienda de Microsoft.** Desde esta versión el programa sale también como paquete para la Microsoft Store, y cada versión se instala y se prueba así en un Windows antes de publicarla: se abre, abre una obra con doble clic, busca plugins y transcribe un piano. **Todavía no está en la tienda:** el paquete queda hecho y probado.
+- **Preparado para la tienda de Microsoft. Todavía no está en ella.** Desde esta versión, cada versión se monta también como paquete para la Microsoft Store y se prueba así en un Windows de pruebas antes de publicarla aquí: se instala, se abre, abre una obra con doble clic, busca plugins y transcribe un piano. El paquete no se envía a la tienda: queda hecho y probado.
 - **Es el mismo programa.** Cuando se abre instalado desde la tienda lo sabe, y entonces:
   - **no se actualiza solo:** las versiones nuevas las reparte la tienda. Ayuda › Buscar actualizaciones… lo dice;
   - **lleva dentro** los sonidos realistas y la transcripción de piano, y no descarga nada para eso;
