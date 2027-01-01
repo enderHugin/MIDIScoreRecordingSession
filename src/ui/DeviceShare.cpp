@@ -132,10 +132,18 @@ void DeviceShare::keepForNextTime()
     host.props->saveIfNeeded();
 }
 
+void DeviceShare::workRestored (juce::int64 saved)
+{
+    workReplaced();
+    restoredAt = juce::jmax ((juce::int64) 1, saved);
+}
+
 void DeviceShare::workReplaced (bool recovered)
 {
     workId = recovered && host.props->getValue ("trabajoId").isNotEmpty() ? host.props->getValue ("trabajoId") : juce::Uuid().toString().substring (0, 16);
     haveSha.clear();
+    olderSha.clear();
+    restoredAt = 0;
     lastPrint.clear();
     lastRevision = -1;
     changedHere = true;
@@ -153,12 +161,20 @@ void DeviceShare::workReplaced (bool recovered)
 void DeviceShare::noticeChanges()
 {
     if (! sharing()) return;
+    // Al abrir el programa, hasta ver qué hay en los demás: lo que se toque en ese momento no cuenta como lo más nuevo
+    if (shown == Step::Look) return;
     const int now = host.revision();
     if (now == lastRevision) return;
     lastRevision = now;
     const auto print = host.print();
     if (print == lastPrint) return;
     lastPrint = print;
+    if (restoredAt != 0)
+    {
+        // La última obra de aquí, que se abrió sola: mientras no se toque, no hay nada que mandar
+        if (host.modified == nullptr || ! host.modified()) return;
+        restoredAt = 0;
+    }
     if (print.isEmpty()) { pending = false; return; } // en blanco: nada que compartir
     if (workId.isEmpty()) workId = juce::Uuid().toString().substring (0, 16);
     host.props->setValue ("trabajoId", workId);
@@ -262,6 +278,8 @@ void DeviceShare::startSharing (bool mine)
 {
     host.props->setValue ("compartirTrabajo", true);
     refusedSha.clear();
+    olderSha.clear();
+    restoredAt = 0; // (ya se ha decidido cuál: el de aquí o el de allí)
     haveSha.clear();
     lastRevision = host.revision();
     lastPrint = host.print();
@@ -302,7 +320,7 @@ void DeviceShare::workStep (const Refs& all, std::function<void()> then)
         else then();
         return;
     }
-    if (sha == refusedSha) { then(); return; }
+    if (sha == refusedSha || (sha == olderSha && ! pending)) { then(); return; }
     // Allí hay otra versión: de quién y de cuándo
     readTree (sha, [this, sha, then] (bool ok, std::map<juce::String, juce::String> blobs)
     {
@@ -342,6 +360,14 @@ void DeviceShare::take (const juce::String& commit, std::map<juce::String, juce:
 {
     // Lo de aquí se cambió después: manda lo de aquí, y lo de allí queda en las copias de este equipo
     const bool mineIsNewer = pending && edited > head.edited;
+    if (! mineIsNewer && restoredAt != 0 && restoredAt >= head.edited)
+    {
+        // Lo abierto es la última obra de este equipo, guardada después que eso: se queda. Hasta que se toque, nada que mandar
+        olderSha = commit;
+        say (txt ("Compartir entre equipos: sigues con lo último de este equipo (lo compartido es anterior)"));
+        then();
+        return;
+    }
     if (! mineIsNewer && ! host.ready())
     {
         say (txt ("Hay una versión más nueva, de ") + head.deviceName + " (" + at (head.edited) + txt ("): se pondrá en cuanto pares"));
@@ -371,8 +397,10 @@ void DeviceShare::take (const juce::String& commit, std::map<juce::String, juce:
         }
         if (! host.ready()) { then(); return; } // (mientras bajaba, se ha empezado algo: la próxima vez)
         const bool same = w.workId == workId;
-        // Lo que había, a las copias de este equipo. Si solo se van viendo los cambios que se hacen en otro, una cada 5 minutos
-        if (lastPrint.isNotEmpty() && (! same || changedHere || ticks() - lastKept > 5 * 60 * 1000))
+        // Lo que había, a las copias de este equipo. Si solo se van viendo los cambios que se hacen en otro, una cada 5 minutos.
+        // (La última obra de aquí, abierta sola y sin tocar, no: está en su archivo tal cual)
+        const bool untouchedFile = restoredAt != 0 && (host.modified == nullptr || ! host.modified());
+        if (! untouchedFile && (lastPrint.isNotEmpty() || host.print().isNotEmpty()) && (! same || changedHere || ticks() - lastKept > 5 * 60 * 1000))
         {
             host.keepOpen();
             lastKept = ticks();
@@ -386,6 +414,8 @@ void DeviceShare::take (const juce::String& commit, std::map<juce::String, juce:
         }
         workId = w.workId;
         haveSha = commit;
+        olderSha.clear();
+        restoredAt = 0;
         edited = w.edited;
         host.props->setValue ("trabajoId", workId);
         setPending (false);

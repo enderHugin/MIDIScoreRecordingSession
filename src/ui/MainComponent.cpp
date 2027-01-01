@@ -1628,6 +1628,30 @@ void MainComponent::checkRecoveryAtStartup (bool restartedAfterCrash)
     if (recover.existsAsFile() && ! recoverIsOriginal)
         text << txt ("\n\nElijas lo que elijas, queda una copia en Archivo › Copias de seguridad.");
 
+   #if JUCE_WASM
+    // En la web no hay cierre «normal» (se cierra la pestaña y ya): con «Abrir la última obra al iniciar», lo que aquí se
+    // ofrecería recuperar se abre sin preguntar
+    if ((recover.existsAsFile() || original.existsAsFile()) && crashedLoading.isEmpty() && mayReopenLast())
+    {
+        applog::write ("Al iniciar: se abre lo ultimo sin preguntar");
+        reopeningLast (true);
+        if (recover.existsAsFile() && ! recoverIsOriginal)
+        {
+            openRecovered (recover, original, true);
+            workName = previousMarker.getProperty ("obra", {}).toString();
+            if (deviceShare != nullptr) deviceShare->workReplaced (true);
+        }
+        else
+        {
+            const juce::ScopedValueSetter<bool> restoring (restoringLast, true);
+            openFile (recoverIsOriginal ? recover : original);
+        }
+        recoveryPending = false;
+        writeSessionMarker();
+        updateStatus();
+        return;
+    }
+   #endif
     recoveryPending = true;
     auto* box = new juce::AlertWindow (txt ("Recuperar el trabajo"), text, juce::MessageBoxIconType::WarningIcon);
     const bool hasWork = recover.existsAsFile() || original.existsAsFile();
@@ -3119,6 +3143,21 @@ std::vector<ConfigPanel::Section> MainComponent::configSections()
     all.push_back ({ "equipo", txt ("Este equipo"), [this, prefs, run]
     {
         auto p = std::make_unique<SettingsPage>();
+        p->heading (txt ("Al abrir el programa"));
+        p->toggle (txt ("Abrir la última obra"), [prefs] { return prefs().getBoolValue ("abrirUltimaAlIniciar", false); },
+                   [prefs] { prefs().setValue ("abrirUltimaAlIniciar", ! prefs().getBoolValue ("abrirUltimaAlIniciar", false)); },
+                   [] (bool on)
+                   {
+                      #if JUCE_WASM
+                       return on ? txt ("Ahora: se sigue con lo último que había abierto aquí, sin preguntar. Si compartes el trabajo entre tus equipos y en "
+                                        "otro hay algo más nuevo, se pone eso.")
+                                 : txt ("Ahora: si había algo abierto, se pregunta si recuperarlo. Las últimas están en Archivo › «Abrir reciente».");
+                      #else
+                       return on ? txt ("Ahora: se abre la primera de Archivo › «Abrir reciente». Si compartes el trabajo entre tus equipos y en otro hay algo "
+                                        "más nuevo, se pone eso.")
+                                 : txt ("Ahora: se empieza de cero. Las últimas están en Archivo › «Abrir reciente».");
+                      #endif
+                   });
         p->heading (txt ("Tipos de archivo (abrir con doble clic)"));
        #if JUCE_WASM
         p->note (txt ("No disponible en la versión web: lo decide el sistema con los programas instalados."));
@@ -8744,6 +8783,7 @@ void MainComponent::newProject()
         editorWindows.clear();
         insertWindows.clear();
         project.newSong();
+        workSince = 0;
         if (deviceShare != nullptr) deviceShare->workReplaced();
         // De cero es de cero: si no, a los pocos segundos volvía a ponerse el trabajo de los otros equipos
         if (deviceShare != nullptr && deviceShare->sharing())
@@ -8816,7 +8856,17 @@ void MainComponent::openFile (const juce::File& file)
     const auto songTheme = song.themeJson;
     const auto songLayout = song.layoutJson;
     shownIsShared = applyingShared;
-    if (deviceShare != nullptr && ! applyingShared) deviceShare->workReplaced();
+    if (! applyingShared)
+    {
+        // Abierta a mano: es lo último que se ha hecho. Abierta sola al iniciar: es de cuando se guardó
+        const auto saved = file.getLastModificationTime().toMilliseconds();
+        workSince = restoringLast ? saved : juce::Time::currentTimeMillis();
+        if (deviceShare != nullptr)
+        {
+            if (restoringLast) deviceShare->workRestored (saved);
+            else               deviceShare->workReplaced();
+        }
+    }
     project.setSong (std::move (song), isMidi || isXml ? juce::File() : file);
     workName = file.getFileNameWithoutExtension();
     canvas.scrollTick = 0;
@@ -8888,6 +8938,7 @@ void MainComponent::openFile (const juce::File& file)
         songLayoutShown = true;
     }
     settings.getUserSettings()->setValue ("lastFolder", file.getParentDirectory().getFullPathName());
+    if (! applyingShared) noteRecent (file);
     focusScore();
     importedFrom = isMidi || isXml ? file : juce::File();
 
@@ -9624,6 +9675,115 @@ void MainComponent::showNoteProperties (int ti, uint32_t noteId)
     }), true);
 }
 
+//============================================================================== de cuándo es lo abierto
+bool MainComponent::workUntouched() const
+{
+    if (project.dirty || project.file != juce::File() || cloudWork.path.isNotEmpty() || importedFrom != juce::File())
+        return false;
+    for (auto& t : project.song.tracks)
+        if (! t.notes.empty() || ! t.marks.empty())
+            return false;
+    return true;
+}
+
+juce::int64 MainComponent::workStamp() const
+{
+    if (workUntouched()) return 0;
+    const auto now = juce::Time::currentTimeMillis();
+    if (project.dirty) // el último cambio (o ahora mismo, si no se sabe)
+        return lastChangeTime != 0 ? now - (juce::int64) (juce::Time::getMillisecondCounter() - lastChangeTime) : now;
+    return workSince;
+}
+
+//============================================================================== Archivo › Abrir reciente
+juce::Array<juce::File> MainComponent::recentFiles() const
+{
+    juce::Array<juce::File> out;
+    const auto lines = juce::StringArray::fromLines (const_cast<juce::ApplicationProperties&> (settings).getUserSettings()->getValue ("obrasRecientes"));
+    for (auto& p : lines)
+        if (out.size() < maxRecent && juce::File::isAbsolutePath (p))
+            if (const juce::File file (p); file.existsAsFile())
+                out.add (file);
+    return out;
+}
+
+void MainComponent::noteRecent (const juce::File& file)
+{
+    if (ephemeralSession || ! file.existsAsFile()) return;
+    // Solo lo que abre o guarda quien usa el programa. Lo que el programa deja por su cuenta no entra: ni lo de su carpeta de
+    // ajustes (copias de seguridad, guardados automáticos, obras bajadas, lo que llega de otros equipos) ni sus descargas
+    const auto temp = juce::File::getSpecialLocation (juce::File::tempDirectory);
+    if (file.isAChildOf (stateFile ("x").getParentDirectory())
+        || (file.isAChildOf (temp) && file.getRelativePathFrom (temp).startsWith ("msrs-")))
+        return;
+    auto* props = settings.getUserSettings();
+    auto list = juce::StringArray::fromLines (props->getValue ("obrasRecientes"));
+    list.removeEmptyStrings();
+   #if JUCE_WINDOWS || JUCE_MAC
+    list.removeString (file.getFullPathName(), true);
+   #else
+    list.removeString (file.getFullPathName(), false);
+   #endif
+    list.insert (0, file.getFullPathName());
+    while (list.size() > 3 * maxRecent) list.remove (list.size() - 1); // (de sobra: las que ya no estén en su sitio no se enseñan)
+    props->setValue ("obrasRecientes", list.joinIntoString ("\n"));
+    menuItemsChanged();
+}
+
+void MainComponent::openRecent (const juce::File& file)
+{
+    applog::doing (txt ("Abrir reciente: «") + file.getFileName() + txt ("»"));
+    maybeSave ([this, file]
+    {
+        if (file.existsAsFile()) openFile (file);
+        else showError ("No se pudo abrir el archivo", txt ("Ya no está en su sitio: ") + file.getFullPathName());
+    });
+}
+
+bool MainComponent::mayReopenLast()
+{
+    auto* props = settings.getUserSettings();
+    if (ephemeralSession || ! props->getBoolValue ("abrirUltimaAlIniciar", false)) return false;
+    if (props->getBoolValue ("abriendoUltima", false))
+    {
+        // La vez anterior el programa se cerró mientras la abría: por si es ella la que lo cierra, esta vez no
+        props->setValue ("abriendoUltima", false);
+        applog::write ("Al iniciar: la vez anterior se quedo a medias abriendo la ultima obra; esta vez no se abre sola");
+        return false;
+    }
+    return true;
+}
+
+void MainComponent::reopeningLast (bool begin)
+{
+    auto* props = settings.getUserSettings();
+    props->setValue ("abriendoUltima", begin);
+    props->saveIfNeeded();
+   #if JUCE_WASM
+    EM_ASM ({ if (Module.msrsPersistNow) Module.msrsPersistNow(); }); // (que quede apuntado en el navegador ya)
+   #endif
+    if (begin)
+        juce::Timer::callAfterDelay (6000, [safe = juce::Component::SafePointer<MainComponent> (this)] { if (safe != nullptr) safe->reopeningLast (false); });
+}
+
+bool MainComponent::openLastAtStartup()
+{
+    // (Tras un cierre de golpe no: ahí se pregunta qué recuperar. En la web, donde cerrar la pestaña es lo normal, se hace
+    // al mirar qué hay que recuperar: checkRecoveryAtStartup)
+    if (previousMarkerExisted || ! mayReopenLast())
+        return false;
+    for (auto& file : recentFiles())
+        if (file.hasFileExtension ("session;sesion")) // una obra guardada (un MIDI habría que volver a importarlo)
+        {
+            applog::write ("Al iniciar: se abre la ultima obra, " + file.getFileName());
+            reopeningLast (true);
+            const juce::ScopedValueSetter<bool> restoring (restoringLast, true);
+            openFile (file);
+            return project.file == file;
+        }
+    return false;
+}
+
 void MainComponent::openDialog()
 {
     applog::doing (txt ("Abrir: diálogo"));
@@ -9765,6 +9925,8 @@ void MainComponent::save (std::function<void (bool)> done)
             refreshRenderedSound();
         }
         project.dirty = false;
+        workSince = juce::Time::currentTimeMillis();
+        noteRecent (project.file);
         project.notifyChanged (false);
         // Los guardados automáticos ya son más viejos que el archivo: si se quedaran, al recuperar tras un
         // cierre de golpe se abriría uno de ellos y se perdería lo guardado después (el tempo, por ejemplo)
@@ -11279,6 +11441,29 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdNew, "Nuevo", "Ctrl+N");
             item (cmdOpen, "Abrir...", "Ctrl+O");
             {
+                // Las últimas obras abiertas o guardadas en este equipo (las que siguen en su sitio)
+                juce::PopupMenu recent;
+                const auto files = recentFiles();
+                for (int i = 0; i < files.size(); ++i)
+                {
+                   #if JUCE_WASM
+                    juce::PopupMenu::Item it (juce::String (i + 1) + "  " + files[i].getFileName()); // (dentro del navegador no hay carpetas que decir)
+                   #else
+                    juce::PopupMenu::Item it (juce::String (i + 1) + "  " + files[i].getFileName() + "   (" + files[i].getParentDirectory().getFileName() + ")");
+                   #endif
+                    it.itemID = recentMenuBase + i;
+                    recent.addItem (it);
+                }
+                if (! files.isEmpty())
+                {
+                    recent.addSeparator();
+                    juce::PopupMenu::Item clear (txt ("Vaciar la lista"));
+                    clear.itemID = recentMenuClear;
+                    recent.addItem (clear);
+                }
+                m.addSubMenu (txt ("Abrir reciente"), recent, ! files.isEmpty());
+            }
+            {
                 const bool mine = cloudWork.path.isNotEmpty() && cloudWork.owner == cloudWorkMe;
                 item (cmdSave, mine ? "Guardar (también en tu nube)" : "Guardar", "Ctrl+S");
                 item (cmdSaveAs, "Guardar como...");
@@ -11468,7 +11653,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdShortcuts, "Atajos de teclado y rueda del ratón...");
             item (cmdConfigLook, "Aspecto (tema por defecto, tamaños, iconos)...");
             item (cmdSettingsSync, "Mis equipos: ajustes iguales en todos...");
-            item (cmdConfigComputer, "Este equipo (tipos de archivo...)...");
+            item (cmdConfigComputer, "Este equipo (al abrir el programa, tipos de archivo...)...");
             break;
         case 7: // Ayuda
             item (cmdHelp, "Atajos de teclado", "F1");
@@ -11502,6 +11687,20 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
 
 void MainComponent::menuItemSelected (int itemId, int)
 {
+    // Archivo › Abrir reciente: sus entradas no son órdenes con atajo
+    if (itemId == recentMenuClear)
+    {
+        settings.getUserSettings()->setValue ("obrasRecientes", juce::String());
+        menuItemsChanged();
+        return;
+    }
+    if (itemId >= recentMenuBase && itemId < recentMenuBase + maxRecent)
+    {
+        const auto files = recentFiles();
+        if (itemId - recentMenuBase < files.size())
+            openRecent (files[itemId - recentMenuBase]);
+        return;
+    }
     invoke (itemId);
 }
 

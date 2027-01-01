@@ -50,6 +50,7 @@ public:
         std::function<int()> revision;            // cambia cuando puede haber cambiado algo (barato)
         std::function<bool()> settled;            // hace un momento que no se toca nada
         std::function<juce::String()> print;      // la huella de lo que hay abierto; vacía si no hay nada que compartir
+        std::function<bool()> modified;           // lo abierto tiene cambios sin guardar
         std::function<bool (Work&)> capture;
         std::function<bool (const Work&, bool sameWork)> apply;
         std::function<void()> keepOpen;           // lo que hay abierto, a las copias
@@ -84,6 +85,9 @@ public:
     bool connected() const { return host.token && host.token().isNotEmpty(); }
     /** Se ha abierto otra obra (o una nueva): ya no es la de antes. recovered: es la que se recupera tras un cierre. */
     void workReplaced (bool recovered = false);
+    /** Al iniciar se ha vuelto a abrir sola la última obra de este equipo, guardada en «saved»: eso no es un cambio. Si lo
+        compartido se cambió después, se pone; si no, se queda esta, y no se manda nada hasta que se toque. */
+    void workRestored (juce::int64 saved);
     /** Al cerrar: lo que no dio tiempo a mandar queda en el disco para la próxima vez. */
     void keepForNextTime();
 
@@ -110,6 +114,8 @@ private:
     // Lo abierto aquí
     juce::String workId, lastPrint, haveSha;     // haveSha: la versión de allí que es lo que hay abierto
     juce::String waitingSha, refusedSha;          // refusedSha: no se pudo leer (otra clave)
+    juce::String olderSha;                        // lo de allí es más viejo que lo que se abrió solo aquí: no se trae
+    juce::int64 restoredAt = 0;                   // lo abierto es la última obra de aquí, sin tocar: cuándo se guardó (0: no)
     int lastRevision = -1;
     bool pending = false;                         // cambios de aquí sin mandar
     juce::int64 edited = 0;

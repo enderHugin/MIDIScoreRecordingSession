@@ -1,6 +1,8 @@
 # servidor_prueba.py
-# GitHub de mentira para probar la biblioteca compartida (con datos de git: renombrar y quitar carpetas)
+# GitHub de mentira para probar la biblioteca compartida (con datos de git: renombrar y quitar carpetas) y lo que va
+# entre los equipos de una misma cuenta (ramas sueltas «msrs/...»: el trabajo compartido y el registro de copias)
 # Uso: python3 servidor_prueba.py [archivo.mid]   (escucha en 127.0.0.1:8766; token de prueba «tok» = usuario «pepe»)
+# El programa lo usa con MSRS_BIBLIOTECA=http://127.0.0.1:8766 (en la web, ?biblioteca=...)
 import json, base64, hashlib, re, sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, unquote
@@ -13,6 +15,7 @@ store['ana']['instrumentos/Pianos/piano.sonidofm'] = b'{}'
 store['luis'] = {'Rock/riff.mid': mid, 'valoraciones.json': json.dumps({'ana/Clasica/Chopin.mid': 4}).encode()}
 store['pepe'] = {'README.md': b'hola', 'Mias/una.mid': mid, 'Vacia/.carpeta': b'carpeta', 'temas/Claros/.carpeta': b'carpeta'}
 blobs, trees, commits = {}, {}, {}
+branches = {}   # owner -> {rama (sin «refs/heads/»): commit}; las que no son main
 TOKENS = {'tok': 'pepe'}
 def sha(b): return hashlib.sha1(b).hexdigest()
 class H(BaseHTTPRequestHandler):
@@ -46,6 +49,14 @@ class H(BaseHTTPRequestHandler):
             files = store[o]
             if rest == '': return self.reply(200, {'name': REPO, 'default_branch': 'main'})
             if rest == '/git/ref/heads/main': return self.reply(200, {'object': {'sha': 'head-' + o}})
+            if rest.startswith('/git/matching-refs/heads/'):
+                pre = rest[len('/git/matching-refs/heads/'):]
+                return self.reply(200, [{'ref': 'refs/heads/' + n, 'object': {'sha': c}} for n, c in sorted(branches.get(o, {}).items()) if n.startswith(pre)])
+            if rest.startswith('/git/trees/') and commits.get(rest.split('/')[-1], rest.split('/')[-1]) in trees:
+                t = trees[commits.get(rest.split('/')[-1], rest.split('/')[-1])]  # (de un commit o de un árbol hechos aquí)
+                return self.reply(200, {'tree': [{'path': p, 'type': 'blob', 'sha': h} for p, h in t]})
+            if rest.startswith('/git/blobs/') and rest.split('/')[-1] in blobs:
+                return self.reply(200, raw=blobs[rest.split('/')[-1]])
             if rest.startswith('/git/trees/'):
                 tree, dirs = [], set()
                 for f, b in files.items():
@@ -83,6 +94,10 @@ class H(BaseHTTPRequestHandler):
             c = self.body().get('sha'); entries = trees[commits[c]]
             store[u] = {p: blobs[h] for p, h in entries}
             return self.reply(200, {'object': {'sha': c}})
+        m = re.match('^/api/repos/' + re.escape(u or '-') + '/' + REPO + '/git/refs/heads/(.+)$', path)
+        if u and m and m.group(1) in branches.get(u, {}):
+            branches[u][m.group(1)] = self.body().get('sha')
+            return self.reply(200, {'object': {'sha': branches[u][m.group(1)]}})
         self.reply(404, {'message': 'Not Found'})
     def do_POST(self):
         u = self.user()
@@ -96,6 +111,12 @@ class H(BaseHTTPRequestHandler):
         if path == '/api/repos/' + u + '/' + REPO + '/git/commits':
             d = self.body(); cid = 'commit%d' % len(commits); commits[cid] = d['tree']
             return self.reply(201, {'sha': cid})
+        if path == '/api/repos/' + u + '/' + REPO + '/git/blobs':
+            b = base64.b64decode(self.body().get('content', '')); blobs[sha(b)] = b
+            return self.reply(201, {'sha': sha(b)})
+        if path == '/api/repos/' + u + '/' + REPO + '/git/refs':
+            d = self.body(); branches.setdefault(u, {})[d['ref'][len('refs/heads/'):]] = d['sha']
+            return self.reply(201, {'ref': d['ref'], 'object': {'sha': d['sha']}})
         if self.path == '/api/user/repos':
             self.body()
             store.setdefault(u, {'README.md': b'hola'}); return self.reply(201, {'name': REPO})
@@ -117,5 +138,8 @@ class H(BaseHTTPRequestHandler):
         m = re.match(r'^/api/repos/([^/]+)/' + REPO + r'/contents/(.*)$', path)
         if u and m and m.group(1) == u and m.group(2) in store.get(u, {}):
             self.body(); del store[u][m.group(2)]; return self.reply(200, {})
+        m = re.match('^/api/repos/' + re.escape(u or '-') + '/' + REPO + '/git/refs/heads/(.+)$', path)
+        if u and m and m.group(1) in branches.get(u, {}):
+            del branches[u][m.group(1)]; return self.reply(204)
         self.reply(404, {'message': 'Not Found'})
 ThreadingHTTPServer(('127.0.0.1', 8766), H).serve_forever()

@@ -386,7 +386,7 @@ public:
                 }
         if (file != juce::File())
             window->content->openFile (file);
-        else
+        else if (! window->content->openLastAtStartup()) // (si está elegido: la última obra de este equipo)
             window->content->applyDefaultTheme(); // sin obra: con el tema por defecto (si hay uno elegido)
     }
 

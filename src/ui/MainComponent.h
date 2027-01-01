@@ -85,6 +85,9 @@ public:
     /** Al arrancar: si la vez anterior el programa se cerró de golpe, ofrece recuperar el trabajo
         (guardado automático) y, si se cerró cargando un plugin, reintentarlo o abrir sin él. */
     void checkRecoveryAtStartup (bool restartedAfterCrash);
+    /** Al arrancar, si está elegido en Configuración › Este equipo: vuelve a abrir la última obra con la que se trabajó
+        aquí (la primera de «Abrir reciente»). Dice si ha abierto algo. */
+    bool openLastAtStartup();
     /** Desde el aviso de cierre inesperado: guarda lo que se pueda, lo más rápido posible. */
     static void emergencySave (std::function<void()> afterNotesSaved);
 
@@ -414,6 +417,24 @@ private:
     void showMidiDevicesMenu();
     std::vector<MidiDeviceRow> midiDeviceRows();
     bool applyingShared = false, shownIsShared = false; // (lo abierto ha llegado de otro equipo)
+    /** Lo abierto está de cero y sin tocar: ni un archivo, ni una nota, ni un símbolo, ni un cambio. */
+    bool workUntouched() const;
+    /** De cuándo es lo abierto, para «gana lo último que se tocó» entre equipos: el último cambio si los hay sin guardar;
+        si no, cuándo se abrió a mano (o, si se abrió sola al iniciar, cuándo se guardó). 0: de cero y sin tocar. */
+    juce::int64 workStamp() const;
+    juce::int64 workSince = 0;
+    bool restoringLast = false; // se está abriendo sola la última obra, al iniciar
+    /** Está elegido «Abrir la última obra al iniciar», y la vez anterior no se quedó a medias al hacerlo (si se quedó: esta vez no). */
+    bool mayReopenLast();
+    /** Antes y después de abrirla sola: si el programa se cierra mientras tanto, la próxima vez no se vuelve a intentar. */
+    void reopeningLast (bool begin);
+
+    //======================================================= Archivo › Abrir reciente
+    static constexpr int recentMenuBase = 0x6000, recentMenuClear = recentMenuBase + 99, maxRecent = 10;
+    /** Las últimas obras abiertas o guardadas en este equipo que siguen en su sitio, la más reciente primero. */
+    juce::Array<juce::File> recentFiles() const;
+    void noteRecent (const juce::File&);
+    void openRecent (const juce::File&);
     void missingPlugins (const juce::String& title, const juce::String& text);
     void createDeviceShare (std::function<void (library::Client&)> configure);
     void refreshShareBadge();

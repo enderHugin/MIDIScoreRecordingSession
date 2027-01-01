@@ -36,12 +36,11 @@ void MainComponent::createDeviceShare (std::function<void (library::Client&)> co
         const auto look = windows > 0 && ! openedPlugins.empty() ? juce::Time::getMillisecondCounter() / 10000u * 64u + windows : windows;
         return (int) ((juce::uint32) changeCount * 31u + (juce::uint32) themeSignature().hashCode() + look * 1000003u);
     };
+    h.modified = [this] { return project.dirty; };
     h.print = [this]() -> juce::String
     {
-        // En blanco (ninguna nota ni símbolo, ni un archivo): nada que compartir
-        bool any = project.file.getFullPathName().isNotEmpty();
-        for (auto& t : project.song.tracks) any = any || ! t.notes.empty() || ! t.marks.empty();
-        if (! any || ephemeralSession) return {};
+        // De cero y sin tocar (ni una nota, ni un símbolo, ni un archivo, ni un cambio): nada que compartir
+        if (workUntouched() || ephemeralSession) return {};
         Song copy = project.song;
         songForAutosave (copy, false);
         copy.themeJson = themeSignature();
@@ -204,10 +203,7 @@ bool MainComponent::applySharedWork (const DeviceShare::Work& w, bool sameWork)
     const bool wasListening = listeningMode, hadSound = project.song.rendered != nullptr;
     const auto folder = settings.getUserSettings()->getValue ("lastFolder");
     if (! sameWork)
-    {
-        sharedOverBlank = own == juce::File();
-        for (auto& t : project.song.tracks) sharedOverBlank = sharedOverBlank && t.notes.empty() && t.marks.empty();
-    }
+        sharedOverBlank = workUntouched();
     if (themeFromShared.isEmpty() || themeSignature() != themeFromShared) themeBeforeShared = theme;
     applyingShared = true;
     openFile (file);
@@ -226,6 +222,7 @@ bool MainComponent::applySharedWork (const DeviceShare::Work& w, bool sameWork)
         if (hadSound && ! wasListening) setListeningMode (false);
     }
     project.dirty = true; // (en este equipo no está en ningún archivo tuyo)
+    workSince = w.edited;
     project.notifyChanged (false);
     updateTitle();
     writeSessionMarker();
@@ -317,12 +314,26 @@ void MainComponent::offerSharedWork (bool justConnected)
         auto& me = *safe;
         if (justConnected && (f.error.isNotEmpty() || ! f.any || me.deviceShare->sharing())) return; // (nadie comparte nada: no se pregunta)
         if (f.error.isNotEmpty()) { inform (txt ("No se ha podido activar: ") + f.error); return; }
-        bool blank = true;
-        for (auto& t : me.project.song.tracks) blank = blank && t.notes.empty() && t.marks.empty();
+        const bool blank = me.workUntouched(); // de cero y sin tocar: aquí no hay nada tuyo
         if (! f.any) { me.deviceShare->startSharing (true); return; }
         if (f.fromHere && ! f.unreadable) { me.deviceShare->startSharing (! blank); return; }
         if (blank && ! f.unreadable) { me.deviceShare->startSharing (false); return; }
-        // Aquí hay algo abierto, y allí también: cuál de los dos
+        if (! justConnected && ! f.unreadable)
+        {
+            // Aquí hay algo tuyo, y allí también: gana lo último que se tocó, sin preguntar. Lo otro no se pierde: queda en
+            // las copias de seguridad de este equipo (y lo de aquí, además, en su archivo si lo tiene)
+            const bool mine = me.workStamp() > f.edited;
+            applog::write (juce::String ("Entre equipos, al activar: ") + (mine ? "se comparte lo de aqui" : "se sigue lo compartido")
+                           + " (aqui " + juce::Time (me.workStamp()).toISO8601 (true) + ", alli " + juce::Time (f.edited).toISO8601 (true) + ")");
+            me.deviceShare->startSharing (mine);
+            if (mine)
+                me.toast.show (txt ("Ahora se comparte lo de este equipo: es lo último que has tocado. «")
+                                   + (f.name.isNotEmpty() ? f.name : txt ("Sin título")) + txt ("», de ") + f.deviceName
+                                   + txt (", queda en las copias de seguridad."),
+                               txt ("Ver las copias..."), [safe] { if (safe != nullptr) safe->invoke (cmdBackups); });
+            return;
+        }
+        // Al conectar la cuenta (no se ha pedido compartir nada), o si lo de allí no se puede leer: se pregunta
         const auto text = f.unreadable && justConnected
             ? txt ("Otro de tus equipos comparte su trabajo, pero está cifrado con otra clave: la clave sale del token, y aquí has puesto uno "
                    "distinto. Para verlo, conecta este con el QR del otro (Mi cuenta).\n\nSi compartes el de aquí, ocupa su sitio.")

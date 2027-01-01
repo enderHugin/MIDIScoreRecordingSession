@@ -1,6 +1,18 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.99.20 — 2027-01-01
+
+- **Archivo › «Abrir reciente».** Las diez últimas obras abiertas o guardadas en este equipo, la más reciente arriba. Las que ya no están en su sitio no salen. Abajo, «Vaciar la lista».
+- **Abrir la última obra al iniciar.** Una casilla en Configuración › Este equipo › «Al abrir el programa». Viene sin marcar. Tras un cierre de golpe no se usa: ahí se pregunta qué recuperar, como siempre. En la versión web, donde al volver se preguntaba si recuperar lo que había abierto, con la casilla marcada se sigue con ello sin preguntar.
+- **Compartir el trabajo entre tus equipos (el botón de la barra de estado): gana lo último que tocaste.** Antes, al activarlo, un proyecto recién creado que aún no tenía notas se daba por vacío y se cambiaba por el que ya había compartido; y si tenía notas, se preguntaba cuál. Ahora no pregunta:
+  - Si este equipo está de cero, sin tocar nada, sigue al trabajo compartido (como antes).
+  - Si aquí hay algo tuyo más reciente que lo compartido, pasa a ser él lo compartido. Lo que había queda en las copias de seguridad de este equipo: un aviso lo dice, con un botón para verlas.
+  - Si lo compartido es más reciente que lo de aquí, se pone lo compartido. Lo de aquí sigue en su archivo y en las copias de seguridad.
+  - Un proyecto sin notas pero con cambios (pistas, instrumentos, tempo...) ya cuenta como trabajo: también se comparte.
+- Con «Abrir la última obra al iniciar» y el trabajo compartido a la vez: si en otro equipo hay algo más nuevo, se pone eso; si no, se queda la obra de aquí, y no se manda nada hasta que la toques.
+- Al abrir el programa, lo que se toque en el momento en que se mira qué hay en tus otros equipos ya no pasa por delante del trabajo compartido: queda en las copias de seguridad.
+
 ## 0.99.19 — 2027-01-01
 
 - **Los dos fondos de Navidad son dibujos nuevos, hechos para el programa.** En Temas › Partitura y fondo › Elegir..., «Fondos del programa»: la noche de Navidad (luna llena, un trineo con renos, una cabaña con luz y un muñeco de nieve) y el bosque nevado con aurora y abetos con luces. Son dibujos, no fotos.
