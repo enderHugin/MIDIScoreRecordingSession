@@ -2649,8 +2649,10 @@ void ThemeEditor::chooseImage()
     // Una tuya, o uno de los fondos que trae el programa
     struct Builtin { const char* label; const char* file; const char* data; int size; };
     static const Builtin builtins[] = {
-        { "Noche de Navidad (luna llena, trineo y cabaña)", "Navidad - luna llena.jpg", BinaryData::navidad_luna_jpg, BinaryData::navidad_luna_jpgSize },
-        { "Bosque nevado con aurora y luces", "Navidad - aurora.jpg", BinaryData::navidad_aurora_jpg, BinaryData::navidad_aurora_jpgSize },
+        // (Dibujos propios, de tools/fondos/hacer_fondos.py. Los nombres de archivo no son los de los fondos de antes de la
+        // 0.99.19, para no pisar la copia de quien tenga puesto uno de aquellos en un tema)
+        { "Noche de Navidad (luna llena, trineo y cabaña)", "Noche de Navidad.jpg", BinaryData::navidad_luna_jpg, BinaryData::navidad_luna_jpgSize },
+        { "Bosque nevado con aurora y luces", "Bosque con aurora.jpg", BinaryData::navidad_aurora_jpg, BinaryData::navidad_aurora_jpgSize },
     };
     juce::PopupMenu menu;
     menu.addItem (1, txt ("Una imagen tuya..."));

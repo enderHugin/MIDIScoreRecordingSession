@@ -1,6 +1,12 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.99.19 — 2027-01-01
+
+- **Los dos fondos de Navidad son dibujos nuevos, hechos para el programa.** En Temas › Partitura y fondo › Elegir..., «Fondos del programa»: la noche de Navidad (luna llena, un trineo con renos, una cabaña con luz y un muñeco de nieve) y el bosque nevado con aurora y abetos con luces. Son dibujos, no fotos.
+- Sustituyen a los dos paisajes de antes. Si tenías uno de aquellos puesto en un tema, lo conservas tal cual: ahora cuenta como una imagen tuya.
+- Los dibuja el propio proyecto, forma a forma (`tools/fondos/hacer_fondos.py`), igual que los copos de nieve de la 0.99.18.
+
 ## 0.99.18 — 2027-01-01
 
 - **Copos de nieve nuevos, dibujados para el programa.** Las tres texturas de copos («muchos», «estampado» y «sueltos, nevando», en el grupo «Nieve» de la lista de texturas) llevan copos nuevos: 19 dibujos propios de cristales de seis brazos, más finos y más nítidos que los de antes. Se eligen igual y llenan lo mismo; si un tema tuyo las usa, se verá con los copos nuevos.
