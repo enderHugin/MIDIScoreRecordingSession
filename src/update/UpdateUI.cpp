@@ -408,6 +408,13 @@ void UpdateController::runRollback (std::function<void (Updater::Outcome)> done)
 //==============================================================================
 void UpdateController::show (bool check)
 {
+    // Versión de la tienda: aquí no hay nada que buscar ni que elegir (las versiones nuevas las reparte la tienda)
+    if (engine->inStore())
+    {
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, T ("Actualizaciones"),
+            T ("Tu versión: ") + engine->installedVersion() + "\n\n" + engine->whyDisabled());
+        return;
+    }
     if (window != nullptr)
         window->toFront (true);
     else
@@ -420,7 +427,8 @@ void UpdateController::secret()
 {
     // También mira (antes se abría sin comprobar nada)
     show (true);
-    static_cast<Window*> (window.get())->reveal();
+    if (window != nullptr) // (en la versión de la tienda no hay ventana)
+        static_cast<Window*> (window.get())->reveal();
 }
 
 void UpdateController::watchNow()

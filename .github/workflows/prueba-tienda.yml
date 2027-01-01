@@ -81,14 +81,21 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'las notas no son las de Transkun' }
           python tools/transkun/compare_arranged.py tools/transkun/prueba/prueba_piano_partitura.mid tk-tienda_partitura.mid --max-diferencias 4
           if ($LASTEXITCODE -ne 0) { throw 'la partitura no es la del script' }
-      - name: Examen de Microsoft (WACK)
-        if: always()
+          python tools/transkun/compare_arranged.py tools/transkun/prueba/prueba_piano.mid tk-tienda.mid --max-diferencias 4
+          if ($LASTEXITCODE -ne 0) { throw 'el MIDI con tempo variable no es el del script' }
+      - name: Examen de Microsoft (Windows App Certification Kit)
         shell: pwsh
-        continue-on-error: true
         run: |
           $a = "C:\Program Files (x86)\Windows Kits\10\App Certification Kit\appcert.exe"
-          if (Test-Path $a) { & $a reset | Out-Null; & $a test -appxpackagepath "$pwd\MIDIScoreRecordingSession.msix" -reportoutputpath "$pwd\wack.xml" | Select-Object -Last 5 } else { 'no esta el kit' }
-          if (Test-Path wack.xml) { [xml]$x = Get-Content wack.xml; $x.REPORT.OVERALL_RESULT; $x.SelectNodes('//TEST') | ForEach-Object { '{0,-8} {1}{2}' -f $_.RESULT.InnerText, $_.NAME, $(if ($_.RESULT.InnerText -ne 'PASS') { ' :: ' + (($_.MESSAGES.MESSAGE | Select-Object -First 4 | ForEach-Object { $_.TEXT }) -join ' | ') }) } }
+          if (-not (Test-Path $a)) { 'no está el kit en esta máquina: se salta'; exit 0 }
+          & $a reset | Out-Null
+          & $a test -appxpackagepath "$pwd\MIDIScoreRecordingSession.msix" -reportoutputpath "$pwd\wack.xml" | Select-Object -Last 5
+          if (-not (Test-Path wack.xml)) { throw 'el examen no ha dejado su informe' }
+          [xml]$x = Get-Content wack.xml
+          $x.SelectNodes('//TEST') | ForEach-Object { '{0,-8} {1}{2}' -f $_.RESULT.InnerText, $_.NAME, $(if ($_.RESULT.InnerText -ne 'PASS') { ' :: ' + (($_.MESSAGES.MESSAGE | Select-Object -First 4 | ForEach-Object { $_.TEXT }) -join ' | ') }) }
+          'resultado: ' + $x.REPORT.OVERALL_RESULT
+          # (el aviso «Blocked executables» es opcional: el programa abre otros, p. ej. la búsqueda de plugins)
+          if ($x.REPORT.OVERALL_RESULT -ne 'PASS') { throw 'el examen de Microsoft no ha salido bien' }
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -84,6 +84,20 @@ Funcionan igual que en los programas en Python instalados con
 
 Las preferencias y las copias están en `%LOCALAPPDATA%\MIDIScoreRecordingSession` (`actualizacion.json` y `backups_programa`).
 
+### La versión de la tienda (Microsoft Store)
+
+Cada versión sale también como **paquete de la Microsoft Store** (MSIX), que se instala y se prueba en un Windows
+antes de publicarla. Todavía no está en la tienda: el paquete queda hecho y probado.
+
+Es el mismo programa. Abierto desde ese paquete:
+
+- **No se actualiza solo:** las versiones nuevas las reparte la tienda.
+- **Lleva dentro** los sonidos realistas y la transcripción de piano; no descarga programas.
+- **Los tipos de archivo los declara el paquete**, no el registro de Windows: las obras `.session` se abren con doble clic y los `.mid` salen en «Abrir con».
+- **No escribe en su carpeta:** los datos van en la del usuario.
+
+Cómo se hace y cómo se prueba: [docs/TIENDA.md](docs/TIENDA.md).
+
 ## Primeros pasos con Pianoteq / Philharmonik
 
 1. Instala el plugin normalmente (versión **VST3**; suele ir a `C:\Program Files\Common Files\VST3`).
@@ -159,7 +173,9 @@ src/model   canción, teoría musical (nombres, armaduras, figuras), edición, a
 src/audio   motor de audio, plugins VST3, sintetizador interno
 src/ui      partitura, paleta, barra de transporte, pistas y mezclador, ventana principal
 src/update  actualizaciones dentro del programa (motor y ventana)
+src/util    registro de lo que pasa, y si el programa viene de la tienda (Store)
 tools       RenderTest (pruebas sin interfaz), make_site.py (página e instalador), make_icon.py
+tools/store el paquete de la Microsoft Store: manifiesto, cómo se arma y cómo se prueba
 installer   plantilla del instalador de Windows y de la página de descarga
 web         versión web: capa de JUCE para el navegador, página (shell/) y compilación
 resources   fuente musical Bravura
@@ -181,11 +197,11 @@ También está dentro del programa, en *Ayuda ▸ Acerca de MIDI Score Recording
 - Código: **AGPL-3.0** (ver `LICENSE`). Usa [JUCE](https://juce.com), disponible bajo AGPLv3.
 - Fuente musical **Bravura** © Steinberg Media Technologies, bajo SIL Open Font License (`resources/fonts/OFL.txt`).
 - Patrones de separación silábica de **hyph-utf8** (https://github.com/hyphenation/tex-hyphen) para inglés (Gerard D.C. Kuiken, uso libre conservando el aviso), alemán y francés (MIT), portugués (BSD) y latín (MIT); el español, catalán e italiano se separan con reglas propias. Ver `src/model/HyphenPatterns.cpp`.
-- **GeneralUser GS** v2.0.3 (https://www.schristiancollins.com), © S. Christian Collins: los sonidos realistas. Su licencia permite usarlo y redistribuirlo; no va en este repositorio: la página publicada lleva su copia en `dl/sonidos/` con su licencia.
+- **GeneralUser GS** v2.0.3 (https://www.schristiancollins.com), © S. Christian Collins: los sonidos realistas. Su licencia permite usarlo y redistribuirlo; no va en este repositorio: la página publicada lleva su copia en `dl/sonidos/` con su licencia, y el paquete de la tienda la lleva dentro.
 - **msfa** (https://github.com/google/music-synthesizer-for-android), © Google, con las mejoras de **Dexed** (https://github.com/asb2m10/dexed), © Pascal Gauthier, licencia Apache 2.0: el motor FM de seis operadores, en `third_party/msfa/`. DX7 es una marca de Yamaha; este programa no tiene relación con Yamaha.
 - **TinySoundFont** (https://github.com/schellingb/TinySoundFont), © Bernhard Schelling, licencia MIT: reproduce los SoundFont (.sf2) en `third_party/tsf/`.
 - Versión web: fuentes **Liberation** (Sans, Serif, Mono), licencia SIL OFL 1.1 (`web/fonts/LICENSE-Liberation.txt`), y **MSRS Signos**, una selección de signos (♭, ♮, flechas...) de **DejaVu Sans** con otro nombre, con su licencia libre (`web/fonts/LICENSE-MSRS-Signos.txt`); compilada con **Emscripten**. La capa de JUCE para el navegador (`web/juce/`) se inspira en el trabajo de juce_emscripten (beschulz, Dreamtonics), escrita de nuevo para JUCE 8.
 - **Transkun** 2.0 (https://github.com/Yujia-Yan/Transkun), © 2021 Yujia Yan, licencia MIT: el modelo que reconoce el piano. No va en este repositorio: la integración continua lo exporta a ONNX y la página lo publica en `dl/transkun/` con su licencia. `tools/transkun/audio_a_midi_piano.py` es el script de Python del que sale el ajuste a compases.
-- **ONNX Runtime** y **onnxruntime-web** 1.22 (https://onnxruntime.ai), © Microsoft, licencia MIT: ejecutan el modelo. Va su cabecera en `third_party/onnxruntime/`; la biblioteca se publica en `dl/transkun/` y el programa la descarga con el modelo.
+- **ONNX Runtime** y **onnxruntime-web** 1.22 (https://onnxruntime.ai), © Microsoft, licencia MIT: ejecutan el modelo. Va su cabecera en `third_party/onnxruntime/`; la biblioteca se publica en `dl/transkun/` y el programa la descarga con el modelo (el paquete de la tienda lleva las dos cosas dentro y no descarga nada).
 - Codificador MP3 **shine** 3.1.1 (https://github.com/toots/shine), bajo GNU LGPL 2; se descarga al compilar.
 - VST es una marca registrada de Steinberg Media Technologies GmbH.

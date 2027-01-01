@@ -21,6 +21,12 @@ Desde aquí no se envía nada a la tienda: aquí se deja el paquete hecho y prob
 
 Lo demás es igual: partitura, piano roll, plugins VST3, sonidos propios, biblioteca, compartir, temas.
 
+**Dónde quedan los datos.** Las obras están donde el usuario las guarda y nadie las toca. Los ajustes, los temas y
+los sonidos propios están, como siempre, en la carpeta de datos del programa; pero a un programa de la tienda
+Windows le da para eso una carpeta privada (`%LOCALAPPDATA%\Packages\<paquete>\LocalCache\Roaming\MIDIScoreRecordingSession`),
+y **la borra al desinstalarlo**. Comprobado en la prueba. Está por decidir si los temas y los sonidos propios deben
+guardarse en otro sitio para que sobrevivan a una desinstalación.
+
 Lo que sigue descargando el programa dentro de la tienda es solo **contenido** (obras, sonidos, temas de la
 biblioteca), nunca programas.
 
