@@ -246,7 +246,7 @@ juce::Colour PianoRoll::noteColour (const Note& n, double playhead, juce::Colour
     // Como en la partitura: bajo el ratón, en rojo; elegida, del color de lo elegido del tema; sonando, del de la
     // nota que suena del tema
     if (n.id == hoverNote && drag == Drag::None)
-        return juce::Colour (0xffd81e1e);
+        return canvas.colours.hover;
     if (project.selection.count (n.id) > 0)
         return canvas.colours.accent;
     if (playhead >= 0 && n.start <= playhead && playhead < n.start + n.soundingLength())
@@ -643,7 +643,9 @@ void PianoRoll::paintKeyboard (juce::Graphics& g, double playhead)
             const bool pressed = p == keyDown, sounding = soundingKeys.count (p) > 0, hovered = p == hoverPitch && drag == Drag::None;
             if (pressed || sounding || hovered)
             {
-                g.setColour (pressed ? col.accent.withAlpha (0.65f) : sounding ? col.sounding.withAlpha (0.6f) : col.accent.withAlpha (0.30f));
+                // La tecla que se pulsa suena: del color de lo que suena, como la que toca la reproducción; la que
+                // está bajo el ratón (o la de la fila bajo el ratón), del de «bajo el ratón»
+                g.setColour (pressed ? col.sounding.withAlpha (0.65f) : sounding ? col.sounding.withAlpha (0.6f) : col.hover.withAlpha (0.30f));
                 g.fillRect (juce::Rectangle<float> (0.0f, y, black ? blackW : w, rowH));
             }
             if (pc == 0 && rowH >= 8.0f)
@@ -815,7 +817,7 @@ void PianoRoll::startMove (const Note& grabbed, juce::Point<float> at)
 
 void PianoRoll::pressAt (juce::Point<float> p, juce::ModifierKeys mods, bool touch, juce::Point<int> screen)
 {
-    juce::ignoreUnused (touch);
+    downTouch = touch;
     const auto zone = zoneAt (p);
     if (canvas.readOnly)
     {
@@ -1182,6 +1184,14 @@ void PianoRoll::dragTo (juce::Point<float> p, juce::ModifierKeys mods)
             {
                 if (p.getDistanceFrom (downPos) <= 5.0f)
                     return;
+                // Con el dedo, arrastrar en un hueco desplaza (con Mayús de la barra: el recuadro, como con el
+                // ratón). Un toque sin arrastrar sigue siendo un clic: pone la nota o lleva el cursor.
+                if (downTouch && ! mods.isShiftDown())
+                {
+                    drag = Drag::Pan;
+                    dragTo (p, mods);
+                    return;
+                }
                 drag = Drag::Lasso;
                 lassoTick = canvas.tickForX (juce::jmax (downPos.x, (float) keysWidth()));
                 lassoY = downPos.y + juce::jmax (0.0f, scrollY);
@@ -1284,6 +1294,11 @@ void PianoRoll::releaseAt (juce::Point<float> p, juce::ModifierKeys mods)
 {
     if (canvas.readOnly)
         return;
+    if (drag == Drag::Pan)
+    {
+        endDrag(); // (solo se ha desplazado la vista)
+        return;
+    }
     lastPos = p;
     if (pendingDeselectId != 0 && (drag == Drag::Move || drag == Drag::Resize))
     {
@@ -1505,9 +1520,6 @@ void PianoRoll::mouseDown (const juce::MouseEvent& e)
     if (swallowClick)
         return;
     pressAt (e.position, e.mods, e.source.isTouch(), e.getScreenPosition());
-    // Con el dedo, arrastrar en un hueco desplaza (con Mayús de la barra: el recuadro, como con el ratón)
-    if (drag == Drag::Pending && e.source.isTouch() && ! e.mods.isShiftDown())
-        drag = Drag::Pan;
 }
 
 void PianoRoll::mouseDrag (const juce::MouseEvent& e)
@@ -1520,7 +1532,6 @@ void PianoRoll::mouseDrag (const juce::MouseEvent& e)
 void PianoRoll::mouseUp (const juce::MouseEvent& e)
 {
     if (swallowClick) { swallowClick = false; return; }
-    if (drag == Drag::Pan) { drag = Drag::None; return; }
     releaseAt (e.position, e.mods);
 }
 

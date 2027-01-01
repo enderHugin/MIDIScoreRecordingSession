@@ -219,6 +219,8 @@ juce::var Theme::toVar (bool embedImage, const juce::File& imagesDir) const
         auto* score = new juce::DynamicObject();
         score->setProperty ("pentagrama", "#" + staff.toDisplayString (false));
         score->setProperty ("notas", "#" + notes.toDisplayString (false));
+        score->setProperty ("seleccionado", "#" + selected.toDisplayString (false));
+        score->setProperty ("bajoElRaton", "#" + hover.toDisplayString (false));
         score->setProperty ("suena", "#" + sounding.toDisplayString (false));
         score->setProperty ("reproduccion", "#" + playhead.toDisplayString (false));
         score->setProperty ("texto", "#" + text.toDisplayString (false));
@@ -437,6 +439,13 @@ Theme Theme::fromVar (const juce::var& v, const juce::File& imagesDir)
         t.sounding = sc ("suena", t.sounding);
         t.playhead = sc ("reproduccion", t.playhead);
         t.text = sc ("texto", t.text);
+        t.hover = sc ("bajoElRaton", t.hover);
+    }
+    // El color de lo seleccionado en la partitura: el suyo; en un tema de antes, que no lo trae, el que salía de
+    // «Lo elegido» (así se ve igual que se veía)
+    {
+        const auto s = v["partitura"].getProperty ("seleccionado", {}).toString().trimCharactersAtStart ("#");
+        t.selected = s.length() == 6 ? juce::Colour::fromString ("ff" + s) : selectedFromAccent (t.selection);
     }
     if (const auto tex = v["texturaImagen"]; tex.isObject())
     {
@@ -496,6 +505,15 @@ bool Theme::loadFrom (const juce::File& f, const juce::File& imagesDir, Theme& o
         return false;
     out = fromVar (v, imagesDir);
     return true;
+}
+
+juce::Colour Theme::selectedFromAccent (juce::Colour accent) noexcept
+{
+    // Un acento muy oscuro no se distingue de las notas negras: se aclaraba hasta que se viera
+    auto c = accent == juce::Colour (0xff000080) ? juce::Colour (0xff0a5fd0) : accent;
+    if (c.getPerceivedBrightness() < 0.35f)
+        c = c.withBrightness (juce::jmax (0.7f, c.getBrightness()));
+    return c;
 }
 
 const Theme& Theme::defaultTheme()
@@ -570,6 +588,9 @@ std::vector<Theme>& Theme::factoryList()
         icons ("Grafito", style::Icons::Lines, juce::Colour (0xff20242a), false);
         icons ("Noche", style::Icons::Lines, juce::Colour (0xffd6deee), true);
         icons ("Consola", style::Icons::Lines, juce::Colour (0xffdfe2e5), true);
+        // Lo seleccionado en la partitura, en estos temas hechos a mano: lo que salía de su «Lo elegido»
+        for (auto& t : list)
+            t.selected = selectedFromAccent (t.selection);
         return list;
     }();
     return themes;

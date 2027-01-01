@@ -202,9 +202,10 @@ private:
     void finishRename (bool commit);
     juce::Slider paperTextureAmount;
     std::unique_ptr<Swatch> windowSwatch, paperSwatch, iconSwatch, staffSwatch, notesSwatch, textSwatch, selectionSwatch, activeSwatch,
-                            soundingSwatch, playheadSwatch,
+                            selectedSwatch, hoverSwatch, soundingSwatch, playheadSwatch, // (los tres estados de una nota, y la línea)
                             glossSwatch, edgeSwatch; // el color del brillo y el del contorno (cada uno por su lado)
-    juce::Label playingLabel, soundingLabel, playheadLabel;
+    juce::Label stateLabel, selectedLabel, hoverLabel, soundingLabel; // una nota o un símbolo: seleccionado, bajo el ratón, sonando
+    juce::Label playingLabel, playheadLabel;
     juce::Label accentLabel, selectionLabel, activeLabel;
     juce::Label iconsLabel;
     juce::ComboBox iconSet;

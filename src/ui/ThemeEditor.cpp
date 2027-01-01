@@ -794,13 +794,26 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
     addAndMakeVisible (*staffSwatch);
     addAndMakeVisible (*notesSwatch);
     addAndMakeVisible (*textSwatch);
+    // Los tres estados de una nota o un símbolo, cada uno con su color: seleccionado, bajo el ratón y sonando
+    selectedSwatch = std::make_unique<Swatch> ([this] { return theme.selected; }, [this] (juce::Colour c) { theme.selected = c; changed(); });
+    hoverSwatch = std::make_unique<Swatch> ([this] { return theme.hover; }, [this] (juce::Colour c) { theme.hover = c; changed(); });
     soundingSwatch = std::make_unique<Swatch> ([this] { return theme.sounding; }, [this] (juce::Colour c) { theme.sounding = c; changed(); });
     playheadSwatch = std::make_unique<Swatch> ([this] { return theme.playhead; }, [this] (juce::Colour c) { theme.playhead = c; changed(); });
+    addAndMakeVisible (*selectedSwatch);
+    addAndMakeVisible (*hoverSwatch);
     addAndMakeVisible (*soundingSwatch);
     addAndMakeVisible (*playheadSwatch);
-    plain (playingLabel, txt ("Al sonar"));
-    plain (soundingLabel, txt ("Nota que suena"));
-    plain (playheadLabel, txt ("Línea de reproducción"));
+    plain (stateLabel, txt ("Estados"));
+    plain (selectedLabel, txt ("Seleccionado"));
+    plain (hoverLabel, txt ("Bajo el ratón"));
+    plain (soundingLabel, txt ("Sonando"));
+    stateLabel.setTooltip (txt ("El color de una nota o un símbolo según su estado, en la partitura y en el piano roll"));
+    selectedLabel.setTooltip (txt ("Las notas y los símbolos seleccionados; también el cursor, la guía de dónde va a quedar lo que se coloca y el recuadro de selección"));
+    hoverLabel.setTooltip (txt ("La nota o el símbolo que hay bajo el ratón (y, viendo la sesión de otra persona, lo que señala su ratón)"));
+    soundingLabel.setTooltip (txt ("La nota que suena al reproducir, y su tecla en el piano roll"));
+    plain (playingLabel, txt ("Reproducción"));
+    plain (playheadLabel, txt ("Línea"));
+    playheadLabel.setTooltip (txt ("La línea que recorre la partitura y el piano roll al reproducir"));
     selectionSwatch = std::make_unique<Swatch> ([this] { return theme.selection; }, [this] (juce::Colour c) { theme.selection = c; changed(); });
     activeSwatch = std::make_unique<Swatch> ([this] { return theme.active; }, [this] (juce::Colour c) { theme.active = c; changed(); });
     addAndMakeVisible (*selectionSwatch);
@@ -808,7 +821,7 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
     plain (accentLabel, txt ("Acentos"));
     plain (selectionLabel, txt ("Lo elegido"));
     plain (activeLabel, txt ("Botón activo"));
-    selectionLabel.setTooltip (txt ("Filas elegidas de las listas, opción señalada de los menús, pista elegida"));
+    selectionLabel.setTooltip (txt ("Filas elegidas de las listas, opción señalada de los menús, pista elegida (las notas seleccionadas, en «Estados»)"));
     activeLabel.setTooltip (txt ("La herramienta y la figura elegidas en la paleta"));
 
     opacity.setSliderStyle (juce::Slider::LinearHorizontal);
@@ -861,7 +874,8 @@ ThemeEditor::ThemeEditor (Theme& t, juce::File themesFolder, juce::File imagesFo
                                                                  paperExtras.get(),
                                                                  &scoreLabel, &staffLabel, staffSwatch.get(), &notesLabel, notesSwatch.get(),
                                                                  &textLabel, textSwatch.get(), &accentLabel, &selectionLabel, selectionSwatch.get(),
-                                                                 &playingLabel, &soundingLabel, soundingSwatch.get(), &playheadLabel, playheadSwatch.get(),
+                                                                 &stateLabel, &selectedLabel, selectedSwatch.get(), &hoverLabel, hoverSwatch.get(),
+                                                                 &soundingLabel, soundingSwatch.get(), &playingLabel, &playheadLabel, playheadSwatch.get(),
                                                                  &activeLabel, activeSwatch.get(), &imageLabel, &chooseImageButton, &clearImage,
                                                                  &imageName, &opacityLabel, &opacity, &modeLabel, &mode, &alignLabel, &alignX, &alignY })
             p2.push_back (c);
@@ -912,8 +926,8 @@ void ThemeEditor::showPage (int p)
         "Con relieve, las piezas tienen volumen, brillo y sombra; sin él, el aspecto es plano. «Volumen» y «Brillo» dicen "
         "cuánto; los tipos, cómo es. El punto de luz se ajusta al elegirlo como tipo de brillo. El cuadro de color a la derecha de "
         "«Tipo de brillo» es el color del brillo; con el borde «Contorno», el de su derecha es el color de la línea (clic para cambiarlo).",
-        "Los colores del papel, del pentagrama, de las notas y del texto, y una imagen tras la partitura. El piano roll "
-        "se pinta con estos mismos: el papel de fondo, el pentagrama en la rejilla y las notas en las barras y el teclado.",
+        "Los colores del papel, del pentagrama, de las notas y del texto, y una imagen tras la partitura; en «Estados», el de "
+        "una nota o un símbolo seleccionado, bajo el ratón o sonando. El piano roll se pinta con estos mismos colores.",
         "Una pista con color propio (menú de la pista, o Alt + rueda en su franja del mezclador) usa su tono; aquí se decide "
         "la saturación (100% = la del color), el brillo y el contraste. En el mezclador, el contraste son las luces y "
         "sombras de la franja; en la partitura, cuánto se marca el velo de la pista en edición." };
@@ -1347,30 +1361,25 @@ void ThemeEditor::resized()
         paperTextureImageButton.setBounds (paperLine2.removeFromLeft (100).reduced (0, 3));
         paperExtras->setBounds (p.removeFromTop (30));
         paperExtras->layout (170);
-        auto scoreLine = p.removeFromTop (32);
-        scoreLabel.setBounds (scoreLine.removeFromLeft (90));
-        staffLabel.setBounds (scoreLine.removeFromLeft (90));
-        staffSwatch->setBounds (scoreLine.removeFromLeft (50).reduced (2, 4));
-        scoreLine.removeFromLeft (20);
-        notesLabel.setBounds (scoreLine.removeFromLeft (125));
-        notesSwatch->setBounds (scoreLine.removeFromLeft (50).reduced (2, 4));
-        scoreLine.removeFromLeft (20);
-        textLabel.setBounds (scoreLine.removeFromLeft (110));
-        textSwatch->setBounds (scoreLine.removeFromLeft (50).reduced (2, 4));
-        auto playingLine = p.removeFromTop (32);
-        playingLabel.setBounds (playingLine.removeFromLeft (90));
-        soundingLabel.setBounds (playingLine.removeFromLeft (110));
-        soundingSwatch->setBounds (playingLine.removeFromLeft (50).reduced (2, 4));
-        // (sin hueco: así «Línea de reproducción» queda debajo de «Notas y símbolos»)
-        playheadLabel.setBounds (playingLine.removeFromLeft (125));
-        playheadSwatch->setBounds (playingLine.removeFromLeft (50).reduced (2, 4));
-        auto accentLine = p.removeFromTop (32);
-        accentLabel.setBounds (accentLine.removeFromLeft (90));
-        selectionLabel.setBounds (accentLine.removeFromLeft (90));
-        selectionSwatch->setBounds (accentLine.removeFromLeft (50).reduced (2, 4));
-        accentLine.removeFromLeft (20);
-        activeLabel.setBounds (accentLine.removeFromLeft (125));
-        activeSwatch->setBounds (accentLine.removeFromLeft (50).reduced (2, 4));
+        // Cuatro filas con las mismas columnas: el nombre de la fila y hasta tres colores, cada uno con su rótulo
+        auto colourRow = [&p] (juce::Label& title, std::initializer_list<std::pair<juce::Label*, Swatch*>> items)
+        {
+            static constexpr int labelWidths[] = { 100, 125, 110 };
+            auto line = p.removeFromTop (32);
+            title.setBounds (line.removeFromLeft (100));
+            int column = 0;
+            for (auto& [label, swatch] : items)
+            {
+                if (column > 0)
+                    line.removeFromLeft (20);
+                label->setBounds (line.removeFromLeft (labelWidths[column++]));
+                swatch->setBounds (line.removeFromLeft (50).reduced (2, 4));
+            }
+        };
+        colourRow (scoreLabel, { { &staffLabel, staffSwatch.get() }, { &notesLabel, notesSwatch.get() }, { &textLabel, textSwatch.get() } });
+        colourRow (stateLabel, { { &selectedLabel, selectedSwatch.get() }, { &hoverLabel, hoverSwatch.get() }, { &soundingLabel, soundingSwatch.get() } });
+        colourRow (playingLabel, { { &playheadLabel, playheadSwatch.get() } });
+        colourRow (accentLabel, { { &selectionLabel, selectionSwatch.get() }, { &activeLabel, activeSwatch.get() } });
         p.removeFromTop (8);
         auto imageLine = p.removeFromTop (32);
         imageLabel.setBounds (imageLine.removeFromLeft (170));

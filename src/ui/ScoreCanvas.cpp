@@ -42,13 +42,11 @@ void ScoreCanvas::setScoreColours (juce::Colour staff, juce::Colour notes, juce:
     repaint();
 }
 
-void ScoreCanvas::setSelectionColour (juce::Colour sel)
+void ScoreCanvas::setStateColours (juce::Colour selected, juce::Colour hover, juce::Colour sounding)
 {
-    // Un acento muy oscuro no se distingue de las notas negras: se aclara hasta que se vea
-    auto c = sel == juce::Colour (0xff000080) ? juce::Colour (0xff0a5fd0) : sel;
-    if (c.getPerceivedBrightness() < 0.35f)
-        c = c.withBrightness (juce::jmax (0.7f, c.getBrightness()));
-    colours.accent = c;
+    colours.accent = selected;
+    colours.hover = hover;
+    colours.sounding = sounding;
     repaint();
 }
 
@@ -1212,7 +1210,7 @@ void ScoreCanvas::paintTempoMarks (juce::Graphics& g, int firstTick, int lastTic
         if (tick < firstTick - kPPQ * 8 || tick > lastTick) return;
         const auto r = tempoMarkBounds (tick, bpm);
         const bool hot = ! approx && hoverTempoTick == tick;
-        g.setColour (hot ? colours.accent : colour);
+        g.setColour (hot ? colours.hover : colour); // bajo el ratón
         // La negra (con su plica) y « = 120» (« ≈ 96» si es el de una sección de la interpretación)
         music.draw (g, glyph::noteQuarter, r.getX(), r.getBottom() - sp * 0.4f, sp * 0.9f);
         g.setFont (f);
@@ -1419,9 +1417,9 @@ void ScoreCanvas::paintProgramChanges (juce::Graphics& g, int trackIndex, int fi
             continue;
         const auto r = programBounds (trackIndex, e);
         const bool hot = hoverMark == e.id;
-        g.setColour ((hot ? colours.accent : (colours.text == juce::Colours::black ? juce::Colour (0xff3a5a80) : colours.text)).withAlpha (hot ? 0.14f : 0.08f));
+        g.setColour ((hot ? colours.hover : (colours.text == juce::Colours::black ? juce::Colour (0xff3a5a80) : colours.text)).withAlpha (hot ? 0.14f : 0.08f));
         g.fillRoundedRectangle (r, 3.0f);
-        g.setColour (hot ? colours.accent : (colours.text == juce::Colours::black ? juce::Colour (0xff3a5a80) : colours.text));
+        g.setColour (hot ? colours.hover : (colours.text == juce::Colours::black ? juce::Colour (0xff3a5a80) : colours.text));
         // Banderita de "cambio de instrumento" y el nombre
         g.fillRect (juce::Rectangle<float> (r.getX(), r.getY(), 1.5f, r.getHeight() + sp * 1.2f));
         g.drawText (programName ? programName (trackIndex, e.data1) : juce::String (e.data1), r.withTrimmedLeft (sp * 0.8f),
@@ -1577,7 +1575,8 @@ void ScoreCanvas::paintMarks (juce::Graphics& g, int trackIndex, int firstTick, 
         // color y su grosor (del tema)
         const bool dynamicKind = m.type == Mark::Type::Dynamic || m.type == Mark::Type::Crescendo || m.type == Mark::Type::Decrescendo;
         const float weight = ! dynamicKind ? 1.0f : m.showOnly ? colours.markShownWeight : colours.markEffectWeight;
-        g.setColour ((hoverMark == m.id || project.selection.count (m.id) > 0 ? colours.accent
+        // (bajo el ratón, seleccionado o como sea: los mismos tres estados que las notas)
+        g.setColour ((hoverMark == m.id ? colours.hover : project.selection.count (m.id) > 0 ? colours.accent
                       : ! dynamicKind || printing ? colours.ink : m.showOnly ? colours.markShown : colours.markEffect)
                          .withMultipliedAlpha (m.extra ? 0.42f : 1.0f)); // (las extra, atenuadas)
         switch (m.type)
@@ -1911,7 +1910,7 @@ void ScoreCanvas::paintStaffMusic (juce::Graphics& g, int trackIndex, int staff,
             {
                 const float y = pos.yForStep (displayStep (t, *n));
                 const float x0 = xForTick (n->start) - sp * 0.3f, x1 = xForTick (n->end());
-                g.setColour (juce::Colour (0xffd81e1e).withAlpha (0.13f));
+                g.setColour (colours.hover.withAlpha (0.13f));
                 g.fillRoundedRectangle (x0, y - sp * 0.6f, juce::jmax (headW, x1 - x0), sp * 1.2f, sp * 0.5f);
                 break;
             }
@@ -2005,7 +2004,7 @@ void ScoreCanvas::paintStaffMusic (juce::Graphics& g, int trackIndex, int staff,
             auto c = colours.ink;
             if ((n->id == hoverNote && drag == Drag::None)
                 || (remote.visible && remote.track == trackIndex && n->start == remote.hoverStart && n->pitch == remote.hoverPitch))
-                c = juce::Colour (0xffd81e1e); // bajo el ratón (el mío o el de quien miro)
+                c = colours.hover; // bajo el ratón (el mío o el de quien miro)
             else if (project.selection.count (n->id) > 0)
                 c = colours.accent;
             else if (playhead >= 0 && n->start <= playhead && playhead < n->start + n->soundingLength())
@@ -2094,7 +2093,7 @@ void ScoreCanvas::paintStaffMusic (juce::Graphics& g, int trackIndex, int staff,
                                               [this] (const Head& h) { return project.selection.count (h.piece->note->id) > 0; });
         const bool stemHovered = std::any_of (heads.begin(), heads.end(),
                                               [this] (const Head& h) { return h.piece->note->id == hoverNote; }) && drag == Drag::None;
-        g.setColour (stemHovered ? juce::Colour (0xffd81e1e) : allSelected ? colours.accent : colourFor (heads.front().piece->note));
+        g.setColour (stemHovered ? colours.hover : allSelected ? colours.accent : colourFor (heads.front().piece->note));
         const float lowY = heads.front().y, highY = heads.back().y;
         const float middle = pos.lineY (2);
         // Dónde agarra la plica cada cabeza (el aspa, en la esquina del lado de la plica)
@@ -2195,7 +2194,7 @@ void ScoreCanvas::paintStaffMusic (juce::Graphics& g, int trackIndex, int staff,
     {
         g.setColour (paperColour.withAlpha (0.85f));
         g.fillEllipse (juce::Rectangle<float> (onTop.w + sp * 0.5f, sp * 1.3f).withCentre ({ onTop.x + onTop.w * 0.5f, onTop.y }));
-        g.setColour (juce::Colour (0xffd81e1e));
+        g.setColour (colours.hover);
         music.draw (g, onTop.head, onTop.x, onTop.y, sp);
         if (onTop.dotted)
             music.draw (g, glyph::dot, onTop.x + onTop.w + sp * 0.35f, onTop.y - (onTop.onLine ? sp * 0.5f : 0.0f), sp);
@@ -5217,9 +5216,9 @@ void ScoreCanvas::paintRemote (juce::Graphics& g)
     if (remote.down)
     {
         // Botón pulsado: un anillo
-        g.setColour (juce::Colour (0xffd81e1e).withAlpha (0.35f));
+        g.setColour (colours.hover.withAlpha (0.35f));
         g.fillEllipse (x - 11.0f, y - 11.0f, 22.0f, 22.0f);
-        g.setColour (juce::Colour (0xffd81e1e));
+        g.setColour (colours.hover);
         g.drawEllipse (x - 11.0f, y - 11.0f, 22.0f, 22.0f, 2.0f);
     }
     // La flecha del ratón

@@ -57,9 +57,17 @@ struct Theme
     juce::Colour staff { 0xff505050 };    // partitura: pentagrama, barras de compás
     juce::Colour notes { 0xff000000 };    // partitura: notas, silencios, claves y demás símbolos
     juce::Colour text { 0xff000000 };     // partitura: nombres de pista y letra
-    juce::Colour sounding { 0xffd3202c }; // partitura: la nota que suena al reproducir (el «karaoke»)
+    /** Los tres estados de una nota o un símbolo, en la partitura y en el piano roll, cada uno con su color:
+        seleccionado (también el cursor, la guía de dónde va a quedar lo que se coloca y el recuadro), bajo el ratón
+        y sonando (la nota que suena al reproducir, el «karaoke»; y su tecla en el piano roll). */
+    juce::Colour selected { 0xff0a5fd0 };
+    juce::Colour hover { 0xffd81e1e };
+    juce::Colour sounding { 0xffd3202c };
+    /** El «seleccionado» de un tema de antes de tener color propio: salía de «Lo elegido» (selection), aclarado si
+        era muy oscuro para distinguirse de las notas negras (con el azul marino de siempre, el azul de siempre). */
+    static juce::Colour selectedFromAccent (juce::Colour accent) noexcept;
     juce::Colour playhead { 0xffd3202c }; // partitura: la línea de la reproducción
-    juce::Colour selection { 0xff000080 };  // acento: lo elegido (filas de listas, menús, pista elegida)
+    juce::Colour selection { 0xff000080 };  // acento: lo elegido (filas de listas, menús, pista elegida); las notas, con «selected»
     juce::Colour active { 0xff00e0e8 };     // acento: botón activo de la paleta
     float lockGlowOpacity = 0.35f;          // el brillo del candado (su color, en su zona)
     style::LockGlow lockGlow() const;

@@ -225,8 +225,9 @@ MARCAS (tercera columna de la paleta; se ponen donde está el cursor)
   notas elegidas, solo cambian esas).
   Los colores son los del tema (Ver > Temas..., «Partitura y fondo» y «Pistas con color»), los mismos
   de la partitura: el papel de fondo (con su textura, su imagen y el velo de la pista en edición), el
-  pentagrama en la rejilla, las notas en las barras y en el teclado, y lo elegido, lo que suena y la
-  línea de la reproducción. Si la pista tiene color propio, sus barras llevan su tono.
+  pentagrama en la rejilla, las notas en las barras y en el teclado, los tres estados de una nota
+  o un símbolo («Estados»: seleccionado, bajo el ratón y sonando) y la línea de la reproducción.
+  Si la pista tiene color propio, sus barras llevan su tono.
 
 GRABAR CON UN TECLADO MIDI
   Grabar ... graba en tiempo real en las pistas con "Rec" activado (o en la actual).

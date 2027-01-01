@@ -1,6 +1,15 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.99.16 — 2027-01-01
+
+- **Temas: tres colores para los tres estados de una nota o un símbolo.** En Ver › Temas…, «Partitura y fondo», hay una fila nueva, «Estados», con tres colores: **Seleccionado**, **Bajo el ratón** y **Sonando**. Valen para la partitura y para el piano roll. «Bajo el ratón» es nuevo (antes era un rojo fijo); «Sonando» es el que se llamaba «Nota que suena».
+- **«Seleccionado» tiene color propio.** Antes las notas seleccionadas salían de «Lo elegido», que también pinta las filas de las listas y los menús, y la partitura lo aclaraba por su cuenta si era oscuro (con el azul marino se veían de otro azul). Ahora se ve justo el color que se pone, y «Lo elegido» queda para listas, menús y la pista elegida. Los temas que ya había se ven igual: su «Seleccionado» nace con el color que se veía. Con él van también el cursor, la guía de dónde va a quedar lo que se coloca y el recuadro de selección, como hasta ahora.
+- **Bajo el ratón, todo igual.** Una dinámica, un regulador, un pedal, un cambio de instrumento o una marca de tempo bajo el ratón se ponen del color de «Bajo el ratón», como las notas (antes se ponían como si estuvieran seleccionados). El anillo del ratón de quien miras en una sesión compartida usa ese mismo color.
+- **Piano roll: el teclado sigue los mismos tres estados.** La tecla de la fila que hay bajo el ratón se tiñe de «Bajo el ratón», y la que se pulsa (suena) o toca la reproducción, de «Sonando» (antes, la de bajo el ratón y la pulsada iban con el color de lo elegido).
+- **Temas:** en esa página, «Línea de reproducción» pasa a su fila, «Reproducción».
+- **Piano roll con el dedo (Android, iPad): un toque ya hace de clic.** Con la herramienta de la nota, un toque pone la nota; con la flecha, lleva el cursor. Antes un toque en un hueco no hacía nada (solo se podía desplazar la vista). Arrastrar con el dedo en un hueco sigue desplazando.
+
 ## 0.99.15 — 2027-01-01
 
 - **Piano roll: los colores salen del tema.** Se pinta con los mismos datos del tema que la partitura (Ver › Temas…, pestañas «Partitura y fondo» y «Pistas con color»), y cambia al momento al cambiarlos. El fondo es el que la partitura pinta para la pista en edición: el papel, con su textura y con la imagen de detrás, y encima el velo de la pista (el mismo color que tiene su franja en la partitura; antes era el papel liso). La rejilla y las rayas, del color del pentagrama. Las barras, de la tinta de las notas, más viva cuanto más fuerte suena. Lo elegido, la nota que suena y la línea de la reproducción, con sus colores del tema, como ya iban.

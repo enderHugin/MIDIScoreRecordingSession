@@ -3569,13 +3569,12 @@ void MainComponent::styleCanvas (ScoreCanvas& c)
     c.setBackground (theme.paper, loadedImage, theme.imageOpacity, theme.imageMode, theme.imageAlignX, theme.imageAlignY);
     c.setPaperTexture (theme.paperLook());
     c.setScoreColours (theme.staff, theme.notes, theme.text);
-    c.colours.sounding = theme.sounding; // la nota que suena y la línea de la reproducción, del tema
+    c.setStateColours (theme.selected, theme.hover, theme.sounding); // seleccionado, bajo el ratón y sonando, del tema
     c.colours.markEffect = theme.markColour (false);
     c.colours.markShown = theme.markColour (true);
     c.colours.markEffectWeight = theme.markWeight[0];
     c.colours.markShownWeight = theme.markWeight[1];
     c.colours.play = theme.playhead;
-    c.setSelectionColour (theme.selection);
     c.repaint();
     if (&c == &canvas)
         pianoRoll.repaint(); // (pinta con esos mismos datos)

@@ -123,6 +123,7 @@ private:
     juce::Point<float> downPos, lastPos;
     juce::ModifierKeys lastMods;
     bool swallowClick = false, scissorsCopy = false, velocityCheckpointed = false, resizeCheckpointed = false;
+    bool downTouch = false; // lo pulsado es un dedo: arrastrar en un hueco desplaza (un toque sin arrastrar es un clic)
     uint32_t hoverNote = 0, pendingDeselectId = 0;
     int hoverPitch = -1;                   // la fila bajo el ratón (se marca en el teclado)
     int keyDown = -1;                      // la tecla del teclado que se está pulsando

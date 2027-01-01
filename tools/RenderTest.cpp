@@ -1553,6 +1553,35 @@ int main (int argc, char** argv)
         check (back.shape.glossColour == juce::Colour (0xffffd36b) && back.shape.edgeColour == juce::Colour (0xff204080)
                && old.shape.glossColour == juce::Colour (0xffffffff) && old.shape.edgeColour == juce::Colour (0xff000000) && old.shape.edgeStyle == 0,
                "temas: el color del brillo y el del contorno se guardan; los temas de antes, blanco y negro");
+        {
+            // Los tres estados de una nota o un símbolo, cada uno con su color: seleccionado, bajo el ratón y sonando
+            Theme s;
+            s.selected = juce::Colour (0xff11aa33);
+            s.hover = juce::Colour (0xffaa11cc);
+            s.sounding = juce::Colour (0xffcc7711);
+            const auto again = Theme::fromVar (s.toVar (false, images), images);
+            check (again.selected == s.selected && again.hover == s.hover && again.sounding == s.sounding,
+                   "temas: los colores de seleccionado, bajo el ratón y sonando se guardan");
+            // Un tema de antes no traía el de lo seleccionado ni el de bajo el ratón: se ve como se veía (lo seleccionado
+            // salía de «Lo elegido», aclarado si era oscuro; bajo el ratón, el rojo)
+            auto before = s.toVar (false, images);
+            if (auto* o = before["partitura"].getDynamicObject())
+            {
+                o->removeProperty ("seleccionado");
+                o->removeProperty ("bajoElRaton");
+            }
+            auto accentIs = [&before] (const char* hex) { if (auto* a = before["acentos"].getDynamicObject()) a->setProperty ("seleccion", hex); };
+            accentIs ("#000080");
+            const auto navy = Theme::fromVar (before, images);
+            accentIs ("#C98418");
+            const auto amber = Theme::fromVar (before, images);
+            check (navy.selected == juce::Colour (0xff0a5fd0) && navy.hover == juce::Colour (0xffd81e1e) && amber.selected == juce::Colour (0xffc98418),
+                   "temas de antes: lo seleccionado sale de «Lo elegido» como se veía, y bajo el ratón, el rojo de siempre");
+            bool builtInsSame = true;
+            for (auto& b : Theme::builtIns())
+                builtInsSame = builtInsSame && b.selected == Theme::selectedFromAccent (b.selection) && b.hover == juce::Colour (0xffd81e1e);
+            check (builtInsSame, "temas de fábrica: lo seleccionado y lo de bajo el ratón se ven como antes");
+        }
     }
 
     // base64 rápido: idéntico al de JUCE, en los dos sentidos
@@ -2826,6 +2855,114 @@ int main (int argc, char** argv)
                 const float after = roll.yForPitch (64) - (float) roll.notesHeight() * 0.5f;
                 check (std::abs (before - after) < 1.0f, "piano roll: al cambiar el alto, lo que estaba en medio sigue en medio");
                 roll.setSize (1200, 520);
+            }
+            {
+                // Con el dedo (Android, iPad): un toque con la nota pone una, como un clic; arrastrar en un hueco
+                // desplaza la vista (no hace recuadro)
+                pr.tool = ss::Tool::Note;
+                pr.setDuration (ss::kPPQ);
+                roll.showTrackNotes();
+                const auto before = pr.song.tracks[0].notes.size();
+                const juce::Point<float> at (sc.xForTick (2880) + 10.0f, roll.yForPitch (62) + row * 0.5f);
+                roll.pressAt (at, left, true);
+                roll.releaseAt (at, left);
+                check (pr.song.tracks[0].notes.size() == before + 1, "piano roll: con el dedo, un toque con la nota pone una");
+                pr.undo();
+                pr.tool = ss::Tool::Select;
+                const double scrollBefore = sc.scrollTick;
+                const float yBefore = roll.yForPitch (60);
+                const juce::Point<float> from (sc.xForTick (2880), roll.yForPitch (70) + 3.0f), to = from + juce::Point<float> (-120.0f, 40.0f);
+                roll.pressAt (from, left, true);
+                roll.dragTo (from + (to - from) * 0.5f, left);
+                roll.dragTo (to, left);
+                roll.releaseAt (to, left);
+                check (sc.scrollTick > scrollBefore + 100.0 && std::abs (roll.yForPitch (60) - yBefore - 40.0f) < 2.0f && pr.selection.empty(),
+                       "piano roll: con el dedo, arrastrar en un hueco desplaza la vista");
+                sc.scrollTick = scrollBefore;
+                roll.showTrackNotes();
+            }
+            {
+                // Los tres estados de una nota o un símbolo, cada uno con su color del tema: seleccionado, bajo el
+                // ratón y sonando. Aquí y en la partitura.
+                const auto coloursBefore = sc.colours;
+                const juce::Colour chosen (0xff11aa33), over (0xffaa11cc), sound (0xffcc7711);
+                sc.setStateColours (chosen, over, sound);
+                roll.showTrackNotes();
+                auto near = [] (juce::Colour x, juce::Colour y)
+                {
+                    return std::abs (x.getRed() - y.getRed()) + std::abs (x.getGreen() - y.getGreen()) + std::abs (x.getBlue() - y.getBlue()) < 14;
+                };
+                auto rollShot = [&]
+                {
+                    juce::Image shot (juce::Image::ARGB, roll.getWidth(), roll.getHeight(), true);
+                    juce::Graphics sg (shot);
+                    roll.paintEntireComponent (sg, false);
+                    return shot;
+                };
+                const auto r = roll.noteBounds (note (c));
+                const int bx = (int) r.getRight() - 8, by = (int) r.getCentreY();
+                const juce::Point<float> away (300.0f, (float) roll.getHeight() - 5.0f); // (en el carril de la fuerza: sobre ninguna nota)
+                roll.hoverAt (centre (c), MK());
+                const auto hovered = rollShot();
+                roll.hoverAt (away, MK());
+                const auto plain = rollShot();
+                check (near (hovered.getPixelAt (bx, by), over) && ! near (plain.getPixelAt (bx, by), over),
+                       "piano roll: la nota bajo el ratón, del color de «bajo el ratón» del tema");
+                check (hovered.getPixelAt (4, by) != plain.getPixelAt (4, by) && hovered.getPixelAt (4, by).getBlue() > hovered.getPixelAt (4, by).getGreen(),
+                       "piano roll: y la tecla de su fila, teñida de ese color");
+                pr.selection = { c };
+                const auto picked = rollShot().getPixelAt (bx, by);
+                pr.clearSelection();
+                sc.getPlayhead = [] { return 1000.0; };
+                const auto playing = rollShot().getPixelAt (bx, by);
+                sc.getPlayhead = nullptr;
+                check (near (picked, chosen) && near (playing, sound), "piano roll: la seleccionada y la que suena, con sus colores del tema");
+
+                // En la partitura: una nota bajo el ratón y un símbolo bajo el ratón se ven del mismo color (el
+                // símbolo ya no se pone como si estuviera seleccionado)
+                ss::Mark mark;
+                mark.id = pr.song.newId();
+                mark.tick = 2400; // (donde no hay notas)
+                mark.type = ss::Mark::Type::Dynamic;
+                mark.value = 3;
+                pr.song.tracks[0].marks.push_back (mark);
+                auto scoreCount = [&] (juce::Colour wanted)
+                {
+                    juce::Image shot (juce::Image::ARGB, sc.getWidth(), sc.getHeight(), true);
+                    { juce::Graphics sg (shot); sc.paintEntireComponent (sg, false); }
+                    int count = 0;
+                    const juce::Image::BitmapData data (shot, juce::Image::BitmapData::readOnly);
+                    for (int y = 0; y < data.height; ++y)
+                        for (int x = 0; x < data.width; ++x)
+                            count += near (data.getPixelColour (x, y), wanted) ? 1 : 0;
+                    return count;
+                };
+                auto moveTo = [&] (juce::Point<float> at)
+                {
+                    const auto now = juce::Time::getCurrentTime();
+                    sc.mouseMove (juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at, MK(), 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                                                    &sc, &sc, now, at, now, 0, false));
+                };
+                // (el ratón baja por la columna de la nota, y luego por la del símbolo, hasta dar con cada uno)
+                auto foundIn = [&] (float x)
+                {
+                    int best = 0;
+                    for (float y = 4.0f; y < (float) sc.getHeight() && best < 12; y += 3.0f)
+                    {
+                        moveTo ({ x, y });
+                        best = juce::jmax (best, scoreCount (over));
+                    }
+                    return best;
+                };
+                moveTo ({ 2.0f, 2.0f });
+                const int none = scoreCount (over);
+                const int onNote = foundIn (sc.xForTick (960) + 4.0f);
+                const int onMark = foundIn (sc.xForTick (2400) + 6.0f);
+                moveTo ({ 2.0f, 2.0f });
+                check (none == 0 && onNote >= 12, "partitura: la nota bajo el ratón, del color de «bajo el ratón» del tema");
+                check (onMark >= 12, "partitura: un símbolo bajo el ratón, de ese mismo color (no como si estuviera seleccionado)");
+                pr.song.tracks[0].marks.clear();
+                sc.colours = coloursBefore;
             }
         }
         // Los tipos de brillo y de borde del tema, en una hoja (/tmp/relieve.png): una fila por brillo, una columna por borde

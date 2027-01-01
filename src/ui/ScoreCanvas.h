@@ -119,9 +119,11 @@ public:
         juce::Colour ink     { 0xff000000 };  // notas, claves, armaduras, compases, marcas
         juce::Colour rest    { 0xff202020 };  // silencios
         juce::Colour text    { 0xff000000 };  // nombres de pista, letra
-        juce::Colour accent  { 0xff0a5fd0 };  // selección y cursor
-        juce::Colour play    { 0xffd3202c };
-        juce::Colour sounding{ 0xffd3202c };
+        // Los tres estados de una nota o un símbolo (del tema): seleccionado, bajo el ratón y sonando
+        juce::Colour accent  { 0xff0a5fd0 };  // lo seleccionado (y el cursor, la guía y el recuadro)
+        juce::Colour hover   { 0xffd81e1e };  // lo que está bajo el ratón (el mío o el de quien miro)
+        juce::Colour sounding{ 0xffd3202c };  // la nota que suena
+        juce::Colour play    { 0xffd3202c };  // la línea de la reproducción
         juce::Colour warn    { 0xffd3202c };  // lo que no se puede (soltar algo donde no cabe)
         juce::Colour faint   { 0x12000000 };
         juce::Colour cut     { 0x3300a0c0 };
@@ -131,8 +133,8 @@ public:
     Colours colours;
     /** staff: pentagrama; notes: notas y símbolos; text: textos. */
     void setScoreColours (juce::Colour staff, juce::Colour notes, juce::Colour text);
-    /** Lo elegido en la partitura: el acento del tema (con el azul marino de siempre, el azul de siempre). */
-    void setSelectionColour (juce::Colour themeSelection);
+    /** Los tres estados de una nota o un símbolo, con sus colores del tema: seleccionado, bajo el ratón y sonando. */
+    void setStateColours (juce::Colour selected, juce::Colour hover, juce::Colour sounding);
 
     /** Para imprimir: sin cursor, selección ni resaltados; papel blanco; spacing = espacio entre líneas. */
     void configureForPrint (float spacing);
