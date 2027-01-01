@@ -29,7 +29,10 @@ void dissociate (const Type& type);
 void openWindowsDefaults();
 /** Quita lo que versiones anteriores registraron para las obras .sesion (ya no se asocian). */
 void removeObsolete();
+/** ¿Se pueden marcar aquí? (En Windows, salvo en la versión de la tienda.) */
 bool supported();
+/** Versión de la tienda: los tipos los declara el paquete y Windows los conoce sin tocar el registro. */
+bool declaredByPackage();
 } // namespace assoc
 
 class FileAssociationsPanel : public juce::Component

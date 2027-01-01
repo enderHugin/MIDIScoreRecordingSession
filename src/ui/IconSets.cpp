@@ -1,5 +1,6 @@
 // IconSets.cpp
 #include "IconSets.h"
+#include "../util/Store.h"
 
 #if JUCE_WINDOWS
  #ifndef NOMINMAX
@@ -149,6 +150,9 @@ void setShortcutIcons (const juce::String& location)
 
 void applyToSystem()
 {
+    // Versión de la tienda: los iconos de los archivos y del menú Inicio los pone el paquete
+    if (store::packaged())
+        return;
     const auto exe = juce::File::getSpecialLocation (juce::File::currentExecutableFile).getFullPathName();
     bool changed = false;
     if (chosen.isNotEmpty())

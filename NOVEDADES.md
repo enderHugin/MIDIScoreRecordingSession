@@ -1,6 +1,17 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.99.17 — 2027-01-01
+
+- **La versión de la tienda de Microsoft.** Desde esta versión el programa sale también como paquete para la Microsoft Store, y cada versión se instala y se prueba así en un Windows antes de publicarla: se abre, abre una obra con doble clic, busca plugins y transcribe un piano. **Todavía no está en la tienda:** el paquete queda hecho y probado.
+- **Es el mismo programa.** Cuando se abre instalado desde la tienda lo sabe, y entonces:
+  - **no se actualiza solo:** las versiones nuevas las reparte la tienda. Ayuda › Buscar actualizaciones… lo dice;
+  - **lleva dentro** los sonidos realistas y la transcripción de piano, y no descarga nada para eso;
+  - **no apunta los tipos de archivo en el registro de Windows:** los declara el paquete. Las obras `.session` se abren con doble clic y los MIDI salen en «Abrir con». En Configuración › Este equipo queda el botón que lleva a la página de Windows;
+  - **no escribe nada en su carpeta:** los datos van en la del usuario.
+- **Fuera de la tienda no cambia nada.** El instalador de Windows, Linux y la versión web siguen igual.
+- Cómo se hace y cómo se prueba: `docs/TIENDA.md`.
+
 ## 0.99.16 — 2027-01-01
 
 - **Temas: tres colores para los tres estados de una nota o un símbolo.** En Ver › Temas…, «Partitura y fondo», hay una fila nueva, «Estados», con tres colores: **Seleccionado**, **Bajo el ratón** y **Sonando**. Valen para la partitura y para el piano roll. «Bajo el ratón» es nuevo (antes era un rojo fijo); «Sonando» es el que se llamaba «Nota que suena».
