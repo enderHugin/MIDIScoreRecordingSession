@@ -176,6 +176,7 @@ src/update  actualizaciones dentro del programa (motor y ventana)
 src/util    registro de lo que pasa, y si el programa viene de la tienda (Store)
 tools       RenderTest (pruebas sin interfaz), make_site.py (página e instalador), make_icon.py
 tools/store el paquete de la Microsoft Store: manifiesto, cómo se arma y cómo se prueba
+tools/copos hacer_copos.py: dibuja los copos de nieve de las texturas (resources/texturas/copos_*.png)
 installer   plantilla del instalador de Windows y de la página de descarga
 web         versión web: capa de JUCE para el navegador, página (shell/) y compilación
 resources   fuente musical Bravura
@@ -208,4 +209,5 @@ También está dentro del programa, en *Ayuda ▸ Acerca de MIDI Score Recording
 - **Mbed TLS** 3.6.8 (https://github.com/Mbed-TLS/mbedtls), bajo Apache 2.0: el cifrado del directo y de la conexión con el Chromecast. Se descarga al compilar.
 - **minimp3** (https://github.com/lieff/minimp3), de dominio público (CC0): lee el MP3 del sonido grabado de una obra mientras llega, en `third_party/minimp3/`.
 - **QR Code generator** de Project Nayuki (https://www.nayuki.io/page/qr-code-generator-library), licencia MIT: dibuja los códigos QR, en `third_party/qrcodegen/`.
+- Los **copos de nieve** de las texturas (`resources/texturas/copos_*.png`) son dibujos propios del proyecto: los hace `tools/copos/hacer_copos.py`.
 - VST es una marca registrada de Steinberg Media Technologies GmbH.

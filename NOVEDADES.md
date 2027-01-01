@@ -1,6 +1,11 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.99.18 — 2027-01-01
+
+- **Copos de nieve nuevos, dibujados para el programa.** Las tres texturas de copos («muchos», «estampado» y «sueltos, nevando», en el grupo «Nieve» de la lista de texturas) llevan copos nuevos: 19 dibujos propios de cristales de seis brazos, más finos y más nítidos que los de antes. Se eligen igual y llenan lo mismo; si un tema tuyo las usa, se verá con los copos nuevos.
+- Los de antes salían de tres imágenes de las que no se recuerda el origen. Estos los dibuja el propio proyecto, trazo a trazo (`tools/copos/hacer_copos.py`), así que son suyos.
+
 ## 0.99.17 — 2027-01-01
 
 - **Preparado para la tienda de Microsoft. Todavía no está en ella.** Desde esta versión, cada versión se monta también como paquete para la Microsoft Store y se prueba así en un Windows de pruebas antes de publicarla aquí: se instala, se abre, abre una obra con doble clic, busca plugins y transcribe un piano. El paquete no se envía a la tienda: queda hecho y probado.
