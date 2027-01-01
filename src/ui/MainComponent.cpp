@@ -34,6 +34,7 @@
 #include "PianoTranscriber.h"
 #include "../transcribe/TempoFit.h"
 #include "WebDownload.h"
+#include "../util/Store.h"
 #if JUCE_WASM
  #include <emscripten.h>
 #endif
@@ -3077,7 +3078,8 @@ std::vector<ConfigPanel::Section> MainComponent::configSections()
             return 1;
         }, [prefs] (int id) { iconsets::choose (prefs(), id <= 1 ? juce::String() : juce::String (iconsets::builtInData()[(size_t) id - 2].id)); });
        #if JUCE_WINDOWS
-        p->note (txt ("Cambian la ventana, los accesos directos y los .mid y .session de Windows."));
+        p->note (store::packaged() ? txt ("En la versión de la tienda cambian la ventana; el icono del menú Inicio y el de los archivos los pone la tienda.")
+                                   : txt ("Cambian la ventana, los accesos directos y los .mid y .session de Windows."));
        #elif JUCE_WASM
         p->note (txt ("En el navegador, cambia el icono de la pestaña."));
        #endif
@@ -11835,7 +11837,8 @@ void MainComponent::showAbout()
     {
        #if ! JUCE_WASM
         box->addButton (txt ("Registro..."), 2);
-        box->addButton (txt ("Actualizaciones sin avisos..."), 3);
+        if (! store::packaged()) // (en la tienda las versiones nuevas las reparte la tienda)
+            box->addButton (txt ("Actualizaciones sin avisos..."), 3);
        #endif
         juce::ignoreUnused (box);
     };

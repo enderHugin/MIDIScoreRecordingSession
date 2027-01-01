@@ -3,6 +3,7 @@
 #include "Style.h"
 #include "WebDownload.h"
 #include "../model/Song.h"
+#include "../util/Store.h"
 #include "../transcribe/OnnxBackend.h"
 #include "../transcribe/PianoArrange.h"
 #include "../transcribe/Transkun.h"
@@ -53,8 +54,6 @@ std::vector<ModelFile> modelFiles()
     return f;
 }
 
-juce::File modelDir (const juce::File& stateDir) { return stateDir.getChildFile ("transkun"); }
-
 /** El modelo que trae el propio programa, si lo trae (el paquete de Linux con la transcripción lo deja junto
     al ejecutable, en transkun/): se copia a la carpeta de cada usuario sin descargar nada (sirve sin conexión). */
 juce::File bundledModelDir()
@@ -64,6 +63,13 @@ juce::File bundledModelDir()
    #else
     return juce::File::getSpecialLocation (juce::File::currentExecutableFile).getParentDirectory().getChildFile ("transkun");
    #endif
+}
+
+/** De dónde se carga el modelo: de la carpeta de cada usuario. En la versión de la tienda, del propio paquete:
+    ahí no se copia ni se descarga nada (una de las piezas es un programa, y la tienda no deja descargarlos). */
+juce::File modelDir (const juce::File& stateDir)
+{
+    return store::packaged() ? bundledModelDir() : stateDir.getChildFile ("transkun");
 }
 
 std::atomic<int> working { 0 }; // trabajos en marcha (transcripción o descarga del modelo)
@@ -170,6 +176,21 @@ private:
     // Modelo: comprobar y descargar (en el hilo de mensajes)
     void checkModel()
     {
+        // Versión de la tienda: el modelo va dentro del paquete. Ni se comprueba en la página ni se descarga.
+        if (store::packaged())
+        {
+            for (auto& f : modelFiles())
+                if (const auto file = modelDir (stateDir).getChildFile (f.local); ! file.existsAsFile() || file.getSize() <= 0)
+                {
+                    setStatus (txt ("Falta el modelo de transcripción"), 0.0);
+                    addLine (txt ("En esta copia falta una pieza del modelo que reconoce el piano (") + f.local
+                             + txt ("). Vuelve a instalar el programa desde la tienda."));
+                    finished();
+                    return;
+                }
+            startThread();
+            return;
+        }
         setStatus (txt ("Comprobando el modelo de transcripción..."), -1.0);
         const auto file = modelDir (stateDir).getChildFile ("manifest-nuevo.json");
         web::download ("dl/transkun/manifest.json", file, {}, [safe = juce::Component::SafePointer<TranscribeView> (this), file] (bool ok)
@@ -611,5 +632,14 @@ void startForTempo (juce::Component* parent, juce::ApplicationProperties& settin
                 window = std::make_unique<TranscribeWindow> (o, stateDir, nullptr);
             });
         });
+}
+juce::File bundledModel() { return bundledModelDir(); }
+
+juce::String missingBundledFile()
+{
+    for (auto& f : modelFiles())
+        if (const auto file = bundledModelDir().getChildFile (f.local); ! file.existsAsFile() || file.getSize() <= 0)
+            return f.local;
+    return {};
 }
 } // namespace ss::transcribe

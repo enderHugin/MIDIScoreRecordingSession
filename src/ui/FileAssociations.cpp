@@ -3,6 +3,7 @@
 #include "Style.h"
 #include "IconSets.h"
 #include "../model/Song.h"
+#include "../util/Store.h"
 
 #if JUCE_WINDOWS
  #ifndef NOMINMAX
@@ -38,7 +39,17 @@ void notifyShell()
 bool supported()
 {
    #if JUCE_WINDOWS
-    return true;
+    // En la versión de la tienda los tipos de archivo los declara el paquete: aquí no se toca el registro
+    return ! store::packaged();
+   #else
+    return false;
+   #endif
+}
+
+bool declaredByPackage()
+{
+   #if JUCE_WINDOWS
+    return store::packaged();
    #else
     return false;
    #endif
@@ -88,6 +99,8 @@ juce::StringArray associate (const Type& t)
 {
     juce::StringArray needConfirm;
    #if JUCE_WINDOWS
+    if (store::packaged())
+        return needConfirm;
     const auto exe = exePath();
     const auto key = classes + t.progId + "\\";
     juce::WindowsRegistry::setValue (key, t.description);
@@ -122,6 +135,8 @@ juce::StringArray associate (const Type& t)
 void dissociate (const Type& t)
 {
    #if JUCE_WINDOWS
+    if (store::packaged())
+        return;
     for (auto& ext : t.extensions)
         if (juce::WindowsRegistry::getValue (classes + ext + "\\") == t.progId)
             juce::WindowsRegistry::deleteValue (classes + ext + "\\");
@@ -134,6 +149,8 @@ void dissociate (const Type& t)
 void removeObsolete()
 {
    #if JUCE_WINDOWS
+    if (store::packaged())
+        return;
     const juce::String old ("MIDIScoreRecordingSession.sesion");
     if (! juce::WindowsRegistry::keyExists (classes + old + "\\"))
         return;
@@ -152,7 +169,9 @@ void removeObsolete()
 
 void openWindowsDefaults()
 {
-    juce::URL ("ms-settings:defaultapps?registeredAppUser=" + juce::URL::addEscapeChars (appName, false)).launchInDefaultBrowser();
+    // (con el paquete de la tienda no hay «aplicación registrada» con ese nombre: se abre la página general)
+    juce::URL (store::packaged() ? juce::String ("ms-settings:defaultapps")
+                                 : "ms-settings:defaultapps?registeredAppUser=" + juce::URL::addEscapeChars (appName, false)).launchInDefaultBrowser();
 }
 } // namespace assoc
 
@@ -162,12 +181,17 @@ FileAssociationsPanel::FileAssociationsPanel()
     intro.setText (assoc::supported()
                        ? txt ("Marca los tipos que quieres abrir con doble clic en este programa. Si Windows ya los abre con otro, "
                               "pedirá confirmarlo en su propia ventana (es una protección de Windows).")
-                       : txt ("Los tipos de archivo se eligen en la configuración del sistema; aquí solo en Windows."),
+                       : assoc::declaredByPackage()
+                             ? txt ("En la versión de la tienda, Windows ya sabe qué archivos abre este programa: las obras (.session) "
+                                    "se abren aquí con doble clic, y los MIDI salen en «Abrir con». Para cambiar con qué se abre cada "
+                                    "tipo, usa el botón de abajo.")
+                             : txt ("Los tipos de archivo se eligen en la configuración del sistema; aquí solo en Windows."),
                    juce::dontSendNotification);
     intro.setJustificationType (juce::Justification::topLeft);
     addAndMakeVisible (intro);
     const auto& list = assoc::types();
-    for (size_t i = 0; i < list.size(); ++i)
+    // (en la versión de la tienda no hay nada que marcar: solo la explicación y el botón de Windows)
+    for (size_t i = 0; i < list.size() && ! assoc::declaredByPackage(); ++i)
     {
         auto* t = toggles.add (new juce::ToggleButton (list[i].description));
         t->setEnabled (assoc::supported());
@@ -198,16 +222,16 @@ FileAssociationsPanel::FileAssociationsPanel()
     }
     windowsButton.setButtonText (txt ("Aplicaciones predeterminadas de Windows..."));
     windowsButton.onClick = [] { assoc::openWindowsDefaults(); };
-    windowsButton.setEnabled (assoc::supported());
+    windowsButton.setEnabled (assoc::supported() || assoc::declaredByPackage());
     addAndMakeVisible (windowsButton);
-    setSize (520, 110 + (int) list.size() * 46 + 40);
+    setSize (520, 110 + toggles.size() * 46 + 40);
     refresh();
 }
 
 void FileAssociationsPanel::refresh()
 {
     const auto& list = assoc::types();
-    for (size_t i = 0; i < list.size(); ++i)
+    for (size_t i = 0; i < (size_t) toggles.size(); ++i)
     {
         int ours = 0;
         juce::StringArray others;

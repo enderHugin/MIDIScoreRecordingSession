@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- prueba.session: una obra mínima para probar que el paquete de la tienda la abre con doble clic -->
+<MIDIScoreRecordingSession tempo="96" timeSigNum="4" timeSigDen="4" keyFifths="0" ppq="480">
+  <Track id="1" name="Piano" clef="0" channel="1">
+    <N s="0" l="480" p="60" v="90"/>
+    <N s="480" l="480" p="64" v="90"/>
+    <N s="960" l="480" p="67" v="90"/>
+    <N s="1440" l="480" p="72" v="90"/>
+  </Track>
+</MIDIScoreRecordingSession>

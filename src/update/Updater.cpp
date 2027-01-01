@@ -1,5 +1,6 @@
 // Updater.cpp
 #include "Updater.h"
+#include "../util/Store.h"
 #include <juce_cryptography/juce_cryptography.h>
 
 namespace ss
@@ -75,8 +76,23 @@ Updater::Updater (juce::File exeFile, juce::String installedVersion)
         dataDir = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile (appId);
     }
    #endif
+    // Versión de la tienda: no se actualiza sola (lo hace la tienda) y en la carpeta del programa no se escribe
+    if (store::packaged())
+    {
+        fromStore = true;
+        deb = false;
+        base.clear();
+        appId = "MIDIScoreRecordingSession";
+        dataDir = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile (appId);
+    }
     statePath = dataDir.getChildFile ("actualizacion.json");
     backupsDir = dataDir.getChildFile ("backups_programa");
+}
+
+juce::String Updater::whyDisabled() const
+{
+    return fromStore ? T ("Esta copia viene de la tienda: las versiones nuevas llegan por la tienda, sin hacer nada aquí.")
+                     : T ("Este programa no está instalado con su instalador: no puede actualizarse solo.");
 }
 
 //==============================================================================
@@ -262,7 +278,7 @@ Updater::Check Updater::check()
     Check r;
     if (! enabled())
     {
-        r.error = T ("Este programa no está instalado con su instalador: no puede actualizarse solo.");
+        r.error = whyDisabled();
         return r;
     }
     juce::MemoryBlock data;
@@ -431,7 +447,7 @@ Updater::Outcome Updater::apply (const juce::var& info)
     Outcome r;
     if (! enabled())
     {
-        r.error = T ("Este programa no está instalado con su instalador: no puede actualizarse solo.");
+        r.error = whyDisabled();
         return r;
     }
     if (! dir.hasWriteAccess())
@@ -578,6 +594,11 @@ bool Updater::backupAvailable()
 Updater::Outcome Updater::rollback()
 {
     Outcome r;
+    if (fromStore)
+    {
+        r.error = whyDisabled();
+        return r;
+    }
     if (! backupAvailable())
     {
         r.error = "No hay una copia anterior a la que volver.";
@@ -617,7 +638,8 @@ Updater::Outcome Updater::rollback()
 
 void Updater::cleanupOldExe()
 {
-    dir.getChildFile (exe.getFileName() + ".old").deleteFile();
+    if (! fromStore)
+        dir.getChildFile (exe.getFileName() + ".old").deleteFile();
 }
 
 bool Updater::spawnRestart (const juce::StringArray& args)

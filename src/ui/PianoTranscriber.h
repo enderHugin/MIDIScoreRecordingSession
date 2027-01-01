@@ -36,4 +36,9 @@ bool isWorking();
 
 /** Cierra la ventana (si la hay) y para lo que esté haciendo: al salir del programa. */
 void shutdown();
+
+/** Carpeta del modelo que trae el propio programa junto al ejecutable (transkun/), y la primera pieza que le
+    falta (vacío si está completo). La versión de la tienda usa solo ese: no descarga nada. */
+juce::File bundledModel();
+juce::String missingBundledFile();
 } // namespace ss::transcribe

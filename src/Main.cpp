@@ -7,6 +7,11 @@
 #include "ui/MainComponent.h"
 #include "ui/Style.h"
 #include "audio/PluginManager.h"
+#include "audio/GmMap.h"
+#include "ui/PianoTranscriber.h"
+#include "ui/FileAssociations.h"
+#include "update/Updater.h"
+#include "util/Store.h"
 
 namespace ss
 {
@@ -201,6 +206,57 @@ static int runTranscriptionTest (const juce::String&, const juce::String&, const
                                  const juce::String&, const juce::String&) { return 1; }
 #endif
 
+/** Autoprueba de la versión de la tienda, sin ventanas (--probar-tienda <archivo>): ¿cumple el programa, tal como
+    está instalado, lo que pide la tienda? Escribe una línea por comprobación («ok» o «FALLO») y devuelve 0 si
+    todo va bien. La usa la integración continua, con el paquete instalado en un Windows de verdad.
+    (Las líneas van sin acentos: las lee un script de Windows PowerShell.) */
+static int runStoreSelfTest (const juce::File& report)
+{
+    juce::StringArray lines;
+    int failures = 0;
+    auto check = [&] (bool good, const juce::String& what)
+    {
+        lines.add ((good ? "ok    " : "FALLO ") + what);
+        if (! good) ++failures;
+    };
+    const auto exeDir = juce::File::getSpecialLocation (juce::File::currentExecutableFile).getParentDirectory();
+    const auto dataDir = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("MIDIScoreRecordingSession");
+    lines.add ("version " JUCE_APPLICATION_VERSION_STRING);
+    lines.add ("paquete " + ss::store::packageName());
+    lines.add ("programa " + exeDir.getFullPathName());
+    lines.add ("datos " + dataDir.getFullPathName());
+
+    check (ss::store::packaged(), "el programa sabe que viene de la tienda");
+    ss::Updater updater;
+    check (updater.inStore() && ! updater.enabled(), "no se actualiza solo: " + updater.whyDisabled());
+    const auto looked = updater.check();
+    check (! looked.ok && looked.state.isEmpty(), "pedirle que busque una version nueva no hace nada");
+    check (! updater.logFile().isAChildOf (exeDir) && updater.logFile().getParentDirectory() != exeDir,
+           "lo que apunta el actualizador no va a la carpeta del programa");
+    check (! ss::assoc::supported() && ss::assoc::declaredByPackage(), "los tipos de archivo no se apuntan en el registro de Windows");
+
+    // Los datos, en la carpeta del usuario (y se puede escribir ahí)
+    const auto probe = dataDir.getChildFile ("prueba-tienda.tmp");
+    const bool wrote = dataDir.createDirectory() && probe.replaceWithText ("tienda") && probe.loadFileAsString() == "tienda";
+    probe.deleteFile();
+    check (wrote && ! dataDir.isAChildOf (exeDir), "los datos se guardan en la carpeta del usuario");
+
+    // Lo que fuera de la tienda se descarga, aquí va dentro del paquete
+    const auto sounds = ss::gmmap::bundledSoundFontFile();
+    check (sounds.existsAsFile() && sounds.isAChildOf (exeDir), "los sonidos realistas van dentro: " + sounds.getFileName());
+    const auto missing = ss::transcribe::missingBundledFile();
+    check (missing.isEmpty(), missing.isEmpty() ? juce::String ("la transcripcion de piano va dentro, completa")
+                                                : "a la transcripcion de piano le falta " + missing);
+    check (! exeDir.getChildFile ("install_info.json").existsAsFile(), "no lleva los datos del instalador de fuera de la tienda");
+
+    lines.add ("fallos " + juce::String (failures));
+    const auto text = lines.joinIntoString ("\n") + "\n";
+    if (report != juce::File())
+        report.replaceWithText (text);
+    std::cout << text << std::flush;
+    return failures == 0 ? 0 : 1;
+}
+
 class Application : public juce::JUCEApplication
 {
 public:
@@ -260,6 +316,15 @@ public:
         if (const int i = args.indexOf ("--probar-transcripcion"); i >= 0 && i + 6 < args.size())
         {
             setApplicationReturnValue (runTranscriptionTest (args[i + 1], args[i + 2], args[i + 3], args[i + 4], args[i + 5], args[i + 6]));
+            quit();
+            return;
+        }
+
+        // Autoprueba de la versión de la tienda, sin ventanas: --probar-tienda <archivo donde dejar el resultado>
+        if (const int i = args.indexOf ("--probar-tienda"); i >= 0)
+        {
+            const auto path = i + 1 < args.size() ? args[i + 1] : juce::String();
+            setApplicationReturnValue (runStoreSelfTest (juce::File::isAbsolutePath (path) ? juce::File (path) : juce::File()));
             quit();
             return;
         }

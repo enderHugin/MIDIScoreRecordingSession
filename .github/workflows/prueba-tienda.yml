@@ -1,0 +1,100 @@
+# prueba-tienda.yml
+# Puesta a punto del paquete de la Microsoft Store (MSIX): lo arma, lo firma con un certificado de prueba, lo instala
+# en un Windows y lo prueba. Dos veces: con el programa ya publicado (rápido: solo prueba el empaquetado) y con el
+# compilado de esta rama (lleva la versión de la tienda dentro del programa). No publica nada.
+# Solo corre en la rama prueba-tienda; lo definitivo va en pages.yml (trabajo «tienda»).
+name: Prueba del paquete de la tienda
+on:
+  push:
+    branches: [prueba-tienda]
+permissions:
+  contents: read
+concurrency:
+  group: prueba-tienda
+  cancel-in-progress: true
+jobs:
+  paquete:
+    strategy:
+      fail-fast: false
+      matrix:
+        programa: [publicado, compilado]
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Programa publicado
+        if: matrix.programa == 'publicado'
+        shell: bash
+        run: |
+          curl -fsSL -o p.zip https://enderhugin.github.io/MIDIScoreRecordingSession/dl/MIDIScoreRecordingSession-windows-x64.zip
+          python -m zipfile -e p.zip exe
+          echo "TIENDA_PROGRAMA_ANTERIOR=1" >> "$GITHUB_ENV"
+      - name: Compilar esta rama
+        if: matrix.programa == 'compilado'
+        shell: bash
+        run: |
+          cmake -B build -A x64 > cmake.log 2>&1 || { tail -30 cmake.log; exit 1; }
+          cmake --build build --config Release --parallel > compila.log 2>&1 || { grep -n "error" compila.log | head -40; tail -20 compila.log; exit 1; }
+          mkdir -p exe && cp build/MIDIScoreRecordingSession_artefacts/Release/MIDIScoreRecordingSession.exe exe/
+      - name: Sonidos y transcripción (los publicados)
+        shell: bash
+        run: |
+          git clone -q https://github.com/mrbumpy409/GeneralUser-GS.git gugs
+          git -C gugs checkout -q 684543d5e5efaef08d02be50dcda8d552478fa60
+          mkdir -p dl-transkun/win-x64
+          B=https://enderhugin.github.io/MIDIScoreRecordingSession/dl/transkun
+          for f in transkun.json transkun-frontend.bin transkun-backbone.onnx transkun-pairs.onnx transkun-heads.onnx LICENSE-transkun.txt LICENSE-onnxruntime.txt win-x64/onnxruntime.dll; do
+            curl -fsSL -o "dl-transkun/$f" "$B/$f"
+          done
+          ls -la dl-transkun dl-transkun/win-x64
+      - name: Hacer el paquete
+        shell: pwsh
+        run: |
+          python -m pip install -q pillow
+          python tools/store/hacer_msix.py paquete --exe exe/MIDIScoreRecordingSession.exe --sonidos gugs/GeneralUser-GS.sf2 --transkun dl-transkun; if ($LASTEXITCODE) { exit 1 }
+          $k = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\10.*\x64\makeappx.exe" | Sort-Object FullName | Select-Object -Last 1 -ExpandProperty DirectoryName; "KIT=$k" >> $env:GITHUB_ENV; $k
+          Push-Location paquete
+          & "$k\makepri.exe" createconfig /cf ..\priconfig.xml /dq es-ES /o | Select-Object -Last 1
+          & "$k\makepri.exe" new /pr . /cf ..\priconfig.xml /of resources.pri /mn AppxManifest.xml /o | Select-Object -Last 2
+          Pop-Location
+          & "$k\makeappx.exe" pack /d paquete /p MIDIScoreRecordingSession.msix /o | Select-Object -Last 3; if ($LASTEXITCODE) { exit 1 }
+          "{0:N0} MB" -f ((Get-Item MIDIScoreRecordingSession.msix).Length / 1MB)
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Un plugin que se cierra al cargarlo (para la prueba)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force pruebavst\Crash.vst3\Contents\x86_64-win | Out-Null
+          Set-Content crash.c '__declspec(dllexport) void* GetPluginFactory(void){ volatile int* p = 0; *p = 1; return 0; }'
+          cl /nologo /LD crash.c /Fe:pruebavst\Crash.vst3\Contents\x86_64-win\Crash.vst3
+      - name: Instalar y probar
+        shell: powershell
+        run: |
+          . tools\store\probar.ps1
+      - name: Lo transcrito dentro del paquete es lo mismo que con el script de Python
+        shell: pwsh
+        run: |
+          python -m pip install -q mido pretty_midi
+          python tools/transkun/compare_notes.py tools/transkun/prueba/prueba_piano_crudo.mid tk-tienda_crudo.mid
+          if ($LASTEXITCODE -ne 0) { throw 'las notas no son las de Transkun' }
+          python tools/transkun/compare_arranged.py tools/transkun/prueba/prueba_piano_partitura.mid tk-tienda_partitura.mid --max-diferencias 4
+          if ($LASTEXITCODE -ne 0) { throw 'la partitura no es la del script' }
+      - name: Examen de Microsoft (WACK)
+        if: always()
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $a = "C:\Program Files (x86)\Windows Kits\10\App Certification Kit\appcert.exe"
+          if (Test-Path $a) { & $a reset | Out-Null; & $a test -appxpackagepath "$pwd\MIDIScoreRecordingSession.msix" -reportoutputpath "$pwd\wack.xml" | Select-Object -Last 5 } else { 'no esta el kit' }
+          if (Test-Path wack.xml) { [xml]$x = Get-Content wack.xml; $x.REPORT.OVERALL_RESULT; $x.SelectNodes('//TEST') | ForEach-Object { '{0,-8} {1}{2}' -f $_.RESULT.InnerText, $_.NAME, $(if ($_.RESULT.InnerText -ne 'PASS') { ' :: ' + (($_.MESSAGES.MESSAGE | Select-Object -First 4 | ForEach-Object { $_.TEXT }) -join ' | ') }) } }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: prueba-tienda-${{ matrix.programa }}
+          path: |
+            *.png
+            *.log
+            tienda.txt
+            wack.xml

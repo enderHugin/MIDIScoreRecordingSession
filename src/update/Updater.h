@@ -35,6 +35,10 @@ public:
     };
 
     bool enabled() const { return base.isNotEmpty(); }
+    /** Instalado desde la tienda (paquete MSIX): las versiones nuevas las reparte la tienda, no este actualizador. */
+    bool inStore() const { return fromStore; }
+    /** Por qué no puede actualizarse solo (tienda, o copia sin instalador). */
+    juce::String whyDisabled() const;
     /** Linux, instalado con el .deb (en /opt): la instalación la hace un servicio del sistema que el
         paquete deja arrancar sin contraseña (ver tools/make_deb.sh). No hay vuelta atrás desde aquí. */
     bool systemPackage() const { return deb; }
@@ -91,7 +95,7 @@ private:
     Outcome applySystemPackage (const juce::var& info);
 
     juce::String base, version, appId;
-    bool deb = false;
+    bool deb = false, fromStore = false;
     juce::var st;
     bool loaded = false;
     juce::CriticalSection lock; // las preferencias se usan desde la ventana y desde el hilo de descarga

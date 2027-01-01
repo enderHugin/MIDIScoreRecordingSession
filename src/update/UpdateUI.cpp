@@ -149,7 +149,7 @@ private:
             backButton.setEnabled (u.backupAvailable());
             if (! u.enabled())
             {
-                setStatus (T ("Este programa no está instalado con su instalador: no puede actualizarse solo."));
+                setStatus (u.whyDisabled());
                 checkButton.setEnabled (false);
                 for (auto* b : { &autoBox, &applyBox, &watchBox })
                     b->setEnabled (false);
