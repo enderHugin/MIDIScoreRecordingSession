@@ -25,17 +25,27 @@ if (-not $p) { Get-AppxLastError; exit 1 }
 $exe = Join-Path $p.InstallLocation 'MIDIScoreRecordingSession.exe'
 function Lista { (Get-ChildItem $p.InstallLocation -Recurse -File | Sort-Object FullName | ForEach-Object { "$($_.FullName.Substring($p.InstallLocation.Length)) $($_.Length)" }) -join "`n" }
 $antes = Lista
-function Nuestros { @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like "$($p.InstallLocation)*" }) }
+# (siempre con @(...): una funcion que devuelve un solo proceso lo entrega suelto, y entonces .Count no vale)
+function Nuestros { Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like "$($p.InstallLocation)*" } }
 function Cerrar { Nuestros | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; Start-Sleep 2 }
 # Una orden del programa DENTRO del paquete (con su identidad), sin ventanas: se lanza y se espera a que el programa
 # termine. Lo que escribe en pantalla va a $salida (si llega: por eso cada prueba mira ademas los archivos que deja).
 function Texto($f) { if (Test-Path $f) { [string](Get-Content $f -Raw -Encoding UTF8) } else { '' } }
-function Dentro([string]$orden, [string]$salida, [int]$segundos = 180) {
+function Dentro([string]$orden, [string]$salida, [int]$segundos = 180, [string]$fin = '') {
+    # $fin: un archivo que la orden deja al acabar (si se da, se espera a que exista y a que el programa se cierre)
     Remove-Item $salida -Force -ErrorAction SilentlyContinue
+    if ($fin) { Remove-Item $fin -Force -ErrorAction SilentlyContinue }
     Invoke-CommandInDesktopPackage -PackageFamilyName $p.PackageFamilyName -AppId App -Command cmd.exe -Args "/c `"`"$exe`" $orden > `"$salida`" 2>&1`""
-    for ($i = 0; $i -lt 20 -and (Nuestros).Count -eq 0 -and -not (Test-Path $salida); $i++) { Start-Sleep 1 }   # que arranque
-    for ($i = 0; $i -lt $segundos -and (Nuestros).Count -gt 0; $i++) { Start-Sleep 1 }                          # que acabe
-    if ((Nuestros).Count -gt 0) { "(no ha terminado en $segundos s: se cierra)"; Cerrar }
+    $visto = $false
+    for ($i = 0; $i -lt $segundos * 2; $i++) {
+        Start-Sleep -Milliseconds 500
+        $n = @(Nuestros).Count
+        if ($n -gt 0) { $visto = $true }
+        if ($n -eq 0 -and $fin -and (Test-Path $fin)) { break }       # dejo su resultado y se cerro
+        if ($n -eq 0 -and $visto) { break }                           # arranco y ya ha terminado
+        if ($n -eq 0 -and -not $fin -and $i -ge 40) { break }         # 20 s sin verlo: o no arranco o fue muy rapido
+    }
+    if (@(Nuestros).Count -gt 0) { "(no ha terminado en $segundos s: se cierra)"; Cerrar }
     Start-Sleep 1; Texto $salida
 }
 
@@ -43,7 +53,7 @@ function Dentro([string]$orden, [string]$salida, [int]$segundos = 180) {
 if ($env:TIENDA_PROGRAMA_ANTERIOR -eq '1') { 'autoprueba: se salta (programa publicado, anterior a la version de la tienda)' }
 else {
     Remove-Item "$pwd\tienda.txt" -Force -ErrorAction SilentlyContinue
-    Dentro "--probar-tienda `"$pwd\tienda.txt`"" "$pwd\tienda-salida.log" 90 | Out-Null
+    Dentro "--probar-tienda `"$pwd\tienda.txt`"" "$pwd\tienda-salida.log" 90 "$pwd\tienda.txt" | Out-Null
     $r = Texto "$pwd\tienda.txt"
     $r
     Bien ($r -match 'fallos 0') 'autoprueba de la tienda sin fallos'
@@ -53,7 +63,7 @@ else {
 # 3. Abrirlo como lo abre el usuario (menu Inicio)
 Start-Process "shell:AppsFolder\$($p.PackageFamilyName)!App"
 Start-Sleep 20; Foto 'tienda-1-abierto'
-$pr = Nuestros
+$pr = @(Nuestros)
 $pr | Select-Object ProcessId, Name, CommandLine | Format-Table -Wrap | Out-String -Width 220
 Bien ($pr.Count -ge 1) 'el programa se abre y sigue abierto'
 $w = Get-Process -Id ($pr | Select-Object -First 1).ProcessId -ErrorAction SilentlyContinue; if ($w) { "ventana: $($w.MainWindowTitle)" }
@@ -62,9 +72,8 @@ Cerrar
 # 4. Una obra con doble clic (el tipo .session lo declara el paquete, no el registro)
 $obra = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'prueba de la tienda.session'
 Copy-Item tools\store\prueba.session $obra -Force
-cmd /c assoc .session
 Start-Process $obra; Start-Sleep 20; Foto 'tienda-2-obra'
-$pr = Nuestros
+$pr = @(Nuestros)
 $pr | Select-Object ProcessId, Name, CommandLine | Format-Table -Wrap | Out-String -Width 220
 Bien (@($pr | Where-Object { $_.CommandLine -like '*prueba de la tienda.session*' }).Count -ge 1) 'la obra se abre con doble clic en este programa'
 $w = Get-Process -Id ($pr | Select-Object -First 1).ProcessId -ErrorAction SilentlyContinue; if ($w) { "ventana: $($w.MainWindowTitle)" }
@@ -86,7 +95,7 @@ $tk = Join-Path $p.InstallLocation 'transkun'
 $audio = (Resolve-Path tools\transkun\prueba\prueba_piano.flac).Path
 Remove-Item "$pwd\tk-tienda*" -Force -ErrorAction SilentlyContinue
 $t = Get-Date
-Dentro "--probar-transcripcion `"$tk`" `"$tk\onnxruntime.dll`" `"$audio`" `"$pwd\tk-tienda`" Bm 3/4" "$pwd\tienda-transcripcion.log" 600
+Dentro "--probar-transcripcion `"$tk`" `"$tk\onnxruntime.dll`" `"$audio`" `"$pwd\tk-tienda`" Bm 3/4" "$pwd\tienda-transcripcion.log" 600 "$pwd\tk-tienda_crudo.mid"
 "segundos: $([int]((Get-Date) - $t).TotalSeconds)"
 Bien ((Test-Path "$pwd\tk-tienda.mid") -and (Test-Path "$pwd\tk-tienda_partitura.mid") -and (Test-Path "$pwd\tk-tienda_crudo.mid")) 'transcribe un piano con el modelo que va dentro del paquete'
 
