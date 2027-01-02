@@ -992,6 +992,8 @@ void rubberShape (juce::Graphics& g, const juce::Path& shape, juce::Rectangle<fl
         const float glossAlpha = ca (juce::jlimit (0.0f, 1.0f, strength * currentShape.gloss * 2.0f));
         // El reflejo, del tamaño de la pieza; o del de una parte de ella (la pestaña de una pestaña con su página)
         const auto gb = glossBody.isEmpty() ? body : glossBody;
+        // Esa parte no tiene borde abajo: sigue en la página. Ningún brillo puede acabar ahí en seco
+        const bool open = ! glossTail.isEmpty();
         switch (currentShape.glossStyle)
         {
             case 1: // reflejo en diagonal: una banda de luz que cruza de arriba a la izquierda
@@ -1098,7 +1100,7 @@ void rubberShape (juce::Graphics& g, const juce::Path& shape, juce::Rectangle<fl
                 juce::Graphics::ScopedSaveState save (g);
                 const double centre = 0.36, half = 0.30 - 0.18 * (double) currentShape.hardness;
                 juce::ColourGradient grad (juce::Colours::black.withAlpha (ca (0.10f)), 0.0f, gb.getY(),
-                                           juce::Colours::black.withAlpha (ca (0.12f)), 0.0f, gb.getBottom(), false);
+                                           juce::Colours::black.withAlpha (open ? 0.0f : ca (0.12f)), 0.0f, gb.getBottom(), false);
                 grad.addColour (juce::jmax (0.02, centre - half), shine (0.0f));
                 grad.addColour (centre, shine (glossAlpha * 0.85f));
                 grad.addColour (juce::jmin (0.98, centre + half), shine (0.0f));
@@ -1115,7 +1117,8 @@ void rubberShape (juce::Graphics& g, const juce::Path& shape, juce::Rectangle<fl
                 sheen.addRoundedRectangle (top, juce::jmax (0.0f, radius - 1.5f));
                 g.setGradientFill (sheenGradient (top, strength));
                 g.fillPath (sheen);
-                const auto low = gb.withTop (gb.getBottom() - juce::jmax (3.0f, gb.getHeight() * 0.22f));
+                // (el rebote, en el borde de abajo de la pieza entera: el de la página, no en la unión con su pestaña)
+                const auto low = (open ? body : gb).withTop ((open ? body : gb).getBottom() - juce::jmax (3.0f, gb.getHeight() * 0.22f));
                 g.setGradientFill (vertical (low, shine (0.0f),
                                              shine (glossAlpha * (0.45f + 0.4f * currentShape.hardness))));
                 g.fillRect (low);
@@ -1134,7 +1137,7 @@ void rubberShape (juce::Graphics& g, const juce::Path& shape, juce::Rectangle<fl
                     p.lineTo (x, gb.getBottom());
                     p.closeSubPath();
                     // (blanda: se desvanece hacia abajo; dura: igual de viva de arriba abajo)
-                    g.setGradientFill (vertical (gb, shine (alpha), shine (alpha * (0.15f + 0.85f * h))));
+                    g.setGradientFill (vertical (gb, shine (alpha), shine (open ? 0.0f : alpha * (0.15f + 0.85f * h))));
                     g.fillPath (p);
                 };
                 const float wide = juce::jmax (3.0f, juce::jmin (gb.getWidth() * 0.16f, gb.getHeight() * 0.9f));

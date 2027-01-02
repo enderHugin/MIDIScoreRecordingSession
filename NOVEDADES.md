@@ -1,6 +1,10 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.99.24 — 2027-01-02
+
+- **El brillo, en la pestaña elegida de la ventana Temas.** La pestaña y su página son una sola pieza, y con el brillo «Doble» salía una franja clara que las cortaba por la unión. Ahora el rebote de luz va abajo del todo, en el borde de la página. Con «Satinado» y «Destellos», que también se cortaban ahí, el brillo se desvanece.
+
 ## 0.99.23 — 2027-01-02
 
 - **Escribir en la partitura desde el móvil (versión web).** Primera entrega. En una pantalla táctil del tamaño de un móvil, el programa se coloca de otra forma. Es el mismo programa, con todo; en el PC y en las tabletas no cambia nada.
