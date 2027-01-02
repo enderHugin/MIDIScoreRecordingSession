@@ -1,6 +1,16 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.99.22 — 2027-01-02
+
+- **Al volver a abrir una obra, cada teclado MIDI vuelve a su pista.** El `.session` solo guardaba el nombre del teclado, y ese nombre lo reparte cada equipo («SMK25», «SMK25-2»), así que no siempre se encontraba. Ahora guarda también qué aparato es, en cada equipo donde se use:
+  - si los nombres han cambiado, se busca el aparato y no el nombre;
+  - si no estaba enchufado al abrir la obra, va a su pista en cuanto se enchufa;
+  - si la obra viene de otro equipo o de la web, donde el aparato se llama de otra forma, se usa uno del mismo modelo.
+- Lo mismo para las pistas que suenan por una **salida MIDI**: antes, en otro equipo, se quedaban mudas.
+- Dos teclados iguales que se cambian de USB y vuelven a su sitio conservan cada uno su nombre (antes se podían cruzar).
+- Las obras guardadas hasta ahora no llevan ese dato: ábrelas, comprueba que cada teclado está en su pista y guárdalas una vez.
+
 ## 0.99.21 — 2027-01-02
 
 - **Sincronizar el trabajo entre tus equipos: ya nunca te cambia lo que tienes delante.** Lo que llega de otro equipo no se pone solo. Si es otro proyecto, se baja sin enseñarlo (así abrirlo es inmediato) y se ofrece: sale un aviso con el botón «Abrir», y el botón de la barra de estado lleva una marca naranja mientras haya otro proyecto esperando.

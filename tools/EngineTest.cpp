@@ -685,6 +685,67 @@ int main (int argc, char** argv)
             std::map<juce::String, juce::uint32> who;
             for (auto& [device, id] : next.owners (song)) who[device] = id;
             check (who["SMK25"] == 1 && who["SMK25 (puerto 2)"] == 1 && who["SMK25-2"] == 2 && who["SMK25-2 (puerto 2)"] == 2, "Windows: cada teclado, entero, en su pista");
+            // Guardar y volver a abrir: cada teclado, a su pista
+            {
+                const juce::String c = a.replace ("5&a", "9&c"), d = a.replace ("5&a", "9&d");
+                auto reopen = [] (const Song& from)
+                {
+                    const auto f = juce::File::createTempFile (".session");
+                    juce::String error;
+                    Song back;
+                    io::saveProject (from, f, error);
+                    io::loadProject (f, back, error);
+                    f.deleteFile();
+                    return back;
+                };
+                auto ownersAre = [] (const MidiKeyboards& kb, const Song& of, const juce::String& id1, const juce::String& id2)
+                {
+                    std::map<juce::String, juce::uint32> o;
+                    for (auto& [name, t] : kb.owners (of)) o[name] = t;
+                    return o[kb.nameOf (id1, "?")] == 1 && o[kb.nameOf (id2, "?")] == 2;
+                };
+                MidiKeyboards pc;
+                pc.named (two); // a: SMK25, b: SMK25-2
+                Song work;
+                work.tracks.resize (2);
+                work.tracks[0].id = 1; work.tracks[1].id = 2;
+                work.tracks[0].midiInputs = pc.portsOf ("SMK25");
+                work.tracks[1].midiInputs = pc.portsOf ("SMK25-2");
+                work.tracks[0].midiOutput = "sal-1"; work.tracks[0].midiOutputName = "SMK25";
+                pc.settle (work, { dev ("SMK25", "sal-1") });
+                work = reopen (work);
+                check (work.tracks[0].midiIds.size() == 3, "la obra guarda qué aparato es cada uno");
+                pc.named ({ dev ("SMK25", d), dev ("SMK25-2", c) }); // otro día, en otros USB
+                pc.named (one);                                     // y otra vez donde estaban, en otro orden
+                check (pc.nameOf (a, {}) == "SMK25" && pc.nameOf (b, {}) == "SMK25-2", "en otros USB y de vuelta: cada uno, su nombre");
+                MidiKeyboards clean; // el programa, sin sus ajustes: los nombres salen al revés
+                clean.named (one);
+                check (clean.nameOf (a, {}) == "SMK25-2", "(sin ajustes, los nombres salen al revés)");
+                auto there = work;
+                clean.settle (there, {});
+                check (ownersAre (clean, there, a, b), "y al abrir la obra, cada teclado en su pista");
+                // Sin enchufar al abrirla; luego uno, luego el otro
+                MidiKeyboards late;
+                late.named ({});
+                auto waiting = work;
+                late.settle (waiting, {});
+                check (waiting.tracks[1].midiInputs == work.tracks[1].midiInputs, "sin enchufar: se queda como estaba");
+                late.named ({ dev ("SMK25", b) });
+                late.settle (waiting, {});
+                late.named ({ dev ("SMK25", b), dev ("SMK25-2", a) });
+                late.settle (waiting, {});
+                check (ownersAre (late, waiting, a, b), "enchufados después, el segundo primero: cada uno en su pista");
+                // En otro equipo, con otros nombres y otros identificadores; y de vuelta
+                MidiKeyboards web;
+                web.named ({ dev ("SMK25 MIDI 1", "w1"), dev ("SMK25 MIDI 1", "w2"), dev ("Otro", "w3") });
+                auto away = work;
+                check (web.settle (away, { dev ("Otro", "x"), dev ("SMK25 MIDI 1", "y") }), "en otro equipo: cambian los aparatos");
+                check (ownersAre (web, away, "w1", "w2"), "en otro equipo: los del mismo modelo, uno en cada pista");
+                check (away.tracks[0].midiOutput == "y", "y la salida, la del mismo modelo");
+                away = reopen (away);
+                clean.settle (away, { dev ("Otro", "sal-0"), dev ("SMK25", "sal-1") });
+                check (ownersAre (clean, away, a, b) && away.tracks[0].midiOutput == "sal-1", "y de vuelta en el primero: cada uno en la suya");
+            }
             // Un aparato con dos entradas de verdad (un teclado en cada una): se separan al tocarlos
             double at = 0.0;
             for (int i = 0; i < 4; ++i, at += 200.0)

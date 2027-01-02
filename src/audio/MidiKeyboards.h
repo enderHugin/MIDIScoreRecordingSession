@@ -36,6 +36,11 @@ public:
     /** Qué pista toca cada puerto (la primera, si dos lo piden; la que se está cambiando ahora, antes que ninguna). */
     std::vector<std::pair<juce::String, juce::uint32>> owners (const Song&) const;
 
+    /** Los aparatos de las pistas de una obra, con los que hay en este equipo: al abrirla, al conectar alguno y al guardarla.
+        Cada uno se busca por lo que es (su identificador), luego por su nombre y, si la obra viene de otro equipo, por su
+        modelo; y se apunta cuál es aquí. Lo que no está conectado se queda como estaba. true si alguna pista cambia. */
+    bool settle (Song&, const juce::Array<juce::MidiDeviceInfo>& outputs) const;
+
     /** Ha cambiado algo desde la última vez que se preguntó. */
     bool takeChanged();
     juce::String save() const;
@@ -60,6 +65,7 @@ private:
     mutable juce::SpinLock lock;
     std::map<juce::String, juce::String> names;          // identificador -> nombre
     juce::StringArray here;                              // los conectados
+    std::map<juce::String, juce::String> hereIds;        // ... nombre -> identificador
     std::map<juce::String, juce::String> deviceOf;       // nombre -> el aparato físico (si se sabe)
     std::set<Pair> same;                                 // puertos de aparatos distintos que son el mismo teclado
     std::set<Pair> apart;                                // puertos del mismo aparato que no lo son (cada uno manda lo suyo)

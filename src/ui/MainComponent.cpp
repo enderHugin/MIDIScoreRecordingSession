@@ -1229,6 +1229,8 @@ MainComponent::MainComponent()
     {
         if (engine.keyboards.takeChanged()) // (uno nuevo: su nombre, para siempre)
             settings.getUserSettings()->setValue ("tecladosMidi", engine.keyboards.save());
+        // Uno que no estaba al abrir la obra: a su pista. (Con la ventana de una pista abierta no: se está eligiendo ahí)
+        if (trackWindow == nullptr) engine.settleMidi (project.song);
         if (! guestPlaying)
             engine.updateSequence (project.song); // (abre los aparatos de las pistas: el que acaba de volver, también)
         updateSeenMidi (true);
@@ -1330,6 +1332,7 @@ void MainComponent::keepSkippedPlugins (Song& song) const
 void MainComponent::storeSongForSaving (Song& song)
 {
     engine.storeInstrumentStates (song);
+    engine.settleMidi (song); // (qué aparatos son los de sus pistas, para encontrarlos al volver a abrirla)
     keepSkippedPlugins (song); // los plugins que no se cargaron esta vez no se pierden al guardar
 }
 
@@ -8860,6 +8863,8 @@ void MainComponent::openFile (const juce::File& file)
         if (deviceShare != nullptr)
             deviceShare->workOpened (isMidi || isXml ? juce::File() : file, ! restoringLast, saved);
     }
+    engine.midiInputDevices(); // (los que hay ahora)
+    engine.settleMidi (song);  // los teclados y las salidas de sus pistas, los de este equipo
     project.setSong (std::move (song), isMidi || isXml ? juce::File() : file);
     workName = file.getFileNameWithoutExtension();
     canvas.scrollTick = 0;

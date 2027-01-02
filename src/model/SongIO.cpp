@@ -140,9 +140,16 @@ bool saveProject (const Song& song, const juce::File& file, juce::String& error,
         {
             xt->setAttribute ("midiOutput", t.midiOutput);
             xt->setAttribute ("midiOutputName", t.midiOutputName);
+            if (const auto it = t.midiIds.find (Track::midiOutputKey); it != t.midiIds.end())
+                xt->setAttribute ("midiOutputIds", it->second.joinIntoString ("|"));
         }
         for (auto& device : t.midiInputs)
-            xt->createNewChildElement ("MidiInput")->setAttribute ("name", device);
+        {
+            auto* xi = xt->createNewChildElement ("MidiInput");
+            xi->setAttribute ("name", device);
+            if (const auto it = t.midiIds.find (device); it != t.midiIds.end() && ! it->second.isEmpty())
+                xi->setAttribute ("ids", it->second.joinIntoString ("|"));
+        }
 
         if (t.pluginXml.isNotEmpty())
         {
@@ -534,11 +541,20 @@ bool loadProjectXml (const juce::XmlElement* root, Song& song, juce::String& err
         t.midiOutput = xt->getStringAttribute ("midiOutput");
         t.midiOutputName = xt->getStringAttribute ("midiOutputName");
         t.midiInputs.clear();
+        t.midiIds.clear();
+        auto readIds = [&t] (const juce::String& key, const juce::String& ids)
+        {
+            if (ids.isNotEmpty()) t.midiIds[key] = juce::StringArray::fromTokens (ids, "|", "");
+        };
+        readIds (Track::midiOutputKey, xt->getStringAttribute ("midiOutputIds"));
         for (auto* xi : xt->getChildWithTagNameIterator ("MidiInput"))
             if (const auto device = xi->getStringAttribute ("name"); device.isNotEmpty())
                 // (un teclado, una pista: si lo tenían dos, se lo queda la primera)
                 if (std::none_of (s.tracks.begin(), s.tracks.end(), [&] (const Track& o) { return o.midiInputs.contains (device); }))
+                {
                     t.midiInputs.addIfNotAlreadyThere (device);
+                    readIds (device, xi->getStringAttribute ("ids"));
+                }
 
         if (auto* inst = xt->getChildByName ("Instrument"))
         {

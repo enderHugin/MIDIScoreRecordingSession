@@ -222,6 +222,11 @@ struct Track
         elegida ni a ninguna otra: un teclado toca una sola pista. Lo que llega se toca por el canal de la pista
         (sea cual sea el del teclado). */
     juce::StringArray midiInputs;
+    /** Qué aparato es cada uno (y la salida, con la clave midiOutputKey): sus identificadores, uno por cada equipo donde
+        se ha usado, el último primero. El nombre lo reparte cada equipo (SMK25, SMK25-2...) y no basta para volver a
+        encontrarlo. Lo pone al día MidiKeyboards::settle. */
+    std::map<juce::String, juce::StringArray> midiIds;
+    static constexpr const char* midiOutputKey = "\t"; // (ningún aparato se llama así)
     /** Se le está asignando un teclado ahora (su ventana, sin aplicar todavía): es suyo aunque lo tenga otra. No se guarda. */
     bool claimsInputs = false;
     int program = 0;      // programa General MIDI (0-127); -1 = no enviar

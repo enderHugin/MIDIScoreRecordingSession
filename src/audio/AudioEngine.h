@@ -108,6 +108,8 @@ public:
     juce::Array<juce::MidiDeviceInfo> midiInputDevices() const;
     /** Los nombres de los teclados y cuáles son el mismo. Se guarda en este equipo. */
     mutable MidiKeyboards keyboards;
+    /** Los aparatos de las pistas de la obra, los de este equipo (MidiKeyboards::settle). */
+    bool settleMidi (Song& song) const { return keyboards.settle (song, midiOutputs()); }
     /** Ha cambiado: hay que guardarlo y repartir otra vez los teclados. Hilo de mensajes. */
     std::function<void()> onKeyboardsChanged;
     /** La pista de ese teclado (0: ninguna, toca la elegida) y si la elegida lo admite (no, si tiene los suyos). */

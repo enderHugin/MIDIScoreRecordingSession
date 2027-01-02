@@ -78,8 +78,8 @@ juce::Array<juce::MidiDeviceInfo> MidiKeyboards::named (juce::Array<juce::MidiDe
         ports[(size_t) i].done = true;
         if (const auto it = names.find (d.identifier); it != names.end() && it->second == name)
             return;
-        for (auto it = names.begin(); it != names.end();) // (ese nombre era de uno que ya no está: el mismo, en otro USB)
-            it = it->second == name ? names.erase (it) : std::next (it);
+        // (Ese nombre podía ser de uno que ya no está: el mismo, en otro USB. Aquel sitio se sigue recordando: si se olvidaba,
+        // al volver los dos a donde estaban se les daba nombre de nuevo, según el orden, y se cruzaban)
         names[d.identifier] = name;
         changed = true;
     };
@@ -111,6 +111,8 @@ juce::Array<juce::MidiDeviceInfo> MidiKeyboards::named (juce::Array<juce::MidiDe
         give (i, name);
     }
     here = used;
+    hereIds.clear();
+    for (auto& d : connected) hereIds[d.name] = d.identifier;
     findDevices();
     return connected;
 }
@@ -118,9 +120,12 @@ juce::Array<juce::MidiDeviceInfo> MidiKeyboards::named (juce::Array<juce::MidiDe
 void MidiKeyboards::findDevices()
 {
     deviceOf.clear();
+    for (const bool connected : { false, true }) // (los conectados, al final: mandan, si el nombre fue también de otro sitio)
     for (auto& [id, name] : names)
     {
         int port = 1;
+        const auto now = hereIds.find (name);
+        if ((now != hereIds.end() && now->second == id) != connected) continue;
         if (! id.startsWith ("\\\\?\\") && ! here.contains (name)) continue; // (en Linux el número vale mientras está enchufado)
         if (const auto device = deviceOfId (id, port); device.isNotEmpty())
             deviceOf[name] = device;
@@ -240,6 +245,111 @@ juce::StringArray MidiKeyboards::portsOf (const juce::String& port) const
             if (name != from && linked (pairOf (from, name))) out.addIfNotAlreadyThere (name);
     }
     return out;
+}
+
+namespace
+{
+constexpr int maxIds = 8;
+
+/** El modelo, para reconocerlo en otro equipo: «SMK25-2», «SMK25 MIDI 1» (Linux, Android) y «smk25» son lo mismo. */
+juce::String looseModel (const juce::String& name)
+{
+    auto s = MidiKeyboards::modelOf (name.upToFirstOccurrenceOf (" (puerto ", false, false)).toLowerCase();
+    if (const auto n = s.fromLastOccurrenceOf (" midi ", false, false); n != s && isNumber (n))
+        s = s.upToLastOccurrenceOf (" midi ", false, false);
+    return s.trim();
+}
+
+void noteId (juce::StringArray& ids, const juce::String& id)
+{
+    if (id.isEmpty()) return;
+    ids.removeString (id);
+    ids.insert (0, id);
+    while (ids.size() > maxIds) ids.remove (ids.size() - 1);
+}
+} // namespace
+
+bool MidiKeyboards::settle (Song& song, const juce::Array<juce::MidiDeviceInfo>& outputs) const
+{
+    struct Want { Track* track; int index; juce::String name, now; juce::StringArray ids; };
+    std::vector<Want> wants;
+    for (auto& t : song.tracks)
+        for (int i = 0; i < t.midiInputs.size(); ++i)
+        {
+            const auto it = t.midiIds.find (t.midiInputs[i]);
+            wants.push_back ({ &t, i, t.midiInputs[i], {}, it != t.midiIds.end() ? it->second : juce::StringArray() });
+        }
+    juce::StringArray taken;
+    auto take = [&taken] (Want& w, const juce::String& name) { w.now = name; taken.add (name); };
+    bool any = false;
+    {
+        const juce::SpinLock::ScopedLockType sl (lock);
+        // 1: el mismo aparato (lo último que fue, antes que lo de otras veces). El modelo, porque en Linux y en la web ese
+        // número puede acabar siendo de otro
+        for (int rank = 0; rank < maxIds; ++rank)
+            for (auto& w : wants)
+                if (w.now.isEmpty() && rank < w.ids.size())
+                    for (auto& [name, id] : hereIds)
+                        if (id == w.ids[rank] && ! taken.contains (name) && looseModel (name) == looseModel (w.name)) { take (w, name); break; }
+        // 2: uno con su nombre
+        for (auto& w : wants)
+            if (w.now.isEmpty() && here.contains (w.name) && ! taken.contains (w.name))
+                take (w, w.name);
+        // 3: de otro equipo (aquí no se ha visto nunca): uno del mismo modelo que no tenga nadie, en orden
+        std::stable_sort (wants.begin(), wants.end(), [] (const Want& a, const Want& b) { return a.name.compareNatural (b.name) < 0; });
+        auto sorted = here;
+        sorted.sortNatural();
+        for (auto& w : wants)
+        {
+            if (w.now.isNotEmpty() || w.name.contains (" (puerto ") || w.name.startsWith ("MIDIIN")
+                || std::any_of (names.begin(), names.end(), [&w] (const auto& n) { return n.second == w.name || w.ids.contains (n.first); }))
+                continue;
+            for (auto& name : sorted)
+                if (! taken.contains (name) && ! name.contains (" (puerto ") && looseModel (name) == looseModel (w.name)) { take (w, name); break; }
+        }
+        for (auto& t : song.tracks)
+        {
+            juce::StringArray inputs;
+            std::map<juce::String, juce::StringArray> ids;
+            if (const auto it = t.midiIds.find (Track::midiOutputKey); it != t.midiIds.end() && t.usesMidiOutput()) ids.insert (*it);
+            for (int i = 0; i < t.midiInputs.size(); ++i)
+            {
+                const auto w = std::find_if (wants.begin(), wants.end(), [&] (const Want& x) { return x.track == &t && x.index == i; });
+                // Otro puerto de uno que aquí se llama distinto: ya va con él (con su nombre de antes traería al otro)
+                const auto base = w->name.upToFirstOccurrenceOf (" (puerto ", false, false);
+                if (w->now.isEmpty() && base != w->name
+                    && std::any_of (wants.begin(), wants.end(), [&] (const Want& x) { return x.track == &t && x.name == base && x.now.isNotEmpty() && x.now != base; }))
+                    continue;
+                const auto name = w->now.isNotEmpty() ? w->now : w->name;
+                if (const auto id = hereIds.find (name); id != hereIds.end() && w->now.isNotEmpty()) noteId (w->ids, id->second);
+                inputs.addIfNotAlreadyThere (name);
+                if (! w->ids.isEmpty()) ids[name] = w->ids;
+            }
+            any = any || inputs != t.midiInputs;
+            t.midiInputs = inputs;
+            t.midiIds = std::move (ids);
+        }
+    }
+    // Las salidas: igual (varias pistas pueden ir a la misma)
+    for (auto& t : song.tracks)
+    {
+        if (! t.usesMidiOutput()) continue;
+        auto& ids = t.midiIds[Track::midiOutputKey];
+        if (ids.isEmpty()) ids.add (t.midiOutput);
+        const juce::MidiDeviceInfo* found = nullptr;
+        auto look = [&] (auto fits) { if (found == nullptr) for (auto& d : outputs) if (fits (d)) { found = &d; break; } };
+        const auto model = looseModel (t.midiOutputName);
+        look ([&] (const auto& d) { return d.identifier == t.midiOutput && (model.isEmpty() || looseModel (d.name) == model); });
+        for (auto& id : ids) look ([&] (const auto& d) { return d.identifier == id && looseModel (d.name) == model; });
+        look ([&] (const auto& d) { return d.name == t.midiOutputName; });
+        if (model.isNotEmpty()) look ([&] (const auto& d) { return looseModel (d.name) == model; });
+        if (found == nullptr) continue;
+        any = any || found->identifier != t.midiOutput;
+        t.midiOutput = found->identifier;
+        t.midiOutputName = found->name;
+        noteId (ids, found->identifier);
+    }
+    return any;
 }
 
 std::vector<std::pair<juce::String, juce::uint32>> MidiKeyboards::owners (const Song& song) const

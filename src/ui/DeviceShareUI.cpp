@@ -55,6 +55,7 @@ void MainComponent::createDeviceShare (std::function<void (library::Client&)> co
             t.pluginXml.clear();
             t.pluginState.reset();
             t.inserts.clear();
+            t.midiIds.clear(); // (cuál es cada aparato en este equipo: no es un cambio de la obra)
         }
         copy.masterInserts.clear();
         juce::String error;
