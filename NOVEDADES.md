@@ -1,6 +1,16 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.99.21 — 2027-01-02
+
+- **Sincronizar el trabajo entre tus equipos: ya nunca te cambia lo que tienes delante.** Lo que llega de otro equipo no se pone solo. Si es otro proyecto, se baja sin enseñarlo (así abrirlo es inmediato) y se ofrece: sale un aviso con el botón «Abrir», y el botón de la barra de estado lleva una marca naranja mientras haya otro proyecto esperando.
+- **El botón de la barra de estado**, cuando hay algo que elegir, abre un menú pequeño: «Abrir «...» (de tal equipo)» y «Sincronizar lo que tengo aquí» (o «Dejar de sincronizar», si ya estaba activado). Sin nada que elegir, activa o desactiva, como antes.
+- **Al activarlo no se carga nada.** Lo que tienes, aunque esté vacío, es lo que se sincroniza en cuanto hagas algo en él. Lo que había compartido queda en las copias de seguridad de este equipo.
+- **Al arrancar con la sincronización activada** se empieza de cero (o con tu última obra, si tienes marcada esa casilla), sin esperar a nada. Si en otro equipo hay otro proyecto, llega el aviso; si no lo abres y te pones a trabajar, lo tuyo pasa a ser lo compartido.
+- **El mismo proyecto sí se actualiza solo.** En cuanto abres en un equipo el proyecto de otro, es el mismo en los dos, y los cambios de uno llegan al otro, como antes. También si es un archivo tuyo que ya se compartía: al volver a abrirlo sigue siendo el mismo proyecto, y «Guardar» sigue guardando en su archivo.
+- **«Nuevo» ya no apaga la sincronización.** El proyecto que dejas queda ofrecido en el botón, por si quieres volver a él.
+- Al conectar tu cuenta en un equipo nuevo, si los demás sincronizan su trabajo ya no se pregunta nada: se dice, con un botón para abrirlo ahí.
+
 ## 0.99.20 — 2027-01-01
 
 - **Archivo › «Abrir reciente».** Las diez últimas obras abiertas o guardadas en este equipo, la más reciente arriba. Las que ya no están en su sitio no salen. Abajo, «Vaciar la lista».

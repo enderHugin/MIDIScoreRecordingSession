@@ -12,6 +12,8 @@ class ShareBadge : public juce::Component, public juce::SettableTooltipClient
 public:
     enum class State { Off, On, Trouble };
     void setState (State s) { if (s != state) { state = s; repaint(); } }
+    /** Una marca: en otro equipo hay otro proyecto esperando (el clic deja elegir). */
+    void setMark (bool on) { if (on != mark) { mark = on; repaint(); } }
     std::function<void()> onClick;
 
     void paint (juce::Graphics& g) override
@@ -30,6 +32,15 @@ public:
         g.setColour (ink);
         if (state == State::Off) g.drawRoundedRectangle (phone.reduced (0.6f), 1.2f, 1.3f);
         else                     g.fillRoundedRectangle (phone, 1.5f);
+        if (mark)
+        {
+            // Un punto naranja arriba a la derecha, con un filo del color del fondo para que se despegue del dibujo
+            const juce::Rectangle<float> dot (r.getRight() - 4.5f, r.getY() - 3.5f, 8.0f, 8.0f);
+            g.setColour (back);
+            g.fillEllipse (dot.expanded (1.3f));
+            g.setColour (juce::Colour (0xffe8830c));
+            g.fillEllipse (dot);
+        }
     }
     void mouseUp (const juce::MouseEvent& e) override
     {
@@ -38,5 +49,6 @@ public:
 
 private:
     State state = State::Off;
+    bool mark = false;
 };
 } // namespace ss

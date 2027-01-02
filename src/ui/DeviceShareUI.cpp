@@ -37,6 +37,7 @@ void MainComponent::createDeviceShare (std::function<void (library::Client&)> co
         return (int) ((juce::uint32) changeCount * 31u + (juce::uint32) themeSignature().hashCode() + look * 1000003u);
     };
     h.modified = [this] { return project.dirty; };
+    h.file = [this] { return project.file.getFullPathName(); };
     h.print = [this]() -> juce::String
     {
         // De cero y sin tocar (ni una nota, ni un símbolo, ni un archivo, ni un cambio): nada que compartir
@@ -176,10 +177,12 @@ juce::String MainComponent::pluginsPrint (const Song& song)
 void MainComponent::refreshShareBadge()
 {
     if (deviceShare == nullptr) return;
-    const bool on = deviceShare->sharing();
+    const bool on = deviceShare->sharing(), other = on && deviceShare->offering();
     shareBadge.setState (! on ? ShareBadge::State::Off : deviceShare->failing() ? ShareBadge::State::Trouble : ShareBadge::State::On);
-    shareBadge.setTooltip (on ? (deviceShare->status().isNotEmpty() ? deviceShare->status() : txt ("Compartiendo este trabajo entre tus equipos")) + txt ("\n(Clic: dejar de compartir)")
-                              : txt ("Compartir este trabajo entre mis equipos (con su tema)"));
+    shareBadge.setMark (other);
+    shareBadge.setTooltip (other ? offeredWorkText() + txt ("\n(Clic: abrirlo aquí, o dejar de sincronizar)")
+                           : on  ? (deviceShare->status().isNotEmpty() ? deviceShare->status() : txt ("Sincronizando este trabajo entre tus equipos")) + txt ("\n(Clic: dejar de sincronizar)")
+                                 : txt ("Sincronizar este trabajo entre mis equipos (con su tema)"));
 }
 
 bool MainComponent::applySharedWork (const DeviceShare::Work& w, bool sameWork)
@@ -232,20 +235,52 @@ bool MainComponent::applySharedWork (const DeviceShare::Work& w, bool sameWork)
     return true;
 }
 
-/** El aviso de que se está siguiendo el trabajo de otros equipos, con el botón para dejarlo: antes de que llegue nada
-    y cuando ya ha llegado (sigue ahí hasta que se cierra, se cambia algo o se toca). */
+/** De qué obra y de qué equipo se habla: «Sonata», de Sobremesa. */
+static juce::String sharedWorkName (const DeviceShare::Work& w)
+{
+    return txt ("«") + (w.name.isNotEmpty() ? w.name : txt ("Sin título")) + txt ("»") + (w.deviceName.isNotEmpty() ? txt (", de ") + w.deviceName : juce::String());
+}
+
+/** El otro proyecto que hay en tus equipos, para el aviso y para el botón: «En Sobremesa está «Sonata» (1/1 19:20).» */
+juce::String MainComponent::offeredWorkText() const
+{
+    if (deviceShare == nullptr || ! deviceShare->offering()) return {};
+    const auto& w = deviceShare->offeredWork();
+    const auto name = txt ("«") + (w.name.isNotEmpty() ? w.name : txt ("Sin título")) + txt ("»");
+    const auto when = " (" + juce::Time (w.edited).formatted ("%d/%m %H:%M") + ").";
+    return deviceShare->offeredFromHere() ? txt ("Lo último que se compartió desde este equipo: ") + name + when
+                                          : txt ("En ") + (w.deviceName.isNotEmpty() ? w.deviceName : txt ("otro equipo")) + txt (" está ") + name + when;
+}
+
+/** Abre aquí el otro proyecto que hay en tus equipos: lo ha pedido quien usa el programa. */
+void MainComponent::openOfferedWork()
+{
+    if (deviceShare == nullptr || ! deviceShare->offering()) return;
+    applog::doing (txt ("Entre equipos: abrir aquí ") + sharedWorkName (deviceShare->offeredWork()));
+    stopPlayback(); // (como al abrir cualquier otra obra)
+    deviceShare->openOffered();
+}
+
+/** Los avisos del trabajo compartido. En otro equipo hay otro proyecto: se ofrece (no se pone solo), con el botón para
+    abrirlo; si se pasa, queda en el botón de la barra de estado. Se está trayendo lo que se ha pedido abrir. Y ya está
+    puesto, con el botón para dejar de sincronizar (sigue ahí hasta que se cierra, se cambia algo o se toca). */
 void MainComponent::showShareNotice (DeviceShare::Step step, const DeviceShare::Work* w)
 {
     using Step = DeviceShare::Step;
-    if (step == Step::Nothing) { shareNotice.hide(); return; }
-    const auto what = w == nullptr ? juce::String()
-                    : txt ("«") + (w->name.isNotEmpty() ? w->name : txt ("Sin título")) + txt ("»") + (w->deviceName.isNotEmpty() ? txt (", de ") + w->deviceName : juce::String());
-    const auto text = step == Step::Look  ? txt ("Un momento: sincronizando con tus otros equipos. Este equipo está en modo trabajo compartido.")
-                    : step == Step::Bring ? txt ("Un momento: trayendo ") + what + txt (". Este equipo está en modo trabajo compartido.")
-                    : step == Step::Wait  ? txt ("Trabajo compartido: en cuanto pares, aquí se pondrá ") + what + "."
-                                          : txt ("Puesto ") + what + txt (", con su tema. Este equipo está en modo trabajo compartido.");
+    refreshShareBadge();
+    if (step == Step::Nothing || w == nullptr) { shareNotice.hide(); return; }
     shareNoticeIsPut = step == Step::Put;
-    shareNotice.show (text, txt ("Dejar de sincronizar"), [this] { leaveSharedWork(); }, true);
+    if (step == Step::Offer)
+    {
+        shareNotice.show (offeredWorkText() + txt (" Aquí no se ha cambiado nada."), txt ("Abrir"), [this] { openOfferedWork(); }, false);
+        return;
+    }
+    const auto what = sharedWorkName (*w);
+    if (step == Step::Bring)
+        shareNotice.show (txt ("Un momento: trayendo ") + what + ".", {}, {}, true);
+    else
+        shareNotice.show (txt ("Puesto ") + what + txt (", con su tema. Desde ahora es el mismo proyecto en los dos, y se va actualizando."),
+                          txt ("Dejar de sincronizar"), [this] { leaveSharedWork(); }, true);
 }
 
 void MainComponent::restoreOwnTheme()
@@ -269,12 +304,13 @@ void MainComponent::leaveSharedWork()
         project.dirty = false; // (está, tal cual, en el otro equipo)
         newProject();
     }
-    toast.show (txt ("Este equipo ya no sigue el trabajo de tus otros equipos."), txt ("Volver a seguirlo"), [this] { toggleWorkSharing(); });
+    toast.show (txt ("Este equipo ha dejado de sincronizar el trabajo con tus otros equipos."), txt ("Volver a sincronizar"), [this] { toggleWorkSharing(); });
 }
 
 void MainComponent::accountConnected()
 {
-    // La cuenta, recién conectada en este equipo: lo que en los demás está puesto, aquí también, sin esperar
+    // La cuenta, recién conectada en este equipo: los ajustes que en los demás están puestos, aquí también, sin esperar.
+    // El trabajo no: si en los demás se comparte, se dice, y se abre aquí si se pide
     if (settingsSync != nullptr) settingsSync->accountConnected();
     if (deviceShare == nullptr || deviceShare->sharing() || ephemeralSession
         || settings.getUserSettings()->containsKey ("compartirTrabajo")) // (aquí ya se dijo que no)
@@ -285,15 +321,32 @@ void MainComponent::accountConnected()
 void MainComponent::toggleWorkSharing()
 {
     if (deviceShare == nullptr) return;
-    if (deviceShare->sharing()) { deviceShare->stopSharing(); return; }
+    if (deviceShare->sharing())
+    {
+        if (! deviceShare->offering()) { deviceShare->stopSharing(); return; }
+        // En otro equipo hay otro proyecto esperando: se elige
+        juce::PopupMenu m;
+        m.addItem (1, txt ("Abrir ") + sharedWorkName (deviceShare->offeredWork())
+                          + " (" + juce::Time (deviceShare->offeredWork().edited).formatted ("%d/%m %H:%M") + ")");
+        m.addSeparator();
+        m.addItem (2, txt ("Dejar de sincronizar"));
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&shareBadge),
+                         [safe = juce::Component::SafePointer<MainComponent> (this)] (int r)
+        {
+            if (safe == nullptr || safe->deviceShare == nullptr) return;
+            if (r == 1) safe->openOfferedWork();
+            if (r == 2) safe->deviceShare->stopSharing();
+        });
+        return;
+    }
     auto inform = [this] (const juce::String& text)
     {
-        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Compartir entre mis equipos"), text, {}, this);
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Sincronizar entre mis equipos"), text, {}, this);
     };
     if (ephemeralSession) { inform (txt ("Esta ventana es la de un enlace. Compártelo desde el programa abierto como siempre.")); return; }
     if (! deviceShare->connected())
     {
-        offerPlace (txt ("Compartir entre mis equipos"),
+        offerPlace (txt ("Sincronizar entre mis equipos"),
                     txt ("Hace falta tu cuenta, en cada equipo. Al segundo y los demás, pásala con el QR: así tienen todos la misma clave, "
                          "que es la que descifra el trabajo."),
                     txt ("Mi cuenta..."), [safe = juce::Component::SafePointer<MainComponent> (this)] { if (safe != nullptr) safe->invoke (cmdCloudAccount); });
@@ -302,55 +355,75 @@ void MainComponent::toggleWorkSharing()
     offerSharedWork (false);
 }
 
+/** Al activar (o al conectar la cuenta): se mira qué hay compartido en los demás. Nada se pone solo. Si no hay nada, o es
+    el mismo proyecto que hay abierto, se activa sin más. Si hay otro, un menú pequeño en el botón deja elegir: abrirlo
+    aquí, o sincronizar lo que hay aquí (que lo sustituye allí en cuanto tenga algo; el otro queda en las copias). */
 void MainComponent::offerSharedWork (bool justConnected)
 {
     auto inform = [this] (const juce::String& text)
     {
-        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Compartir entre mis equipos"), text, {}, this);
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, txt ("Sincronizar entre mis equipos"), text, {}, this);
     };
     deviceShare->look ([safe = juce::Component::SafePointer<MainComponent> (this), inform, justConnected] (DeviceShare::Found f)
     {
         if (safe == nullptr) return;
         auto& me = *safe;
-        if (justConnected && (f.error.isNotEmpty() || ! f.any || me.deviceShare->sharing())) return; // (nadie comparte nada: no se pregunta)
+        if (justConnected && (f.error.isNotEmpty() || ! f.any || me.deviceShare->sharing())) return; // (nadie comparte nada: no se dice nada)
         if (f.error.isNotEmpty()) { inform (txt ("No se ha podido activar: ") + f.error); return; }
-        const bool blank = me.workUntouched(); // de cero y sin tocar: aquí no hay nada tuyo
-        if (! f.any) { me.deviceShare->startSharing (true); return; }
-        if (f.fromHere && ! f.unreadable) { me.deviceShare->startSharing (! blank); return; }
-        if (blank && ! f.unreadable) { me.deviceShare->startSharing (false); return; }
-        if (! justConnected && ! f.unreadable)
+        DeviceShare::Work there;
+        there.name = f.name;
+        there.deviceName = f.deviceName;
+        const auto what = sharedWorkName (there) + " (" + juce::Time (f.edited).formatted ("%d/%m %H:%M") + ")";
+        if (f.unreadable)
         {
-            // Aquí hay algo tuyo, y allí también: gana lo último que se tocó, sin preguntar. Lo otro no se pierde: queda en
-            // las copias de seguridad de este equipo (y lo de aquí, además, en su archivo si lo tiene)
-            const bool mine = me.workStamp() > f.edited;
-            applog::write (juce::String ("Entre equipos, al activar: ") + (mine ? "se comparte lo de aqui" : "se sigue lo compartido")
-                           + " (aqui " + juce::Time (me.workStamp()).toISO8601 (true) + ", alli " + juce::Time (f.edited).toISO8601 (true) + ")");
-            me.deviceShare->startSharing (mine);
-            if (mine)
-                me.toast.show (txt ("Ahora se comparte lo de este equipo: es lo último que has tocado. «")
-                                   + (f.name.isNotEmpty() ? f.name : txt ("Sin título")) + txt ("», de ") + f.deviceName
-                                   + txt (", queda en las copias de seguridad."),
-                               txt ("Ver las copias..."), [safe] { if (safe != nullptr) safe->invoke (cmdBackups); });
+            // Lo de allí no se puede leer (otra clave): se dice, y solo cabe compartir lo de aquí
+            const auto text = justConnected
+                ? txt ("Otro de tus equipos comparte su trabajo, pero está cifrado con otra clave: la clave sale del token, y aquí has puesto uno "
+                       "distinto. Para verlo, conecta este con el QR del otro (Mi cuenta).\n\nSi compartes el de aquí, ocupa su sitio.")
+                : txt ("Ya hay un trabajo compartido, pero cifrado con otra clave: este equipo no lo puede abrir. Para verlo, conéctalo con el QR del otro "
+                       "(Social › Cuenta...).\n\nSi compartes el de aquí, ocupa su sitio.");
+            auto* box = new juce::AlertWindow (txt ("Sincronizar entre mis equipos"), text, juce::MessageBoxIconType::QuestionIcon, safe);
+            box->addButton (txt ("Compartir el de aquí"), 2);
+            box->addButton (txt ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+            box->enterModalState (true, juce::ModalCallbackFunction::create ([safe] (int r)
+            {
+                if (safe != nullptr && r != 0) safe->deviceShare->startSharing (true);
+            }), true);
             return;
         }
-        // Al conectar la cuenta (no se ha pedido compartir nada), o si lo de allí no se puede leer: se pregunta
-        const auto text = f.unreadable && justConnected
-            ? txt ("Otro de tus equipos comparte su trabajo, pero está cifrado con otra clave: la clave sale del token, y aquí has puesto uno "
-                   "distinto. Para verlo, conecta este con el QR del otro (Mi cuenta).\n\nSi compartes el de aquí, ocupa su sitio.")
-            : f.unreadable
-            ? txt ("Ya hay un trabajo compartido, pero cifrado con otra clave: este equipo no lo puede abrir. Para verlo, conéctalo con el QR del otro "
-                   "(Social › Cuenta...).\n\nSi compartes el de aquí, ocupa su sitio.")
-            : txt ("Ya hay un trabajo compartido: «") + f.name + txt ("», de ") + f.deviceName + ", " + juce::Time (f.edited).formatted ("%d/%m %H:%M")
-                  + txt (".\n\n¿Seguir con ese, o compartir el que tienes abierto aquí?\n\n(Lo que tienes abierto queda en las copias de seguridad de este equipo; "
-                         "lo del otro, en las del otro.)");
-        auto* box = new juce::AlertWindow (txt ("Compartir entre mis equipos"), text, juce::MessageBoxIconType::QuestionIcon, safe);
-        if (! f.unreadable) box->addButton (txt ("Seguir con ese"), 1);
-        box->addButton (txt ("Compartir el de aquí"), 2);
-        box->addButton (txt ("Cancelar"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
-        box->enterModalState (true, juce::ModalCallbackFunction::create ([safe] (int r)
+        if (justConnected)
         {
-            if (safe != nullptr && r != 0) safe->deviceShare->startSharing (r == 2);
-        }), true);
+            // No se ha pedido nada: solo se dice, con el botón para abrirlo (que activa la sincronización en este equipo)
+            me.toast.show (txt ("Tus otros equipos sincronizan su trabajo: ") + what + txt (". Aquí no se ha cambiado nada."),
+                           txt ("Abrir aquí"), [safe] { if (safe != nullptr && ! safe->deviceShare->sharing()) { safe->stopPlayback(); safe->deviceShare->startSharing (false); } });
+            return;
+        }
+        if (! f.any) { me.deviceShare->startSharing (true); return; }
+        if (f.workId == me.deviceShare->currentWork() && ! me.workUntouched())
+        {
+            // Es el proyecto que hay abierto (se dejó de sincronizar y se vuelve): sigue, con lo último que se cambió
+            me.deviceShare->startSharing (me.workStamp() > f.edited);
+            return;
+        }
+        // Hay otro proyecto: se elige. Sin elegir (Esc, o un clic fuera), no se activa
+        juce::PopupMenu m;
+        m.addItem (1, txt ("Abrir ") + what);
+        m.addItem (2, txt ("Sincronizar lo que tengo aquí"));
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&me.shareBadge), [safe, sha = f.sha] (int r)
+        {
+            if (safe == nullptr || safe->deviceShare == nullptr || safe->deviceShare->sharing()) return;
+            if (r == 1)
+            {
+                safe->stopPlayback(); // (como al abrir cualquier otra obra)
+                safe->deviceShare->startSharing (false);
+            }
+            if (r == 2)
+            {
+                // Lo de aquí: lo otro no se pone (queda ofrecido en el botón, sin aviso: ya se ha visto)
+                applog::write ("Entre equipos, al activar: se sincroniza lo de aqui");
+                safe->deviceShare->startSharing (true, sha);
+            }
+        });
     });
 }
 } // namespace ss

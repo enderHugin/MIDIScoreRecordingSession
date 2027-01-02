@@ -443,6 +443,8 @@ private:
     void accountConnected();
     void offerSharedWork (bool justConnected);
     void showShareNotice (DeviceShare::Step, const DeviceShare::Work*);
+    juce::String offeredWorkText() const;
+    void openOfferedWork();
     void leaveSharedWork();
     Theme themeBeforeShared;       // el que había aquí antes de que llegara el del trabajo compartido
     juce::String themeFromShared;  // y la huella de ese: si se ha cambiado después, no se toca

@@ -115,7 +115,7 @@ void DeviceShare::start()
     }
     left.deleteFile();
     host.stateDir.getChildFile (kArriving).deleteFile();
-    if (sharing() && connected()) tell (Step::Look); // (antes de que cambie nada: puede que no se quiera)
+    firstLook = sharing() && connected();
     startTimer (1000);
 }
 
@@ -132,25 +132,74 @@ void DeviceShare::keepForNextTime()
     host.props->saveIfNeeded();
 }
 
-void DeviceShare::workRestored (juce::int64 saved)
+void DeviceShare::workOpened (const juce::File& file, bool byHand, juce::int64 saved)
 {
     workReplaced();
-    restoredAt = juce::jmax ((juce::int64) 1, saved);
+    const auto known = knownWork (file);
+    if (known.isNotEmpty()) workId = known; // un archivo de aquí que ya se compartía: es la misma obra
+    if (! byHand || known.isNotEmpty())
+    {
+        restoredAt = juce::jmax ((juce::int64) 1, saved);
+        restoredByHand = byHand;
+    }
+}
+
+/** Los archivos de este equipo que se han compartido, cada uno con su obra: así, al volver a abrirlos, siguen siéndolo. */
+juce::String DeviceShare::knownWork (const juce::File& file) const
+{
+    if (file == juce::File()) return {};
+    for (auto& line : juce::StringArray::fromLines (host.props->getValue ("trabajosDeAqui")))
+        if (line.fromFirstOccurrenceOf ("\t", false, false) == file.getFullPathName())
+            return line.upToFirstOccurrenceOf ("\t", false, false);
+    return {};
+}
+
+void DeviceShare::rememberFile()
+{
+    const auto path = host.file ? host.file() : juce::String();
+    if (path.isEmpty() || workId.isEmpty()) return;
+    auto lines = juce::StringArray::fromLines (host.props->getValue ("trabajosDeAqui"));
+    lines.removeEmptyStrings();
+    for (int i = lines.size(); --i >= 0;)
+        if (lines[i].fromFirstOccurrenceOf ("\t", false, false) == path)
+            lines.remove (i);
+    lines.insert (0, workId + "\t" + path);
+    while (lines.size() > 40) lines.remove (lines.size() - 1);
+    const auto joined = lines.joinIntoString ("\n");
+    if (joined != host.props->getValue ("trabajosDeAqui")) host.props->setValue ("trabajosDeAqui", joined);
+}
+
+bool DeviceShare::wantNext() const { return openUntil != 0 && ! passed (openUntil); }
+
+void DeviceShare::clearOffer()
+{
+    if (offeredSha.isEmpty()) return;
+    offered = {};
+    offeredSha.clear();
+    if (shown == Step::Offer) tell (Step::Nothing);
+    if (host.changed) host.changed();
 }
 
 void DeviceShare::workReplaced (bool recovered)
 {
     workId = recovered && host.props->getValue ("trabajoId").isNotEmpty() ? host.props->getValue ("trabajoId") : juce::Uuid().toString().substring (0, 16);
+    if (haveSha.isNotEmpty()) notifiedSha = haveSha; // (lo que se deja: si sigue allí, se ofrece sin aviso; ya se sabe)
+    clearOffer();
+    openSha.clear();
+    openUntil = 0;
     haveSha.clear();
     olderSha.clear();
     restoredAt = 0;
+    restoredByHand = false;
     lastPrint.clear();
     lastRevision = -1;
+    fresh = true;
     changedHere = true;
     pending = false;
     if (recovered && sharing())
     {
         // Lo recuperado cuenta con la hora en que se cambió de verdad, no con la de ahora
+        fresh = false;
         lastRevision = host.revision();
         lastPrint = host.print();
         pending = host.props->getBoolValue ("trabajoPendiente", false);
@@ -162,22 +211,25 @@ void DeviceShare::noticeChanges()
 {
     if (! sharing()) return;
     // Al abrir el programa, hasta ver qué hay en los demás: lo que se toque en ese momento no cuenta como lo más nuevo
-    if (shown == Step::Look) return;
+    if (firstLook) return;
     const int now = host.revision();
-    if (now == lastRevision) return;
+    if (now == lastRevision && ! fresh) return;
     lastRevision = now;
+    fresh = false;
     const auto print = host.print();
     if (print == lastPrint) return;
     lastPrint = print;
     if (restoredAt != 0)
     {
-        // La última obra de aquí, que se abrió sola: mientras no se toque, no hay nada que mandar
-        if (host.modified == nullptr || ! host.modified()) return;
-        restoredAt = 0;
+        // Un archivo de aquí, tal como se guardó. Si se abrió solo, mientras no se toque no hay nada que mandar. Si lo abrió
+        // quien usa el programa, se manda; pero frente a su misma obra sigue contando con la fecha del archivo (ver take)
+        if (host.modified != nullptr && host.modified()) restoredAt = 0;
+        else if (! restoredByHand) return;
     }
     if (print.isEmpty()) { pending = false; return; } // en blanco: nada que compartir
     if (workId.isEmpty()) workId = juce::Uuid().toString().substring (0, 16);
     host.props->setValue ("trabajoId", workId);
+    rememberFile();
     changedHere = true;
     setPending (true);
     say (txt ("Compartiendo este trabajo: hay cambios por mandar"));
@@ -202,7 +254,8 @@ void DeviceShare::timerCallback()
         return;
     }
     const bool send = sharing() && pending && host.settled() && ticks() - lastPush > 8000 && everPolled;
-    if (send || passed (nextPoll))
+    const bool open = sharing() && openSha.isNotEmpty() && host.ready(); // se pidió abrir lo ofrecido, y ya se puede
+    if (send || open || passed (nextPoll))
         poll();
 }
 
@@ -210,7 +263,8 @@ void DeviceShare::finish()
 {
     busy = false;
     nextPoll = ticks() + (asking != nullptr ? 3000 : sharing() ? 12000 : 30000);
-    if (shown == Step::Look || shown == Step::Bring) tell (Step::Nothing); // no había nada más nuevo, o no se ha podido
+    firstLook = false;
+    if (shown == Step::Bring) tell (Step::Nothing); // no se ha podido
     if (host.changed) host.changed();
 }
 
@@ -253,12 +307,14 @@ void DeviceShare::look (std::function<void (Found)> done)
             if (! got) { none.error = txt ("No hay conexión con GitHub."); done (none); return; }
             const auto it = all.find (kWork);
             if (it == all.end()) { done (none); return; }
-            readTree (it->second, [this, done] (bool ok2, std::map<juce::String, juce::String> blobs)
+            const auto sha = it->second;
+            readTree (sha, [this, done, sha] (bool ok2, std::map<juce::String, juce::String> blobs)
             {
                 if (! ok2) { Found e; e.error = txt ("No hay conexión con GitHub."); done (e); return; }
-                readBlob (blobs["ficha"], "ficha", [this, done] (int result, juce::MemoryBlock data)
+                readBlob (blobs["ficha"], "ficha", [this, done, sha] (int result, juce::MemoryBlock data)
                 {
                     Found f2;
+                    f2.sha = sha;
                     if (result == 0) { f2.error = txt ("No hay conexión con GitHub."); done (f2); return; }
                     f2.any = true;
                     f2.unreadable = result < 0;
@@ -267,6 +323,7 @@ void DeviceShare::look (std::function<void (Found)> done)
                     f2.deviceName = v["nombreDispositivo"].toString();
                     f2.edited = v["editado"].toString().getLargeIntValue();
                     f2.fromHere = v["dispositivo"].toString() == deviceId();
+                    f2.workId = v["obra"].toString();
                     done (f2);
                 });
             });
@@ -274,12 +331,19 @@ void DeviceShare::look (std::function<void (Found)> done)
     });
 }
 
-void DeviceShare::startSharing (bool mine)
+void DeviceShare::startSharing (bool mine, const juce::String& seen)
 {
     host.props->setValue ("compartirTrabajo", true);
     refusedSha.clear();
     olderSha.clear();
-    restoredAt = 0; // (ya se ha decidido cuál: el de aquí o el de allí)
+    restoredAt = 0; // (ya se ha dicho cuál: lo de aquí, o abrir lo de allí)
+    restoredByHand = false;
+    clearOffer();
+    openSha.clear();
+    openUntil = mine ? 0 : juce::jmax ((juce::uint32) 1, ticks() + 30000); // «Abrir»: lo que hay allí se pone aquí
+    notifiedSha = seen;
+    firstLook = false;
+    fresh = false;
     haveSha.clear();
     lastRevision = host.revision();
     lastPrint = host.print();
@@ -300,7 +364,9 @@ void DeviceShare::stopSharing()
     host.props->setValue ("compartirTrabajo", false);
     host.props->saveIfNeeded();
     pending = false;
-    waitingSha.clear();
+    clearOffer();
+    openSha.clear();
+    openUntil = 0;
     if (soundDownload != nullptr) { soundDownload->cancel(); soundDownload.reset(); movingSound = false; }
     announced.clear();
     told.clear();
@@ -316,11 +382,18 @@ void DeviceShare::workStep (const Refs& all, std::function<void()> then)
     const auto sha = it != all.end() ? it->second : juce::String();
     if (sha.isEmpty() || sha == haveSha)
     {
+        clearOffer(); // (lo que se ofrecía ya no está allí)
         if (pending && host.settled()) push (then);
         else then();
         return;
     }
-    if (sha == refusedSha || (sha == olderSha && ! pending)) { then(); return; }
+    const bool asked = openSha == sha || wantNext();
+    if (sha == refusedSha || (sha == olderSha && ! pending)
+        || (sha == offeredSha && offered.song.getSize() > 0 && ! pending && ! asked)) // (ya está bajado y ofrecido)
+    {
+        then();
+        return;
+    }
     // Allí hay otra versión: de quién y de cuándo
     readTree (sha, [this, sha, then] (bool ok, std::map<juce::String, juce::String> blobs)
     {
@@ -356,32 +429,106 @@ void DeviceShare::workStep (const Refs& all, std::function<void()> then)
     });
 }
 
+/** Lo pone aquí: es la obra que ya hay abierta (sus novedades), u otra que ha pedido abrir quien usa el programa. */
+bool DeviceShare::put (const Work& w, const juce::String& commit, bool same)
+{
+    // Lo que había, a las copias de este equipo. Si solo se van viendo los cambios que se hacen en otro, una cada 5 minutos.
+    // (Un archivo de aquí, abierto y sin tocar, no: está en su sitio tal cual)
+    const bool untouchedFile = restoredAt != 0 && (host.modified == nullptr || ! host.modified());
+    if (! untouchedFile && (lastPrint.isNotEmpty() || host.print().isNotEmpty()) && (! same || changedHere || ticks() - lastKept > 5 * 60 * 1000))
+    {
+        host.keepOpen();
+        lastKept = ticks();
+    }
+    openSha.clear();
+    openUntil = 0;
+    if (! host.apply (w, same))
+    {
+        refusedSha = commit;
+        clearOffer();
+        say (txt ("No se pudo abrir la versión de ") + w.deviceName, true);
+        return false;
+    }
+    workId = w.workId;
+    haveSha = commit;
+    olderSha.clear();
+    restoredAt = 0;
+    restoredByHand = false;
+    offered = {};
+    offeredSha.clear();
+    host.props->setValue ("trabajoId", workId);
+    setPending (false);
+    edited = w.edited;
+    changedHere = false;
+    host.stateDir.getChildFile (kArriving).deleteFile();
+    lastRevision = host.revision();
+    lastPrint = host.print();
+    fresh = false;
+    rememberFile();
+    say (txt ("Compartiendo «") + w.name + txt ("»: puesta la versión de ") + w.deviceName + " (" + at (w.edited) + ")");
+    if (! same) tell (Step::Put, &w);
+    else if (shown == Step::Offer || shown == Step::Bring) tell (Step::Nothing);
+    nextIndexCheck = 0;
+    if (host.changed) host.changed();
+    return true;
+}
+
+void DeviceShare::openOffered()
+{
+    if (offeredSha.isEmpty() || ! sharing()) return;
+    if (offered.song.getSize() > 0 && host.ready())
+    {
+        const auto w = offered; // (put lo vacía)
+        const auto commit = offeredSha;
+        put (w, commit, false);
+        return;
+    }
+    // Se está tocando o sonando algo (o aún no ha acabado de bajar): en cuanto se pueda
+    openSha = offeredSha;
+    say (txt ("«") + offered.name + txt ("», de ") + offered.deviceName + txt (": se abrirá en cuanto pares"));
+    tell (Step::Bring, &offered);
+}
+
 void DeviceShare::take (const juce::String& commit, std::map<juce::String, juce::String> blobs, Work head, std::function<void()> then)
 {
-    // Lo de aquí se cambió después: manda lo de aquí, y lo de allí queda en las copias de este equipo
-    const bool mineIsNewer = pending && edited > head.edited;
-    if (! mineIsNewer && restoredAt != 0 && restoredAt >= head.edited)
+    if (offeredSha != commit) clearOffer(); // (lo que se ofrecía ya no es lo que hay allí)
+    const bool same = head.workId == workId;
+    // Lo de aquí se cambió después: manda lo de aquí, y lo de allí queda en las copias de este equipo.
+    // (Un archivo de aquí recién abierto y sin tocar, frente a su misma obra, cuenta con la fecha en que se guardó)
+    const auto mineStamp = same && restoredAt != 0 ? restoredAt : edited;
+    const bool mineIsNewer = pending && mineStamp > head.edited;
+    if (! mineIsNewer && restoredAt != 0 && restoredAt >= head.edited && (same || ! restoredByHand))
     {
-        // Lo abierto es la última obra de este equipo, guardada después que eso: se queda. Hasta que se toque, nada que mandar
+        // Lo abierto es un archivo de este equipo guardado después que eso (su misma obra, o la última de aquí, que se abrió
+        // sola): se queda, y eso ni se pone ni se ofrece. (Si lo abrió quien usa el programa, se mandará: ver noticeChanges)
         olderSha = commit;
         say (txt ("Compartir entre equipos: sigues con lo último de este equipo (lo compartido es anterior)"));
         then();
         return;
     }
-    if (! mineIsNewer && ! host.ready())
+    // Aquí solo se pone si es la obra que ya hay abierta (sus novedades) o si se ha pedido abrirla. Si no, se baja y se ofrece
+    const bool asked = openSha == commit || wantNext();
+    if (! mineIsNewer && ! same && ! asked && fresh && ! firstLook)
     {
-        say (txt ("Hay una versión más nueva, de ") + head.deviceName + " (" + at (head.edited) + txt ("): se pondrá en cuanto pares"));
-        if (head.workId != workId && waitingSha != commit) { waitingSha = commit; tell (Step::Wait, &head); } // (una vez por versión)
+        // Aquí se acaba de abrir otra cosa y aún no se ha mirado si hay que mandarla: primero eso (si se manda, esto sobra).
+        // A la próxima vuelta
         then();
         return;
     }
-    if (! mineIsNewer)
+    const bool open = ! mineIsNewer && (same || asked);
+    if (open && ! host.ready())
+    {
+        say (txt ("Hay una versión más nueva, de ") + head.deviceName + " (" + at (head.edited) + txt ("): se pondrá en cuanto pares"));
+        if (asked) openSha = commit; // (se recuerda)
+        then();
+        return;
+    }
+    if (open)
     {
         say (txt ("Trayendo «") + head.name + txt ("», de ") + head.deviceName + "...");
-        // (la misma obra, que va cambiando en el otro: sin aviso cada vez)
-        if (head.workId != workId || shown == Step::Look) tell (Step::Bring, &head);
+        if (! same) tell (Step::Bring, &head);
     }
-    auto withSong = [this, commit, head, mineIsNewer, then] (juce::MemoryBlock song)
+    auto withSong = [this, commit, head, mineIsNewer, same, asked, then] (juce::MemoryBlock song)
     {
         if (! sharing()) { then(); return; } // (se ha dejado de compartir mientras llegaba: lo de aquí se queda como está)
         auto w = head;
@@ -392,43 +539,41 @@ void DeviceShare::take (const juce::String& commit, std::map<juce::String, juce:
             if (store.folder().createDirectory())
                 store.freshFile (from (w.name, w.deviceName), juce::Time (w.edited)).replaceWithData (w.song.getData(), w.song.getSize());
             haveSha = commit;
+            offered = {};
+            offeredSha.clear();
+            if (shown == Step::Offer) tell (Step::Nothing);
             push (then);
             return;
         }
-        if (! host.ready()) { then(); return; } // (mientras bajaba, se ha empezado algo: la próxima vez)
-        const bool same = w.workId == workId;
-        // Lo que había, a las copias de este equipo. Si solo se van viendo los cambios que se hacen en otro, una cada 5 minutos.
-        // (La última obra de aquí, abierta sola y sin tocar, no: está en su archivo tal cual)
-        const bool untouchedFile = restoredAt != 0 && (host.modified == nullptr || ! host.modified());
-        if (! untouchedFile && (lastPrint.isNotEmpty() || host.print().isNotEmpty()) && (! same || changedHere || ticks() - lastKept > 5 * 60 * 1000))
+        if (! same && ! asked)
         {
-            host.keepOpen();
-            lastKept = ticks();
-        }
-        if (! host.apply (w, same))
-        {
-            refusedSha = commit;
-            say (txt ("No se pudo abrir la versión de ") + w.deviceName, true);
+            // Otro proyecto: no se pone. Queda bajado, para abrirlo al momento si se pide; y se avisa, una vez
+            offered = w;
+            offeredSha = commit;
+            say (txt ("En ") + w.deviceName + txt (" hay otro proyecto: «") + w.name + "» (" + at (w.edited) + ")");
+            if (notifiedSha != commit)
+            {
+                notifiedSha = commit;
+                tell (Step::Offer, &offered);
+            }
+            if (host.changed) host.changed();
             then();
             return;
         }
-        workId = w.workId;
-        haveSha = commit;
-        olderSha.clear();
-        restoredAt = 0;
-        edited = w.edited;
-        host.props->setValue ("trabajoId", workId);
-        setPending (false);
-        edited = w.edited;
-        changedHere = false;
-        host.stateDir.getChildFile (kArriving).deleteFile();
-        lastRevision = host.revision();
-        lastPrint = host.print();
-        say (txt ("Compartiendo «") + w.name + txt ("»: puesta la versión de ") + w.deviceName + " (" + at (w.edited) + ")");
-        if (shown == Step::Bring) tell (Step::Put, &w);
-        nextIndexCheck = 0;
+        if (! host.ready()) // (mientras bajaba, se ha empezado algo: la próxima vez)
+        {
+            if (asked) openSha = commit;
+            then();
+            return;
+        }
+        put (w, commit, same);
         then();
     };
+    if (offeredSha == commit && offered.song.getSize() > 0) // (ya estaba bajado)
+    {
+        withSong (offered.song);
+        return;
+    }
     readBlob (blobs["obra"], "obra", [this, blobs, head, withSong, then] (int result, juce::MemoryBlock song)
     {
         if (result <= 0) { then(); return; }
@@ -520,6 +665,8 @@ void DeviceShare::push (std::function<void()> then)
             if (ok)
             {
                 haveSha = commit;
+                clearOffer(); // (lo de aquí ha ocupado el sitio: lo otro ya no está allí)
+                rememberFile();
                 if (w.soundRef.isNotEmpty()) soundBlobs[w.soundRef] = blobs["sonido"];
                 if (edited == stamp) setPending (false);
                 changedHere = false;

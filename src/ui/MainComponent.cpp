@@ -3120,8 +3120,9 @@ std::vector<ConfigPanel::Section> MainComponent::configSections()
                        [this] (bool on)
                        {
                            return on && deviceShare->status().isNotEmpty() ? deviceShare->status()
-                                : txt ("Lo que tengas abierto, en los equipos donde también esté activado. Se pone siempre lo último que se cambió, y lo que "
-                                       "había queda en las copias de seguridad de ese equipo. También con el botón de la barra de estado.");
+                                : txt ("Lo que toques aquí se manda a tus otros equipos. Lo de ellos nunca se pone solo: si es otro proyecto, se baja sin "
+                                       "enseñarlo y se ofrece, con un aviso y una marca en el botón de la barra de estado; al abrirlo ya es el mismo en "
+                                       "los dos, y se va actualizando. Lo que deja de estar compartido queda en las copias de seguridad.");
                        });
             p->heading (txt ("Copias de seguridad"));
             p->toggle (txt ("Ver y recuperar las copias de todos mis equipos"), [this] { return deviceShare->registry(); }, [this] { deviceShare->setRegistry (! deviceShare->registry()); },
@@ -8784,14 +8785,9 @@ void MainComponent::newProject()
         insertWindows.clear();
         project.newSong();
         workSince = 0;
+        // (Compartiendo entre equipos, de cero es de cero: lo de los demás no se pone solo. Esto nuevo se mandará en
+        // cuanto tenga algo; lo que se deja, si sigue allí, queda ofrecido en el botón de la barra de estado)
         if (deviceShare != nullptr) deviceShare->workReplaced();
-        // De cero es de cero: si no, a los pocos segundos volvía a ponerse el trabajo de los otros equipos
-        if (deviceShare != nullptr && deviceShare->sharing())
-        {
-            deviceShare->stopSharing();
-            toast.show (txt ("Empiezas de cero: este equipo deja de seguir el trabajo de tus otros equipos."),
-                        txt ("Volver a seguirlo"), [this] { toggleWorkSharing(); });
-        }
         workName.clear();
         resetRenderedSoundState();
         songThemeShown = {}; // de cero: lo de tus otros equipos ya se puede ver
@@ -8862,10 +8858,7 @@ void MainComponent::openFile (const juce::File& file)
         const auto saved = file.getLastModificationTime().toMilliseconds();
         workSince = restoringLast ? saved : juce::Time::currentTimeMillis();
         if (deviceShare != nullptr)
-        {
-            if (restoringLast) deviceShare->workRestored (saved);
-            else               deviceShare->workReplaced();
-        }
+            deviceShare->workOpened (isMidi || isXml ? juce::File() : file, ! restoringLast, saved);
     }
     project.setSong (std::move (song), isMidi || isXml ? juce::File() : file);
     workName = file.getFileNameWithoutExtension();

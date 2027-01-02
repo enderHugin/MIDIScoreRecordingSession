@@ -11,8 +11,10 @@
 namespace ss
 {
 /** Lo tuyo entre tus equipos, cifrado (ver Seal.h) en tu espacio de Social:
-     - El trabajo compartido: lo que tienes abierto, con su tema. Lo último que se cambió, en el que sea, se pone en los
-       demás; lo que había, a las copias de seguridad de ese equipo.
+     - El trabajo compartido: lo que tienes abierto, con su tema. Lo que se toca en un equipo se manda. En los demás nunca
+       cambia solo lo que hay delante: si tienen abierto ese mismo proyecto, se les actualiza; si no, se baja sin enseñarlo
+       y se ofrece (una marca en el botón y un aviso), y se abre cuando lo piden. Lo que deja de estar compartido queda en
+       las copias de seguridad del equipo que lo quita de en medio.
      - El registro de copias de seguridad: cada equipo apunta las que tiene. Las copias no salen de él: si otro
        pide una, se la manda (si está encendido, con el programa abierto).
     Cada cosa va en una rama suelta del repositorio, con un solo commit que se sustituye (así no crece):
@@ -28,7 +30,7 @@ public:
         juce::MemoryBlock song;
         juce::String soundRef;            // el sonido está en la carpeta de copias (Store::soundFile)
     };
-    enum class Step { Nothing, Look, Bring, Wait, Put };
+    enum class Step { Nothing, Bring, Put, Offer };
     /** Un SF2 que usa lo que hay abierto. No va con el trabajo (ocupa mucho y casi nunca cambia): se manda aparte, una vez,
         si hay otro equipo; y donde falta, se trae en segundo plano, mientras se sigue trabajando. */
     struct Sound
@@ -51,12 +53,13 @@ public:
         std::function<bool()> settled;            // hace un momento que no se toca nada
         std::function<juce::String()> print;      // la huella de lo que hay abierto; vacía si no hay nada que compartir
         std::function<bool()> modified;           // lo abierto tiene cambios sin guardar
+        std::function<juce::String()> file;       // el archivo de lo abierto en este equipo (vacío: no está en ninguno)
         std::function<bool (Work&)> capture;
         std::function<bool (const Work&, bool sameWork)> apply;
         std::function<void()> keepOpen;           // lo que hay abierto, a las copias
         std::function<void()> changed;            // el estado, para la barra
-        /** Para el aviso: se está mirando si hay algo más nuevo (al abrir el programa), se trae otro trabajo, espera a
-            que se pare, ya está puesto, o ya no hay nada que decir. work: de cuál se habla (en Bring, Wait y Put). */
+        /** Para el aviso: se trae lo que se ha pedido abrir, ya está puesto, en otro equipo hay otro proyecto (se ofrece), o
+            ya no hay nada que decir. work: de cuál se habla. */
         std::function<void (Step, const Work* work)> step;
         std::function<std::vector<Sound>()> sounds;
         std::function<bool (const Sound&, const juce::String& key, juce::MemoryBlock&)> keepSound;
@@ -70,11 +73,19 @@ public:
     bool sharing() const;
     /** Lo que hay compartido ahora desde otro equipo (al activarlo, para poder elegir). error: no se pudo mirar;
         unreadable: hay algo, pero cifrado con otra clave. */
-    struct Found { bool any = false, unreadable = false, fromHere = false; juce::String name, deviceName, error; juce::int64 edited = 0; };
+    struct Found { bool any = false, unreadable = false, fromHere = false; juce::String name, deviceName, error, sha, workId; juce::int64 edited = 0; };
     void look (std::function<void (Found)> done);
-    /** mine: manda lo que hay abierto aquí; si no, se trae lo de allí. */
-    void startSharing (bool mine);
+    /** mine: lo que hay abierto aquí es lo que se comparte (en cuanto tenga algo); lo de allí no se pone. Si no: se abre
+        aquí lo que hay compartido. seen: esa versión de allí ya se ha enseñado al preguntar (no se avisa otra vez). */
+    void startSharing (bool mine, const juce::String& seen = {});
     void stopSharing();
+    /** En los demás equipos hay otro proyecto: está bajado, sin poner, y se ofrece. */
+    bool offering() const { return offeredSha.isNotEmpty(); }
+    const Work& offeredWork() const { return offered; }
+    bool offeredFromHere() const { return offered.device == deviceId(); }
+    /** Lo abre aquí: lo ha pedido quien usa el programa. */
+    void openOffered();
+    juce::String currentWork() const { return workId; }
     juce::String status() const { return lastStatus; }
     bool failing() const { return trouble; }
     /** Lo abierto es, tal cual, lo que llegó de otro equipo: aquí no se ha cambiado nada. */
@@ -85,9 +96,10 @@ public:
     bool connected() const { return host.token && host.token().isNotEmpty(); }
     /** Se ha abierto otra obra (o una nueva): ya no es la de antes. recovered: es la que se recupera tras un cierre. */
     void workReplaced (bool recovered = false);
-    /** Al iniciar se ha vuelto a abrir sola la última obra de este equipo, guardada en «saved»: eso no es un cambio. Si lo
-        compartido se cambió después, se pone; si no, se queda esta, y no se manda nada hasta que se toque. */
-    void workRestored (juce::int64 saved);
+    /** Se ha abierto un archivo de este equipo, guardado en «saved». byHand: lo ha abierto quien usa el programa (si no, se
+        ha abierto solo, al iniciar: eso no es un cambio, y no se manda nada hasta que se toque). Si ese archivo ya se
+        compartía desde aquí, sigue siendo la misma obra: frente a lo que haya de ella en los demás, cuenta con su fecha. */
+    void workOpened (const juce::File& file, bool byHand, juce::int64 saved);
     /** Al cerrar: lo que no dio tiempo a mandar queda en el disco para la próxima vez. */
     void keepForNextTime();
 
@@ -113,9 +125,20 @@ private:
 
     // Lo abierto aquí
     juce::String workId, lastPrint, haveSha;     // haveSha: la versión de allí que es lo que hay abierto
-    juce::String waitingSha, refusedSha;          // refusedSha: no se pudo leer (otra clave)
-    juce::String olderSha;                        // lo de allí es más viejo que lo que se abrió solo aquí: no se trae
-    juce::int64 restoredAt = 0;                   // lo abierto es la última obra de aquí, sin tocar: cuándo se guardó (0: no)
+    juce::String refusedSha;                      // no se pudo leer (otra clave)
+    juce::String olderSha;                        // lo de allí es más viejo que lo que se abrió solo aquí: no se ofrece
+    juce::int64 restoredAt = 0;                   // lo abierto es un archivo de aquí, sin tocar: cuándo se guardó (0: no)
+    bool restoredByHand = false;                  // ... y lo abrió quien usa el programa (no se abrió solo al iniciar)
+    Work offered;                                 // otro proyecto que hay en los demás, ya bajado
+    juce::String offeredSha, notifiedSha, openSha; // notifiedSha: de esa versión ya se ha avisado; openSha: se ha pedido abrirla
+    juce::uint32 openUntil = 0;                   // al activar con «Abrir»: lo que haya allí se pone aquí (vale un rato)
+    bool firstLook = false;                       // al arrancar, hasta ver qué hay en los demás
+    bool fresh = false;                           // aquí se acaba de abrir otra cosa, y aún no se ha mirado si hay que mandarla
+    bool wantNext() const;
+    void clearOffer();
+    bool put (const Work&, const juce::String& commit, bool same);
+    juce::String knownWork (const juce::File&) const;
+    void rememberFile();
     int lastRevision = -1;
     bool pending = false;                         // cambios de aquí sin mandar
     juce::int64 edited = 0;
