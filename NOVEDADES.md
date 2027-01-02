@@ -1,6 +1,10 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.99.25 — 2027-01-02
+
+- **Las pestañas «Partitura» y «Piano roll», con la apariencia del tema.** Eran planas; ahora tienen el mismo volumen, brillo, redondeo y color que las pestañas de las ventanas, y cambian con el tema.
+
 ## 0.99.24 — 2027-01-02
 
 - **El brillo, en la pestaña elegida de la ventana Temas.** La pestaña y su página son una sola pieza, y con el brillo «Doble» salía una franja clara que las cortaba por la unión. Ahora el rebote de luz va abajo del todo, en el borde de la página. Con «Satinado» y «Destellos», que también se cortaban ahí, el brillo se desvanece.

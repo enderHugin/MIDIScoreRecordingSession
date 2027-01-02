@@ -311,34 +311,11 @@ void MainComponent::ClassicLook::drawResizableFrame (juce::Graphics& g, int w, i
         LookAndFeel_V4::drawResizableFrame (g, w, h, border);
 }
 
-void MainComponent::ClassicLook::drawTabButton (juce::TabBarButton& button, juce::Graphics& g, bool isMouseOver, bool isMouseDown)
+/** Una pestaña, con la apariencia del tema (volumen, brillo, redondeo, color): las de las ventanas y las dos de encima de
+    la partitura. La elegida se une con lo de debajo. */
+static void paintTab (juce::Graphics& g, juce::Rectangle<float> area, juce::Colour base, bool front, const juce::String& name, float fontHeight)
 {
-    const style::TintScope scope (tintFor (button));
-    const bool front = button.isFrontTab();
-    // La elegida baja hasta su página y se une a ella (sin raya); las demás, un poco más bajas, acaban
-    // justo en la raya. Colores: los de los botones de la ventana («Ventanas» en el tema), así se
-    // integran con su fondo.
-    auto area = button.getActiveArea().toFloat();
-    if (! front)
-        area = area.withTrimmedBottom (1.0f).withTrimmedTop (3.0f);
-    // El color sin teñir (como los botones): quien pinta le pone el tinte. Teñido dos veces salía mucho más oscuro.
-    auto base = button.findColour (juce::TextButton::buttonColourId);
-    if (isMouseOver && ! front)
-        base = base.brighter (0.08f);
-    if (isMouseDown)
-        base = base.darker (0.05f);
     const auto edge = style::windowFace().darker (0.45f);
-    // Con relieve, la elegida y su página pueden ser una sola pieza que dibuja la ventana (debajo):
-    // aquí, solo el nombre
-    const bool fused = front && style::relief() && button.getTabbedButtonBar().getProperties().getWithDefault ("piezaUnida", false);
-    if (fused)
-    {
-        // (la pieza es del color de las ventanas: el nombre, legible sobre él)
-        g.setColour (style::readable (style::windowTint().ink(), style::windowFace()));
-        g.setFont (juce::FontOptions (14.5f, juce::Font::bold));
-        g.drawText (button.getButtonText(), area.reduced (4.0f, 0.0f), juce::Justification::centred, true);
-        return;
-    }
     // La elegida pasa por encima de la raya hasta tocar la página
     const auto body = front ? area.withBottom (area.getBottom() + 1.0f) : area;
     // La silueta: las dos esquinas de arriba, con el «Redondeo» del tema, y abierta por abajo
@@ -375,8 +352,38 @@ void MainComponent::ClassicLook::drawTabButton (juce::TabBarButton& button, juce
         g.strokePath (outline, juce::PathStrokeType (front ? 1.2f : 1.0f));
     }
     g.setColour (style::readable (front ? style::ink() : style::ink().withAlpha (0.8f), style::bg (base)));
-    g.setFont (juce::FontOptions (front ? 14.5f : 13.5f, front ? juce::Font::bold : juce::Font::plain));
-    g.drawText (button.getButtonText(), area.reduced (4.0f, 0.0f), juce::Justification::centred, true);
+    g.setFont (juce::FontOptions (fontHeight, front ? juce::Font::bold : juce::Font::plain));
+    g.drawText (name, area.reduced (4.0f, 0.0f), juce::Justification::centred, true);
+}
+
+void MainComponent::ClassicLook::drawTabButton (juce::TabBarButton& button, juce::Graphics& g, bool isMouseOver, bool isMouseDown)
+{
+    const style::TintScope scope (tintFor (button));
+    const bool front = button.isFrontTab();
+    // La elegida baja hasta su página y se une a ella (sin raya); las demás, un poco más bajas, acaban
+    // justo en la raya. Colores: los de los botones de la ventana («Ventanas» en el tema), así se
+    // integran con su fondo.
+    auto area = button.getActiveArea().toFloat();
+    if (! front)
+        area = area.withTrimmedBottom (1.0f).withTrimmedTop (3.0f);
+    // El color sin teñir (como los botones): quien pinta le pone el tinte. Teñido dos veces salía mucho más oscuro.
+    auto base = button.findColour (juce::TextButton::buttonColourId);
+    if (isMouseOver && ! front)
+        base = base.brighter (0.08f);
+    if (isMouseDown)
+        base = base.darker (0.05f);
+    // Con relieve, la elegida y su página pueden ser una sola pieza que dibuja la ventana (debajo):
+    // aquí, solo el nombre
+    const bool fused = front && style::relief() && button.getTabbedButtonBar().getProperties().getWithDefault ("piezaUnida", false);
+    if (fused)
+    {
+        // (la pieza es del color de las ventanas: el nombre, legible sobre él)
+        g.setColour (style::readable (style::windowTint().ink(), style::windowFace()));
+        g.setFont (juce::FontOptions (14.5f, juce::Font::bold));
+        g.drawText (button.getButtonText(), area.reduced (4.0f, 0.0f), juce::Justification::centred, true);
+        return;
+    }
+    paintTab (g, area, base, front, button.getButtonText(), front ? 14.5f : 13.5f);
 }
 
 void MainComponent::ClassicLook::drawTabAreaBehindFrontButton (juce::TabbedButtonBar& bar, juce::Graphics& g, int w, int h)
@@ -3356,7 +3363,7 @@ void MainComponent::setPianoRollView (bool on)
 //==============================================================================
 juce::Rectangle<int> MainComponent::ViewTabs::tabBounds (int index) const
 {
-    const juce::Font font (juce::FontOptions (12.5f));
+    const juce::Font font (juce::FontOptions (12.5f, juce::Font::bold)); // (la elegida va en negrita: las dos, con su sitio)
     const int w0 = juce::roundToInt (juce::GlyphArrangement::getStringWidth (font, txt ("Partitura"))) + 22;
     const int w1 = juce::roundToInt (juce::GlyphArrangement::getStringWidth (font, "Piano roll")) + 22;
     return index == 0 ? juce::Rectangle<int> (6, 0, w0, getHeight()) : juce::Rectangle<int> (6 + w0 + 2, 0, w1, getHeight());
@@ -3364,32 +3371,21 @@ juce::Rectangle<int> MainComponent::ViewTabs::tabBounds (int index) const
 
 void MainComponent::ViewTabs::paint (juce::Graphics& g)
 {
-    // Sobre la franja de la partitura (que es de la botonera): la elegida, con el papel de lo que hay debajo
+    // Sobre la franja de la partitura, que es de la botonera: con su color y la forma de las piezas del tema,
+    // como las pestañas de las ventanas
     const auto& zone = owner.theme.zone (ThemeZone::Toolbar);
     const auto ink = zone.ink();
-    const juce::Font font (juce::FontOptions (12.5f));
-    g.setFont (font);
+    const style::TintScope scope (zone);
     for (int i = 0; i < 2; ++i)
     {
-        const auto r = tabBounds (i).toFloat();
         const bool selected = (i == 1) == owner.pianoRollView;
-        if (selected)
-        {
-            juce::Path tab;
-            tab.addRoundedRectangle (r.getX(), r.getY() + 1.0f, r.getWidth(), r.getHeight() - 1.0f, 4.0f, 4.0f, true, true, false, false);
-            g.setColour (ink.withAlpha (0.16f));
-            g.fillPath (tab);
-            g.setColour (owner.canvas.colours.accent);
-            g.fillRect (r.getX() + 3.0f, r.getBottom() - 2.0f, r.getWidth() - 6.0f, 2.0f);
-        }
-        else if (hover == i)
-        {
-            g.setColour (ink.withAlpha (0.08f));
-            g.fillRoundedRectangle (r.withTrimmedTop (1.0f), 4.0f);
-        }
-        g.setColour (ink.withAlpha (selected ? 1.0f : 0.72f));
-        g.drawText (i == 0 ? txt ("Partitura") : juce::String ("Piano roll"), r.withTrimmedBottom (1.0f), juce::Justification::centred, false);
+        auto r = tabBounds (i).toFloat();
+        // (la raya de debajo es la de la franja: las demás acaban en ella; la elegida la tapa)
+        r = selected ? r.withTrimmedTop (0.5f).withTrimmedBottom (1.0f) : r.withTrimmedTop (2.0f).withTrimmedBottom (1.0f);
+        const auto base = ! selected && hover == i ? style::face.brighter (0.08f) : style::face;
+        paintTab (g, r, base, selected, i == 0 ? txt ("Partitura") : juce::String ("Piano roll"), 12.5f);
     }
+    g.setFont (juce::FontOptions (12.5f));
     // Con el piano roll, la pista que enseña (en la partitura se ven todas)
     if (owner.pianoRollView)
         if (const auto* t = owner.project.track())
