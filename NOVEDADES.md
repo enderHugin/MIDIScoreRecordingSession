@@ -1,6 +1,17 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.99.23 — 2027-01-02
+
+- **Escribir en la partitura desde el móvil (versión web).** Primera entrega. En una pantalla táctil del tamaño de un móvil, el programa se coloca de otra forma. Es el mismo programa, con todo; en el PC y en las tabletas no cambia nada.
+  - A la izquierda, una columna fina: el menú completo, reproducir (al sonar, parar; pulsado más de un segundo, grabar), la carpeta (abrir; pulsada, el menú Archivo), la paleta (enseña lo elegido; un toque la saca o la esconde), deshacer, rehacer, el piano roll y las teclas (Mayús, Ctrl, Supr, flechas, piano en pantalla...).
+  - La paleta, con botones del tamaño de un dedo.
+  - A la derecha, el canal del mezclador de la pista elegida. Se quita y se pone con Ver › Mezclador.
+  - Un toque escribe la nota. Con el dedo apoyado sale una lupa a un lado, se mueve hasta donde toca y la nota se escribe al levantarlo. Deslizar rápido desplaza la partitura; pellizcar le cambia el tamaño.
+  - Los menús se abren de uno en uno, con «Volver», y los largos siguen en «Más».
+  - Con el primer toque pasa a pantalla completa y en horizontal (en Android).
+  - Ver › «Disposición de móvil»: al quitarla, como en el PC.
+
 ## 0.99.22 — 2027-01-02
 
 - **Al volver a abrir una obra, cada teclado MIDI vuelve a su pista.** El `.session` solo guardaba el nombre del teclado, y ese nombre lo reparte cada equipo («SMK25», «SMK25-2»), así que no siempre se encontraba. Ahora guarda también qué aparato es, en cada equipo donde se use:

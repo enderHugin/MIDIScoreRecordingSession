@@ -28,6 +28,10 @@ public:
         y, si no cabe de alto, con más columnas en vez de cortarse. */
     void setDocked (bool shouldBeDocked);
     bool isDocked() const noexcept { return docked; }
+    /** En un móvil: botones del tamaño de un dedo, sin asa (no se suelta), en las columnas que hagan falta. */
+    void setForFingers (bool on) { if (on != fingers) { fingers = on; resized(); repaint(); } }
+    /** La figura o la herramienta elegida, dibujada aquí (el botón de la paleta, en el móvil). */
+    void drawChosen (juce::Graphics&, juce::Rectangle<float>) const;
     /** Ancho que necesita acoplada con este alto. */
     int dockedWidthForHeight (int height) const;
     static constexpr int gripHeight = 16;
@@ -80,7 +84,9 @@ private:
     /** Dónde va cada botón con 'rowsFit' filas: si una columna no cabe, sigue en la de al lado. */
     juce::Array<juce::Point<int>> layoutFor (int rowsFit, int& displayColumns) const;
     /** Lado de los botones acoplada: se encogen un poco (hasta 30) antes de pasar a más columnas. */
-    static int dockedCell (int height);
+    int dockedCell (int height) const;
+    int grip() const { return fingers ? 0 : gripHeight; }
+    bool fingers = false;
 };
 
 /** Ventana flotante pequeña (paleta, parámetros de entrada, lista MIDI): siempre encima de la

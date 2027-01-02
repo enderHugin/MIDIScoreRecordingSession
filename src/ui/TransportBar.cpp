@@ -664,6 +664,11 @@ TransportBar::ToolButton* TransportBar::add (int icon, const juce::String& capti
     return b;
 }
 
+void TransportBar::drawToolIcon (juce::Graphics& g, ToolIcon icon, juce::Rectangle<float> r)
+{
+    drawIcon (g, icon == ToolIcon::Play ? iconPlay : icon == ToolIcon::Stop ? iconStop : iconOpen, r, false);
+}
+
 void TransportBar::refresh (const State& s)
 {
     playButton->latched = s.playing && ! s.recording && ! s.looping;

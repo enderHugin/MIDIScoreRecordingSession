@@ -21,6 +21,7 @@
 #include "LockBadge.h"
 #include "ScreenView.h"
 #include "Palette.h"
+#include "PhoneBar.h"
 #include "PluginWindow.h"
 #include "ScoreCanvas.h"
 #include "PianoRoll.h"
@@ -760,6 +761,20 @@ private:
     bool paletteWouldDock() const;
     void showDockHint (bool show);
 
+    //======================================================= en un móvil (ver PhoneBar.h)
+    PhoneBar phoneBar { palette };
+    bool phone = false, phoneTools = true, phoneChannel = true, phoneKeys = false;
+    /** ¿Pantalla táctil del tamaño de un móvil, y no se ha pedido verlo como en el PC? */
+    bool wantsPhone() const;
+    void setPhone (bool on);
+    void phoneTap (PhoneBar::Button, juce::Component&);
+    void phoneHold (PhoneBar::Button, juce::Component&);
+    /** Un menú para el dedo: los submenús no salen al lado (había que pasar por encima, y no cabían), sino en su sitio. */
+    void showPhoneMenu (std::shared_ptr<juce::PopupMenu>, std::vector<std::shared_ptr<juce::PopupMenu>> from = {});
+    void refreshPhoneBar();
+    void layoutPhone (juce::Rectangle<int>);
+    static constexpr int phoneMenuItem = recentMenuClear + 1;
+
     struct PaletteHolder : public juce::Component
     {
         explicit PaletteHolder (MainComponent& o) : owner (o) {}
@@ -770,7 +785,7 @@ private:
     double paletteZoom = DefaultSizes::palette; // el tamaño que se ve como «100 %», «90 %»... (Ctrl+rueda)
     /** El tamaño de verdad de la paleta: su 100 % es más pequeño que el dibujo de partida (38 px por botón)
         en Windows y Linux; ver Palette::baseScale. */
-    double paletteScale() const { return paletteZoom * Palette::baseScale; }
+    double paletteScale() const { return phone ? 1.0 : paletteZoom * Palette::baseScale; }
     void fitPaletteWindow();
     StepEntryPanel stepPanel { project };
     ScoreCanvas canvas { project, music };

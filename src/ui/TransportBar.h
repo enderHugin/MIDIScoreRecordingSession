@@ -31,6 +31,10 @@ public:
     int currentHeight() const       { return compact ? compactHeight : preferredHeight; }
     static constexpr int compactHeight = 32;
 
+    /** Un icono de la barra, para otros botones (con el juego de iconos del tema). */
+    enum class ToolIcon { Play, Stop, Open };
+    static void drawToolIcon (juce::Graphics&, ToolIcon, juce::Rectangle<float>);
+
     struct State
     {
         bool playing = false, paused = false, recording = false, stepping = false, looping = false;

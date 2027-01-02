@@ -3424,12 +3424,42 @@ bool ScoreCanvas::aimIntercept (const juce::MouseEvent& e, int phase)
             aimTimer.stopTimer();
             aiming = false;
             if (aimHeld) aimForward (aimPoint, 2);
-            aimHeld = false;
+            aimHeld = aimSwipe = false;
+            if (phone) mouseExit (e);
             repaint();
         }
         return true;
     }
     aimTimer.owner = this;
+    if (phone && phase == 0) { aimSwipe = false; aimStart = juce::Time::getMillisecondCounter(); aimStartScreen = e.getScreenPosition().toFloat(); }
+    if (phone && phase != 0 && ! aimHeld)
+    {
+        const auto here = e.getScreenPosition().toFloat();
+        if (! aimSwipe && phase == 1 && juce::Time::getMillisecondCounter() - aimStart < 220 && here.getDistanceFrom (aimStartScreen) > 12.0f)
+        {
+            aimSwipe = true;
+            aimTimer.stopTimer();
+            panLast = aimStartScreen;
+            mouseExit (e); // (fuera la nota fantasma)
+            repaint();
+        }
+        if (aimSwipe)
+        {
+            if (phase == 2) { aimSwipe = aiming = false; repaint(); return true; }
+            // (con la posición en la pantalla: la partitura se mueve debajo del dedo)
+            const auto delta = here - panLast;
+            panLast = here;
+            if (! juce::exactlyEqual (delta.x, 0.0f))
+            {
+                scrollTick = juce::jmax (0.0, scrollTick - delta.x / pxPerTick);
+                if (onViewChanged) onViewChanged();
+            }
+            if (auto* vp = findParentComponentOfClass<juce::Viewport>(); vp != nullptr && ! juce::exactlyEqual (delta.y, 0.0f))
+                vp->setViewPosition (vp->getViewPositionX(), juce::jmax (0, vp->getViewPositionY() - juce::roundToInt (delta.y)));
+            repaint();
+            return true;
+        }
+    }
     // Al soltar, el puntero se queda donde estaba (el navegador no siempre da bien la posición al levantar)
     if (phase != 2)
     {
@@ -3503,6 +3533,11 @@ void ScoreCanvas::aimHoldCheck()
     }
     if (juce::Time::getMillisecondCounter() - aimStillSince > (juce::uint32) juce::roundToInt (touchAid.holdSeconds * 1000.0f))
     {
+        if (phone && project.tool == Tool::Note && noteAt (aimPoint).noteId == 0)
+        {
+            repaint(); // escribiendo, en un hueco no hay nada que agarrar: se sigue apuntando hasta levantar el dedo
+            return;
+        }
         aimHeld = true;
         aimTimer.stopTimer();
         aimForward (aimPoint, 0);
@@ -3512,13 +3547,23 @@ void ScoreCanvas::aimHoldCheck()
 
 void ScoreCanvas::paintOverChildren (juce::Graphics& g)
 {
-    if (! aiming || lensPainting) return;
+    if (! aiming || lensPainting || aimSwipe) return;
+    // (en el móvil, un toque corto no saca la lupa: parpadeaba)
+    if (phone && ! aimHeld && juce::Time::getMillisecondCounter() - aimStart < 180) return;
     const auto& t = touchAid;
     if (t.mode == TouchAid::Magnifier)
     {
         // Lupa: lo que hay alrededor del dedo, aumentado, en un sitio que el dedo no tapa
         const float size = t.lensSize;
-        const auto centre = aimFinger + juce::Point<float> (t.lensX, t.lensY);
+        auto centre = aimFinger + juce::Point<float> (t.lensX, t.lensY);
+        if (auto* vp = phone ? findParentComponentOfClass<juce::Viewport>() : nullptr)
+        {
+            // Siempre entera a la vista; si arriba no cabe, a un lado del dedo
+            const auto room = vp->getViewArea().toFloat().reduced (size * 0.5f + 3.0f);
+            if (centre.y < room.getY())
+                centre = { aimFinger.x + (aimFinger.x > room.getCentreX() ? -1.0f : 1.0f) * (size * 0.5f + 46.0f), juce::jmax (room.getY(), aimFinger.y - 20.0f) };
+            centre = room.getConstrainedPoint (centre);
+        }
         auto lens = juce::Rectangle<float> (size, size).withCentre (centre);
         const float src = size / t.zoom;
         const auto area = juce::Rectangle<float> (src, src).withCentre (aimFinger).getSmallestIntegerContainer();
@@ -4055,6 +4100,14 @@ void ScoreCanvas::mouseMagnify (const juce::MouseEvent& e, float scaleFactor)
 {
     if (scaleFactor > 0.0f && ! juce::exactlyEqual (scaleFactor, 1.0f))
     {
+        if (phone)
+        {
+            const double before = scoreZoom;
+            setScoreZoom (scoreZoom * (double) scaleFactor);
+            zoom (scoreZoom / before, e.position.x);
+            if (onViewChanged) onViewChanged();
+            return;
+        }
         zoom (scaleFactor, e.position.x);
     }
 }

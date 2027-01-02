@@ -931,6 +931,9 @@ MainComponent::MainComponent()
     palette.setSize (Palette::preferredWidth, Palette::preferredHeight);
     paletteHolder.addAndMakeVisible (palette);
     addAndMakeVisible (paletteHolder);
+    addChildComponent (phoneBar);
+    phoneBar.onTap = [this] (PhoneBar::Button b, juce::Component& c) { phoneTap (b, c); };
+    phoneBar.onHold = [this] (PhoneBar::Button b, juce::Component& c) { phoneHold (b, c); };
     stepPanel.onAction = [this] { focusScore(); };
 
     canvas.onPreview = [this] (int pitch) { engine.previewNote (pitch, project.stepEntry.velocityOn); };
@@ -3574,6 +3577,7 @@ void MainComponent::applyTheme()
     set (stepPanel, ThemeZone::Palettes);
     applyMixerTint();
     set (transport, ThemeZone::Toolbar);
+    set (phoneBar, ThemeZone::Toolbar);
     set (ruler, ThemeZone::Ruler);
     if (auto* window = findParentComponentOfClass<juce::DocumentWindow>())
         if (auto* bar = window->getMenuBarComponent())
@@ -5884,6 +5888,206 @@ void MainComponent::setZoneZoom (const juce::String& key, double z)
     resized();
 }
 
+//============================================================================== en un móvil
+bool MainComponent::wantsPhone() const
+{
+   #if JUCE_WASM
+    return EM_ASM_INT ({ return Module.mscIsPhone && Module.mscIsPhone() ? 1 : 0; }) != 0
+           && const_cast<juce::ApplicationProperties&> (settings).getUserSettings()->getBoolValue ("disposicionMovil", true);
+   #else
+    return false;
+   #endif
+}
+
+void MainComponent::setPhone (bool on)
+{
+    if (on == phone) return;
+    phone = on;
+    auto* props = settings.getUserSettings();
+    phoneTools = props->getBoolValue ("movilPaleta", true);
+    phoneChannel = props->getBoolValue ("movilCanal", true);
+    palette.setForFingers (on);
+    canvas.phone = on;
+    if (on)
+    {
+        setPaletteFloating (false);
+        mixerCompact = MixerStrip::compact = false;
+        if (! props->containsKey ("ayudaTactil")) // (de entrada: el dedo tapa la nota)
+        {
+            canvas.touchAid.mode = TouchAid::Magnifier;
+            canvas.touchAid.zoom = 1.6f;
+            canvas.touchAid.lensSize = 150.0f;
+        }
+    }
+   #if JUCE_WASM
+    EM_ASM ({ Module.juceTouchAid = $0; if (Module.mscSetPhone) Module.mscSetPhone ($1); }, canvas.touchAid.mode != TouchAid::Off ? 1 : 0, on ? 1 : 0);
+   #endif
+    phoneKeys = false;
+    viewport.setScrollBarsShown (! on, false, true, false);
+    mixerViewport.setScrollBarsShown (false, ! on, false, true);
+    // El menú, en la columna
+    if (auto* w = findParentComponentOfClass<juce::DocumentWindow>()) w->setMenuBar (on ? nullptr : this);
+    for (auto* s : strips) s->resized();
+    applyTheme();
+    resized();
+    menuItemsChanged();
+}
+
+void MainComponent::layoutPhone (juce::Rectangle<int> r)
+{
+    int left = 0, right = 0; // (la cámara, en la esquina o en el borde)
+   #if JUCE_WASM
+    left = EM_ASM_INT ({ return Module.mscInset ? Module.mscInset (0) : 0; });
+    right = EM_ASM_INT ({ return Module.mscInset ? Module.mscInset (1) : 0; });
+   #endif
+    phoneBar.setBounds (r.removeFromLeft (PhoneBar::width + left));
+    r.removeFromRight (right);
+    mixerTitle = scoreTitle = {};
+    const bool scoreVisible = showScore || ! showMixer;
+    const bool channel = scoreVisible && phoneChannel && ! strips.isEmpty() && r.getWidth() > 560;
+    auto placeScaled = [] (juce::Component& c, juce::Rectangle<int> area, double zoom)
+    {
+        c.setTransform ({});
+        c.setBounds (area.withSize (juce::roundToInt (area.getWidth() / zoom), juce::roundToInt (area.getHeight() / zoom)).withPosition (0, 0));
+        c.setTransform (juce::AffineTransform::scale ((float) zoom).translated ((float) area.getX(), (float) area.getY()));
+    };
+    if (channel)
+        placeScaled (mixerViewport, r.removeFromRight (MixerStrip::width), 1.0);
+    else if (! scoreVisible)
+    {
+        // El mezclador entero, en el sitio de la partitura
+        placeScaled (master, r.removeFromRight (MasterStrip::width), 1.0);
+        placeScaled (mixerViewport, r, 1.0);
+    }
+    mixerViewport.setVisible (channel || ! scoreVisible);
+    master.setVisible (! scoreVisible);
+    mixerCompactButton.setVisible (false);
+    hScroll.setVisible (false);
+    viewTabs.setVisible (false);
+    ruler.setVisible (scoreVisible);
+    viewport.setVisible (scoreVisible && ! pianoRollView);
+    pianoRoll.setVisible (scoreVisible && pianoRollView);
+    paletteHolder.setVisible (scoreVisible && phoneTools);
+    if (scoreVisible)
+    {
+        if (phoneTools)
+            paletteHolder.setBounds (r.removeFromLeft (juce::roundToInt (palette.dockedWidthForHeight (juce::roundToInt (r.getHeight() / paletteScale())) * paletteScale())));
+        previewArea = r;
+        ruler.setBounds (r.removeFromTop (22));
+        viewport.setBounds (r);
+        pianoRoll.setBounds (r);
+    }
+    else
+        previewArea = r;
+}
+
+void MainComponent::refreshPhoneBar()
+{
+    if (! phone) return;
+    PhoneBar::State s;
+    s.playing = engine.isPlaying();
+    s.recording = recording;
+    s.tools = phoneTools;
+    s.roll = pianoRollView;
+    s.keys = phoneKeys;
+    s.canUndo = project.canUndo();
+    s.canRedo = project.canRedo();
+    phoneBar.setState (s);
+    // El canal de la derecha: el de la pista elegida
+    if (mixerViewport.isVisible() && ! master.isVisible())
+        if (const int x = project.currentTrack * MixerStrip::width; mixerViewport.getViewPositionX() != x)
+            mixerViewport.setViewPosition (x, 0);
+}
+
+void MainComponent::phoneTap (PhoneBar::Button b, juce::Component&)
+{
+    auto* props = settings.getUserSettings();
+    switch (b)
+    {
+        case PhoneBar::Menu:
+        {
+            auto m = std::make_shared<juce::PopupMenu>();
+            const auto names = getMenuBarNames();
+            for (int i = 0; i < names.size(); ++i) m->addSubMenu (names[i], getMenuForIndex (i, names[i]));
+            showPhoneMenu (m);
+            break;
+        }
+        case PhoneBar::Play:
+            if (recording) transport.onRecord();
+            else if (engine.isPlaying()) transport.onStop();
+            else transport.onPlay();
+            break;
+        case PhoneBar::File: invoke (cmdOpen); break;
+        case PhoneBar::Tools:
+            phoneTools = ! phoneTools;
+            props->setValue ("movilPaleta", phoneTools);
+            resized();
+            break;
+        case PhoneBar::Undo: invoke (cmdUndo); break;
+        case PhoneBar::Redo: invoke (cmdRedo); break;
+        case PhoneBar::Roll: invoke (cmdViewPianoRoll); break;
+        case PhoneBar::Keys:
+            phoneKeys = ! phoneKeys;
+           #if JUCE_WASM
+            EM_ASM ({ if (Module.mscShowKeys) Module.mscShowKeys ($0); }, phoneKeys ? 1 : 0);
+           #endif
+            break;
+        case PhoneBar::count: break;
+    }
+    refreshPhoneBar();
+}
+
+void MainComponent::phoneHold (PhoneBar::Button b, juce::Component&)
+{
+    if (b == PhoneBar::Play) { if (! recording) transport.onRecord(); refreshPhoneBar(); return; }
+    if (b != PhoneBar::File) return;
+    showPhoneMenu (std::make_shared<juce::PopupMenu> (getMenuForIndex (0, getMenuBarNames()[0])));
+}
+
+void MainComponent::showPhoneMenu (std::shared_ptr<juce::PopupMenu> menu, std::vector<std::shared_ptr<juce::PopupMenu>> from)
+{
+    constexpr int backId = 0x6200, firstSub = 0x6201;
+    juce::PopupMenu shown;
+    std::vector<std::shared_ptr<juce::PopupMenu>> subs;
+    if (! from.empty())
+    {
+        shown.addItem (backId, txt ("‹ Volver"));
+        shown.addSeparator();
+    }
+    // Lo que no cabe de alto, en otra página («Más»): con el dedo no se puede desplazar un menú
+    constexpr int rowH = 38, lineH = 14;
+    int room = getHeight() - 24 - (from.empty() ? 0 : rowH + lineH), need = 0;
+    for (juce::PopupMenu::MenuItemIterator it (*menu); it.next();) need += it.getItem().isSeparator ? lineH : rowH;
+    std::shared_ptr<juce::PopupMenu> rest;
+    for (juce::PopupMenu::MenuItemIterator it (*menu); it.next();)
+    {
+        auto& item = it.getItem();
+        const int h = item.isSeparator ? lineH : rowH;
+        if (rest == nullptr && need > room && h > room - rowH) rest = std::make_shared<juce::PopupMenu>();
+        if (rest != nullptr) { rest->addItem (item); continue; }
+        room -= h;
+        need -= h;
+        if (item.subMenu == nullptr) { shown.addItem (item); continue; }
+        shown.addItem (firstSub + (int) subs.size(), item.text + txt ("  ›"), item.isEnabled, item.isTicked);
+        subs.push_back (std::make_shared<juce::PopupMenu> (*item.subMenu));
+    }
+    if (rest != nullptr)
+    {
+        shown.addItem (firstSub + (int) subs.size(), txt ("Más  ›"));
+        subs.push_back (rest);
+    }
+    shown.setLookAndFeel (&getLookAndFeel());
+    shown.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (phoneBar.getScreenBounds().withHeight (1)).withStandardItemHeight (38),
+                         [safe = juce::Component::SafePointer<MainComponent> (this), menu, from, subs] (int id)
+    {
+        if (safe == nullptr || id == 0) return;
+        auto path = from;
+        if (id == backId) { const auto last = path.back(); path.pop_back(); safe->showPhoneMenu (last, path); }
+        else if (id >= firstSub && id < firstSub + (int) subs.size()) { path.push_back (menu); safe->showPhoneMenu (subs[(size_t) (id - firstSub)], path); }
+        else safe->menuItemSelected (id, 0);
+    });
+}
+
 void MainComponent::resized()
 {
     auto r = getLocalBounds();
@@ -5893,6 +6097,22 @@ void MainComponent::resized()
         shareNotice.setBounds (getWidth() - w - 20 + (w < 520 ? 10 : 0), 134, w, 66);
         soundNotice.setBounds (shareNotice.getBounds().translated (0, 72));
         placeNotices();
+    }
+
+    if (const bool want = wantsPhone(); want != phone)
+        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainComponent> (this)] { if (safe != nullptr) safe->setPhone (safe->wantsPhone()); });
+    phoneBar.setVisible (phone);
+    for (auto* c : std::initializer_list<juce::Component*> { &transport, &status, &shareBadge, &midiBadge, &liveBadge })
+        c->setVisible (! phone);
+    if (phone)
+    {
+        lockBadge.setVisible (false);
+        layoutPhone (r);
+        if (previewView != nullptr) previewView->setBounds (previewArea);
+        layoutTracks();
+        refreshPhoneBar();
+        repaint();
+        return;
     }
 
     // Cada zona con su tamaño (Ctrl+rueda sobre ella): se dibuja a escala
@@ -6177,6 +6397,7 @@ void MainComponent::timerCallback()
     if (previewWhilePlaying && ! engine.isPlaying())
         previewWhilePlaying = false;
     applog::alive(); // para el vigilante del registro: la ventana responde
+    refreshPhoneBar();
     keepMidiOpen();
     // De vuelta en el programa: el teclado que tenía otro, quizá ya esté libre
     if (const bool front = juce::Process::isForegroundProcess(); front != wasInFront)
@@ -11551,6 +11772,16 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdDelete, "Borrar", "Supr", hasSelection);
             break;
         case 5: // Ver: lo que cambia lo que se ve
+           #if JUCE_WASM
+            if (EM_ASM_INT ({ return Module.mscIsPhone && Module.mscIsPhone() ? 1 : 0; }) != 0)
+            {
+                juce::PopupMenu::Item it (txt ("Disposición de móvil (si no, como en el PC)"));
+                it.itemID = phoneMenuItem;
+                it.isTicked = phone;
+                m.addItem (it);
+                m.addSeparator();
+            }
+           #endif
             item (cmdViewScore, "Partitura", "Ctrl+1", true, showScore && ! pianoRollView);
             item (cmdViewPianoRoll, "Piano roll (en el sitio de la partitura)", "Ctrl+4", true, showScore && pianoRollView);
             item (cmdViewMixer, "Mezclador", "Ctrl+2", true, showMixer);
@@ -11690,6 +11921,12 @@ void MainComponent::menuItemSelected (int itemId, int)
     {
         settings.getUserSettings()->setValue ("obrasRecientes", juce::String());
         menuItemsChanged();
+        return;
+    }
+    if (itemId == phoneMenuItem)
+    {
+        settings.getUserSettings()->setValue ("disposicionMovil", ! phone);
+        setPhone (wantsPhone());
         return;
     }
     if (itemId >= recentMenuBase && itemId < recentMenuBase + maxRecent)
@@ -11934,7 +12171,15 @@ void MainComponent::invoke (int command)
             else { showScore = ! showScore; resized(); menuItemsChanged(); }
             break;
         case cmdViewPianoRoll: setPianoRollView (! (showScore && pianoRollView)); break; // ir y volver
-        case cmdViewMixer:    showMixer = ! showMixer; saveOptions(); resized(); menuItemsChanged(); break;
+        case cmdViewMixer:
+            if (phone && showScore) // en el móvil: el canal de la derecha
+            {
+                phoneChannel = ! phoneChannel;
+                settings.getUserSettings()->setValue ("movilCanal", phoneChannel);
+                resized(); menuItemsChanged();
+                break;
+            }
+            showMixer = ! showMixer; saveOptions(); resized(); menuItemsChanged(); break;
         case cmdFullScreen:   toggleFullScreen(); break;
         case cmdCompactToolbar: setToolbarCompact (! toolbarCompact); menuItemsChanged(); break;
         case cmdCompactMixer: setMixerCompact (! mixerCompact); menuItemsChanged(); break;

@@ -276,6 +276,18 @@ void Palette::add (int column, int row, std::function<void (juce::Graphics&, juc
     addAndMakeVisible (b);
 }
 
+void Palette::drawChosen (juce::Graphics& g, juce::Rectangle<float> r) const
+{
+    const int column = (project.tool == Tool::Hairpin ? project.toolBeforeHairpin : project.tool) == Tool::Note ? 1 : 0;
+    for (int i = 0; i < buttons.size(); ++i)
+        if (cells[i].x == column && buttons[i]->isOn && buttons[i]->isOn())
+        {
+            g.setColour (style::ink());
+            buttons[i]->drawer (g, r);
+            return;
+        }
+}
+
 bool Palette::figuresShown() const
 {
     // (con el regulador armado, como con la herramienta de antes: la paleta no se mueve)
@@ -307,7 +319,7 @@ void Palette::paint (juce::Graphics& g)
 {
     const style::TintScope scope (*this);
     style::fillSurface (g, style::bg (buttonColour), getLocalBounds());
-    if (! docked)
+    if (! docked || fingers)
         return;
     // Asa: arrastrarla (o doble clic) suelta la paleta
     // Como la barra de título de la paleta suelta (inactiva), con el tema y el relieve
@@ -376,8 +388,10 @@ juce::Array<juce::Point<int>> Palette::layoutFor (int rowsFit, int& displayColum
     return out;
 }
 
-int Palette::dockedCell (int height)
+int Palette::dockedCell (int height) const
 {
+    // A dedo: que quepan las ocho herramientas en una columna
+    if (fingers) return juce::jlimit (34, 42, (height - 8) / 8);
     return juce::jlimit (30, (int) buttonSize, (height - 8 - gripHeight) / rows);
 }
 
@@ -385,7 +399,7 @@ int Palette::dockedWidthForHeight (int height) const
 {
     const int cell = dockedCell (height);
     int displayColumns = columns;
-    layoutFor ((height - 8 - gripHeight) / cell, displayColumns);
+    layoutFor ((height - 8 - grip()) / cell, displayColumns);
     return displayColumns * cell + 8;
 }
 
@@ -405,11 +419,11 @@ void Palette::resized()
     {
         const int cell = dockedCell (getHeight());
         int displayColumns = columns;
-        const auto pos = layoutFor ((getHeight() - 8 - gripHeight) / cell, displayColumns);
+        const auto pos = layoutFor ((getHeight() - 8 - grip()) / cell, displayColumns);
         for (int i = 0; i < buttons.size(); ++i)
         {
             buttons[i]->setVisible (cells[i].x != 1 || figuresShown());
-            buttons[i]->setBounds (4 + pos[i].x * cell, gripHeight + 4 + pos[i].y * cell, cell, cell);
+            buttons[i]->setBounds (4 + pos[i].x * cell, grip() + 4 + pos[i].y * cell, cell, cell);
         }
         return;
     }
@@ -429,13 +443,13 @@ void Palette::resized()
 void Palette::mouseDown (const juce::MouseEvent& e)
 {
     draggingOut = false;
-    if (docked && e.y < gripHeight)
+    if (docked && e.y < grip())
         setMouseCursor (juce::MouseCursor::DraggingHandCursor);
 }
 
 void Palette::mouseDrag (const juce::MouseEvent& e)
 {
-    if (docked && e.mouseDownPosition.y < gripHeight && e.getDistanceFromDragStart() > 6)
+    if (docked && e.mouseDownPosition.y < grip() && e.getDistanceFromDragStart() > 6)
         draggingOut = true;
 }
 
@@ -453,7 +467,7 @@ void Palette::mouseUp (const juce::MouseEvent& e)
 
 void Palette::mouseDoubleClick (const juce::MouseEvent& e)
 {
-    if (docked && e.y < gripHeight && onUndock)
+    if (docked && e.y < grip() && onUndock)
         juce::MessageManager::callAsync ([cb = onUndock, p = getScreenPosition() + juce::Point<int> (getWidth() + 20, 0)] { cb (p); });
 }
 

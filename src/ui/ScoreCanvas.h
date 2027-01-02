@@ -58,6 +58,9 @@ public:
     std::function<void (int tick)> onListenClick;
     /** Pantalla táctil: puntero desplazado o lupa (o nada: el dedo actúa donde toca). */
     TouchAid touchAid;
+    /** Móvil: con la ayuda táctil, un dedo que se desliza nada más tocar desplaza la partitura (despacio o quieto, apunta);
+        la lupa nunca se sale de lo que se ve; y pellizcar cambia el tamaño de toda la partitura. */
+    bool phone = false;
     /** Al apuntar una nota nueva (ratón, puntero o lupa), hacerla sonar cada vez que cambia de altura. */
     bool soundOnAim = false;
     /** Hueco tras la cabecera: cabe la alteración (o el doble sostenido) de la primera nota. */
@@ -409,6 +412,9 @@ private:
     enum class Drag { None, Pending, Move, Lasso, Scissors, Mark, Lyric, Gliss, Pan, TrackCopy, Hairpin };
     // Puntero de precisión (pantalla táctil)
     int lastAimPitch = -1;
+    bool aimSwipe = false;      // ese dedo desplaza
+    juce::uint32 aimStart = 0;
+    juce::Point<float> aimStartScreen;
     bool aiming = false, aimHeld = false, aimForwarding = false, lensPainting = false;
     juce::Point<float> aimFinger, aimPoint, aimStillAt;
     juce::uint32 aimStillSince = 0;

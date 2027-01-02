@@ -452,6 +452,34 @@ window.Module = Module;
   }
 
   //============================================================================
+  // Un móvil: pantalla táctil con el lado corto de menos de 520 puntos (ya tienen en cuenta la densidad: es el tamaño real)
+  let phoneOn = false, wentFull = false;
+  Module.mscIsPhone = () => (navigator.maxTouchPoints || 0) > 0 && Math.min (screen.width, screen.height) < 520;
+  Module.mscSetPhone = (on) => {
+    phoneOn = !! on;
+    document.body.classList.toggle ('movil', phoneOn);
+    Module.mscShowKeys (! phoneOn && touch.active);
+  };
+  Module.mscShowKeys = (on) => {
+    const bar = document.getElementById ('barra-tactil');
+    if (bar) bar.classList.toggle ('visible', !! on);
+    screenChanged();
+  };
+  // Lo que ocupa la cámara a izquierda y derecha
+  const inset = document.createElement ('div');
+  inset.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)';
+  Module.mscInset = (side) => {
+    if (! inset.isConnected) document.body.appendChild (inset);
+    return Math.round (parseFloat (getComputedStyle (inset)[side ? 'paddingRight' : 'paddingLeft'])) || 0;
+  };
+  // Con el primer toque, a pantalla completa y en horizontal (una vez: si se sale, no se insiste)
+  window.addEventListener ('pointerup', () => {
+    if (! phoneOn || wentFull || document.fullscreenElement || appleTouch) return;
+    wentFull = true;
+    const r = document.documentElement.requestFullscreen && document.documentElement.requestFullscreen ({ navigationUI: 'hide' });
+    if (r && r.then) r.then (() => screen.orientation && screen.orientation.lock && screen.orientation.lock ('landscape')).catch (() => {});
+  }, true);
+
   // Gestos táctiles
   const touch = {
     active: false,
@@ -466,8 +494,9 @@ window.Module = Module;
       if (this.active === on) return;
       this.active = on;
       document.body.classList.toggle ('tactil', on);
+      // (en la disposición de móvil la barra no sale sola: tiene su botón)
       const bar = document.getElementById ('barra-tactil');
-      if (bar) bar.classList.toggle ('visible', on);
+      if (bar && ! phoneOn) bar.classList.toggle ('visible', on);
       screenChanged();
     },
 
@@ -609,7 +638,11 @@ window.Module = Module;
       const pt = this.pts.get (e.pointerId);
       this.pts.delete (e.pointerId);
       if (this.two) {
-        if (this.pts.size === 0) this.two = null;
+        if (this.pts.size === 0) {
+          const t = this.two;
+          this.two = null;
+          sendPointer (t.w, -100000, -100000, 0, {}, 1, 0); // (que no quede nada señalado)
+        }
         return;
       }
       const p = this.pending;
