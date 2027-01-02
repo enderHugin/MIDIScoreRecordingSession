@@ -143,6 +143,8 @@ bool saveProject (const Song& song, const juce::File& file, juce::String& error,
             if (const auto it = t.midiIds.find (Track::midiOutputKey); it != t.midiIds.end())
                 xt->setAttribute ("midiOutputIds", it->second.joinIntoString ("|"));
         }
+        if (t.inputOctaves != 0)   xt->setAttribute ("inputOctaves", t.inputOctaves);
+        if (t.inputSemitones != 0) xt->setAttribute ("inputSemitones", t.inputSemitones);
         for (auto& device : t.midiInputs)
         {
             auto* xi = xt->createNewChildElement ("MidiInput");
@@ -540,6 +542,8 @@ bool loadProjectXml (const juce::XmlElement* root, Song& song, juce::String& err
         t.dynamicsOf = (uint32_t) juce::jmax (0, xt->getIntAttribute ("dynamicsOf", 0));
         t.midiOutput = xt->getStringAttribute ("midiOutput");
         t.midiOutputName = xt->getStringAttribute ("midiOutputName");
+        t.inputOctaves = juce::jlimit (-4, 4, xt->getIntAttribute ("inputOctaves", 0));
+        t.inputSemitones = juce::jlimit (-11, 11, xt->getIntAttribute ("inputSemitones", 0));
         t.midiInputs.clear();
         t.midiIds.clear();
         auto readIds = [&t] (const juce::String& key, const juce::String& ids)

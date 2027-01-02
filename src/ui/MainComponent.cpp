@@ -1194,6 +1194,7 @@ MainComponent::MainComponent()
     };
     if (engine.keyboards.takeChanged())
         settings.getUserSettings()->setValue ("tecladosMidi", engine.keyboards.save());
+    applyInputShifts();
     engine.onMidiInput = [this] (const juce::MidiMessage& m, double tick, const juce::String& device) { handleMidiInput (m, tick, device); };
 
     project.addChangeListener (this);
@@ -2388,6 +2389,8 @@ void MainComponent::loadOptionsFromSettings()
     o.showStepEntry = props->getBoolValue ("showStepEntry", o.showStepEntry);
     o.midiThru = props->getBoolValue ("midiThru", o.midiThru);
     o.leadIn = props->getBoolValue ("leadIn", o.leadIn);
+    o.recordQuantize = juce::jlimit (0, 6, props->getIntValue ("cuantizarAlGrabar", o.recordQuantize));
+    o.recordQuantizeEnds = props->getBoolValue ("cuantizarFinales", o.recordQuantizeEnds);
     o.followNotes = props->getBoolValue ("followNotes", o.followNotes);
     o.showMeters = props->getBoolValue ("showMeters", o.showMeters);
     o.showAgogics = props->getBoolValue ("showAgogics", o.showAgogics);
@@ -3317,6 +3320,8 @@ void MainComponent::saveOptions()
             props->setValue (keys[k], o.metricPercent[k]);
     }
     props->setValue ("leadIn", o.leadIn);
+    props->setValue ("cuantizarAlGrabar", o.recordQuantize);
+    props->setValue ("cuantizarFinales", o.recordQuantizeEnds);
     props->setValue ("followNotes", o.followNotes);
     props->setValue ("showMeters", o.showMeters);
     props->setValue ("showAgogics", o.showAgogics);
@@ -6895,7 +6900,8 @@ void MainComponent::handleMidiInput (const juce::MidiMessage& m, double tick, co
     if (! m.isNoteOnOrOff())
         return;
 
-    const int pitch = m.getNoteNumber();
+    // (la del teclado, como si se hubiera movido entero; la de la pista se suma al saber cuál es)
+    const int pitch = m.getNoteNumber() + engine.inputShiftOf (device);
     const auto& tracks = project.song.tracks;
     const bool anyRec = std::any_of (tracks.begin(), tracks.end(), [] (const Track& t) { return t.record; });
 
@@ -6928,7 +6934,7 @@ void MainComponent::handleMidiInput (const juce::MidiMessage& m, double tick, co
 
     if (recording && engine.isPlaying())
     {
-        recordMidiNote (m, tick, targetTrack()); // (sin pista, nada)
+        recordMidiNote (m, tick, targetTrack(), device); // (sin pista, nada)
         return;
     }
 
@@ -6937,40 +6943,59 @@ void MainComponent::handleMidiInput (const juce::MidiMessage& m, double tick, co
         const double now = juce::Time::getMillisecondCounterHiRes() * 0.001;
         const bool chord = now - lastMidiNoteTime < 0.06;
         lastMidiNoteTime = now;
-        project.enterPitch (pitch, chord, m.getVelocity());
+        const int written = m.getNoteNumber() + engine.inputShift (device, tracks[(size_t) project.currentTrack].id);
+        if (written < 0 || written > 127) return;
+        project.enterPitch (written, chord, m.getVelocity());
         canvas.ensureTickVisible (project.cursorTick);
     }
 }
 
-void MainComponent::recordMidiNote (const juce::MidiMessage& m, double tick, int target)
+void MainComponent::recordMidiNote (const juce::MidiMessage& m, double tick, int target, const juce::String& device)
 {
-    const int pitch = m.getNoteNumber();
-    if (target < 0 || target >= (int) project.song.tracks.size())
-        return;
-    const int key = target * 128 + pitch;
+    const std::pair<juce::String, int> key { device, m.getNoteNumber() };
     if (m.isNoteOn())
     {
-        pendingNotes[key] = { juce::jmax ((double) playStartTick, tick), m.getVelocity(), target };
+        if (target < 0 || target >= (int) project.song.tracks.size())
+            return;
+        const int pitch = m.getNoteNumber() + engine.inputShift (device, project.song.tracks[(size_t) target].id);
+        if (pitch >= 0 && pitch <= 127)
+            pendingNotes[key] = { juce::jmax ((double) playStartTick, tick), m.getVelocity(), target, pitch };
     }
     else if (auto it = pendingNotes.find (key); it != pendingNotes.end())
     {
-        if (! recordCheckpointed)
-        {
-            project.checkpoint();
-            recordCheckpointed = true;
-        }
         const auto p = it->second;
         pendingNotes.erase (it);
-        const int start = (int) p.start;
-        const int length = juce::jmax (10, (int) (tick - p.start));
-        const auto id = project.insertNote (p.track, start, pitch, length, 0, false);
-        if (auto* n = project.song.tracks[(size_t) p.track].findNote (id))
-        {
-            n->velocity = p.velocity;
-            if (project.song.tracks[(size_t) p.track].percussion != 0)
-                n->hit = n->length; // un golpe: lo que se tarda en soltar la tecla no es su figura
-        }
+        writeRecordedNote (p, tick);
         project.notifyChanged();
+    }
+}
+
+void MainComponent::writeRecordedNote (const PendingNote& p, double end)
+{
+    if (p.track >= (int) project.song.tracks.size())
+        return;
+    if (! recordCheckpointed)
+    {
+        project.checkpoint();
+        recordCheckpointed = true;
+    }
+    int start = (int) p.start;
+    const int played = juce::jmax (10, (int) (end - p.start));
+    int length = played;
+    // Cuantizada al grabar: el principio y el final, cada uno a su línea (así las ligadas siguen tocándose, sin pisarse)
+    if (const int grid = Options::recordGrid (project.options.recordQuantize); grid > 0)
+    {
+        auto snap = [grid] (double t) { return (int) std::lround (t / grid) * grid; };
+        start = snap (p.start);
+        if (project.options.recordQuantizeEnds)
+            length = juce::jmax (grid, snap (p.start + played) - start);
+    }
+    const auto id = project.insertNote (p.track, start, p.pitch, length, 0, false);
+    if (auto& t = project.song.tracks[(size_t) p.track]; auto* n = t.findNote (id))
+    {
+        n->velocity = p.velocity;
+        if (t.percussion != 0)
+            n->hit = played; // un golpe: lo que se tarda en soltar la tecla no es su figura
     }
 }
 
@@ -6978,13 +7003,7 @@ void MainComponent::finishRecording()
 {
     const double end = engine.positionTicks();
     for (auto& [key, p] : pendingNotes)
-    {
-        const int pitch = key % 128;
-        if (! recordCheckpointed) { project.checkpoint(); recordCheckpointed = true; }
-        const auto id = project.insertNote (p.track, (int) p.start, pitch, juce::jmax (10, (int) (end - p.start)), 0, false);
-        if (auto& t = project.song.tracks[(size_t) p.track]; t.percussion != 0)
-            if (auto* n = t.findNote (id)) n->hit = n->length;
-    }
+        writeRecordedNote (p, end);
     pendingNotes.clear();
     recording = false;
     updateMetronome();
@@ -7076,6 +7095,190 @@ void MainComponent::setMidiAlias (const juce::String& device, const juce::String
     settings.saveIfNeeded();
 }
 
+// La transposición de cada teclado: «o,s» por su nombre, en este equipo
+static std::map<juce::String, std::pair<int, int>> readInputShifts (juce::PropertiesFile& props)
+{
+    std::map<juce::String, std::pair<int, int>> out;
+    const auto all = juce::JSON::parse (props.getValue ("transposicionTeclados"));
+    if (auto* list = all.getArray())
+        for (auto& e : *list)
+            out[e.getProperty ("teclado", {}).toString()] = { juce::jlimit (-4, 4, (int) e.getProperty ("octavas", 0)),
+                                                              juce::jlimit (-11, 11, (int) e.getProperty ("semitonos", 0)) };
+    return out;
+}
+
+std::pair<int, int> MainComponent::inputShiftOf (const juce::String& device)
+{
+    const auto all = readInputShifts (*settings.getUserSettings());
+    const auto it = all.find (device);
+    return it != all.end() ? it->second : std::make_pair (0, 0);
+}
+
+void MainComponent::setInputShiftOf (const juce::String& device, int octaves, int semitones)
+{
+    auto all = readInputShifts (*settings.getUserSettings());
+    for (auto& port : engine.keyboards.portsOf (device)) // (todos los puertos del mismo teclado)
+        all[port] = { octaves, semitones };
+    juce::Array<juce::var> list;
+    for (auto& [name, shift] : all)
+        if (shift != std::make_pair (0, 0))
+        {
+            auto* o = new juce::DynamicObject();
+            o->setProperty ("teclado", name);
+            o->setProperty ("octavas", shift.first);
+            o->setProperty ("semitonos", shift.second);
+            list.add (juce::var (o));
+        }
+    settings.getUserSettings()->setValue ("transposicionTeclados", juce::JSON::toString (juce::var (list), true));
+    settings.saveIfNeeded();
+    applyInputShifts();
+}
+
+void MainComponent::applyInputShifts()
+{
+    std::map<juce::String, int> shifts;
+    for (auto& [name, shift] : readInputShifts (*settings.getUserSettings()))
+        shifts[name] = shift.first * 12 + shift.second;
+    engine.setInputShifts (std::move (shifts));
+}
+
+void MainComponent::showInputSettings()
+{
+    // Cada teclado, sus octavas y semitonos; y a qué se ajusta lo que se graba. Al momento
+    struct Panel : juce::Component, private juce::Timer
+    {
+        struct Row : juce::Component
+        {
+            Row()
+            {
+                name.setMinimumHorizontalScale (0.8f);
+                for (int i = 4; i >= -4; --i)   octaves.addItem (i > 0 ? "+" + juce::String (i) : juce::String (i), i + 5);
+                for (int i = 11; i >= -11; --i) semitones.addItem (i > 0 ? "+" + juce::String (i) : juce::String (i), i + 12);
+                for (auto* c : std::initializer_list<juce::Component*> { &name, &octaves, &semitones }) addAndMakeVisible (c);
+            }
+            void resized() override
+            {
+                auto r = getLocalBounds().reduced (0, 3);
+                semitones.setBounds (r.removeFromRight (86));
+                r.removeFromRight (10);
+                octaves.setBounds (r.removeFromRight (86));
+                name.setBounds (r.withTrimmedRight (8));
+            }
+            juce::Label name;
+            juce::ComboBox octaves, semitones;
+        };
+        MainComponent& main;
+        juce::Label keyboards, octavesTitle, semitonesTitle, none, sums, quantizeTitle, gridLabel, heard;
+        juce::OwnedArray<Row> rows;
+        juce::StringArray shown;
+        bool filled = false;
+        juce::ComboBox grid;
+        juce::ToggleButton ends { txt ("También dónde acaban las notas") };
+
+        explicit Panel (MainComponent& m) : main (m)
+        {
+            for (auto* l : { &keyboards, &quantizeTitle }) l->setFont (juce::FontOptions (14.0f, juce::Font::bold));
+            for (auto* l : { &sums, &heard, &octavesTitle, &semitonesTitle }) l->setFont (juce::FontOptions (13.0f));
+            for (auto* l : { &sums, &heard }) l->setJustificationType (juce::Justification::topLeft);
+            keyboards.setText (txt ("Transposición de cada teclado"), juce::dontSendNotification);
+            octavesTitle.setText (txt ("Octavas"), juce::dontSendNotification);
+            semitonesTitle.setText (txt ("Semitonos"), juce::dontSendNotification);
+            none.setText (txt ("(no hay teclados MIDI conectados)"), juce::dontSendNotification);
+            sums.setText (txt ("Suena y se escribe ya transpuesto. Cada pista puede tener además la suya (ventana Pista, «Tocar y grabar»): "
+                               "se suman. Las pistas de percusión no se transponen."), juce::dontSendNotification);
+            quantizeTitle.setText (txt ("Cuantizar al grabar"), juce::dontSendNotification);
+            gridLabel.setText (txt ("Ajustar a:"), juce::dontSendNotification);
+            heard.setText (txt ("Las notas se escriben ya ajustadas. Mientras tocas las oyes al momento, como las tocas."), juce::dontSendNotification);
+            grid.addItemList ({ txt ("No cuantizar"), txt ("Negra"), txt ("Corchea"), txt ("Corchea de tresillo"), txt ("Semicorchea"),
+                                txt ("Semicorchea de tresillo"), txt ("Fusa") }, 1);
+            auto& o = main.project.options;
+            grid.setSelectedItemIndex (o.recordQuantize, juce::dontSendNotification);
+            ends.setToggleState (o.recordQuantizeEnds, juce::dontSendNotification);
+            ends.setEnabled (o.recordQuantize != 0);
+            auto apply = [this]
+            {
+                auto& op = main.project.options;
+                op.recordQuantize = juce::jmax (0, grid.getSelectedItemIndex());
+                op.recordQuantizeEnds = ends.getToggleState();
+                ends.setEnabled (op.recordQuantize != 0);
+                main.saveOptions();
+                main.menuItemsChanged();
+            };
+            grid.onChange = apply;
+            ends.onClick = apply;
+            for (auto* c : std::initializer_list<juce::Component*> { &keyboards, &octavesTitle, &semitonesTitle, &none, &sums, &quantizeTitle, &gridLabel, &grid, &ends, &heard })
+                addAndMakeVisible (c);
+            fill();
+            startTimer (1000); // (se puede enchufar uno con esto abierto)
+        }
+        void timerCallback() override { fill(); }
+        void fill()
+        {
+            juce::StringArray now, seen;
+            for (auto& d : main.engine.midiInputDevices())
+            {
+                if (seen.contains (d.name)) continue;
+                seen.addArray (main.engine.keyboards.portsOf (d.name));
+                seen.add (d.name);
+                now.add (d.name);
+            }
+            if (now == shown && filled) return;
+            filled = true;
+            shown = now;
+            rows.clear();
+            for (auto& device : shown)
+            {
+                auto* row = rows.add (new Row());
+                const auto alias = main.midiAlias (device);
+                row->name.setText (alias.isNotEmpty() ? alias : device, juce::dontSendNotification);
+                const auto [o, s] = main.inputShiftOf (device);
+                row->octaves.setSelectedId (o + 5, juce::dontSendNotification);
+                row->semitones.setSelectedId (s + 12, juce::dontSendNotification);
+                row->octaves.onChange = row->semitones.onChange = [this, device, row]
+                {
+                    main.setInputShiftOf (device, row->octaves.getSelectedId() - 5, row->semitones.getSelectedId() - 12);
+                };
+                addAndMakeVisible (row);
+            }
+            none.setVisible (shown.isEmpty());
+            octavesTitle.setVisible (! shown.isEmpty());
+            semitonesTitle.setVisible (! shown.isEmpty());
+            setSize (440, 254 + 32 * juce::jmax (1, rows.size()));
+            resized();
+        }
+        void resized() override
+        {
+            auto r = getLocalBounds().reduced (14, 12);
+            auto head = r.removeFromTop (24);
+            semitonesTitle.setBounds (head.removeFromRight (86));
+            head.removeFromRight (10);
+            octavesTitle.setBounds (head.removeFromRight (86));
+            keyboards.setBounds (head);
+            auto list = r.removeFromTop (32 * juce::jmax (1, rows.size()));
+            none.setBounds (list);
+            for (auto* row : rows) row->setBounds (list.removeFromTop (32));
+            r.removeFromTop (6);
+            sums.setBounds (r.removeFromTop (54));
+            r.removeFromTop (12);
+            quantizeTitle.setBounds (r.removeFromTop (24));
+            auto line = r.removeFromTop (32);
+            gridLabel.setBounds (line.removeFromLeft (90));
+            grid.setBounds (line.reduced (0, 3).removeFromLeft (220));
+            ends.setBounds (r.removeFromTop (28));
+            r.removeFromTop (4);
+            heard.setBounds (r.removeFromTop (40));
+        }
+    };
+    juce::DialogWindow::LaunchOptions options;
+    options.content.setOwned (new Panel (*this));
+    options.dialogTitle = txt ("Teclados MIDI");
+    options.dialogBackgroundColour = style::windowBackground();
+    options.escapeKeyTriggersCloseButton = true;
+    options.useNativeTitleBar = false;
+    options.resizable = false;
+    style::launchDialog (options);
+}
+
 TrackWindow::Host MainComponent::trackWindowHost()
 {
     TrackWindow::Host h;
@@ -7112,6 +7315,7 @@ TrackWindow::Host MainComponent::trackWindowHost()
     h.setInputAlias = [this] (const juce::String& device, const juce::String& alias) { setMidiAlias (device, alias); };
     h.metricSettings = [this] { showMetricAccentsSettings(); };
     h.midiDevices = [this] { showConfig ("audio"); };
+    h.inputSettings = [this] { showInputSettings(); };
     h.isTrackWindow = [this] (uint32_t id, const juce::Component& top)
     {
         if (auto it = editorWindows.find (id); it != editorWindows.end() && it->second.get() == &top)
@@ -11804,6 +12008,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             item (cmdMetronomeSettings, "Metrónomo: cuándo, sonido y volumen...");
             item (cmdLeadIn, "Compás de entrada al grabar", "", true, o.leadIn);
             m.addSeparator();
+            item (cmdInputSettings, "Teclados MIDI: transposición y cuantizar al grabar...", "", true, o.recordQuantize != 0);
             item (cmdKeyboardMode, "Teclado del ordenador como piano", "F12", true, project.pianoMode);
             item (cmdSplitInput, "Dividir la entrada en el Do central", "Ctrl+B", true, o.splitAtMiddleC);
             item (cmdMidiThru, "MIDI Thru", "", true, o.midiThru);
@@ -12086,6 +12291,7 @@ void MainComponent::invoke (int command)
         case cmdModernKeys: toggle (o.modernClipboardKeys); applyClipboardDefaults (true); break;
         case cmdMetronome:    toggle (o.metronome); break;
         case cmdMetronomeSettings: showMetronomeSettings(); break;
+        case cmdInputSettings: showInputSettings(); break;
         case cmdMetricAccents: showMetricAccentsSettings(); break;
         case cmdDynamicsBlend: showDynamicsBlend(); break;
         case cmdSplitInput:   toggle (o.splitAtMiddleC); break;

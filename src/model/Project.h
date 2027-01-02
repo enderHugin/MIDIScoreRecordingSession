@@ -35,6 +35,15 @@ struct Options
     bool showStepEntry = true;
     bool midiThru = true;
     bool leadIn = false;
+    /** Al grabar, las notas se escriben ya ajustadas: 0 no; si no, 1 + la rejilla (recordGrids). Se oyen al tocarlas,
+        sin esperar. Y si se ajusta también dónde acaban. */
+    int recordQuantize = 0;
+    bool recordQuantizeEnds = true;
+    static int recordGrid (int choice) noexcept
+    {
+        static constexpr int grids[] = { kPPQ, kPPQ / 2, kPPQ / 3, kPPQ / 4, kPPQ / 6, kPPQ / 8 };
+        return choice >= 1 && choice <= 6 ? grids[choice - 1] : 0;
+    }
     bool followNotes = true;
     bool wheelUpForward = false; // la rueda, moviendo la partitura en el tiempo: arriba avanza (si no, abajo, lo habitual)
     bool rulerZoomInverted = false; // arrastrar desde la regla: arriba amplía (si no, abajo, como en Nuendo)

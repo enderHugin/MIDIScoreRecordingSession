@@ -234,6 +234,10 @@ GRABAR CON UN TECLADO MIDI
              Con la tecla * se empieza y se detiene.
              Con "Compás de entrada", suena un compás de metrónomo antes.
              Después puedes ajustar las notas con Música > Cuantizar (Ctrl+Q).
+             O que se escriban ya ajustadas: Reproducir > Teclados MIDI (se oyen como las tocas).
+  Transponer lo que se toca ... octavas y semitonos de cada teclado (Reproducir > Teclados MIDI) y
+             de cada pista (Pista > Ajustes de la pista > Tocar y grabar): se suman. En la
+             partitura queda lo que suena. Las pistas de percusión no se transponen.
   Paso ..... entrada paso a paso: cada nota (o acorde) se escribe en el cursor
              con la figura elegida.
 

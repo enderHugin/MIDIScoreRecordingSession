@@ -789,6 +789,39 @@ int main (int argc, char** argv)
         const juce::StringArray one { "SMK25-2", "MIDIIN3 (SMK25)" }, other { "SMK25" };
         engine.setLiveTrack (1, 1);
         check (play (other, 60) == "1", "sin asignar: suena la elegida");
+        {
+            // Transposición de lo que se toca: la del teclado más la de la pista; lo que se sale, callado; percusión, no
+            engine.setInputShifts ({ { "SMK25", -12 } });
+            s.tracks[0].inputOctaves = 2; s.tracks[0].inputSemitones = -1;
+            s.tracks[1].percussion = 5;
+            engine.updateSequence (s);
+            check (engine.inputShift ("SMK25", 1) == 11 && engine.inputShift ("SMK25-2", 1) == 23, "transpuesto: teclado y pista se suman");
+            check (engine.inputShift ("SMK25", 2) == 0 && engine.inputShift ("SMK25", 3) == -12, "transpuesto: percusion no; otra pista, solo el teclado");
+            check (play (other, 60) == "1", "transpuesto: suena");
+            check (play (other, 120) == "", "transpuesto: la nota que se sale del MIDI no suena");
+            // Cambiar la transposición con la tecla apretada: al soltar, calla la que sonaba
+            auto level = [&] (int blocks)
+            {
+                float last = 0.0f;
+                for (int i = 0; i < blocks; ++i) { audio.audioDeviceIOCallbackWithContext (nullptr, 0, chans, 2, 512, {}); last = engine.trackLevel (1); }
+                return last;
+            };
+            level (300);
+            engine.midiArrived ("SMK25", M::noteOn (1, 60, (juce::uint8) 100).withTimeStamp (juce::Time::getMillisecondCounterHiRes() * 0.001), now += 400.0);
+            level (20);
+            engine.setInputShifts ({ { "SMK25", 5 } });
+            engine.midiArrived ("SMK25", M::noteOff (1, 60).withTimeStamp (juce::Time::getMillisecondCounterHiRes() * 0.001), now += 400.0);
+            check (level (600) < 0.01f, "transpuesto: cambiar con la tecla apretada no deja la nota colgada");
+            engine.setInputShifts ({});
+            Song back;
+            juce::String why;
+            const juce::TemporaryFile saved (".session");
+            check (io::saveProject (s, saved.getFile(), why) && io::loadProject (saved.getFile(), back, why) && back.tracks[0].inputOctaves == 2 && back.tracks[0].inputSemitones == -1
+                   && back.tracks[2].inputOctaves == 0, "transpuesto: se guarda con la obra");
+            s.tracks[0].inputOctaves = s.tracks[0].inputSemitones = 0;
+            s.tracks[1].percussion = 0;
+            engine.updateSequence (s);
+        }
         s.tracks[1].midiInputs = { "SMK25-2" };
         engine.updateSequence (s);
         engine.setLiveTrack (3, 3);

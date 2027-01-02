@@ -20,7 +20,7 @@ const std::vector<TrackColourChoice>& trackColourChoices()
 // Los campos, por secciones (lo mismo en todas las operaciones de abajo)
 #define SS_GENERAL(F)     F (name) F (clef) F (percussion) F (colour) F (colourBlend) F (colourAmount)
 #define SS_INSTRUMENT(F)  F (channel) F (program) F (bank) F (gsBankSelect)
-#define SS_PLAY(F)        F (midiInputs)
+#define SS_PLAY(F)        F (midiInputs) F (inputOctaves) F (inputSemitones)
 #define SS_PERFORMANCE(F) F (metricAccents) F (referenceVelocity) F (dynamicsOf)
 #define SS_ALL(F) SS_GENERAL (F) SS_INSTRUMENT (F) SS_PLAY (F) SS_PERFORMANCE (F)
 
@@ -624,8 +624,21 @@ struct PlayPage : public TrackWindow::Page,
         setupLabel (channelText, {});
         setupNote (hint, {});
         setupNote (noDevices, txt ("(no hay teclados MIDI conectados)"));
-        for (auto* l : { &keyboardsL, &channelL, &channelText, &hint })
+        setupLabel (shiftL, txt ("Transposición de lo que se toca"), 13.0f, true);
+        setupLabel (octavesL, txt ("Octavas"));
+        setupLabel (semitonesL, txt ("Semitonos"));
+        setupNote (shiftNote, {});
+        for (auto* l : { &keyboardsL, &channelL, &channelText, &hint, &shiftL, &octavesL, &semitonesL, &shiftNote })
             addAndMakeVisible (l);
+        for (int i = 4; i >= -4; --i)   octaves.addItem (i > 0 ? "+" + juce::String (i) : juce::String (i), i + 5);
+        for (int i = 11; i >= -11; --i) semitones.addItem (i > 0 ? "+" + juce::String (i) : juce::String (i), i + 12);
+        octaves.onChange = semitones.onChange = [this]
+        {
+            w.edit ([this] (Track& t) { t.inputOctaves = octaves.getSelectedId() - 5; t.inputSemitones = semitones.getSelectedId() - 12; });
+        };
+        shiftButton.onClick = [this] { if (w.host.inputSettings) w.host.inputSettings(); };
+        for (auto* c : std::initializer_list<juce::Component*> { &octaves, &semitones, &shiftButton })
+            addAndMakeVisible (c);
         addChildComponent (noDevices);
         all.setRadioGroupId (7301);
         some.setRadioGroupId (7301);
@@ -742,6 +755,12 @@ struct PlayPage : public TrackWindow::Page,
             row->tick.setToggleState (here, juce::dontSendNotification);
             row->setElsewhere (here ? juce::String() : w.trackListeningTo (row->ports));
         }
+        octaves.setSelectedId (t->inputOctaves + 5, juce::dontSendNotification);
+        semitones.setSelectedId (t->inputSemitones + 12, juce::dontSendNotification);
+        for (auto* c : std::initializer_list<juce::Component*> { &octaves, &semitones, &octavesL, &semitonesL })
+            c->setEnabled (t->transposesInput());
+        shiftNote.setText (t->transposesInput() ? txt ("Suena y se escribe ya transpuesto. Se suma a la transposición del teclado, si tiene.")
+                                                : txt ("En una pista de percusión cada tecla es un sonido: no se transpone."), juce::dontSendNotification);
         channelText.setText (juce::String (t->channel) + (t->channel == 10 ? txt (" (percusión)") : juce::String())
                              + txt (", el de la pista (abajo), sea cual sea el del teclado"), juce::dontSendNotification);
         hint.setText (own ? txt ("Esta pista suena y graba solo con esos teclados, esté elegida o no, y ellos no tocan ninguna otra. Un teclado "
@@ -771,7 +790,19 @@ struct PlayPage : public TrackWindow::Page,
         auto line = r.removeFromTop (24);
         channelL.setBounds (line.removeFromLeft (150));
         channelText.setBounds (line);
-        r.removeFromTop (14);
+        r.removeFromTop (12);
+        auto shiftHead = r.removeFromTop (26);
+        shiftButton.setBounds (shiftHead.removeFromRight (140));
+        shiftL.setBounds (shiftHead);
+        r.removeFromTop (2);
+        auto shiftLine = r.removeFromTop (26);
+        octavesL.setBounds (shiftLine.removeFromLeft (64));
+        octaves.setBounds (shiftLine.removeFromLeft (80).reduced (0, 1));
+        shiftLine.removeFromLeft (18);
+        semitonesL.setBounds (shiftLine.removeFromLeft (80));
+        semitones.setBounds (shiftLine.removeFromLeft (80).reduced (0, 1));
+        shiftNote.setBounds (r.removeFromTop (24));
+        r.removeFromTop (10);
         hint.setBounds (r.removeFromTop (64));
     }
 
@@ -786,7 +817,9 @@ struct PlayPage : public TrackWindow::Page,
         }
     }
 
-    juce::Label keyboardsL, channelL, channelText, hint, noDevices;
+    juce::Label keyboardsL, channelL, channelText, hint, noDevices, shiftL, octavesL, semitonesL, shiftNote;
+    juce::ComboBox octaves, semitones;
+    juce::TextButton shiftButton { txt ("Los teclados...") };
     juce::TextButton devicesButton { txt ("Aparatos MIDI...") };
     juce::ToggleButton all { txt ("Todos (lo que se toca va a la pista elegida)") },
                        some { txt ("Solo estos, siempre a esta pista:") };

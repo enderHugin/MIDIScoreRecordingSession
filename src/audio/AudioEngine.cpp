@@ -729,6 +729,10 @@ void AudioEngine::updateSequence (const Song& song)
             loseKeyboard.push_back (liveTrack.load());
         inputRoutes = std::move (routes);
         ownInputTracks = std::move (onlyOwn);
+        trackShifts.clear();
+        for (auto& t : song.tracks)
+            if (t.transposesInput())
+                trackShifts[t.id] = t.inputOctaves * 12 + t.inputSemitones;
     }
     for (const auto id : loseKeyboard)
         if (auto* s = findSlot (id))
@@ -1377,6 +1381,34 @@ bool AudioEngine::onlyOwnInputs (juce::uint32 trackId) const
     return std::find (ownInputTracks.begin(), ownInputTracks.end(), trackId) != ownInputTracks.end();
 }
 
+void AudioEngine::setInputShifts (std::map<juce::String, int> semitones)
+{
+    const juce::SpinLock::ScopedLockType sl (laneLock);
+    deviceShifts.swap (semitones);
+}
+
+int AudioEngine::inputShiftOf (const juce::String& device) const
+{
+    const juce::SpinLock::ScopedLockType sl (laneLock);
+    const auto it = deviceShifts.find (device);
+    return it != deviceShifts.end() ? it->second : 0;
+}
+
+int AudioEngine::inputShift (const juce::String& device, juce::uint32 trackId) const
+{
+    const juce::SpinLock::ScopedLockType sl (laneLock);
+    return shiftFor (device, trackId);
+}
+
+int AudioEngine::shiftFor (const juce::String& device, juce::uint32 trackId) const
+{
+    const auto track = trackShifts.find (trackId);
+    if (track == trackShifts.end())
+        return 0; // (percusión, o no es de esta obra)
+    const auto own = deviceShifts.find (device);
+    return track->second + (own != deviceShifts.end() ? own->second : 0);
+}
+
 void AudioEngine::midiArrived (const juce::String& device, const juce::MidiMessage& message, double ms)
 {
     // El monitor (pilotos y Dispositivos): qué llega y de dónde
@@ -1415,15 +1447,35 @@ void AudioEngine::midiArrived (const juce::String& device, const juce::MidiMessa
     // De un teclado que tiene su pista (Track::midiInputs): a ella; si no, a la pista elegida, menos si tiene los suyos
     int lane = -1;
     bool heard = true;
-    if (device.isNotEmpty())
+    auto sound = message; // (como suena: transpuesta)
     {
         const juce::SpinLock::ScopedLockType sl (laneLock);
-        for (auto& r : inputRoutes)
-            if (r.device == device) { lane = r.lane; break; }
-        heard = lane >= 0 || std::find (ownInputTracks.begin(), ownInputTracks.end(), liveTrack.load()) == ownInputTracks.end();
+        juce::uint32 track = liveTrack.load();
+        if (device.isNotEmpty())
+        {
+            for (auto& r : inputRoutes)
+                if (r.device == device) { lane = r.lane; track = r.track; break; }
+            heard = lane >= 0 || std::find (ownInputTracks.begin(), ownInputTracks.end(), track) == ownInputTracks.end();
+        }
+        if (message.isNoteOnOrOff() || message.isAftertouch())
+        {
+            auto& held = soundingAs[device];
+            const int key = message.getChannel() * 128 + message.getNoteNumber();
+            int note = message.getNoteNumber() + shiftFor (device, track);
+            if (note < 0 || note > 127) note = -1;
+            if (message.isNoteOn())
+                held[key] = note;
+            else if (const auto it = held.find (key); it != held.end())
+            {
+                note = it->second;
+                if (message.isNoteOff()) held.erase (it);
+            }
+            if (note >= 0) sound.setNoteNumber (note);
+            else           heard = false;
+        }
     }
     if (midiThru.load() && heard)
-        (lane >= 0 ? inputLanes[(size_t) lane].collector : collector).addMessageToQueue (message);
+        (lane >= 0 ? inputLanes[(size_t) lane].collector : collector).addMessageToQueue (sound);
 
     if ((message.isNoteOnOrOff() || message.isController() || message.isPitchWheel()) && onMidiInput)
     {

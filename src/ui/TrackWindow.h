@@ -29,6 +29,7 @@ struct TrackSettings
     int channel = 1, program = 0, bank = 0;
     bool gsBankSelect = true;
     juce::StringArray midiInputs;
+    int inputOctaves = 0, inputSemitones = 0;
     int metricAccents = -1, referenceVelocity = -1;
     uint32_t dynamicsOf = 0;
 
@@ -70,6 +71,7 @@ public:
         std::function<void (const juce::String& device, const juce::String& alias)> setInputAlias;
         std::function<void()> metricSettings;     // «Cuánto...» de los acentos del compás (Reproducir)
         std::function<void()> midiDevices;        // los aparatos MIDI (Configuración)
+        std::function<void()> inputSettings;      // la transposición de los teclados y cuantizar al grabar
         /** Las ventanas de la pista que se pueden usar con esta abierta (su sonido, sus FX...). */
         std::function<bool (uint32_t trackId, const juce::Component& topLevel)> isTrackWindow;
         /** Al cerrar con cambios sin aplicar: 0 preguntar, 1 aplicarlos, 2 descartarlos. */

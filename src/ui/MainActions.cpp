@@ -426,6 +426,7 @@ void MainComponent::registerValueActions()
     command ("sonido.de_grabacion", cmdSoundFromRecording, "Poner de sonido una grabación...");
     command ("sonido.tele", cmdCastToTv, "Sonido en la tele o en otro aparato...");
     command ("sonido.metronomo", cmdMetronomeSettings, "Ajustes del metrónomo...");
+    command ("sonido.entrada_midi", cmdInputSettings, "Teclados MIDI: transposición y cuantizar al grabar...");
     command ("sonido.acentos", cmdMetricAccents, "Acentos del compás al tocar...");
     command ("sonido.dinamicas", cmdDynamicsBlend, "Cuánto mandan las dinámicas...");
     command ("sonido.lectura", cmdPlayingRead, "Lectura de lo tocado...");

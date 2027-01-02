@@ -123,7 +123,7 @@ private:
         cmdScaleVelocity, cmdTranspose, cmdQuantize, cmdLyrics, cmdFullLyrics, cmdLyricFont, cmdArticulation, cmdSlur, cmdGliss,
         // Ayuda
         cmdHelp, cmdReference, cmdUpdates, cmdKofi, cmdAbout, cmdShowLog,
-        cmdLoopPlay, cmdLoopClear, cmdTranscribePiano, cmdAutoOctaveClefs, cmdLibraryOpen, cmdLibrarySave, cmdLibraryMine, cmdCloudAccount, cmdCopyWorkLink, cmdKeepRendered, cmdCarryNone, cmdCarryUsed, cmdCarryWhole, cmdExportRendered, cmdListenLock, cmdSoundFromRecording, cmdLiveUsers, cmdLiveShare, cmdTouchAid, cmdImportScoreImage, cmdSoundOnAim, cmdGpuDrawing, cmdInstrumentChooser, cmdShowAgogics, cmdDefaultSizes, cmdCastToTv, cmdPaletteFigures, cmdMetronomeSettings, cmdAgogicTempoAlways, cmdAgogicTempoHover, cmdAgogicTempoNever, cmdMetricAccents, cmdDynamicsBlend, cmdPlayingRead, cmdWorksCache,
+        cmdLoopPlay, cmdLoopClear, cmdInputSettings, cmdTranscribePiano, cmdAutoOctaveClefs, cmdLibraryOpen, cmdLibrarySave, cmdLibraryMine, cmdCloudAccount, cmdCopyWorkLink, cmdKeepRendered, cmdCarryNone, cmdCarryUsed, cmdCarryWhole, cmdExportRendered, cmdListenLock, cmdSoundFromRecording, cmdLiveUsers, cmdLiveShare, cmdTouchAid, cmdImportScoreImage, cmdSoundOnAim, cmdGpuDrawing, cmdInstrumentChooser, cmdShowAgogics, cmdDefaultSizes, cmdCastToTv, cmdPaletteFigures, cmdMetronomeSettings, cmdAgogicTempoAlways, cmdAgogicTempoHover, cmdAgogicTempoNever, cmdMetricAccents, cmdDynamicsBlend, cmdPlayingRead, cmdWorksCache,
         cmdTrackCloseAsk, cmdTrackCloseApply, cmdTrackCloseDiscard, cmdOptions, cmdBackups, cmdConfigPlay, cmdConfigEdit, cmdConfigMidi, cmdConfigLook, cmdConfigComputer,
         // (las nuevas, al final: los números de las demás no cambian)
         cmdViewPianoRoll
@@ -220,7 +220,12 @@ private:
     juce::String midiAlias (const juce::String& device);
     void setMidiAlias (const juce::String& device, const juce::String& alias);
     void handleMidiInput (const juce::MidiMessage& message, double tick, const juce::String& device);
-    void recordMidiNote (const juce::MidiMessage& message, double tick, int trackIndex);
+    void recordMidiNote (const juce::MidiMessage& message, double tick, int trackIndex, const juce::String& device);
+    /** La transposición de un teclado (octavas y semitonos). Es de este equipo, no de la obra. */
+    std::pair<int, int> inputShiftOf (const juce::String& device);
+    void setInputShiftOf (const juce::String& device, int octaves, int semitones);
+    void applyInputShifts();
+    void showInputSettings();
     void finishRecording();
     /** «Preescucha»: tres notas al elegir un instrumento. Mientras suena la obra, apagada si no se enciende. */
     bool instrumentPreview();
@@ -941,9 +946,10 @@ private:
     int lastCursorTick = 0;
     double pausedAt = -1.0;
     double lastMidiNoteTime = 0.0;
-    struct PendingNote { double start; int velocity; int track; };
-    /** Las notas que se están tocando al grabar: por teclado (su pista) y altura (pista * 128 + altura). */
-    std::map<int, PendingNote> pendingNotes;
+    struct PendingNote { double start; int velocity; int track; int pitch; };
+    /** Las notas que se están tocando al grabar: por teclado y tecla (la nota que escriben, transpuesta, dentro). */
+    std::map<std::pair<juce::String, int>, PendingNote> pendingNotes;
+    void writeRecordedNote (const PendingNote&, double end);
     bool recordCheckpointed = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainComponent)

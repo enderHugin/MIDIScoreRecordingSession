@@ -115,6 +115,12 @@ public:
     /** La pista de ese teclado (0: ninguna, toca la elegida) y si la elegida lo admite (no, si tiene los suyos). */
     juce::uint32 trackOfInput (const juce::String& device) const;
     bool onlyOwnInputs (juce::uint32 trackId) const;
+    /** La transposición de cada teclado, en semitonos (por su nombre; los que no están, ninguna). */
+    void setInputShifts (std::map<juce::String, int> semitones);
+    int inputShiftOf (const juce::String& device) const;
+    /** Lo que se transpone lo que llega de ese teclado a esa pista: lo del teclado más lo de la pista (Track::inputOctaves);
+        en percusión, nada. */
+    int inputShift (const juce::String& device, juce::uint32 trackId) const;
     /** Llega algo de un teclado (por su nombre). Cualquier hilo. */
     void midiArrived (const juce::String& port, const juce::MidiMessage&, double ms);
     /** Abre los teclados que hay y no están abiertos ni apagados a propósito. true si se ha abierto alguno. */
@@ -461,6 +467,13 @@ private:
     struct InputRoute { juce::String device; juce::uint32 track = 0; int lane = -1; bool operator== (const InputRoute& o) const { return device == o.device && track == o.track && lane == o.lane; } };
     std::vector<InputRoute> inputRoutes;        // (con laneLock) de quién es cada teclado
     std::vector<juce::uint32> ownInputTracks;   // (con laneLock) las que solo suenan con los suyos
+    // (con laneLock) la transposición de lo que se toca: por teclado y por pista (las de percusión, no están)
+    std::map<juce::String, int> deviceShifts;
+    std::map<juce::uint32, int> trackShifts;
+    int shiftFor (const juce::String& device, juce::uint32 trackId) const;
+    /** Las teclas apretadas, por teclado y canal * 128 + tecla: la nota que suena (-1, ninguna: se salía). Al soltar, esa,
+        aunque la transposición haya cambiado entretanto. */
+    std::map<juce::String, std::map<int, int>> soundingAs;
     juce::AudioBuffer<float> scratch, reverbBus, chorusBus;
     juce::Reverb reverb;
     juce::dsp::Chorus<float> chorus;

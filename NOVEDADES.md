@@ -1,6 +1,11 @@
 <!-- NOVEDADES.md -->
 # Novedades de MIDI Score Recording Session
 
+## 0.99.26 — 2027-01-02
+
+- **Lo que tocas, transpuesto al llegar.** Cada teclado MIDI puede tener su transposición, en octavas y semitonos (Reproducir › Teclados MIDI), y cada pista la suya (Ajustes de la pista › Tocar y grabar); se suman. Así el glockenspiel o el bajo se tocan en el centro del teclado y suenan en su sitio. En la partitura queda lo que suena, también escribiendo por pasos. Las pistas de percusión no se transponen. La de cada teclado se guarda en el equipo; la de la pista, con la obra.
+- **Cuantizar al grabar.** En la misma ventana: las notas se escriben ya ajustadas a la figura que elijas, el principio y, si quieres, también el final. Mientras tocas las oyes al momento, como las tocas.
+
 ## 0.99.25 — 2027-01-02
 
 - **Las pestañas «Partitura» y «Piano roll», con la apariencia del tema.** Eran planas; ahora tienen el mismo volumen, brillo, redondeo y color que las pestañas de las ventanas, y cambian con el tema.

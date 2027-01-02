@@ -226,6 +226,10 @@ struct Track
         se ha usado, el último primero. El nombre lo reparte cada equipo (SMK25, SMK25-2...) y no basta para volver a
         encontrarlo. Lo pone al día MidiKeyboards::settle. */
     std::map<juce::String, juce::StringArray> midiIds;
+    /** Lo que se toca en esta pista llega transpuesto: octavas y semitonos (se suman a los del teclado). Las notas se
+        guardan como suenan. En percusión no: cada tecla es un sonido. */
+    int inputOctaves = 0, inputSemitones = 0;
+    bool transposesInput() const noexcept { return percussion == 0 && channel != 10; }
     static constexpr const char* midiOutputKey = "\t"; // (ningún aparato se llama así)
     /** Se le está asignando un teclado ahora (su ventana, sin aplicar todavía): es suyo aunque lo tenga otra. No se guarda. */
     bool claimsInputs = false;
